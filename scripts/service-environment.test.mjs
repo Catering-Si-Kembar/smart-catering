@@ -14,6 +14,9 @@ const backendValues = Object.freeze({
   DOCS_USERNAME: 'private-docs-user',
   DOCS_ENABLED: 'true',
   WAHA_API_KEY: 'private-whatsapp-key',
+  WAHA_WEBHOOK_SECRET: 'private-waha-webhook-secret',
+  WAHA_SESSION_NAME: 'default',
+  WAHA_WHITELIST_NUMBERS: '6281200000001:ADMIN',
   CHROMA_URL: 'http://private-chroma:8000',
   BACKEND_API_URL: 'http://private-api:3001',
   CHROMA_COLLECTION_NAME: 'catering_knowledge',
@@ -69,6 +72,8 @@ describe('service environment ownership', () => {
       'DATABASE_URL',
       'DOCS_PASSWORD',
       'WAHA_API_KEY',
+      'WAHA_WEBHOOK_SECRET',
+      'WAHA_WHITELIST_NUMBERS',
       'CHROMA_URL',
       'UNKNOWN_SECRET',
       'UNRELATED_SECRET',
@@ -126,6 +131,9 @@ describe('service environment ownership', () => {
     expect(environment.DATABASE_URL).toBe('postgresql://injected-db');
     expect(environment.DOCS_PASSWORD).toBe('injected-docs-password');
     expect(environment.WAHA_API_KEY).toBe('injected-whatsapp-key');
+    expect(environment.WAHA_WEBHOOK_SECRET).toBe('private-waha-webhook-secret');
+    expect(environment.WAHA_SESSION_NAME).toBe('default');
+    expect(environment.WAHA_WHITELIST_NUMBERS).toBe('6281200000001:ADMIN');
     expect(environment.API_PORT).toBe('3101');
     expect(environment.NODE_ENV).toBe('development');
     expect(environment.INTERNAL_SERVICE_SECRET).toBe('injected-internal-secret');
