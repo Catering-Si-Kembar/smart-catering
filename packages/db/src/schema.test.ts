@@ -137,4 +137,13 @@ describe('packages/db: Password Hashing & Verification Utility', () => {
     expect(verifyPassword(password, hash)).toBe(true);
     expect(verifyPassword('WrongPassword', hash)).toBe(false);
   });
+
+  it('handles invalid or malformed hashes safely without throwing', () => {
+    expect(verifyPassword('password', '')).toBe(false);
+    expect(verifyPassword('password', 'md5:123:456')).toBe(false);
+    expect(verifyPassword('password', 'scrypt:short')).toBe(false);
+    expect(verifyPassword('password', 'scrypt::abcdef')).toBe(false);
+    expect(verifyPassword('password', 'scrypt:abcdef:')).toBe(false);
+    expect(verifyPassword('password', 'scrypt:abcdef:1234')).toBe(false);
+  });
 });

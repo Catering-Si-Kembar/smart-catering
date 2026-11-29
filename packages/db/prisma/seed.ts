@@ -145,117 +145,65 @@ export async function seed() {
     },
   });
 
+  async function attachRecipeItems(
+    menuId: string,
+    items: Array<{ ingredient: string; qty: number }>,
+  ) {
+    for (const r of items) {
+      const ingredientId = ingredientMap.get(r.ingredient);
+      if (!ingredientId) continue;
+      await db.recipeItem.upsert({
+        where: {
+          menuId_ingredientId: {
+            menuId,
+            ingredientId,
+          },
+        },
+        update: { quantityPerPortion: r.qty },
+        create: {
+          menuId,
+          ingredientId,
+          quantityPerPortion: r.qty,
+        },
+      });
+    }
+  }
+
   // Attach recipes to Ayam Lengkuas
-  const recipeAyamLengkuas = [
+  await attachRecipeItems(menuAyamLengkuas.id, [
     { ingredient: 'Beras Putih', qty: 150 },
     { ingredient: 'Ayam Potong', qty: 125 },
     { ingredient: 'Lengkuas Parut', qty: 20 },
     { ingredient: 'Minyak Goreng', qty: 30 },
     { ingredient: 'Daun Salam', qty: 1 },
     { ingredient: 'Tahu Putih', qty: 1 },
-  ];
-
-  for (const r of recipeAyamLengkuas) {
-    const ingredientId = ingredientMap.get(r.ingredient);
-    if (!ingredientId) continue;
-    await db.recipeItem.upsert({
-      where: {
-        menuId_ingredientId: {
-          menuId: menuAyamLengkuas.id,
-          ingredientId,
-        },
-      },
-      update: { quantityPerPortion: r.qty },
-      create: {
-        menuId: menuAyamLengkuas.id,
-        ingredientId,
-        quantityPerPortion: r.qty,
-      },
-    });
-  }
+  ]);
 
   // Attach recipes to Rendang
-  const recipeRendang = [
+  await attachRecipeItems(menuRendang.id, [
     { ingredient: 'Beras Putih', qty: 150 },
     { ingredient: 'Daging Sapi', qty: 100 },
     { ingredient: 'Santan Kelapa', qty: 50 },
     { ingredient: 'Bumbu Rendang', qty: 25 },
     { ingredient: 'Minyak Goreng', qty: 20 },
-  ];
-
-  for (const r of recipeRendang) {
-    const ingredientId = ingredientMap.get(r.ingredient);
-    if (!ingredientId) continue;
-    await db.recipeItem.upsert({
-      where: {
-        menuId_ingredientId: {
-          menuId: menuRendang.id,
-          ingredientId,
-        },
-      },
-      update: { quantityPerPortion: r.qty },
-      create: {
-        menuId: menuRendang.id,
-        ingredientId,
-        quantityPerPortion: r.qty,
-      },
-    });
-  }
+  ]);
 
   // Attach recipes to Nasi Kuning
-  const recipeNasiKuning = [
+  await attachRecipeItems(menuNasiKuning.id, [
     { ingredient: 'Beras Kuning', qty: 150 },
     { ingredient: 'Ayam Potong', qty: 100 },
     { ingredient: 'Telur Ayam', qty: 1 },
     { ingredient: 'Minyak Goreng', qty: 25 },
-  ];
-
-  for (const r of recipeNasiKuning) {
-    const ingredientId = ingredientMap.get(r.ingredient);
-    if (!ingredientId) continue;
-    await db.recipeItem.upsert({
-      where: {
-        menuId_ingredientId: {
-          menuId: menuNasiKuning.id,
-          ingredientId,
-        },
-      },
-      update: { quantityPerPortion: r.qty },
-      create: {
-        menuId: menuNasiKuning.id,
-        ingredientId,
-        quantityPerPortion: r.qty,
-      },
-    });
-  }
+  ]);
 
   // Attach recipes to Prasmanan
-  const recipePrasmanan = [
+  await attachRecipeItems(menuPrasmanan.id, [
     { ingredient: 'Beras Putih', qty: 180 },
     { ingredient: 'Daging Sapi', qty: 80 },
     { ingredient: 'Ayam Potong', qty: 100 },
     { ingredient: 'Santan Kelapa', qty: 40 },
     { ingredient: 'Minyak Goreng', qty: 35 },
-  ];
-
-  for (const r of recipePrasmanan) {
-    const ingredientId = ingredientMap.get(r.ingredient);
-    if (!ingredientId) continue;
-    await db.recipeItem.upsert({
-      where: {
-        menuId_ingredientId: {
-          menuId: menuPrasmanan.id,
-          ingredientId,
-        },
-      },
-      update: { quantityPerPortion: r.qty },
-      create: {
-        menuId: menuPrasmanan.id,
-        ingredientId,
-        quantityPerPortion: r.qty,
-      },
-    });
-  }
+  ]);
 
   console.log('✓ Seeded standard menus & recipe items');
 
