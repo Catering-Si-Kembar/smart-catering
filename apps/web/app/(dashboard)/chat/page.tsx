@@ -1,9 +1,7 @@
 'use client';
 
 import { useRef, useState, type FormEvent } from 'react';
-import PersonOutlineRoundedIcon from '@mui/icons-material/PersonOutlineRounded';
-import SendRoundedIcon from '@mui/icons-material/SendRounded';
-import SupportAgentRoundedIcon from '@mui/icons-material/SupportAgentRounded';
+import { Bot, Send, User } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -139,16 +137,12 @@ export default function ChatPage() {
                 <div className="mb-1.5 flex items-center gap-2 text-xs font-bold">
                   {msg.sender === 'user' ? (
                     <>
-                      <PersonOutlineRoundedIcon sx={{ fontSize: 18 }} aria-hidden={true} />
+                      <User className="h-4 w-4" aria-hidden="true" />
                       <span>Anda</span>
                     </>
                   ) : (
                     <>
-                      <SupportAgentRoundedIcon
-                        sx={{ fontSize: 18 }}
-                        className="text-[#5c3271]"
-                        aria-hidden={true}
-                      />
+                      <Bot className="h-4 w-4 text-[#5c3271]" aria-hidden="true" />
                       <span className="text-[#5c3271]">Asisten Smart Catering</span>
                     </>
                   )}
@@ -181,8 +175,8 @@ export default function ChatPage() {
               placeholder="Tulis pertanyaan tentang menu, resep, atau jadwal..."
               className="min-h-12 flex-1 rounded-xl border border-slate-400 bg-white px-4 text-base text-slate-950 focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring"
             />
-            <Button type="submit" size="lg" className="shrink-0">
-              <SendRoundedIcon sx={{ fontSize: 18 }} aria-hidden={true} />
+            <Button type="submit" size="lg" className="shrink-0 gap-2">
+              <Send className="h-4 w-4" aria-hidden="true" />
               Kirim Pesan
             </Button>
           </form>

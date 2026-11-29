@@ -2,15 +2,12 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import AccessTimeRoundedIcon from '@mui/icons-material/AccessTimeRounded';
-import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded';
-import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
-import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined';
-import RestaurantMenuRoundedIcon from '@mui/icons-material/RestaurantMenuRounded';
-import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
+import { Check, CheckCircle2, Clock, MapPin, Plus, Search, UtensilsCrossed, X } from 'lucide-react';
 import {
+  MOCK_MENUS,
   MOCK_ORDERS,
   ORDER_STATUS_META,
+  calculateMinimumDp,
   formatRupiah,
   formatTanggalIndonesia,
   type MockOrder,
@@ -21,11 +18,47 @@ import { Card, CardContent } from '@/components/ui/card';
 import { StatusBanner } from '@/components/ui/status-banner';
 import { cn } from '@/lib/utils';
 
+interface NewOrderFormData {
+  customerAlias: string;
+  menuId: string;
+  portions: number | string;
+  eventDate: string;
+  eventTime: string;
+  deliveryArea: string;
+  notes: string;
+}
+
+const INITIAL_FORM: NewOrderFormData = {
+  customerAlias: '',
+  menuId: MOCK_MENUS[0].id,
+  portions: 50,
+  eventDate: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
+  eventTime: '11:00',
+  deliveryArea: '',
+  notes: '',
+};
+
 export default function OrdersPage() {
   const [orders, setOrders] = React.useState<readonly MockOrder[]>(MOCK_ORDERS);
   const [filterStatus, setFilterStatus] = React.useState<string>('ALL');
   const [searchQuery, setSearchQuery] = React.useState('');
   const [feedbackMessage, setFeedbackMessage] = React.useState<string | null>(null);
+
+  // New order modal state
+  const [isNewOrderOpen, setIsNewOrderOpen] = React.useState(false);
+  const [formData, setFormData] = React.useState<NewOrderFormData>(INITIAL_FORM);
+  const [formErrors, setFormErrors] = React.useState<Record<string, string>>({});
+
+  // Close modal on Escape
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isNewOrderOpen) {
+        setIsNewOrderOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isNewOrderOpen]);
 
   const filteredOrders = React.useMemo(() => {
     return orders.filter((order) => {
@@ -48,6 +81,73 @@ export default function OrdersPage() {
     );
   };
 
+  const handleCreateOrder = (e: React.FormEvent) => {
+    e.preventDefault();
+    const errors: Record<string, string> = {};
+
+    if (!formData.customerAlias.trim()) {
+      errors.customerAlias = 'Nama pemesan wajib diisi';
+    }
+    const portionsNum =
+      typeof formData.portions === 'number'
+        ? formData.portions
+        : Number.parseInt(formData.portions, 10);
+    if (!Number.isFinite(portionsNum) || portionsNum < 1) {
+      errors.portions = 'Jumlah porsi minimal 1 box';
+    }
+    if (!formData.eventDate) {
+      errors.eventDate = 'Tanggal kirim wajib diisi';
+    }
+    if (!formData.eventTime) {
+      errors.eventTime = 'Jam kirim wajib diisi';
+    }
+    if (!formData.deliveryArea.trim()) {
+      errors.deliveryArea = 'Alamat kirim wajib diisi';
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setFormErrors(errors);
+      return;
+    }
+
+    const selectedMenu = MOCK_MENUS.find((m) => m.id === formData.menuId) ?? MOCK_MENUS[0];
+    const totalAmount = selectedMenu.price * portionsNum;
+    const nextOrderNumber = `ORD-2026-${String(orders.length + 1).padStart(3, '0')}`;
+
+    const newOrder: MockOrder = {
+      id: `order-${Date.now()}`,
+      orderNumber: nextOrderNumber,
+      customerAlias: formData.customerAlias.trim(),
+      eventDate: formData.eventDate,
+      eventTime: formData.eventTime,
+      menuId: selectedMenu.id,
+      menuName: selectedMenu.name,
+      portions: portionsNum,
+      totalAmount,
+      status: 'DRAFT',
+      paymentStatus: 'UNPAID',
+      paidAmount: 0,
+      deliveryArea: formData.deliveryArea.trim(),
+      notes: formData.notes.trim(),
+      isSynthetic: true,
+    };
+
+    setOrders((prev) => [newOrder, ...prev]);
+    setFeedbackMessage(
+      `Pesanan baru ${newOrder.orderNumber} untuk ${newOrder.customerAlias} berhasil dibuat.`,
+    );
+    setIsNewOrderOpen(false);
+    setFormData(INITIAL_FORM);
+    setFormErrors({});
+  };
+
+  const selectedMenuForPreview = MOCK_MENUS.find((m) => m.id === formData.menuId) ?? MOCK_MENUS[0];
+  const portionsPreview =
+    typeof formData.portions === 'number'
+      ? formData.portions
+      : Number.parseInt(formData.portions, 10) || 0;
+  const estimatedTotal = selectedMenuForPreview.price * portionsPreview;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -59,6 +159,18 @@ export default function OrdersPage() {
             Daftar pesanan katering aktif, status pembayaran DP, dan kesiapan pengantaran dapur.
           </p>
         </div>
+        <Button
+          type="button"
+          onClick={() => {
+            setFormData(INITIAL_FORM);
+            setFormErrors({});
+            setIsNewOrderOpen(true);
+          }}
+          className="gap-1.5 self-start sm:self-auto"
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          <span>Buat Pesanan Baru</span>
+        </Button>
       </div>
 
       {feedbackMessage && (
@@ -71,14 +183,13 @@ export default function OrdersPage() {
         />
       )}
 
-      {/* Filter Tabs & Search Bar (Refero SaaS Style) */}
+      {/* Filter Tabs & Search Bar */}
       <div className="flex flex-col gap-3 rounded-xl border border-slate-200/90 bg-white p-3.5 sm:p-4 shadow-2xs">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative flex-1">
-            <SearchRoundedIcon
-              sx={{ fontSize: 18 }}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-              aria-hidden={true}
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400"
+              aria-hidden="true"
             />
             <input
               type="text"
@@ -196,11 +307,7 @@ export default function OrdersPage() {
 
                     <div className="flex flex-wrap items-center gap-y-1.5 gap-x-4 text-xs text-slate-600 font-normal">
                       <div className="flex items-center gap-1.5">
-                        <AccessTimeRoundedIcon
-                          sx={{ fontSize: 15 }}
-                          className="shrink-0 text-slate-400"
-                          aria-hidden={true}
-                        />
+                        <Clock className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
                         <span>
                           <span className="text-slate-400">Jadwal Kirim:</span>{' '}
                           <span className="font-semibold text-slate-800">
@@ -213,10 +320,9 @@ export default function OrdersPage() {
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5">
-                        <LocationOnOutlinedIcon
-                          sx={{ fontSize: 15 }}
-                          className="shrink-0 text-slate-400"
-                          aria-hidden={true}
+                        <MapPin
+                          className="h-3.5 w-3.5 shrink-0 text-slate-400"
+                          aria-hidden="true"
                         />
                         <span>
                           <span className="text-slate-400">Alamat Kirim:</span>{' '}
@@ -272,7 +378,8 @@ export default function OrdersPage() {
                               aria-hidden="true"
                             />
                             <span className="text-rose-600 font-medium">
-                              Belum Bayar DP (Min. {formatRupiah(order.totalAmount * 0.6)})
+                              Belum Bayar DP (Min.{' '}
+                              {formatRupiah(calculateMinimumDp(order.totalAmount))})
                             </span>
                           </>
                         )}
@@ -284,10 +391,9 @@ export default function OrdersPage() {
                         href={`/menu?menuId=${order.menuId}&portions=${order.portions}`}
                         className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 transition"
                       >
-                        <RestaurantMenuRoundedIcon
-                          sx={{ fontSize: 15 }}
-                          className="text-[#9e1b32]"
-                          aria-hidden={true}
+                        <UtensilsCrossed
+                          className="h-3.5 w-3.5 text-[#9e1b32]"
+                          aria-hidden="true"
                         />
                         <span>Hitung Bahan Dapur</span>
                       </Link>
@@ -298,7 +404,7 @@ export default function OrdersPage() {
                           onClick={() => updateOrderStatus(order.id, 'READY')}
                           className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-emerald-800 transition"
                         >
-                          <CheckRoundedIcon sx={{ fontSize: 15 }} aria-hidden={true} />
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Tandai Siap Diantar</span>
                         </button>
                       )}
@@ -307,9 +413,9 @@ export default function OrdersPage() {
                         <button
                           type="button"
                           onClick={() => updateOrderStatus(order.id, 'DELIVERED')}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-slate-850 transition"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs hover:bg-slate-800 transition"
                         >
-                          <CheckCircleOutlineRoundedIcon sx={{ fontSize: 15 }} aria-hidden={true} />
+                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Tandai Sudah Terkirim</span>
                         </button>
                       )}
@@ -321,6 +427,217 @@ export default function OrdersPage() {
           })
         )}
       </div>
+
+      {/* Modal: Buat Pesanan Baru */}
+      {isNewOrderOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-title"
+        >
+          <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white shadow-xl animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+              <div>
+                <h2 id="modal-title" className="text-base font-bold text-slate-900">
+                  Buat Pesanan Baru
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Input data pesanan katering dan jadwal produksi dapur.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsNewOrderOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition"
+                aria-label="Tutup form pesanan baru"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateOrder} className="space-y-4 p-5">
+              <div className="space-y-1">
+                <label
+                  htmlFor="customerAlias"
+                  className="block text-xs font-semibold text-slate-700"
+                >
+                  Nama Pemesan / Instansi <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  id="customerAlias"
+                  type="text"
+                  value={formData.customerAlias}
+                  onChange={(e) =>
+                    setFormData((prev) => ({ ...prev, customerAlias: e.target.value }))
+                  }
+                  placeholder="Contoh: Bu Rina / Bank Mandiri"
+                  className={cn(
+                    'w-full rounded-lg border px-3 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-1',
+                    formErrors.customerAlias
+                      ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500'
+                      : 'border-slate-200 focus:border-[#fbcc04] focus:ring-[#fbcc04]',
+                  )}
+                />
+                {formErrors.customerAlias && (
+                  <p className="text-[11px] text-rose-600 font-medium">
+                    {formErrors.customerAlias}
+                  </p>
+                )}
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="menuSelect"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    Pilihan Paket Menu <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    id="menuSelect"
+                    value={formData.menuId}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, menuId: e.target.value }))}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#fbcc04] focus:outline-none focus:ring-1 focus:ring-[#fbcc04]"
+                  >
+                    {MOCK_MENUS.map((menu) => (
+                      <option key={menu.id} value={menu.id}>
+                        {menu.name} ({formatRupiah(menu.price)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor="portions" className="block text-xs font-semibold text-slate-700">
+                    Jumlah Porsi (Box) <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    id="portions"
+                    type="number"
+                    min={1}
+                    value={formData.portions}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, portions: e.target.value }))}
+                    className={cn(
+                      'w-full rounded-lg border px-3 py-2 text-xs sm:text-sm font-mono text-slate-900 focus:outline-none focus:ring-1',
+                      formErrors.portions
+                        ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500'
+                        : 'border-slate-200 focus:border-[#fbcc04] focus:ring-[#fbcc04]',
+                    )}
+                  />
+                  {formErrors.portions && (
+                    <p className="text-[11px] text-rose-600 font-medium">{formErrors.portions}</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label htmlFor="eventDate" className="block text-xs font-semibold text-slate-700">
+                    Tanggal Pengantaran <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    id="eventDate"
+                    type="date"
+                    value={formData.eventDate}
+                    onChange={(e) =>
+                      setFormData((prev) => ({ ...prev, eventDate: e.target.value }))
+                    }
+                    className={cn(
+                      'w-full rounded-lg border px-3 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-1',
+                      formErrors.eventDate
+                        ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500'
+                        : 'border-slate-200 focus:border-[#fbcc04] focus:ring-[#fbcc04]',
+                    )}
+                  />
+                  {formErrors.eventDate && (
+                    <p className="text-[11px] text-rose-600 font-medium">{formErrors.eventDate}</p>
+                  )}
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor="eventTime" className="block text-xs font-semibold text-slate-700">
+                    Jam Kirim <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    id="eventTime"
+                    type="time"
+                    value={formData.eventTime}
+                    onChange={(e) =>
+                      setFormData((prev) => ({ ...prev, eventTime: e.target.value }))
+                    }
+                    className={cn(
+                      'w-full rounded-lg border px-3 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-1',
+                      formErrors.eventTime
+                        ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500'
+                        : 'border-slate-200 focus:border-[#fbcc04] focus:ring-[#fbcc04]',
+                    )}
+                  />
+                  {formErrors.eventTime && (
+                    <p className="text-[11px] text-rose-600 font-medium">{formErrors.eventTime}</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label
+                  htmlFor="deliveryArea"
+                  className="block text-xs font-semibold text-slate-700"
+                >
+                  Alamat Pengantaran <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  id="deliveryArea"
+                  type="text"
+                  value={formData.deliveryArea}
+                  onChange={(e) =>
+                    setFormData((prev) => ({ ...prev, deliveryArea: e.target.value }))
+                  }
+                  placeholder="Contoh: Jl. Diponegoro No. 12, Semarang Tengah"
+                  className={cn(
+                    'w-full rounded-lg border px-3 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-1',
+                    formErrors.deliveryArea
+                      ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500'
+                      : 'border-slate-200 focus:border-[#fbcc04] focus:ring-[#fbcc04]',
+                  )}
+                />
+                {formErrors.deliveryArea && (
+                  <p className="text-[11px] text-rose-600 font-medium">{formErrors.deliveryArea}</p>
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <label htmlFor="notes" className="block text-xs font-semibold text-slate-700">
+                  Catatan Khusus (Opsional)
+                </label>
+                <input
+                  id="notes"
+                  type="text"
+                  value={formData.notes}
+                  onChange={(e) => setFormData((prev) => ({ ...prev, notes: e.target.value }))}
+                  placeholder="Contoh: Sambal dipisah, minta sendok plastik"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#fbcc04] focus:outline-none focus:ring-1 focus:ring-[#fbcc04]"
+                />
+              </div>
+
+              {/* Ringkasan Estimasi Biaya */}
+              <div className="flex items-center justify-between rounded-lg bg-slate-50 border border-slate-200 px-4 py-2.5">
+                <span className="text-xs text-slate-600 font-medium">Estimasi Total Tagihan</span>
+                <span className="text-sm font-bold font-mono text-slate-900">
+                  {formatRupiah(estimatedTotal)}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <Button type="button" variant="outline" onClick={() => setIsNewOrderOpen(false)}>
+                  Batal
+                </Button>
+                <Button type="submit">Simpan Pesanan</Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

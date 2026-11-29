@@ -1,9 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded';
-import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined';
-import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
+import { CheckCircle2, CreditCard, Printer } from 'lucide-react';
 import {
   MOCK_ORDERS,
   PAYMENT_STATUS_META,
@@ -55,7 +53,12 @@ export default function BillingPage() {
     setInvoices((prev) =>
       prev.map((item) =>
         item.id === orderId
-          ? { ...item, paidAmount: item.totalAmount, paymentStatus: 'PAID' }
+          ? {
+              ...item,
+              paidAmount: item.totalAmount,
+              paymentStatus: 'PAID',
+              status: item.status === 'DRAFT' ? 'CONFIRMED' : item.status,
+            }
           : item,
       ),
     );
@@ -146,12 +149,12 @@ export default function BillingPage() {
                       variant="outline"
                       onClick={() => setSelectedInvoiceId(invoice.id)}
                     >
-                      <PrintOutlinedIcon sx={{ fontSize: 18 }} aria-hidden={true} />
+                      <Printer className="h-4 w-4" aria-hidden="true" />
                       Pratinjau Invoice
                     </Button>
                     {invoice.paymentStatus === 'UNPAID' ? (
                       <Button type="button" onClick={() => handleRecordDp(invoice.id)}>
-                        <PaymentsOutlinedIcon sx={{ fontSize: 18 }} aria-hidden={true} />
+                        <CreditCard className="h-4 w-4" aria-hidden="true" />
                         Catat DP 60%
                       </Button>
                     ) : null}
@@ -161,7 +164,7 @@ export default function BillingPage() {
                         variant="secondary"
                         onClick={() => handleRecordFullPayment(invoice.id)}
                       >
-                        <CheckCircleOutlineRoundedIcon sx={{ fontSize: 18 }} aria-hidden={true} />
+                        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                         Catat Pelunasan
                       </Button>
                     ) : null}
@@ -220,7 +223,7 @@ export default function BillingPage() {
                 })
               }
             >
-              <PrintOutlinedIcon sx={{ fontSize: 20 }} aria-hidden={true} />
+              <Printer className="h-5 w-5" aria-hidden="true" />
               Cetak Invoice
             </Button>
           </CardContent>

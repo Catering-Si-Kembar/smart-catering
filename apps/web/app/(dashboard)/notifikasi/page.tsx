@@ -1,8 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import DoneAllRoundedIcon from '@mui/icons-material/DoneAllRounded';
-import NotificationsNoneRoundedIcon from '@mui/icons-material/NotificationsNoneRounded';
+import { Bell, CheckCheck } from 'lucide-react';
 import { MOCK_NOTIFICATIONS, type MockNotification } from '@/lib/mock-data';
 import { useAppRole } from '@/components/shell/role-context';
 import { Badge } from '@/components/ui/badge';
@@ -38,8 +37,14 @@ export default function NotificationsPage() {
             Notifikasi otomatis jadwal H-1, saran belanja bahan, dan pengingat tagihan sesuai peran.
           </p>
         </div>
-        <Button type="button" variant="outline" onClick={markAllRead} disabled={unreadCount === 0}>
-          <DoneAllRoundedIcon sx={{ fontSize: 18 }} aria-hidden={true} />
+        <Button
+          type="button"
+          variant="outline"
+          onClick={markAllRead}
+          disabled={unreadCount === 0}
+          className="gap-2"
+        >
+          <CheckCheck className="h-4 w-4" aria-hidden="true" />
           Tandai Semua Dibaca
         </Button>
       </div>
@@ -63,11 +68,7 @@ export default function NotificationsPage() {
             <CardContent className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <NotificationsNoneRoundedIcon
-                    sx={{ fontSize: 18 }}
-                    className="text-primary"
-                    aria-hidden={true}
-                  />
+                  <Bell className="h-4 w-4 text-primary" aria-hidden="true" />
                   <Badge variant="secondary" className="text-xs font-bold text-slate-900">
                     {item.category}
                   </Badge>

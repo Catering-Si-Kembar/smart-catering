@@ -1,12 +1,14 @@
 'use client';
 
 import * as React from 'react';
-import AutorenewRoundedIcon from '@mui/icons-material/AutorenewRounded';
-import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded';
-import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded';
-import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
-import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
-import type { SvgIconProps } from '@mui/material/SvgIcon';
+import {
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
+  Info,
+  Loader2,
+  type LucideIcon,
+} from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export type StatusTone = 'info' | 'success' | 'warning' | 'error' | 'loading';
@@ -23,7 +25,7 @@ export interface StatusBannerProps {
 const TONE_CONFIG: Record<
   StatusTone,
   {
-    readonly icon: React.ComponentType<SvgIconProps>;
+    readonly icon: LucideIcon;
     readonly containerClass: string;
     readonly iconClass: string;
     readonly titleClass: string;
@@ -31,35 +33,35 @@ const TONE_CONFIG: Record<
   }
 > = {
   info: {
-    icon: InfoOutlinedIcon,
+    icon: Info,
     containerClass: 'bg-blue-50 border-blue-300 text-blue-950',
     iconClass: 'text-blue-700',
     titleClass: 'text-blue-950',
     textClass: 'text-blue-900',
   },
   loading: {
-    icon: AutorenewRoundedIcon,
+    icon: Loader2,
     containerClass: 'bg-slate-50 border-slate-300 text-slate-950',
     iconClass: 'text-[#21201c] animate-spin',
     titleClass: 'text-slate-950',
     textClass: 'text-slate-800',
   },
   success: {
-    icon: CheckCircleOutlineRoundedIcon,
+    icon: CheckCircle2,
     containerClass: 'bg-[#ecfdf5] border-[#166534]/30 text-[#166534]',
     iconClass: 'text-[#166534]',
     titleClass: 'text-[#166534]',
     textClass: 'text-[#14532d]',
   },
   warning: {
-    icon: WarningAmberRoundedIcon,
+    icon: AlertTriangle,
     containerClass: 'bg-amber-50 border-amber-300 text-amber-950',
     iconClass: 'text-amber-700',
     titleClass: 'text-amber-950',
     textClass: 'text-amber-900',
   },
   error: {
-    icon: ErrorOutlineRoundedIcon,
+    icon: AlertCircle,
     containerClass: 'bg-rose-50 border-rose-300 text-rose-950',
     iconClass: 'text-rose-700',
     titleClass: 'text-rose-950',
@@ -89,11 +91,7 @@ export function StatusBanner({
       )}
     >
       <div className="flex items-start gap-3">
-        <Icon
-          sx={{ fontSize: 20 }}
-          className={cn('mt-0.5 shrink-0', config.iconClass)}
-          aria-hidden={true}
-        />
+        <Icon className={cn('h-5 w-5 mt-0.5 shrink-0', config.iconClass)} aria-hidden="true" />
         <div className="space-y-0.5">
           <p className={cn('text-sm font-bold leading-snug', config.titleClass)}>{title}</p>
           {detail ? (

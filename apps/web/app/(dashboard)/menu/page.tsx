@@ -2,9 +2,7 @@
 
 import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import CalculateOutlinedIcon from '@mui/icons-material/CalculateOutlined';
-import RestaurantMenuRoundedIcon from '@mui/icons-material/RestaurantMenuRounded';
-import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded';
+import { AlertTriangle, Calculator, UtensilsCrossed } from 'lucide-react';
 import { MOCK_MENUS, calculateIngredientsForOrder, formatRupiah } from '@/lib/mock-data';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -16,17 +14,38 @@ const PORTION_PRESETS = [10, 50, 100] as const;
 
 function MenuCalculatorContent() {
   const searchParams = useSearchParams();
-  const initialMenuId = searchParams.get('menuId') ?? MOCK_MENUS[0].id;
-  const initialPortions = Number.parseInt(searchParams.get('portions') ?? '100', 10);
+  const menuIdParam = searchParams.get('menuId');
+  const portionsParam = searchParams.get('portions');
 
-  const validInitialMenu = MOCK_MENUS.some((item) => item.id === initialMenuId)
-    ? initialMenuId
-    : MOCK_MENUS[0].id;
-  const validInitialPortions =
-    Number.isFinite(initialPortions) && initialPortions > 0 ? initialPortions : 100;
+  const [selectedMenuId, setSelectedMenuId] = useState(() => {
+    const initial = menuIdParam ?? MOCK_MENUS[0].id;
+    return MOCK_MENUS.some((item) => item.id === initial) ? initial : MOCK_MENUS[0].id;
+  });
 
-  const [selectedMenuId, setSelectedMenuId] = useState(validInitialMenu);
-  const [portions, setPortions] = useState(validInitialPortions);
+  const [portions, setPortions] = useState(() => {
+    const parsed = Number.parseInt(portionsParam ?? '100', 10);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 100;
+  });
+
+  const [portionsInput, setPortionsInput] = useState(() => String(portions));
+
+  const [prevParams, setPrevParams] = useState({ menuIdParam, portionsParam });
+  if (
+    prevParams.menuIdParam !== menuIdParam ||
+    prevParams.portionsParam !== portionsParam
+  ) {
+    setPrevParams({ menuIdParam, portionsParam });
+    if (menuIdParam && MOCK_MENUS.some((item) => item.id === menuIdParam)) {
+      setSelectedMenuId(menuIdParam);
+    }
+    if (portionsParam) {
+      const parsed = Number.parseInt(portionsParam, 10);
+      if (Number.isFinite(parsed) && parsed > 0) {
+        setPortions(parsed);
+        setPortionsInput(String(parsed));
+      }
+    }
+  }
 
   const selectedMenu = MOCK_MENUS.find((item) => item.id === selectedMenuId) ?? MOCK_MENUS[0];
   const calculatedRows = calculateIngredientsForOrder(selectedMenu, portions);
@@ -47,11 +66,7 @@ function MenuCalculatorContent() {
       <Card className="border-[#dad9d6] bg-white shadow-xs">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-xl">
-            <CalculateOutlinedIcon
-              sx={{ fontSize: 22 }}
-              className="text-[#9e1b32]"
-              aria-hidden={true}
-            />
+            <Calculator className="h-5 w-5 text-[#9e1b32]" aria-hidden="true" />
             Kalkulator Kebutuhan Bahan Dapur
           </CardTitle>
           <CardDescription className="text-sm text-[#63635e]">
@@ -87,10 +102,24 @@ function MenuCalculatorContent() {
                   id="calc-portions"
                   type="number"
                   min={1}
-                  value={portions}
+                  value={portionsInput}
                   onChange={(event) => {
-                    const parsed = Number.parseInt(event.target.value, 10);
-                    setPortions(Number.isFinite(parsed) && parsed > 0 ? parsed : 1);
+                    const val = event.target.value;
+                    setPortionsInput(val);
+                    const parsed = Number.parseInt(val, 10);
+                    if (Number.isFinite(parsed) && parsed > 0) {
+                      setPortions(parsed);
+                    }
+                  }}
+                  onBlur={() => {
+                    const parsed = Number.parseInt(portionsInput, 10);
+                    if (!Number.isFinite(parsed) || parsed < 1) {
+                      setPortions(1);
+                      setPortionsInput('1');
+                    } else {
+                      setPortions(parsed);
+                      setPortionsInput(String(parsed));
+                    }
                   }}
                   className="min-h-10 w-24 rounded-lg border border-slate-200 bg-white px-3 text-xs sm:text-sm font-semibold tabular-nums font-mono text-slate-900 focus:border-[#fbcc04] focus:outline-none focus:ring-1 focus:ring-[#fbcc04]"
                 />
@@ -98,7 +127,10 @@ function MenuCalculatorContent() {
                   <button
                     key={preset}
                     type="button"
-                    onClick={() => setPortions(preset)}
+                    onClick={() => {
+                      setPortions(preset);
+                      setPortionsInput(String(preset));
+                    }}
                     className={cn(
                       'rounded-lg px-2.5 py-1.5 text-xs font-semibold transition shadow-2xs border',
                       portions === preset
@@ -177,11 +209,7 @@ function MenuCalculatorContent() {
                       variant="outline"
                       className="border-amber-400 bg-amber-50 text-xs font-bold text-amber-950"
                     >
-                      <WarningAmberRoundedIcon
-                        sx={{ fontSize: 15 }}
-                        className="mr-1"
-                        aria-hidden={true}
-                      />
+                      <AlertTriangle className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
                       Belum Ada Resep
                     </Badge>
                   ) : null}
@@ -202,7 +230,7 @@ function MenuCalculatorContent() {
                   className="w-full text-xs font-bold gap-1.5"
                   onClick={() => setSelectedMenuId(menu.id)}
                 >
-                  <RestaurantMenuRoundedIcon sx={{ fontSize: 18 }} aria-hidden={true} />
+                  <UtensilsCrossed className="h-4 w-4" aria-hidden="true" />
                   <span>Hitung Bahan Menu Ini</span>
                 </Button>
               </CardContent>

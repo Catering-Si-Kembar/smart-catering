@@ -1,13 +1,10 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded';
-import LoginRoundedIcon from '@mui/icons-material/LoginRounded';
-import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
-import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
+import { ArrowLeft, Eye, EyeOff, LogIn } from 'lucide-react';
 import { useAppRole } from '@/components/shell/role-context';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -17,11 +14,20 @@ export default function LoginPage() {
   const router = useRouter();
   const { setRole } = useAppRole();
   const [username, setUsername] = useState('admin_catering');
-  const [password, setPassword] = useState('katering-rahasia-2026');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [selectedRole, setSelectedRole] = useState<'ADMIN' | 'STAFF'>('ADMIN');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const timerRef = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -34,7 +40,7 @@ export default function LoginPage() {
     setIsSubmitting(true);
     setRole(selectedRole);
 
-    window.setTimeout(() => {
+    timerRef.current = setTimeout(() => {
       setIsSubmitting(false);
       router.push('/');
     }, 350);
@@ -142,16 +148,16 @@ export default function LoginPage() {
                     className="h-12 w-12 shrink-0 border-slate-400"
                   >
                     {showPassword ? (
-                      <VisibilityOffOutlinedIcon sx={{ fontSize: 20 }} aria-hidden={true} />
+                      <EyeOff className="h-5 w-5" aria-hidden="true" />
                     ) : (
-                      <VisibilityOutlinedIcon sx={{ fontSize: 20 }} aria-hidden={true} />
+                      <Eye className="h-5 w-5" aria-hidden="true" />
                     )}
                   </Button>
                 </div>
               </div>
 
               <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>
-                <LoginRoundedIcon sx={{ fontSize: 20 }} aria-hidden={true} />
+                <LogIn className="h-5 w-5" aria-hidden="true" />
                 {isSubmitting ? 'Sedang Masuk...' : 'Masuk ke Aplikasi'}
               </Button>
             </form>
@@ -161,7 +167,7 @@ export default function LoginPage() {
                 href="/"
                 className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg text-sm font-semibold text-slate-800 hover:bg-slate-100"
               >
-                <ArrowBackRoundedIcon sx={{ fontSize: 18 }} aria-hidden={true} />
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 Kembali ke Jadwal Hari Ini
               </Link>
             </div>

@@ -2,12 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import AccessTimeRoundedIcon from '@mui/icons-material/AccessTimeRounded';
-import AddRoundedIcon from '@mui/icons-material/AddRounded';
-import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
-import CalendarTodayRoundedIcon from '@mui/icons-material/CalendarTodayRounded';
-import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined';
-import RestaurantMenuRoundedIcon from '@mui/icons-material/RestaurantMenuRounded';
+import { ArrowRight, Calendar, Clock, MapPin, Plus, UtensilsCrossed } from 'lucide-react';
 import {
   MOCK_ORDERS,
   ORDER_STATUS_META,
@@ -44,46 +39,78 @@ export default function DashboardPage() {
     [orderList],
   );
 
+  const distinctMenusCount = React.useMemo(
+    () => new Set(orderList.map((o) => o.menuId)).size,
+    [orderList],
+  );
+
+  const inPrepCount = React.useMemo(
+    () => orderList.filter((o) => o.status === 'IN_PREPARATION').length,
+    [orderList],
+  );
+
+  const readyCount = React.useMemo(
+    () => orderList.filter((o) => o.status === 'READY').length,
+    [orderList],
+  );
+
   return (
     <div className="space-y-6">
       {/* Top Welcome & Quick Actions */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="space-y-0.5">
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-[#21201c] sm:text-2xl">
-              Jadwal Produksi Hari Ini
-            </h1>
-          </div>
+          <h1 className="text-xl font-bold tracking-tight text-[#21201c] sm:text-2xl">
+            Jadwal Produksi Hari Ini
+          </h1>
           <p className="text-xs text-[#63635e] sm:text-sm">
             Rabu, 25 November 2026 · Pantauan dapur utama dan aksi cepat operasional Catering Si
             Kembar.
           </p>
         </div>
 
-        {/* Primary Action Buttons (Calibrated tactile scale, 40px desktop) */}
-        <div className="flex shrink-0 flex-row items-center gap-2 sm:gap-2.5">
+        {/* Primary Action Buttons */}
+        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:gap-2.5">
+          {/* Subtle UI Preview State Switcher */}
+          <div
+            className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs font-medium"
+            role="group"
+            aria-label="Mode tampilan dashboard"
+          >
+            {(['normal', 'loading', 'empty', 'error'] as const).map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setUiState(st)}
+                className={cn(
+                  'rounded-md px-2 py-1 text-xs font-semibold capitalize transition',
+                  uiState === st
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900',
+                )}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
+
           <Link
             href="/pesanan"
             className={cn(
               buttonVariants({ variant: 'default' }),
-              'h-10 px-4 text-xs sm:text-sm font-bold shadow-xs whitespace-nowrap',
+              'h-9 px-3.5 text-xs sm:text-sm font-bold shadow-xs whitespace-nowrap gap-1.5',
             )}
           >
-            <AddRoundedIcon sx={{ fontSize: 18 }} aria-hidden={true} />
+            <Plus className="h-4 w-4" aria-hidden="true" />
             <span>Catat Pesanan Baru</span>
           </Link>
           <Link
             href="/menu"
             className={cn(
               buttonVariants({ variant: 'secondary' }),
-              'h-10 px-4 text-xs sm:text-sm font-bold text-[#21201c] border border-[#dad9d6] shadow-xs whitespace-nowrap',
+              'h-9 px-3.5 text-xs sm:text-sm font-bold text-[#21201c] border border-[#dad9d6] shadow-xs whitespace-nowrap gap-1.5',
             )}
           >
-            <RestaurantMenuRoundedIcon
-              sx={{ fontSize: 18 }}
-              className="text-[#9e1b32]"
-              aria-hidden={true}
-            />
+            <UtensilsCrossed className="h-4 w-4 text-[#9e1b32]" aria-hidden="true" />
             <span>Hitung Bahan Dapur</span>
           </Link>
         </div>
@@ -120,7 +147,7 @@ export default function DashboardPage() {
         <Card className="border-slate-300 py-12 text-center">
           <CardContent className="space-y-4">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-slate-100 text-slate-500">
-              <CalendarTodayRoundedIcon sx={{ fontSize: 28 }} aria-hidden={true} />
+              <Calendar className="h-7 w-7" aria-hidden="true" />
             </div>
             <div className="space-y-1">
               <h2 className="text-xl font-bold text-slate-900">Belum Ada Jadwal Masak Hari Ini</h2>
@@ -149,7 +176,7 @@ export default function DashboardPage() {
                     Porsi Masak Hari Ini
                   </span>
                   <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#fbcc04]/20 text-[#21201c]">
-                    <RestaurantMenuRoundedIcon sx={{ fontSize: 18 }} aria-hidden={true} />
+                    <UtensilsCrossed className="h-4 w-4" aria-hidden="true" />
                   </div>
                 </div>
                 <div className="mt-2 flex items-baseline gap-1.5">
@@ -158,7 +185,9 @@ export default function DashboardPage() {
                   </span>
                   <span className="text-xs font-semibold text-[#63635e]">Porsi Box</span>
                 </div>
-                <p className="mt-1.5 text-xs text-[#82827c]">2 menu paket dalam antrean aktif</p>
+                <p className="mt-1.5 text-xs text-[#82827c]">
+                  {distinctMenusCount} menu paket dalam antrean aktif
+                </p>
               </CardContent>
             </Card>
 
@@ -170,7 +199,7 @@ export default function DashboardPage() {
                     Pesanan Aktif Dapur
                   </span>
                   <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#ecfdf5] text-[#166534]">
-                    <AccessTimeRoundedIcon sx={{ fontSize: 18 }} aria-hidden={true} />
+                    <Clock className="h-4 w-4" aria-hidden="true" />
                   </div>
                 </div>
                 <div className="mt-2 flex items-baseline gap-1.5">
@@ -179,7 +208,9 @@ export default function DashboardPage() {
                   </span>
                   <span className="text-xs font-semibold text-[#63635e]">Pesanan</span>
                 </div>
-                <p className="mt-1.5 text-xs text-[#82827c]">1 dimasak · 1 siap antar</p>
+                <p className="mt-1.5 text-xs text-[#82827c]">
+                  {inPrepCount} dimasak · {readyCount} siap antar
+                </p>
               </CardContent>
             </Card>
 
@@ -191,7 +222,7 @@ export default function DashboardPage() {
                     Perlu Konfirmasi DP
                   </span>
                   <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#fef7d6] text-[#7a5600]">
-                    <CalendarTodayRoundedIcon sx={{ fontSize: 18 }} aria-hidden={true} />
+                    <Calendar className="h-4 w-4" aria-hidden="true" />
                   </div>
                 </div>
                 <div className="mt-2 flex items-baseline gap-1.5">
@@ -200,7 +231,11 @@ export default function DashboardPage() {
                   </span>
                   <span className="text-xs font-semibold text-[#63635e]">Pesanan</span>
                 </div>
-                <p className="mt-1.5 text-xs text-[#82827c]">Min. 60% DP sebelum belanja bahan</p>
+                <p className="mt-1.5 text-xs text-[#82827c]">
+                  {pendingDpCount > 0
+                    ? `${pendingDpCount} pesanan menunggu pembayaran DP (Min. 60%)`
+                    : 'Semua DP pesanan telah terverifikasi'}
+                </p>
               </CardContent>
             </Card>
           </div>
@@ -219,7 +254,7 @@ export default function DashboardPage() {
                 className="inline-flex items-center gap-1 text-xs font-bold text-[#9e1b32] hover:underline"
               >
                 <span>Semua Pesanan</span>
-                <ArrowForwardRoundedIcon sx={{ fontSize: 16 }} aria-hidden={true} />
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             </div>
 
@@ -284,10 +319,9 @@ export default function DashboardPage() {
                           {/* Baris 3: Jam Kirim & Lokasi */}
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#63635e]">
                             <div className="flex items-center gap-1.5">
-                              <AccessTimeRoundedIcon
-                                sx={{ fontSize: 15 }}
-                                className="shrink-0 text-[#82827c]"
-                                aria-hidden={true}
+                              <Clock
+                                className="h-3.5 w-3.5 shrink-0 text-[#82827c]"
+                                aria-hidden="true"
                               />
                               <span>
                                 <span className="text-[#82827c]">Jadwal Kirim:</span>{' '}
@@ -302,10 +336,9 @@ export default function DashboardPage() {
                             </div>
                             <span className="text-[#dad9d6]">·</span>
                             <div className="flex items-center gap-1.5">
-                              <LocationOnOutlinedIcon
-                                sx={{ fontSize: 15 }}
-                                className="shrink-0 text-[#82827c]"
-                                aria-hidden={true}
+                              <MapPin
+                                className="h-3.5 w-3.5 shrink-0 text-[#82827c]"
+                                aria-hidden="true"
                               />
                               <span>
                                 <span className="text-[#82827c]">Alamat Kirim:</span>{' '}
@@ -346,10 +379,9 @@ export default function DashboardPage() {
                                 'h-9 px-3 text-xs font-bold text-[#21201c] gap-1.5 border border-[#dad9d6] bg-white shadow-xs hover:bg-[#f9f9f8]',
                               )}
                             >
-                              <RestaurantMenuRoundedIcon
-                                sx={{ fontSize: 16 }}
-                                className="text-[#9e1b32]"
-                                aria-hidden={true}
+                              <UtensilsCrossed
+                                className="h-4 w-4 text-[#9e1b32]"
+                                aria-hidden="true"
                               />
                               <span>Hitung Bahan Dapur</span>
                             </Link>
@@ -361,7 +393,7 @@ export default function DashboardPage() {
                               )}
                             >
                               <span>Detail</span>
-                              <ArrowForwardRoundedIcon sx={{ fontSize: 14 }} aria-hidden={true} />
+                              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                             </Link>
                           </div>
                         </div>

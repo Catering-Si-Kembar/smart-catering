@@ -1,10 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import BarChartRoundedIcon from '@mui/icons-material/BarChartRounded';
-import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
-import RestaurantMenuRoundedIcon from '@mui/icons-material/RestaurantMenuRounded';
-import TrendingUpRoundedIcon from '@mui/icons-material/TrendingUpRounded';
+import { BarChart3, Download, TrendingUp, UtensilsCrossed } from 'lucide-react';
 import { formatRupiah } from '@/lib/mock-data';
 import { useAppRole } from '@/components/shell/role-context';
 import { RestrictedNotice } from '@/components/shell/restricted-notice';
@@ -22,6 +19,7 @@ const PERIOD_DATA: Record<
     readonly portions: number;
     readonly positiveSentimentPct: number;
     readonly forecastNextWeek: number;
+    readonly isSynthetic: true;
   }
 > = {
   '7d': {
@@ -30,6 +28,7 @@ const PERIOD_DATA: Record<
     portions: 320,
     positiveSentimentPct: 86,
     forecastNextWeek: 350,
+    isSynthetic: true,
   },
   '30d': {
     label: '30 Hari Terakhir',
@@ -37,6 +36,7 @@ const PERIOD_DATA: Record<
     portions: 1_240,
     positiveSentimentPct: 84,
     forecastNextWeek: 380,
+    isSynthetic: true,
   },
 };
 
@@ -63,8 +63,8 @@ export default function AnalyticsPage() {
             kepuasan pelanggan secara berkala.
           </p>
         </div>
-        <Button type="button" size="lg" onClick={() => setDownloadNotice(true)}>
-          <DownloadRoundedIcon sx={{ fontSize: 20 }} aria-hidden={true} />
+        <Button type="button" size="lg" onClick={() => setDownloadNotice(true)} className="gap-2">
+          <Download className="h-5 w-5" aria-hidden="true" />
           Unduh Laporan PDF
         </Button>
       </div>
@@ -104,7 +104,7 @@ export default function AnalyticsPage() {
                 Estimasi Omzet
               </span>
               <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#fbcc04]/20 text-[#21201c]">
-                <BarChartRoundedIcon sx={{ fontSize: 20 }} aria-hidden={true} />
+                <BarChart3 className="h-5 w-5" aria-hidden="true" />
               </div>
             </div>
             <div className="mt-3">
@@ -123,7 +123,7 @@ export default function AnalyticsPage() {
                 Porsi Terjual
               </span>
               <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#ecfdf5] text-[#166534]">
-                <RestaurantMenuRoundedIcon sx={{ fontSize: 20 }} aria-hidden={true} />
+                <UtensilsCrossed className="h-5 w-5" aria-hidden="true" />
               </div>
             </div>
             <div className="mt-3 flex items-baseline gap-1.5">
@@ -143,7 +143,7 @@ export default function AnalyticsPage() {
                 Prediksi Depan
               </span>
               <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#fdf2f4] text-[#9e1b32]">
-                <TrendingUpRoundedIcon sx={{ fontSize: 20 }} aria-hidden={true} />
+                <TrendingUp className="h-5 w-5 text-[#9e1b32]" aria-hidden="true" />
               </div>
             </div>
             <div className="mt-3 flex items-baseline gap-1.5">
@@ -163,7 +163,7 @@ export default function AnalyticsPage() {
                 Sentimen Positif
               </span>
               <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#f5eff8] text-[#5c3271]">
-                <BarChartRoundedIcon sx={{ fontSize: 20 }} aria-hidden={true} />
+                <BarChart3 className="h-5 w-5" aria-hidden="true" />
               </div>
             </div>
             <div className="mt-3">
@@ -179,11 +179,7 @@ export default function AnalyticsPage() {
       <Card className="border-[#dad9d6]">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg text-slate-950">
-            <BarChartRoundedIcon
-              sx={{ fontSize: 22 }}
-              className="text-[#5c3271]"
-              aria-hidden={true}
-            />
+            <BarChart3 className="h-5 w-5 text-[#5c3271]" aria-hidden="true" />
             Ringkasan Analisis & Rekomendasi Operasional
           </CardTitle>
           <CardDescription className="text-sm text-slate-700">

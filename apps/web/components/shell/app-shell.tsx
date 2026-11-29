@@ -4,32 +4,34 @@ import * as React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import AssignmentOutlinedIcon from '@mui/icons-material/AssignmentOutlined';
-import BarChartRoundedIcon from '@mui/icons-material/BarChartRounded';
-import CalendarTodayRoundedIcon from '@mui/icons-material/CalendarTodayRounded';
-import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
-import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
-import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded';
-import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
-import MenuRoundedIcon from '@mui/icons-material/MenuRounded';
-import NotificationsNoneRoundedIcon from '@mui/icons-material/NotificationsNoneRounded';
-import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
-import RestaurantMenuRoundedIcon from '@mui/icons-material/RestaurantMenuRounded';
-import SupportAgentRoundedIcon from '@mui/icons-material/SupportAgentRounded';
-import WifiOffRoundedIcon from '@mui/icons-material/WifiOffRounded';
-import type { SvgIconProps } from '@mui/material/SvgIcon';
+import {
+  Bell,
+  Calendar,
+  ChevronDown,
+  ChevronRight,
+  ClipboardList,
+  CookingPot,
+  LineChart,
+  LogOut,
+  Menu,
+  MessageSquare,
+  Receipt,
+  WifiOff,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import { getMobileBarItemsForRole, getNavItemsForRole, type NavIconKey } from '@/lib/navigation';
 import { useAppRole } from '@/components/shell/role-context';
 import { cn } from '@/lib/utils';
 
-const ICON_MAP: Record<NavIconKey, React.ComponentType<SvgIconProps>> = {
-  calendar: CalendarTodayRoundedIcon,
-  clipboard: AssignmentOutlinedIcon,
-  utensils: RestaurantMenuRoundedIcon,
-  receipt: ReceiptLongRoundedIcon,
-  bot: SupportAgentRoundedIcon,
-  chart: BarChartRoundedIcon,
-  bell: NotificationsNoneRoundedIcon,
+const ICON_MAP: Record<NavIconKey, LucideIcon> = {
+  calendar: Calendar,
+  clipboard: ClipboardList,
+  utensils: CookingPot,
+  receipt: Receipt,
+  bot: MessageSquare,
+  chart: LineChart,
+  bell: Bell,
 };
 
 export interface AppShellProps {
@@ -44,19 +46,40 @@ export function AppShell({ appName, children }: AppShellProps) {
   const [profileMenuOpen, setProfileMenuOpen] = React.useState(false);
   const profileMenuRef = React.useRef<HTMLDivElement>(null);
 
+  // Close menus when pathname changes
+  const [prevPathname, setPrevPathname] = React.useState(pathname);
+  if (prevPathname !== pathname) {
+    setPrevPathname(pathname);
+    setMobileDrawerOpen(false);
+    setProfileMenuOpen(false);
+  }
+
+  // Handle click outside and Escape key
   React.useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (profileMenuRef.current && !profileMenuRef.current.contains(event.target as Node)) {
         setProfileMenuOpen(false);
       }
     }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setProfileMenuOpen(false);
+        setMobileDrawerOpen(false);
+      }
+    }
+
+    if (profileMenuOpen || mobileDrawerOpen) {
+      document.addEventListener('keydown', handleKeyDown);
+    }
     if (profileMenuOpen) {
       document.addEventListener('mousedown', handleClickOutside);
     }
+
     return () => {
+      document.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [profileMenuOpen]);
+  }, [profileMenuOpen, mobileDrawerOpen]);
 
   const roleNavItems = React.useMemo(() => getNavItemsForRole(role), [role]);
   const mobileBarItems = React.useMemo(() => getMobileBarItemsForRole(role), [role]);
@@ -73,7 +96,7 @@ export function AppShell({ appName, children }: AppShellProps) {
           aria-live="polite"
           className="flex items-center justify-center gap-2 bg-[#b91c1c] px-4 py-2 text-center text-sm font-bold text-white shadow-sm"
         >
-          <WifiOffRoundedIcon sx={{ fontSize: 18 }} className="shrink-0" aria-hidden={true} />
+          <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>Koneksi internet terputus. Sistem tetap berjalan dalam mode offline lokal.</span>
         </div>
       )}
@@ -128,13 +151,12 @@ export function AppShell({ appName, children }: AppShellProps) {
               <span className="hidden sm:inline font-bold">
                 {role === 'ADMIN' ? 'Pengelola (ADMIN)' : 'Staf Dapur'}
               </span>
-              <KeyboardArrowDownRoundedIcon
-                sx={{ fontSize: 18 }}
+              <ChevronDown
                 className={cn(
-                  'text-[#82827c] transition-transform duration-150',
+                  'h-4 w-4 text-[#82827c] transition-transform duration-150',
                   profileMenuOpen && 'rotate-180',
                 )}
-                aria-hidden={true}
+                aria-hidden="true"
               />
             </button>
 
@@ -215,9 +237,9 @@ export function AppShell({ appName, children }: AppShellProps) {
             className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-[#dad9d6] bg-white text-[#21201c] hover:bg-[#f1f0ef] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbcc04] lg:hidden"
           >
             {mobileDrawerOpen ? (
-              <CloseRoundedIcon sx={{ fontSize: 22 }} aria-hidden={true} />
+              <X className="h-5 w-5" aria-hidden="true" />
             ) : (
-              <MenuRoundedIcon sx={{ fontSize: 22 }} aria-hidden={true} />
+              <Menu className="h-5 w-5" aria-hidden="true" />
             )}
           </button>
         </div>
@@ -240,7 +262,9 @@ export function AppShell({ appName, children }: AppShellProps) {
                 {primaryItems.map((item) => {
                   const Icon = ICON_MAP[item.icon];
                   const isActive =
-                    item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
+                    item.href === '/'
+                      ? pathname === '/'
+                      : pathname === item.href || pathname.startsWith(`${item.href}/`);
                   return (
                     <Link
                       key={item.href}
@@ -252,7 +276,7 @@ export function AppShell({ appName, children }: AppShellProps) {
                           : 'text-[#63635e] hover:bg-[#f1f0ef] hover:text-[#21201c]',
                       )}
                     >
-                      <Icon sx={{ fontSize: 20 }} className="shrink-0" aria-hidden={true} />
+                      <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
                       <span>{item.label}</span>
                     </Link>
                   );
@@ -269,7 +293,10 @@ export function AppShell({ appName, children }: AppShellProps) {
                 <nav className="mt-2 space-y-1">
                   {secondaryItems.map((item) => {
                     const Icon = ICON_MAP[item.icon];
-                    const isActive = pathname.startsWith(item.href);
+                    const isActive =
+                      item.href === '/'
+                        ? pathname === '/'
+                        : pathname === item.href || pathname.startsWith(`${item.href}/`);
                     const isAi = item.href === '/chat';
                     return (
                       <Link
@@ -286,7 +313,7 @@ export function AppShell({ appName, children }: AppShellProps) {
                               : 'text-[#63635e] hover:bg-[#f1f0ef] hover:text-[#21201c]',
                         )}
                       >
-                        <Icon sx={{ fontSize: 20 }} className="shrink-0" aria-hidden={true} />
+                        <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
                         <span>{item.label}</span>
                       </Link>
                     );
@@ -303,7 +330,7 @@ export function AppShell({ appName, children }: AppShellProps) {
               href="/login"
               className="flex min-h-[40px] w-full items-center gap-2.5 rounded-lg border border-[#dad9d6] bg-white px-3 py-2 text-xs font-bold text-[#b91c1c] transition hover:bg-[#fdf2f4] hover:border-[#b91c1c]/30 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b91c1c]"
             >
-              <LogoutRoundedIcon sx={{ fontSize: 18 }} aria-hidden={true} />
+              <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Keluar Akun</span>
             </Link>
           </div>
@@ -328,7 +355,7 @@ export function AppShell({ appName, children }: AppShellProps) {
                   className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-slate-600 hover:bg-slate-100"
                   aria-label="Tutup panel navigasi"
                 >
-                  <CloseRoundedIcon sx={{ fontSize: 24 }} aria-hidden={true} />
+                  <X className="h-6 w-6" aria-hidden="true" />
                 </button>
               </div>
 
@@ -341,7 +368,9 @@ export function AppShell({ appName, children }: AppShellProps) {
                     {primaryItems.map((item) => {
                       const Icon = ICON_MAP[item.icon];
                       const isActive =
-                        item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
+                        item.href === '/'
+                          ? pathname === '/'
+                          : pathname === item.href || pathname.startsWith(`${item.href}/`);
                       return (
                         <Link
                           key={item.href}
@@ -355,14 +384,10 @@ export function AppShell({ appName, children }: AppShellProps) {
                           )}
                         >
                           <div className="flex items-center gap-3">
-                            <Icon sx={{ fontSize: 20 }} className="shrink-0" aria-hidden={true} />
+                            <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
                             <span>{item.label}</span>
                           </div>
-                          <ChevronRightRoundedIcon
-                            sx={{ fontSize: 20 }}
-                            className="opacity-70"
-                            aria-hidden={true}
-                          />
+                          <ChevronRight className="h-5 w-5 opacity-70" aria-hidden="true" />
                         </Link>
                       );
                     })}
@@ -377,7 +402,10 @@ export function AppShell({ appName, children }: AppShellProps) {
                     <nav className="space-y-1">
                       {secondaryItems.map((item) => {
                         const Icon = ICON_MAP[item.icon];
-                        const isActive = pathname.startsWith(item.href);
+                        const isActive =
+                          item.href === '/'
+                            ? pathname === '/'
+                            : pathname === item.href || pathname.startsWith(`${item.href}/`);
                         const isAi = item.href === '/chat';
                         return (
                           <Link
@@ -396,14 +424,10 @@ export function AppShell({ appName, children }: AppShellProps) {
                             )}
                           >
                             <div className="flex items-center gap-3">
-                              <Icon sx={{ fontSize: 20 }} className="shrink-0" aria-hidden={true} />
+                              <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
                               <span>{item.label}</span>
                             </div>
-                            <ChevronRightRoundedIcon
-                              sx={{ fontSize: 20 }}
-                              className="opacity-70"
-                              aria-hidden={true}
-                            />
+                            <ChevronRight className="h-5 w-5 opacity-70" aria-hidden="true" />
                           </Link>
                         );
                       })}
@@ -417,11 +441,7 @@ export function AppShell({ appName, children }: AppShellProps) {
                     onClick={() => setMobileDrawerOpen(false)}
                     className="flex min-h-[44px] items-center gap-3 rounded-lg px-3 py-2 text-base font-semibold text-[#b91c1c] hover:bg-[#fdf2f4]"
                   >
-                    <LogoutRoundedIcon
-                      sx={{ fontSize: 20 }}
-                      className="shrink-0"
-                      aria-hidden={true}
-                    />
+                    <LogOut className="h-5 w-5 shrink-0" aria-hidden="true" />
                     <span>Keluar Akun</span>
                   </Link>
                 </div>
@@ -448,7 +468,10 @@ export function AppShell({ appName, children }: AppShellProps) {
         <div className="grid h-full w-full auto-cols-fr grid-flow-col">
           {mobileBarItems.map((item) => {
             const Icon = ICON_MAP[item.icon];
-            const isActive = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
+            const isActive =
+              item.href === '/'
+                ? pathname === '/'
+                : pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (
               <Link
                 key={item.href}
@@ -460,7 +483,7 @@ export function AppShell({ appName, children }: AppShellProps) {
                     : 'font-medium text-[#63635e] hover:text-[#21201c]',
                 )}
               >
-                <Icon sx={{ fontSize: 22 }} className="shrink-0" aria-hidden={true} />
+                <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
                 <span className="text-[11px] leading-none">{item.shortLabel}</span>
               </Link>
             );
