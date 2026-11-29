@@ -18,6 +18,7 @@ export default defineConfig({
         'scripts/service-environment.mjs',
         'scripts/check-secrets-hygiene.mjs',
         'scripts/check-vps-compose.mjs',
+        'scripts/check-vercel-deploy.mjs',
       ],
       exclude: ['apps/api/src/**/*.test.ts', 'apps/web/lib/**/*.test.ts'],
       reporter: ['text', 'lcov', 'html'],
