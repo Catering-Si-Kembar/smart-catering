@@ -30,10 +30,7 @@ function MenuCalculatorContent() {
   const [portionsInput, setPortionsInput] = useState(() => String(portions));
 
   const [prevParams, setPrevParams] = useState({ menuIdParam, portionsParam });
-  if (
-    prevParams.menuIdParam !== menuIdParam ||
-    prevParams.portionsParam !== portionsParam
-  ) {
+  if (prevParams.menuIdParam !== menuIdParam || prevParams.portionsParam !== portionsParam) {
     setPrevParams({ menuIdParam, portionsParam });
     if (menuIdParam && MOCK_MENUS.some((item) => item.id === menuIdParam)) {
       setSelectedMenuId(menuIdParam);
