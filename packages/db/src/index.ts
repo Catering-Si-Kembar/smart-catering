@@ -1,2 +1,3 @@
 export { getDb, resolveDatabaseUrl } from './client.js';
-export { PrismaClient } from './generated/prisma/client.js';
+export { hashPassword, verifyPassword } from './password.js';
+export * from './generated/prisma/client.js';

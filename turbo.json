@@ -76,7 +76,7 @@
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.env"]
     },
     "@smart-catering/db#typecheck": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["build"],
       "passThroughEnv": ["DATABASE_URL"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.env"]
     },

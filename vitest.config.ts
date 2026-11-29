@@ -7,6 +7,7 @@ export default defineConfig({
       'apps/api/src/**/*.test.ts',
       'apps/worker/src/**/*.test.ts',
       'apps/web/lib/**/*.test.ts',
+      'packages/db/src/**/*.test.ts',
       'scripts/**/*.test.mjs',
     ],
     coverage: {

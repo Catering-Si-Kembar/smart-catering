@@ -31,6 +31,7 @@
     "format:check": "prettier --check . && npm run format:check --workspace=@smart-catering/ai-service",
     "db:generate": "npm run db:generate --workspace=@smart-catering/db",
     "db:validate": "npm run db:validate --workspace=@smart-catering/db",
+    "db:seed": "npm run db:seed --workspace=@smart-catering/db",
     "infra:up": "docker compose --env-file .env -f infra/docker/compose.dev.yaml up -d",
     "infra:down": "docker compose --env-file .env -f infra/docker/compose.dev.yaml --profile waha down",
     "infra:config": "docker compose --env-file .env -f infra/docker/compose.dev.yaml config --quiet",

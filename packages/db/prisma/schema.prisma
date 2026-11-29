@@ -1,5 +1,4 @@
-// Smart Catering Phase 0 — Prisma 7 foundation schema.
-// Business domain models will be added in subsequent phases.
+// Smart Catering Database Schema — PostgreSQL 17 with Prisma 7
 // Vector storage uses ChromaDB; no pgvector extension is enabled here.
 
 generator client {
@@ -12,4 +11,269 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+// -----------------------------------------------------------------------------
+// Enums
+// -----------------------------------------------------------------------------
+
+enum Role {
+  ADMIN
+  STAFF
+}
+
+enum OrderStatus {
+  DRAFT
+  CONFIRMED
+  IN_PREPARATION
+  READY
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PARTIALLY_PAID
+  PAID
+}
+
+enum PaymentType {
+  DOWN_PAYMENT
+  FINAL_PAYMENT
+}
+
+// -----------------------------------------------------------------------------
+// Core Domain Models
+// -----------------------------------------------------------------------------
+
+model User {
+  id             String   @id @default(cuid())
+  username       String   @unique
+  passwordHash   String
+  name           String
+  role           Role     @default(STAFF)
+  whatsappNumber String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@map("users")
+}
+
+model Customer {
+  id        String   @id @default(cuid())
+  name      String
+  phone     String?
+  address   String?
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orders Order[]
+
+  @@map("customers")
+}
+
+model Menu {
+  id          String   @id @default(cuid())
+  name        String
+  category    String // 'Nasi Box' | 'Prasmanan' | 'Snack Box'
+  price       Int // Rupiah integer to avoid floating-point errors
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  recipeItems RecipeItem[]
+  orderItems  OrderItem[]
+
+  @@map("menus")
+}
+
+model Ingredient {
+  id               String   @id @default(cuid())
+  name             String   @unique
+  baseUnit         String // 'gram' | 'ml' | 'butir' | 'lembar'
+  shoppingUnit     String? // 'kg' | 'liter' | 'pack'
+  conversionFactor Int? // e.g. 1000 (1000 gram = 1 kg)
+  notes            String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  recipeItems RecipeItem[]
+
+  @@map("ingredients")
+}
+
+model RecipeItem {
+  id                 String   @id @default(cuid())
+  menuId             String
+  ingredientId       String
+  quantityPerPortion Decimal  @db.Decimal(10, 2)
+  notes              String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  menu       Menu       @relation(fields: [menuId], references: [id], onDelete: Cascade)
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+
+  @@unique([menuId, ingredientId])
+  @@index([menuId])
+  @@index([ingredientId])
+  @@map("recipe_items")
+}
+
+model Order {
+  id              String      @id @default(cuid())
+  orderNumber     String      @unique
+  customerId      String?
+  customerName    String
+  eventDate       DateTime
+  eventTime       String
+  deliveryAddress String
+  notes           String?
+  status          OrderStatus @default(DRAFT)
+  totalAmount     Int
+  isSynthetic     Boolean     @default(false)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  customer Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  items    OrderItem[]
+  invoice  Invoice?
+
+  @@index([eventDate])
+  @@index([status])
+  @@index([isSynthetic])
+  @@map("orders")
+}
+
+model OrderItem {
+  id        String   @id @default(cuid())
+  orderId   String
+  menuId    String
+  menuName  String
+  unitPrice Int
+  portion   Int
+  subtotal  Int
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menu  Menu  @relation(fields: [menuId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([menuId])
+  @@map("order_items")
+}
+
+model Invoice {
+  id              String        @id @default(cuid())
+  invoiceNumber   String        @unique
+  orderId         String        @unique
+  totalAmount     Int
+  minDpPercentage Decimal       @default(0.60) @db.Decimal(5, 2)
+  minDpAmount     Int
+  paidAmount      Int           @default(0)
+  paymentStatus   PaymentStatus @default(UNPAID)
+  issuedAt        DateTime      @default(now())
+  dueDate         DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  order    Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  payments Payment[]
+
+  @@index([paymentStatus])
+  @@map("invoices")
+}
+
+model Payment {
+  id          String      @id @default(cuid())
+  invoiceId   String
+  paymentType PaymentType
+  amount      Int
+  method      String // 'TRANSFER_BCA', 'CASH', 'QRIS', etc.
+  paidAt      DateTime    @default(now())
+  notes       String?
+  receiptUrl  String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@map("payments")
+}
+
+model ChatSession {
+  id             String   @id @default(cuid())
+  channel        String   @default("WEB") // 'WEB' | 'WHATSAPP'
+  userId         String?
+  whatsappNumber String?
+  title          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  logs ChatLog[]
+
+  @@index([userId])
+  @@index([whatsappNumber])
+  @@map("chat_sessions")
+}
+
+model ChatLog {
+  id          String   @id @default(cuid())
+  sessionId   String
+  sender      String // 'USER' | 'ASSISTANT' | 'SYSTEM'
+  message     String
+  reply       String?
+  isRelevant  Boolean?
+  toolsCalled Json?
+  sourcesJson Json?
+  latencyMs   Int?
+  isFallback  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@map("chat_logs")
+}
+
+model NotificationLog {
+  id             String    @id @default(cuid())
+  idempotencyKey String    @unique
+  type           String // 'H_MINUS_1' | 'DP_REMINDER' | 'SHOPPING_LIST' | 'GENERAL'
+  channel        String // 'WHATSAPP' | 'IN_APP' | 'EMAIL'
+  recipient      String
+  title          String
+  message        String
+  status         String    @default("PENDING") // 'PENDING' | 'SENT' | 'FAILED'
+  retryCount     Int       @default(0)
+  lastError      String?
+  sentAt         DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([status])
+  @@index([type])
+  @@map("notification_logs")
+}
+
+model Feedback {
+  id           String   @id @default(cuid())
+  orderId      String?
+  customerName String
+  rating       Int? // 1 to 5
+  comment      String
+  sentiment    String? // 'positive' | 'negative'
+  isSynthetic  Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([sentiment])
+  @@index([isSynthetic])
+  @@map("feedbacks")
 }
