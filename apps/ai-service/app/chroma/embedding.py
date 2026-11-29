@@ -4,9 +4,16 @@ import hashlib
 import math
 import re
 from collections.abc import Sequence
-from typing import Final
+from typing import Final, Protocol
 
 DEFAULT_EMBEDDING_DIM: Final[int] = 384
+
+
+class EmbeddingFunction(Protocol):
+    """Protocol for pluggable text embedding providers (offline CI or semantic production)."""
+
+    def __call__(self, input: Sequence[str]) -> list[list[float]]: ...
+
 
 CATERING_SYNONYM_MAP: Final[dict[str, tuple[str, ...]]] = {
     "dp": ("uang", "muka", "down", "payment", "dp"),

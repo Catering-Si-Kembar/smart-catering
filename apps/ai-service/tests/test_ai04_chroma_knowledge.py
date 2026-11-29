@@ -7,13 +7,14 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from app.chroma.chunker import load_and_chunk_knowledge_dir
+from app.chroma.chunker import chunk_markdown_body, load_and_chunk_knowledge_dir
 from app.chroma.client import (
     ChromaCollectionNotFoundError,
     ChromaHttpVectorStoreAdapter,
     ChromaKnowledgeService,
     ChromaUnavailableError,
     InMemoryVectorStoreAdapter,
+    resolve_default_knowledge_dir,
 )
 from app.chroma.ingest import DEFAULT_EVAL_SAMPLES, evaluate_knowledge_base_hit_at_3
 from app.main import create_app
@@ -124,14 +125,17 @@ def test_unverified_draft_documents_are_excluded_from_production_queries(
     assert all(hit.metadata.source != "draft_promo.md" for hit in hits)
 
 
-@pytest.mark.asyncio
+@pytest.mark.anyio
 async def test_hit_at_3_evaluation_and_no_source_threshold_rejection() -> None:
     service = _build_in_memory_service()
     service.ingest_directory(KNOWLEDGE_DIR)
 
+    assert all(sample.category is None for sample in DEFAULT_EVAL_SAMPLES)
     eval_result = evaluate_knowledge_base_hit_at_3(service)
+    assert eval_result.unfiltered is True
     assert eval_result.total_positive_queries >= 12
     assert eval_result.hit_rate_at_3 >= 0.85
+    assert eval_result.chunk_hit_rate_at_3 >= 0.85
     assert eval_result.metadata_complete_ratio == 1.0
     assert eval_result.total_negative_queries >= 4
     assert eval_result.negative_rejection_rate == 1.0
@@ -304,7 +308,7 @@ def test_in_memory_adapter_raises_not_found_before_ingest() -> None:
         adapter.query("menu ayam bakar", top_k=3)
 
 
-@pytest.mark.asyncio
+@pytest.mark.anyio
 async def test_create_app_shares_singleton_chroma_service_with_rag_service() -> None:
     service = _build_in_memory_service()
     app = create_app(env={"APP_ENV": "test"}, chroma_service=service)
@@ -337,7 +341,7 @@ async def test_create_app_shares_singleton_chroma_service_with_rag_service() -> 
     assert any(src.source == "payment_policy.md" and src.is_verified for src in outcome.sources)
 
 
-@pytest.mark.asyncio
+@pytest.mark.anyio
 async def test_chroma_service_search_maps_unavailable_to_rag_upstream_error() -> None:
     class _DownAdapter:
         def collection_exists(self) -> bool:
@@ -365,3 +369,174 @@ async def test_chroma_service_search_maps_unavailable_to_rag_upstream_error() ->
     )
     with pytest.raises(RagUpstreamError):
         await service.search("menu nasi box")
+
+
+def test_chroma_router_redacts_internal_exception_details_and_validates_relative_root(
+    tmp_path: Path,
+) -> None:
+    class _LeakyAdapter:
+        def collection_exists(self) -> bool:
+            raise ChromaUnavailableError("dial tcp 10.0.0.42:8000 internal-secret-host refused")
+
+        def count(self) -> int:
+            raise ChromaUnavailableError("dial tcp 10.0.0.42:8000 internal-secret-host refused")
+
+        def upsert_chunks(self, chunks: Any) -> int:
+            raise ChromaUnavailableError("dial tcp 10.0.0.42:8000 internal-secret-host refused")
+
+        def query(
+            self,
+            query_text: str,
+            *,
+            top_k: int = 3,
+            category: str | None = None,
+            max_distance: float = 0.65,
+        ) -> Any:
+            raise ChromaUnavailableError("dial tcp 10.0.0.42:8000 internal-secret-host refused")
+
+    allowed_root = tmp_path / "kb_root"
+    allowed_root.mkdir()
+    service = ChromaKnowledgeService(
+        adapter=_LeakyAdapter(),  # type: ignore[arg-type]
+        default_knowledge_dir=allowed_root,
+    )
+    client = TestClient(create_app(env={"APP_ENV": "test"}, chroma_service=service))
+
+    # 503 redacts internal host/IP details
+    res_503 = client.post("/api/v1/chroma/query", json={"query": "menu nasi box"})
+    assert res_503.status_code == 503
+    assert "10.0.0.42" not in res_503.json()["detail"]
+    assert "internal-secret-host" not in res_503.json()["detail"]
+
+    # 422 on nonexistent relative subdir resolves against allowed_root and redacts filesystem path
+    res_422 = client.post(
+        "/api/v1/chroma/ingest",
+        json={"knowledge_dir": "missing_subdir"},
+    )
+    assert res_422.status_code == 422
+    assert str(allowed_root) not in res_422.json()["detail"]
+
+    # 404 redacts internal collection exception text
+    empty_service = ChromaKnowledgeService(
+        adapter=InMemoryVectorStoreAdapter(collection_name="secret_internal_coll"),
+        default_knowledge_dir=allowed_root,
+    )
+    client_404 = TestClient(create_app(env={"APP_ENV": "test"}, chroma_service=empty_service))
+    res_404 = client_404.post("/api/v1/chroma/query", json={"query": "menu nasi box"})
+    assert res_404.status_code == 404
+    assert "secret_internal_coll" not in res_404.json()["detail"]
+
+    # Valid relative subdir inside allowed_root resolves cleanly
+    sub = allowed_root / "v1"
+    sub.mkdir()
+    assert service.resolve_knowledge_dir("v1") == sub.resolve()
+    assert service.resolve_knowledge_dir(".") == allowed_root.resolve()
+    with pytest.raises(ValueError):
+        service.resolve_knowledge_dir("../escape")
+
+
+def test_chroma_http_adapter_passes_timeout_and_resets_collection_cache_on_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured_settings: list[dict[str, Any]] = []
+    captured_client_kwargs: list[dict[str, Any]] = []
+    collection_fetches = 0
+
+    class _FakeSettings:
+        model_fields = {
+            "anonymized_telemetry": None,
+            "chroma_query_request_timeout_seconds": None,
+            "chroma_sysdb_request_timeout_seconds": None,
+        }
+
+        def __init__(self, **kwargs: Any) -> None:
+            captured_settings.append(kwargs)
+
+    class _FlakyCollection:
+        def __init__(self, should_fail: bool) -> None:
+            self._should_fail = should_fail
+
+        def query(self, **kwargs: Any) -> dict[str, Any]:
+            if self._should_fail:
+                raise RuntimeError("stale collection handle")
+            return {"ids": [[]], "documents": [[]], "metadatas": [[]], "distances": [[]]}
+
+    class _FakeHttpClient:
+        def __init__(self, **kwargs: Any) -> None:
+            captured_client_kwargs.append(kwargs)
+
+        def get_collection(self, *, name: str) -> _FlakyCollection:
+            nonlocal collection_fetches
+            collection_fetches += 1
+            return _FlakyCollection(should_fail=(collection_fetches == 1))
+
+    class _FakeConfigMod:
+        Settings = _FakeSettings
+
+    class _FakeChromadbMod:
+        config = _FakeConfigMod
+        HttpClient = _FakeHttpClient
+
+    monkeypatch.setattr("importlib.import_module", lambda name: _FakeChromadbMod)
+
+    adapter = ChromaHttpVectorStoreAdapter(
+        chroma_url="http://chroma:8000",
+        collection_name="catering_knowledge",
+        timeout_seconds=12.5,
+    )
+
+    # First query fails -> raises ChromaUnavailableError AND resets cached _collection
+    with pytest.raises(ChromaUnavailableError):
+        adapter.query("minimal DP pembayaran")
+    assert adapter._collection is None
+    assert captured_settings[0]["chroma_query_request_timeout_seconds"] == 12.5
+    assert captured_settings[0]["chroma_sysdb_request_timeout_seconds"] == 12.5
+    assert "settings" in captured_client_kwargs[0]
+
+    # Second query re-fetches fresh collection handle and succeeds
+    hits = adapter.query("minimal DP pembayaran")
+    assert hits == []
+    assert collection_fetches == 2
+
+
+def test_chunk_markdown_body_respects_min_chars_and_default_knowledge_dir_resolution() -> None:
+    body = "## A\nPendek sekali.\n\n## B\nBagian kedua yang juga cukup pendek untuk digabung."
+    merged = chunk_markdown_body(body, min_chars=120)
+    assert len(merged) == 1
+
+    split_small = chunk_markdown_body(body, min_chars=10)
+    assert len(split_small) == 2
+
+    resolved = resolve_default_knowledge_dir()
+    assert resolved.is_dir()
+    assert (resolved / "menus.md").is_file()
+
+
+def test_ingest_idempotent_flag_detects_non_idempotent_duplicate_growth() -> None:
+    class _DuplicatingAdapter:
+        collection_name = "dup_test"
+
+        def __init__(self) -> None:
+            self._total = 0
+
+        def collection_exists(self) -> bool:
+            return self._total > 0
+
+        def count(self) -> int:
+            return self._total
+
+        def upsert_chunks(self, chunks: Any) -> int:
+            self._total += len(chunks)
+            return len(chunks)
+
+        def query(self, query_text: str, **kwargs: Any) -> list[Any]:
+            return []
+
+    service = ChromaKnowledgeService(
+        adapter=_DuplicatingAdapter(),  # type: ignore[arg-type]
+        default_knowledge_dir=KNOWLEDGE_DIR,
+    )
+    first = service.ingest_directory(KNOWLEDGE_DIR)
+    second = service.ingest_directory(KNOWLEDGE_DIR)
+    assert first.idempotent is True
+    assert second.idempotent is False

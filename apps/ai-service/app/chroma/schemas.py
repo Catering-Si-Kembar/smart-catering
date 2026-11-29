@@ -57,7 +57,7 @@ class ChromaIngestSummary:
 
 @dataclass(frozen=True, slots=True)
 class HitAt3EvalReport:
-    """Comprehensive evaluation metrics for Hit@3 and negative rejection."""
+    """Comprehensive evaluation metrics for unfiltered Hit@3 and negative rejection."""
 
     total_positive_queries: int
     hits_at_3: int
@@ -66,4 +66,7 @@ class HitAt3EvalReport:
     total_negative_queries: int
     negative_rejected: int
     negative_rejection_rate: float
+    chunk_hits_at_3: int = 0
+    chunk_hit_rate_at_3: float = 0.0
+    unfiltered: bool = True
     details: list[dict[str, Any]] = field(default_factory=list)

@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 from app.chroma.chunker import load_and_chunk_knowledge_dir
 from app.chroma.embedding import (
     DEFAULT_EMBEDDING_DIM,
+    EmbeddingFunction,
     LocalHashEmbeddingFunction,
     cosine_distance,
 )
@@ -51,10 +52,10 @@ class InMemoryVectorStoreAdapter:
     def __init__(
         self,
         collection_name: str = "catering_knowledge",
-        embedding_function: LocalHashEmbeddingFunction | None = None,
+        embedding_function: EmbeddingFunction | None = None,
     ) -> None:
         self.collection_name = collection_name
-        self.embedding_function = (
+        self.embedding_function: EmbeddingFunction = (
             embedding_function if embedding_function is not None else LocalHashEmbeddingFunction()
         )
         self._chunks: dict[str, KnowledgeChunkRecord] = {}
@@ -116,17 +117,26 @@ class InMemoryVectorStoreAdapter:
 
 
 class ChromaHttpVectorStoreAdapter:
-    """HTTP client vector store adapter connecting to remote/local ChromaDB with lazy import."""
+    """HTTP client vector store adapter connecting to remote/local ChromaDB with lazy import.
+
+    Uses ``LocalHashEmbeddingFunction`` by default for deterministic offline CI/testing,
+    and accepts any pluggable ``EmbeddingFunction`` implementation (e.g. multilingual
+    semantic embedding model or API provider configured for M2/M3 production deployment).
+    """
 
     def __init__(
         self,
         chroma_url: str,
         collection_name: str = "catering_knowledge",
-        embedding_function: LocalHashEmbeddingFunction | None = None,
+        embedding_function: EmbeddingFunction | None = None,
+        timeout_seconds: float = 15.0,
     ) -> None:
+        if timeout_seconds <= 0:
+            raise ValueError(f"timeout_seconds must be positive, got {timeout_seconds}")
         self.chroma_url = chroma_url
         self.collection_name = collection_name
-        self.embedding_function = (
+        self.timeout_seconds = float(timeout_seconds)
+        self.embedding_function: EmbeddingFunction = (
             embedding_function
             if embedding_function is not None
             else LocalHashEmbeddingFunction(dim=DEFAULT_EMBEDDING_DIM)
@@ -143,6 +153,31 @@ class ChromaHttpVectorStoreAdapter:
         self._client: Any = None
         self._collection: Any = None
 
+    def _build_chroma_settings(self, chromadb_module: Any) -> Any | None:
+        config_mod = getattr(chromadb_module, "config", None)
+        settings_cls = getattr(config_mod, "Settings", None)
+        if settings_cls is None or not callable(settings_cls):
+            return None
+
+        desired: dict[str, Any] = {
+            "anonymized_telemetry": False,
+            "chroma_query_request_timeout_seconds": self.timeout_seconds,
+            "chroma_sysdb_request_timeout_seconds": self.timeout_seconds,
+        }
+        model_fields = getattr(settings_cls, "model_fields", None)
+        if isinstance(model_fields, dict):
+            kwargs = {k: v for k, v in desired.items() if k in model_fields}
+        else:
+            kwargs = desired
+
+        try:
+            return settings_cls(**kwargs)
+        except Exception:
+            try:
+                return settings_cls(anonymized_telemetry=False)
+            except Exception:
+                return None
+
     def _get_client(self) -> Any:
         if self._client is not None:
             return self._client
@@ -154,13 +189,19 @@ class ChromaHttpVectorStoreAdapter:
             ) from exc
 
         try:
-            self._client = chromadb.HttpClient(
-                host=self.host,
-                port=self.port,
-                ssl=self.ssl_enabled,
-            )
+            client_kwargs: dict[str, Any] = {
+                "host": self.host,
+                "port": self.port,
+                "ssl": self.ssl_enabled,
+            }
+            chroma_settings = self._build_chroma_settings(chromadb)
+            if chroma_settings is not None:
+                client_kwargs["settings"] = chroma_settings
+            self._client = chromadb.HttpClient(**client_kwargs)
             return self._client
         except Exception as exc:
+            self._client = None
+            self._collection = None
             raise ChromaUnavailableError(
                 f"Failed to connect to ChromaDB at {self.host}:{self.port}: {exc}"
             ) from exc
@@ -180,6 +221,7 @@ class ChromaHttpVectorStoreAdapter:
                 self._collection = client.get_collection(name=self.collection_name)
             return self._collection
         except Exception as exc:
+            self._collection = None
             err_name = type(exc).__name__
             if "InvalidCollection" in err_name or "NotFoundError" in err_name:
                 raise ChromaCollectionNotFoundError(
@@ -193,6 +235,7 @@ class ChromaHttpVectorStoreAdapter:
             collections = client.list_collections()
             return any(c.name == self.collection_name for c in collections)
         except Exception as exc:
+            self._collection = None
             raise ChromaUnavailableError(f"Failed to list collections: {exc}") from exc
 
     def count(self) -> int:
@@ -200,6 +243,7 @@ class ChromaHttpVectorStoreAdapter:
         try:
             return int(col.count())
         except Exception as exc:
+            self._collection = None
             raise ChromaUnavailableError(f"Failed to count collection items: {exc}") from exc
 
     def upsert_chunks(self, chunks: Sequence[KnowledgeChunkRecord]) -> int:
@@ -230,6 +274,7 @@ class ChromaHttpVectorStoreAdapter:
             )
             return len(chunks)
         except Exception as exc:
+            self._collection = None
             raise ChromaUnavailableError(f"ChromaDB upsert failed: {exc}") from exc
 
     def query(
@@ -294,8 +339,10 @@ class ChromaHttpVectorStoreAdapter:
 
             return hits
         except ChromaCollectionNotFoundError:
+            self._collection = None
             raise
         except Exception as exc:
+            self._collection = None
             raise ChromaUnavailableError(f"ChromaDB query execution failed: {exc}") from exc
 
 
@@ -317,23 +364,41 @@ class ChromaKnowledgeService:
     def adapter(self) -> VectorStoreAdapter:
         return self._adapter
 
+    def resolve_knowledge_dir(self, relative_dir: str | None = None) -> Path:
+        """Resolve an optional relative directory strictly within default_knowledge_dir."""
+        allowed_root = self.default_knowledge_dir.resolve()
+        if relative_dir is None:
+            return allowed_root
+        trimmed = relative_dir.strip()
+        if not trimmed:
+            return allowed_root
+        if ".." in trimmed or trimmed.startswith(("/", "\\")) or ":" in trimmed:
+            raise ValueError("Path traversal or absolute directory path is not permitted.")
+
+        candidate = (allowed_root / trimmed).resolve()
+        if not candidate.is_relative_to(allowed_root):
+            raise ValueError("Requested knowledge directory escapes the allowed root.")
+        return candidate
+
     def ingest_directory(self, knowledge_dir: Path | None = None) -> ChromaIngestSummary:
         target_dir = knowledge_dir if knowledge_dir is not None else self.default_knowledge_dir
         if not target_dir.exists() or not target_dir.is_dir():
             raise FileNotFoundError(f"Knowledge directory not found: {target_dir}")
 
+        count_before = self._adapter.count() if self._adapter.collection_exists() else 0
         chunks = load_and_chunk_knowledge_dir(target_dir)
         files_processed = len({chunk.metadata.source for chunk in chunks})
         upserted = self._adapter.upsert_chunks(chunks)
         total = self._adapter.count()
         coll_name = getattr(self._adapter, "collection_name", "catering_knowledge")
+        is_idempotent = (total == upserted) if count_before == 0 else (total == count_before)
 
         return ChromaIngestSummary(
             collection_name=coll_name,
             files_processed=files_processed,
             chunks_upserted=upserted,
             total_chunks=total,
-            idempotent=True,
+            idempotent=is_idempotent,
         )
 
     def query(
@@ -394,13 +459,30 @@ class ChromaKnowledgeService:
         ]
 
 
+def resolve_default_knowledge_dir() -> Path:
+    """Locate curated data/knowledge directory in both monorepo and Docker container layouts."""
+    current = Path(__file__).resolve()
+    for parent in current.parents:
+        candidate = parent / "data" / "knowledge"
+        if candidate.is_dir():
+            return candidate
+    parents = current.parents
+    fallback_root = parents[min(4, len(parents) - 1)]
+    return fallback_root / "data" / "knowledge"
+
+
 def build_default_chroma_service(settings: AppSettings) -> ChromaKnowledgeService:
-    """Factory creating production ChromaKnowledgeService using AppSettings configuration."""
-    repo_root = Path(__file__).resolve().parents[4]
-    default_dir = repo_root / "data" / "knowledge"
+    """Factory creating production ChromaKnowledgeService using AppSettings configuration.
+
+    Currently defaults to deterministic ``LocalHashEmbeddingFunction`` until the team
+    confirms the production semantic embedding provider (local multilingual vs API via
+    ``EMBEDDING_MODEL``) during M2/M3 integration (see Issue #19).
+    """
+    default_dir = resolve_default_knowledge_dir()
     adapter = ChromaHttpVectorStoreAdapter(
         chroma_url=settings.chroma_url,
         collection_name=settings.chroma_collection_name,
+        timeout_seconds=settings.rag_timeout_seconds,
     )
     return ChromaKnowledgeService(
         adapter=adapter,

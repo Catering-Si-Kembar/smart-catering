@@ -24,8 +24,8 @@ Seluruh staf dapur dan bagian pengemasan wajib mengenakan masker, penutup rambut
 
 ## SOP Pengantaran dan Serah Terima di Lokasi Acara
 
-Tim logistik pengantaran wajib tiba di lokasi alamat pengantaran pelanggan minimal 60 menit sebelum jadwal waktu konsumsi dimulai. Petugas kurir wajib melakukan pengecekan ulang jumlah box bersama pihak panitia penerima di lokasi acara, meminta tanda tangan berita acara serah terima pesanan, dan memastikan seluruh kemasan makanan diterima dalam kondisi utuh, rapi, hangat, serta bebas tumpah.
+Tim logistik pengantaran wajib tiba di lokasi alamat pelanggan minimal 60 menit sebelum jadwal konsumsi dimulai [Menunggu Konfirmasi PIC]. Petugas kurir wajib mengecek ulang jumlah box bersama panitia penerima, meminta tanda tangan berita acara serah terima pesanan, dan memastikan kemasan makanan diterima dalam kondisi utuh, rapi, hangat, serta bebas tumpah.
 
 ## SOP Penanganan Keluhan Keterlambatan dan Solusi Pelanggan
 
-Apabila terjadi kendala lalu lintas darurat yang berpotensi menyebabkan keterlambatan tiba di lokasi pengantaran lebih dari 15 menit, tim logistik wajib segera memberi kabar kepada admin dan panitia pelanggan. Jika terdapat keluhan kekurangan menu atau kesalahan varian paket, staf operasional wajib merespons dalam waktu 15 menit dan memberikan solusi penggantian hidangan kilat atau kompensasi diskon.
+Apabila terjadi kendala lalu lintas darurat yang berpotensi menyebabkan keterlambatan tiba lebih dari 15 menit, tim logistik wajib segera memberi kabar kepada admin dan pelanggan [Menunggu Konfirmasi PIC]. Jika terdapat keluhan kekurangan menu atau kesalahan varian paket, staf operasional merespons dalam 15 menit untuk solusi penggantian hidangan atau kompensasi diskon [Menunggu Konfirmasi PIC].

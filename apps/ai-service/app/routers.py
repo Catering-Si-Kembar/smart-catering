@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import hmac
-from pathlib import Path
+import logging
 
 from fastapi import APIRouter, Depends, Request, Response
 
@@ -45,6 +46,8 @@ from app.ml.sentiment.inference import (
 from app.rag.service import AgenticRagService, build_default_rag_service
 from app.responses import create_success_response
 from app.schemas import HealthData, HealthResponse
+
+logger = logging.getLogger(__name__)
 
 
 def verify_internal_token(request: Request) -> None:
@@ -325,20 +328,23 @@ async def post_chroma_query(
     service: ChromaKnowledgeService = Depends(get_chroma_service),  # noqa: B008
 ) -> Response:
     try:
-        hits = service.query(
+        hits = await asyncio.to_thread(
+            service.query,
             payload.query,
             top_k=payload.top_k,
             category=payload.category,
         )
     except ChromaCollectionNotFoundError as exc:
+        logger.warning("chroma_collection_not_found request_id=%s", get_request_id(request))
         raise AppProblemError(
             status_code=404,
-            detail=f"Knowledge collection not found. Please run ingest first: {exc}",
+            detail="Knowledge collection not found. Please run ingest first.",
         ) from exc
     except ChromaUnavailableError as exc:
+        logger.warning("chroma_query_unavailable request_id=%s", get_request_id(request))
         raise AppProblemError(
             status_code=503,
-            detail=f"ChromaDB vector store is currently unavailable: {exc}",
+            detail="ChromaDB vector store is currently unavailable.",
         ) from exc
 
     results = [
@@ -381,17 +387,19 @@ async def post_chroma_ingest(
     service: ChromaKnowledgeService = Depends(get_chroma_service),  # noqa: B008
 ) -> Response:
     try:
-        target_dir = Path(payload.knowledge_dir) if payload.knowledge_dir else None
-        summary = service.ingest_directory(target_dir)
+        target_dir = service.resolve_knowledge_dir(payload.knowledge_dir)
+        summary = await asyncio.to_thread(service.ingest_directory, target_dir)
     except (ValueError, FileNotFoundError) as exc:
+        logger.warning("chroma_ingest_invalid_dir request_id=%s", get_request_id(request))
         raise AppProblemError(
             status_code=422,
-            detail=f"Invalid knowledge directory path: {exc}",
+            detail="Invalid or unavailable knowledge directory path.",
         ) from exc
     except ChromaUnavailableError as exc:
+        logger.warning("chroma_ingest_unavailable request_id=%s", get_request_id(request))
         raise AppProblemError(
             status_code=503,
-            detail=f"ChromaDB vector store is currently unavailable: {exc}",
+            detail="ChromaDB vector store is currently unavailable.",
         ) from exc
 
     data = ChromaIngestData(

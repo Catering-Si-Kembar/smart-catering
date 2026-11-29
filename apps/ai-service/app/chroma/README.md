@@ -41,19 +41,22 @@ Bebas PII nyata (tanpa nama pelanggan/rekening pribadi asli) dan bebas HPP rahas
 
 ---
 
-## 3. Strategi Chunking & Deterministic Embedding
+## 3. Strategi Chunking & Embedding (CI vs Produksi)
 
-- **Chunking:** Algoritma berbasis heading konteks (`##`) dan paragraf memecah dokumen menjadi potongan berukuran ideal 300–500 karakter (rentang ketat 80–650 karakter) dengan overlap 50 karakter untuk paragraf panjang.
-- **Embedding Deterministik (`LocalHashEmbeddingFunction`):**
+- **Chunking:** Algoritma berbasis heading konteks (`##`) dan paragraf memecah dokumen menjadi potongan berukuran ideal 300–500 karakter (rentang ketat `min_chars=80` hingga 650 karakter) dengan overlap 50 karakter untuk paragraf panjang.
+- **Mode CI / Test Offline (`LocalHashEmbeddingFunction`):**
   - Menggunakan hashing `hashlib.blake2b` signed projections ke vektor berdimensi 384 dengan normalisasi L2.
-  - Memanfaatkan ekspansi sinonim domain boga katering (`dp` <-> uang muka down payment, `katering` <-> catering, `ongkir` <-> pengantaran).
+  - Memanfaatkan ekspansi sinonim domain boga katering (`dp` <-> uang muka down payment, `katering` <-> catering, `ongkir` <-> pengantaran) untuk eksekusi CI deterministik offline tanpa unduhan model.
   - Cosine distance threshold anti-halusinasi: `max_distance = 0.65`. Pertanyaan di luar domain menghasilkan `total_hits: 0` (`results: []`).
+- **Strategi Embedding Semantik Produksi M2/M3 (`[Perlu Konfirmasi Tim]` pada Issue `#19`):**
+  - Kedua adapter (`InMemoryVectorStoreAdapter` dan `ChromaHttpVectorStoreAdapter`) menggunakan abstraksi protokol `EmbeddingFunction` yang _pluggable_ agar provider embedding semantik produksi dapat disuntikkan tanpa mengubah kontrak retrieval.
+  - Untuk menangani variasi parafrase alami bahasa Indonesia di luar kamus sinonim statis pada lingkungan VPS produksi, tim menyepakati rencana migrasi provider embedding produksi (opsi: model lokal multilingual seperti `intfloat/multilingual-e5-small` atau Embedding API via `EMBEDDING_MODEL`) pada tahap integrasi M2/M3, sambil mempertahankan `LocalHashEmbeddingFunction` sebagai fallback deterministik untuk CI/unit test.
 
 ---
 
-## 4. Hasil Evaluasi Hit@3 & Negative Rejection
+## 4. Hasil Evaluasi Unfiltered Hit@3 & Negative Rejection
 
-Evaluasi dijalankan menggunakan runner CLI deterministik:
+Evaluasi dijalankan lintas seluruh knowledge base **tanpa pra-filter kategori (`category=None`)** agar selaras dengan pola query bebas `AI-05`, serta memverifikasi kecocokan hingga level `chunk_id` target:
 
 ```bash
 uv run --project apps/ai-service --frozen --isolated python -m app.chroma.ingest --in-memory --eval
@@ -61,9 +64,10 @@ uv run --project apps/ai-service --frozen --isolated python -m app.chroma.ingest
 
 ### Metrik Evaluasi Aktual
 
+- **Mode Evaluasi:** Unfiltered cross-KB (`category=None`)
 - **Total Positive Queries:** 16 (4 query per domain dokumen)
-- **Hits @ 3:** 16 / 16
-- **Hit Rate @ 3:** `1.0` (100.0%, target `>= 0.85`)
+- **Source Hits @ 3:** 16 / 16 (`hit_rate_at_3 = 1.0`, target `>= 0.85`)
+- **Chunk-Level Hits @ 3 (`chunk_id`):** 16 / 16 (`chunk_hit_rate_at_3 = 1.0`)
 - **Metadata Complete Ratio:** `1.0` (100.0%, 4 field PIC lengkap pada seluruh chunk terambil)
 - **Total Negative Queries:** 4 (di luar domain: kernel Linux, sushi Jepang, jadwal kereta api, kurs valuta)
 - **Negative Rejected:** 4 / 4

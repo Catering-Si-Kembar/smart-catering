@@ -67,11 +67,13 @@ def parse_markdown_document(path: Path) -> tuple[ChunkMetadataRecord, str]:
 def chunk_markdown_body(
     body: str,
     *,
-    min_chars: int = 300,
+    min_chars: int = 80,
     max_chars: int = 500,
     overlap: int = 50,
 ) -> list[str]:
-    """Split markdown body into chunks of 80-650 characters preserving heading context."""
+    """Split markdown body into chunks of min_chars-650 characters preserving heading context."""
+    if min_chars < 1:
+        raise ValueError(f"min_chars must be positive, got {min_chars}")
     if not body.strip():
         return []
 
@@ -131,7 +133,7 @@ def chunk_markdown_body(
                     chunk_text = "\n\n".join(current_chunk).strip()
                     raw_chunks.append(chunk_text)
 
-    # Post-process: ensure every chunk is at least 80 chars by merging tiny chunks
+    # Post-process: ensure every chunk is at least min_chars by merging tiny chunks
     processed_chunks: list[str] = []
     buffer = ""
 
@@ -145,7 +147,7 @@ def chunk_markdown_body(
                 processed_chunks.append(buffer)
                 buffer = ""
 
-        if len(chunk) < 80:
+        if len(chunk) < min_chars:
             buffer = chunk
         else:
             processed_chunks.append(chunk)
