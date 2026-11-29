@@ -14,6 +14,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
+from fastapi.testclient import TestClient
+
 from app.contracts import InsightGenerateRequest, InsightMetricsInput, InsightTopMenu, RagUserRole
 from app.insight.fallback import DETERMINISTIC_FALLBACK_MODEL
 from app.insight.ports import InsightTimeoutError, InsightUpstreamError, ModalSLMCompletion
@@ -24,7 +26,6 @@ from app.rag.ports import RagRateLimitError, RagTimeoutError, RagUpstreamError
 from app.rag.prompts import FALLBACK_RATE_LIMIT_REPLY, FALLBACK_UNAVAILABLE_REPLY
 from app.rag.schemas import KnowledgeChunk, LLMResponse, OperationalToolResult
 from app.rag.service import AgenticRagService
-from fastapi.testclient import TestClient
 
 INTERNAL_TOKEN = "ai07-resilience-internal-token-32chars"
 SECRET_LLM_KEY = "test-llm-secret-sentinel-value"
