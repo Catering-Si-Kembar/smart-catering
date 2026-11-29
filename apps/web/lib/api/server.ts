@@ -1,5 +1,29 @@
 import axios, { type AxiosInstance } from 'axios';
 
+const FORBIDDEN_VERCEL_HOSTS = new Set([
+  'localhost',
+  '127.0.0.1',
+  '0.0.0.0',
+  '::1',
+  '[::1]',
+  'api',
+  'ai-service',
+  'postgres',
+  'chroma',
+  'waha',
+  'worker',
+]);
+
+const IPV4_HOST_REGEX = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+
+export function isVercelDeploymentEnv(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  const vercelFlag = env.VERCEL?.trim();
+  const vercelEnv = env.VERCEL_ENV?.trim();
+  return vercelFlag === '1' || vercelEnv === 'production' || vercelEnv === 'preview';
+}
+
 export function resolveServerApiBaseUrl(
   env: Record<string, string | undefined> = process.env,
 ): string {
@@ -7,15 +31,55 @@ export function resolveServerApiBaseUrl(
     throw new Error('resolveServerApiBaseUrl must only be called on the server');
   }
 
+  const vercelHosted = isVercelDeploymentEnv(env);
   const rawUrl = env.API_BASE_URL?.trim();
-  if (rawUrl) {
-    return rawUrl.replace(/\/+$/, '');
+
+  if (!rawUrl) {
+    if (vercelHosted) {
+      throw new Error('API_BASE_URL must be explicitly configured on Vercel deployments.');
+    }
+    return 'http://127.0.0.1:3001';
   }
 
-  return 'http://127.0.0.1:3001';
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new Error('API_BASE_URL must be a valid HTTP or HTTPS URL.');
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('API_BASE_URL must use http: or https: protocol.');
+  }
+
+  if (parsed.username || parsed.password) {
+    throw new Error('API_BASE_URL must not embed URL credentials.');
+  }
+
+  if (vercelHosted) {
+    if (parsed.protocol !== 'https:') {
+      throw new Error('API_BASE_URL on Vercel must use https: protocol.');
+    }
+
+    const hostname = parsed.hostname.toLowerCase();
+    if (
+      FORBIDDEN_VERCEL_HOSTS.has(hostname) ||
+      IPV4_HOST_REGEX.test(hostname) ||
+      !hostname.includes('.')
+    ) {
+      throw new Error(
+        'API_BASE_URL on Vercel must point to a public HTTPS domain, not loopback, raw IP, or internal container host.',
+      );
+    }
+  }
+
+  return rawUrl.replace(/\/+$/, '');
 }
 
-export function createServerApiClient(requestId?: string | null): AxiosInstance {
+export function createServerApiClient(
+  requestId?: string | null,
+  env: Record<string, string | undefined> = process.env,
+): AxiosInstance {
   const headers: Record<string, string> = {
     Accept: 'application/json',
   };
@@ -26,7 +90,7 @@ export function createServerApiClient(requestId?: string | null): AxiosInstance 
   }
 
   return axios.create({
-    baseURL: resolveServerApiBaseUrl(),
+    baseURL: resolveServerApiBaseUrl(env),
     timeout: 10_000,
     headers,
   });

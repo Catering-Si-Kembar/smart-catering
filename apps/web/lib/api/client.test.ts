@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { apiClient, normalizeApiError } from './client';
-import { createServerApiClient, resolveServerApiBaseUrl } from './server';
+import { createServerApiClient, isVercelDeploymentEnv, resolveServerApiBaseUrl } from './server';
 
 describe('client api utilities', () => {
   it('configures apiClient with /api baseURL and JSON accept header', () => {
@@ -113,7 +113,15 @@ describe('client api utilities', () => {
       }
     });
 
-    it('resolves default server api base url when env is empty', () => {
+    it('detects Vercel deployment environments accurately', () => {
+      expect(isVercelDeploymentEnv({})).toBe(false);
+      expect(isVercelDeploymentEnv({ VERCEL_ENV: 'development' })).toBe(false);
+      expect(isVercelDeploymentEnv({ VERCEL: '1' })).toBe(true);
+      expect(isVercelDeploymentEnv({ VERCEL_ENV: 'production' })).toBe(true);
+      expect(isVercelDeploymentEnv({ VERCEL_ENV: 'preview' })).toBe(true);
+    });
+
+    it('resolves default server api base url when env is empty outside Vercel', () => {
       expect(resolveServerApiBaseUrl({})).toBe('http://127.0.0.1:3001');
     });
 
@@ -126,6 +134,53 @@ describe('client api utilities', () => {
       );
     });
 
+    it('rejects malformed URLs, non-http protocols, and embedded credentials without echoing secrets', () => {
+      expect(() => resolveServerApiBaseUrl({ API_BASE_URL: 'not-a-valid-url' })).toThrow(
+        'API_BASE_URL must be a valid HTTP or HTTPS URL.',
+      );
+      expect(() => resolveServerApiBaseUrl({ API_BASE_URL: 'ftp://api.example.com' })).toThrow(
+        'API_BASE_URL must use http: or https: protocol.',
+      );
+      expect(() =>
+        resolveServerApiBaseUrl({ API_BASE_URL: 'https://admin:supersecret@api.example.com' }),
+      ).toThrow('API_BASE_URL must not embed URL credentials.');
+    });
+
+    it('enforces explicit HTTPS public domain when running on Vercel', () => {
+      expect(() => resolveServerApiBaseUrl({ VERCEL: '1' })).toThrow(
+        'API_BASE_URL must be explicitly configured on Vercel deployments.',
+      );
+      expect(() =>
+        resolveServerApiBaseUrl({ VERCEL: '1', API_BASE_URL: 'http://api.example.com' }),
+      ).toThrow('API_BASE_URL on Vercel must use https: protocol.');
+      expect(() =>
+        resolveServerApiBaseUrl({
+          VERCEL_ENV: 'production',
+          API_BASE_URL: 'https://localhost:3001',
+        }),
+      ).toThrow(/public HTTPS domain/);
+      expect(() =>
+        resolveServerApiBaseUrl({ VERCEL_ENV: 'preview', API_BASE_URL: 'https://127.0.0.1:3001' }),
+      ).toThrow(/public HTTPS domain/);
+      expect(() =>
+        resolveServerApiBaseUrl({ VERCEL: '1', API_BASE_URL: 'https://203.0.113.10:3001' }),
+      ).toThrow(/public HTTPS domain/);
+      expect(() =>
+        resolveServerApiBaseUrl({ VERCEL: '1', API_BASE_URL: 'https://ai-service:8001' }),
+      ).toThrow(/public HTTPS domain/);
+      expect(() =>
+        resolveServerApiBaseUrl({ VERCEL: '1', API_BASE_URL: 'https://internalhost' }),
+      ).toThrow(/public HTTPS domain/);
+
+      expect(
+        resolveServerApiBaseUrl({
+          VERCEL: '1',
+          VERCEL_ENV: 'production',
+          API_BASE_URL: 'https://api.cateringsikembar.id/',
+        }),
+      ).toBe('https://api.cateringsikembar.id');
+    });
+
     it('throws error when resolveServerApiBaseUrl is called in browser environment', () => {
       (globalThis as unknown as { window: unknown }).window = {};
       expect(() => resolveServerApiBaseUrl({})).toThrow(
@@ -133,16 +188,22 @@ describe('client api utilities', () => {
       );
     });
 
-    it('creates server api client with and without requestId', () => {
-      const clientWithId = createServerApiClient('custom-request-id');
+    it('creates server api client with requestId and env override', () => {
+      const clientWithId = createServerApiClient('custom-request-id', {});
       expect(clientWithId.defaults.baseURL).toBe('http://127.0.0.1:3001');
       expect(clientWithId.defaults.timeout).toBe(10_000);
       expect(clientWithId.defaults.headers['X-Request-Id']).toBe('custom-request-id');
 
-      const clientWithoutId = createServerApiClient();
+      const vercelClient = createServerApiClient('req-vercel', {
+        VERCEL: '1',
+        API_BASE_URL: 'https://api.example.com/',
+      });
+      expect(vercelClient.defaults.baseURL).toBe('https://api.example.com');
+
+      const clientWithoutId = createServerApiClient(undefined, {});
       expect(clientWithoutId.defaults.headers['X-Request-Id']).toBeUndefined();
 
-      const clientWithEmptyId = createServerApiClient('   ');
+      const clientWithEmptyId = createServerApiClient('   ', {});
       expect(clientWithEmptyId.defaults.headers['X-Request-Id']).toBeUndefined();
     });
   });
