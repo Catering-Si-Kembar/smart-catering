@@ -29,6 +29,7 @@ const SERVICE_KEYS = {
     'WAHA_BASE_URL',
     'WAHA_API_KEY',
     'INTERNAL_SERVICE_SECRET',
+    'CORS_ALLOWED_ORIGINS',
     ...SMTP_KEYS,
     ...DOCS_KEYS,
   ],

@@ -4,6 +4,7 @@ import cors from 'cors';
 import {
   REQUEST_ID_HEADER,
   createBadRequestError,
+  createCorsOptions,
   createNotFoundError,
   handleApiError,
   resolveRequestContext,
@@ -25,7 +26,7 @@ export function createApiApp(envOverride?: DocsEnvironment): Express {
   });
 
   app.use(helmet({ contentSecurityPolicy: false }));
-  app.use(cors({ origin: false }));
+  app.use(cors(createCorsOptions(envOverride)));
 
   app.use(
     express.json({

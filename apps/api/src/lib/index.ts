@@ -5,4 +5,5 @@ export * from './validation.js';
 export * from './pagination.js';
 export * from './responses.js';
 export * from './docs-security.js';
+export * from './cors.js';
 export * from './openapi.js';
