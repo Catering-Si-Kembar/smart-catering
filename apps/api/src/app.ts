@@ -11,9 +11,11 @@ import {
 } from './lib/index.js';
 import { createHealthRouter } from './routes/health.js';
 import { createDocsRouter } from './routes/docs.js';
-import { createV1Router } from './routes/v1/index.js';
+import { createV1Router, type V1RouterOptions } from './routes/v1/index.js';
 
-export function createApiApp(envOverride?: DocsEnvironment): Express {
+export type ApiAppOptions = Omit<V1RouterOptions, 'envOverride'>;
+
+export function createApiApp(envOverride?: DocsEnvironment, options: ApiAppOptions = {}): Express {
   const app = express();
 
   app.disable('x-powered-by');
@@ -41,7 +43,7 @@ export function createApiApp(envOverride?: DocsEnvironment): Express {
 
   app.use('/health', createHealthRouter());
   app.use(createDocsRouter(envOverride));
-  app.use('/api/v1', createV1Router());
+  app.use('/api/v1', createV1Router({ ...options, envOverride }));
 
   app.use((_req, _res, next) => {
     next(createNotFoundError('The requested resource was not found.'));

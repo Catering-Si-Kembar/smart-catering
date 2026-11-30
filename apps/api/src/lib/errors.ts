@@ -10,7 +10,7 @@ import { formatJoiIssues } from './validation-issues.js';
 
 export const PROBLEM_CONTENT_TYPE = 'application/problem+json; charset=utf-8';
 
-export type ProblemStatus = 400 | 401 | 403 | 404 | 405 | 422 | 500;
+export type ProblemStatus = 400 | 401 | 403 | 404 | 405 | 409 | 422 | 500;
 
 export const PROBLEM_TITLES: Readonly<Record<ProblemStatus, string>> = Object.freeze({
   400: 'Bad Request',
@@ -18,6 +18,7 @@ export const PROBLEM_TITLES: Readonly<Record<ProblemStatus, string>> = Object.fr
   403: 'Forbidden',
   404: 'Not Found',
   405: 'Method Not Allowed',
+  409: 'Conflict',
   422: 'Unprocessable Content',
   500: 'Internal Server Error',
 });
@@ -28,6 +29,7 @@ export const DEFAULT_PROBLEM_DETAILS: Readonly<Record<ProblemStatus, string>> = 
   403: 'You do not have permission to access this resource.',
   404: 'The requested resource was not found.',
   405: 'The HTTP method is not allowed for this resource.',
+  409: 'A conflict occurred with the current state of the resource.',
   422: 'Request validation failed.',
   500: 'An unexpected error occurred.',
 });
@@ -39,6 +41,7 @@ export function isProblemStatus(status: number): status is ProblemStatus {
     status === 403 ||
     status === 404 ||
     status === 405 ||
+    status === 409 ||
     status === 422 ||
     status === 500
   );
@@ -149,6 +152,10 @@ export function createMethodNotAllowedError(
   });
 }
 
+export function createConflictError(detail = DEFAULT_PROBLEM_DETAILS[409]): ApiHttpError {
+  return new ApiHttpError({ status: 409, detail });
+}
+
 export function createValidationError(
   errors: readonly ValidationIssue[],
   detail = DEFAULT_PROBLEM_DETAILS[422],
@@ -255,6 +262,14 @@ export function sendProblemResponse(
   res.send(JSON.stringify(problem));
 }
 
+function getPrismaErrorCode(error: unknown): string | null {
+  if (typeof error !== 'object' || error === null || !('code' in error)) {
+    return null;
+  }
+  const code = (error as { code: unknown }).code;
+  return typeof code === 'string' && /^P[0-9]{4}$/.test(code) ? code : null;
+}
+
 export function handleApiError(
   error: unknown,
   req: ExpressRequest,
@@ -303,6 +318,29 @@ export function handleApiError(
     const problem = buildProblemDetails({
       status: 400,
       detail: 'The request body contains malformed JSON.',
+      instance: context.instance,
+      requestId: context.requestId,
+    });
+    sendProblemResponse(res, problem);
+    return;
+  }
+
+  const prismaCode = getPrismaErrorCode(error);
+  if (prismaCode === 'P2002') {
+    const problem = buildProblemDetails({
+      status: 409,
+      detail: 'A resource with the provided unique value already exists.',
+      instance: context.instance,
+      requestId: context.requestId,
+    });
+    sendProblemResponse(res, problem);
+    return;
+  }
+
+  if (prismaCode === 'P2025') {
+    const problem = buildProblemDetails({
+      status: 404,
+      detail: DEFAULT_PROBLEM_DETAILS[404],
       instance: context.instance,
       requestId: context.requestId,
     });

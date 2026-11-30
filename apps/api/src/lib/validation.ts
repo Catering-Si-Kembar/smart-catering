@@ -1,7 +1,29 @@
 import type Joi from 'joi';
-import type { Request as ExpressRequest } from 'express';
+import type {
+  NextFunction,
+  Request as ExpressRequest,
+  RequestHandler,
+  Response as ExpressResponse,
+} from 'express';
 import { createBadRequestError, createValidationError } from './errors.js';
 import { formatJoiIssues } from './validation-issues.js';
+
+interface ValidatedRequestStore {
+  body?: unknown;
+  query?: unknown;
+  params?: unknown;
+}
+
+const validatedRequestMap = new WeakMap<ExpressRequest, ValidatedRequestStore>();
+
+function getOrCreateValidatedStore(req: ExpressRequest): ValidatedRequestStore {
+  let store = validatedRequestMap.get(req);
+  if (!store) {
+    store = {};
+    validatedRequestMap.set(req, store);
+  }
+  return store;
+}
 
 export function validatePayload<T>(schema: Joi.Schema<T>, input: unknown): T {
   const result = schema.validate(input, {
@@ -109,4 +131,72 @@ export async function parseAndValidateJsonBody<T>(
 ): Promise<T> {
   const parsedJson = await parseJsonBody(request);
   return validatePayload(schema, parsedJson);
+}
+
+export function validateBody<T>(schema: Joi.Schema<T>): RequestHandler {
+  return (req: ExpressRequest, _res: ExpressResponse, next: NextFunction): void => {
+    try {
+      const candidate: unknown = req.body === undefined ? {} : req.body;
+      const validated = validatePayload(schema, candidate);
+      getOrCreateValidatedStore(req).body = validated;
+      req.body = validated;
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+export function validateQueryMiddleware<T>(schema: Joi.Schema<T>): RequestHandler {
+  return (req: ExpressRequest, _res: ExpressResponse, next: NextFunction): void => {
+    try {
+      const validated = validateQuery(schema, req);
+      getOrCreateValidatedStore(req).query = validated;
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+export function validateParams<T>(schema: Joi.Schema<T>): RequestHandler {
+  return (req: ExpressRequest, _res: ExpressResponse, next: NextFunction): void => {
+    try {
+      const rawParams: Record<string, unknown> = Object.create(null);
+      if (req.params && typeof req.params === 'object') {
+        for (const [key, value] of Object.entries(req.params)) {
+          rawParams[key] = value;
+        }
+      }
+      const validated = validatePayload(schema, rawParams);
+      getOrCreateValidatedStore(req).params = validated;
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+export function getValidatedBody<T>(req: ExpressRequest): T {
+  const store = validatedRequestMap.get(req);
+  if (!store || !Object.hasOwn(store, 'body')) {
+    throw new Error('Validated body is not available on this request.');
+  }
+  return store.body as T;
+}
+
+export function getValidatedQuery<T>(req: ExpressRequest): T {
+  const store = validatedRequestMap.get(req);
+  if (!store || !Object.hasOwn(store, 'query')) {
+    throw new Error('Validated query is not available on this request.');
+  }
+  return store.query as T;
+}
+
+export function getValidatedParams<T>(req: ExpressRequest): T {
+  const store = validatedRequestMap.get(req);
+  if (!store || !Object.hasOwn(store, 'params')) {
+    throw new Error('Validated params are not available on this request.');
+  }
+  return store.params as T;
 }
