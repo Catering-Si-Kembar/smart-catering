@@ -499,6 +499,35 @@ describe('/api/v1/auth/* HTTP routes and RBAC enforcement', () => {
       'username',
       'whatsappNumber',
     ]);
+
+    // Multibyte UTF-8 password > 1024 bytes returns 422 (never 500 from scrypt byte-length guard)
+    const multibyteRes = await fetch(`${origin}/api/v1/auth/users`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        username: 'staf_utf8',
+        password: '🔒'.repeat(300),
+        name: 'Staf UTF8',
+      }),
+    });
+    expect(multibyteRes.status).toBe(422);
+    const multibyteProblem = (await multibyteRes.json()) as ProblemDetails;
+    expect(multibyteProblem.errors?.map((e) => e.path)).toEqual(['password']);
+
+    // Combined invalid pagination + role filter reported together in one Joi validation pass
+    const badListQueryRes = await fetch(`${origin}/api/v1/auth/users?page=0&limit=500&role=BAD`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(badListQueryRes.status).toBe(422);
+    const badListQueryProblem = (await badListQueryRes.json()) as ProblemDetails;
+    expect(badListQueryProblem.errors?.map((e) => e.path).sort()).toEqual([
+      'limit',
+      'page',
+      'role',
+    ]);
   });
 
   it('supports GET/HEAD /api/v1/auth/me and POST /api/v1/auth/logout with immediate token revocation', async () => {

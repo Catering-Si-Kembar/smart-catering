@@ -262,7 +262,7 @@ export function sendProblemResponse(
   res.send(JSON.stringify(problem));
 }
 
-function getPrismaErrorCode(error: unknown): string | null {
+export function getPrismaErrorCode(error: unknown): string | null {
   if (typeof error !== 'object' || error === null || !('code' in error)) {
     return null;
   }

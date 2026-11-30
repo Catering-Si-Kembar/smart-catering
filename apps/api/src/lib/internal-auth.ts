@@ -4,7 +4,7 @@ import type {
   RequestHandler,
   Response as ExpressResponse,
 } from 'express';
-import { constantTimeEqualUtf8, type DocsEnvironment } from './docs-security.js';
+import { constantTimeEqualUtf8, type RuntimeEnvironment } from './docs-security.js';
 import { createInternalServerError, createUnauthorizedError } from './errors.js';
 
 export const INTERNAL_TOKEN_HEADER = 'X-Internal-Token';
@@ -29,7 +29,7 @@ function extractInternalTokenHeader(target: unknown): string | undefined {
   return undefined;
 }
 
-export function evaluateInternalToken(request: unknown, envOverride?: DocsEnvironment): void {
+export function evaluateInternalToken(request: unknown, envOverride?: RuntimeEnvironment): void {
   const env = envOverride ?? process.env;
   const configuredSecret = env['INTERNAL_SERVICE_SECRET'] ?? '';
 
@@ -51,7 +51,7 @@ export function evaluateInternalToken(request: unknown, envOverride?: DocsEnviro
   }
 }
 
-export function requireInternalToken(envOverride?: DocsEnvironment): RequestHandler {
+export function requireInternalToken(envOverride?: RuntimeEnvironment): RequestHandler {
   return (req: ExpressRequest, _res: ExpressResponse, next: NextFunction): void => {
     try {
       evaluateInternalToken(req, envOverride);

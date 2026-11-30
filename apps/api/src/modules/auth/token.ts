@@ -1,6 +1,10 @@
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import type { DocsEnvironment } from '../../lib/docs-security.js';
-import { createInternalServerError, createUnauthorizedError } from '../../lib/errors.js';
+import type { RuntimeEnvironment } from '../../lib/docs-security.js';
+import {
+  type ApiHttpError,
+  createInternalServerError,
+  createUnauthorizedError,
+} from '../../lib/errors.js';
 import {
   USER_ROLES,
   type AuthTokenPayload,
@@ -20,6 +24,12 @@ const JWT_HEADER_ENCODED = Buffer.from(
   JSON.stringify({ alg: 'HS256', typ: 'JWT' }),
   'utf8',
 ).toString('base64url');
+
+export function createInvalidTokenError(): ApiHttpError {
+  return createUnauthorizedError('Invalid or expired authentication token.', {
+    'WWW-Authenticate': BEARER_WWW_AUTHENTICATE,
+  });
+}
 
 function hasMinCodepoints(value: string, min: number): boolean {
   const iterator = value[Symbol.iterator]();
@@ -101,13 +111,13 @@ export function extractBearerToken(rawHeader: string | null | undefined): string
 }
 
 export interface AuthTokenManagerOptions {
-  envOverride?: DocsEnvironment | undefined;
+  envOverride?: RuntimeEnvironment | undefined;
   revocationStore?: TokenRevocationStore | undefined;
   now?: (() => number) | undefined;
 }
 
 export class AuthTokenManager {
-  private readonly envOverride?: DocsEnvironment | undefined;
+  private readonly envOverride?: RuntimeEnvironment | undefined;
   private readonly revocationStore: TokenRevocationStore;
   private readonly now: () => number;
   private ephemeralDevSecret?: string;
@@ -189,9 +199,7 @@ export class AuthTokenManager {
 
     const segments = token.split('.');
     if (segments.length !== 3) {
-      throw createUnauthorizedError('Invalid or expired authentication token.', {
-        'WWW-Authenticate': BEARER_WWW_AUTHENTICATE,
-      });
+      throw createInvalidTokenError();
     }
 
     const [encodedHeader, encodedPayload, encodedSignature] = segments as [string, string, string];
@@ -200,9 +208,7 @@ export class AuthTokenManager {
       !BASE64URL_REGEX.test(encodedPayload) ||
       !BASE64URL_REGEX.test(encodedSignature)
     ) {
-      throw createUnauthorizedError('Invalid or expired authentication token.', {
-        'WWW-Authenticate': BEARER_WWW_AUTHENTICATE,
-      });
+      throw createInvalidTokenError();
     }
 
     const signingInput = `${encodedHeader}.${encodedPayload}`;
@@ -213,9 +219,7 @@ export class AuthTokenManager {
       suppliedSignature.length !== expectedSignature.length ||
       !timingSafeEqual(suppliedSignature, expectedSignature)
     ) {
-      throw createUnauthorizedError('Invalid or expired authentication token.', {
-        'WWW-Authenticate': BEARER_WWW_AUTHENTICATE,
-      });
+      throw createInvalidTokenError();
     }
 
     let headerObj: unknown;
@@ -224,9 +228,7 @@ export class AuthTokenManager {
       headerObj = JSON.parse(Buffer.from(encodedHeader, 'base64url').toString('utf8')) as unknown;
       payloadObj = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8')) as unknown;
     } catch {
-      throw createUnauthorizedError('Invalid or expired authentication token.', {
-        'WWW-Authenticate': BEARER_WWW_AUTHENTICATE,
-      });
+      throw createInvalidTokenError();
     }
 
     if (
@@ -235,15 +237,11 @@ export class AuthTokenManager {
       (headerObj as Record<string, unknown>)['alg'] !== 'HS256' ||
       (headerObj as Record<string, unknown>)['typ'] !== 'JWT'
     ) {
-      throw createUnauthorizedError('Invalid or expired authentication token.', {
-        'WWW-Authenticate': BEARER_WWW_AUTHENTICATE,
-      });
+      throw createInvalidTokenError();
     }
 
     if (typeof payloadObj !== 'object' || payloadObj === null) {
-      throw createUnauthorizedError('Invalid or expired authentication token.', {
-        'WWW-Authenticate': BEARER_WWW_AUTHENTICATE,
-      });
+      throw createInvalidTokenError();
     }
 
     const record = payloadObj as Record<string, unknown>;
@@ -268,22 +266,16 @@ export class AuthTokenManager {
       typeof exp !== 'number' ||
       !Number.isSafeInteger(exp)
     ) {
-      throw createUnauthorizedError('Invalid or expired authentication token.', {
-        'WWW-Authenticate': BEARER_WWW_AUTHENTICATE,
-      });
+      throw createInvalidTokenError();
     }
 
     const nowSeconds = Math.floor(this.now() / 1000);
     if (exp <= nowSeconds) {
-      throw createUnauthorizedError('Invalid or expired authentication token.', {
-        'WWW-Authenticate': BEARER_WWW_AUTHENTICATE,
-      });
+      throw createInvalidTokenError();
     }
 
     if (this.revocationStore.isRevoked(jti)) {
-      throw createUnauthorizedError('Invalid or expired authentication token.', {
-        'WWW-Authenticate': BEARER_WWW_AUTHENTICATE,
-      });
+      throw createInvalidTokenError();
     }
 
     return Object.freeze({

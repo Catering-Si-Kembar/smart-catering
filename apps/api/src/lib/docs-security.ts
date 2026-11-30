@@ -24,9 +24,10 @@ export const DOCS_SECURITY_HEADERS = Object.freeze({
 const STRICT_BASE64_REGEX = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 const CRLF_REGEX = /[\r\n]/;
 
-export type DocsEnvironment = Readonly<Record<string, string | undefined>>;
+export type RuntimeEnvironment = Readonly<Record<string, string | undefined>>;
+export type DocsEnvironment = RuntimeEnvironment;
 
-function getRuntimeEnv(envOverride?: DocsEnvironment): DocsEnvironment {
+function getRuntimeEnv(envOverride?: RuntimeEnvironment): RuntimeEnvironment {
   return envOverride ?? process.env;
 }
 

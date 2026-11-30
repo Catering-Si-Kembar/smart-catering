@@ -1,20 +1,11 @@
 import { getDb, type Prisma } from '@smart-catering/db';
-import { createConflictError } from '../../lib/errors.js';
+import { createConflictError, getPrismaErrorCode } from '../../lib/errors.js';
 import type {
   AuthRepository,
   CreateUserRecordInput,
   ListUsersRepoQuery,
   UserRecord,
 } from './types.js';
-
-function isUniqueConstraintError(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error as { code: unknown }).code === 'P2002'
-  );
-}
 
 export class PrismaAuthRepository implements AuthRepository {
   public async findByUsername(username: string): Promise<UserRecord | null> {
@@ -45,7 +36,7 @@ export class PrismaAuthRepository implements AuthRepository {
         },
       });
     } catch (error) {
-      if (isUniqueConstraintError(error)) {
+      if (getPrismaErrorCode(error) === 'P2002') {
         throw createConflictError('A user with this username already exists.');
       }
       throw error;

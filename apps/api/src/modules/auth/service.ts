@@ -1,7 +1,7 @@
 import { hashPasswordAsync, verifyPasswordAsync } from '@smart-catering/db';
 import { createConflictError, createUnauthorizedError } from '../../lib/errors.js';
 import type { PaginationQuery } from '../../lib/pagination.js';
-import { AuthTokenManager, BEARER_WWW_AUTHENTICATE } from './token.js';
+import { AuthTokenManager, createInvalidTokenError } from './token.js';
 import { PrismaAuthRepository } from './repository.js';
 import type {
   AuthContext,
@@ -82,9 +82,7 @@ export class AuthService {
     const user = await this.repository.findById(payload.sub);
 
     if (!user || !user.isActive) {
-      throw createUnauthorizedError('Invalid or expired authentication token.', {
-        'WWW-Authenticate': BEARER_WWW_AUTHENTICATE,
-      });
+      throw createInvalidTokenError();
     }
 
     return Object.freeze({

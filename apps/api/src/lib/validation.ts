@@ -177,26 +177,22 @@ export function validateParams<T>(schema: Joi.Schema<T>): RequestHandler {
   };
 }
 
-export function getValidatedBody<T>(req: ExpressRequest): T {
+function readValidated<T>(req: ExpressRequest, key: keyof ValidatedRequestStore): T {
   const store = validatedRequestMap.get(req);
-  if (!store || !Object.hasOwn(store, 'body')) {
-    throw new Error('Validated body is not available on this request.');
+  if (!store || !Object.hasOwn(store, key)) {
+    throw new Error(`Validated ${key} is not available on this request.`);
   }
-  return store.body as T;
+  return store[key] as T;
+}
+
+export function getValidatedBody<T>(req: ExpressRequest): T {
+  return readValidated<T>(req, 'body');
 }
 
 export function getValidatedQuery<T>(req: ExpressRequest): T {
-  const store = validatedRequestMap.get(req);
-  if (!store || !Object.hasOwn(store, 'query')) {
-    throw new Error('Validated query is not available on this request.');
-  }
-  return store.query as T;
+  return readValidated<T>(req, 'query');
 }
 
 export function getValidatedParams<T>(req: ExpressRequest): T {
-  const store = validatedRequestMap.get(req);
-  if (!store || !Object.hasOwn(store, 'params')) {
-    throw new Error('Validated params are not available on this request.');
-  }
-  return store.params as T;
+  return readValidated<T>(req, 'params');
 }

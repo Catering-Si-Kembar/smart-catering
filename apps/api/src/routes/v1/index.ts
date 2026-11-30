@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import type { DocsEnvironment } from '../../lib/docs-security.js';
+import type { RuntimeEnvironment } from '../../lib/docs-security.js';
 import {
   AuthService,
   AuthTokenManager,
@@ -9,7 +9,7 @@ import {
 import { createHealthRouter } from '../health.js';
 
 export interface V1RouterOptions {
-  envOverride?: DocsEnvironment | undefined;
+  envOverride?: RuntimeEnvironment | undefined;
   authService?: AuthService | undefined;
   authRepository?: AuthRepository | undefined;
 }
