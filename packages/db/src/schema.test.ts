@@ -19,9 +19,19 @@ import {
 
 describe('packages/db: Database URL resolution', () => {
   it('throws when DATABASE_URL is missing or empty', () => {
-    expect(() => resolveDatabaseUrl(undefined)).toThrowError(/DATABASE_URL is required/);
     expect(() => resolveDatabaseUrl('')).toThrowError(/DATABASE_URL is required/);
     expect(() => resolveDatabaseUrl('   ')).toThrowError(/DATABASE_URL is required/);
+
+    const prevEnv = process.env.DATABASE_URL;
+    try {
+      delete process.env.DATABASE_URL;
+      expect(() => resolveDatabaseUrl()).toThrowError(/DATABASE_URL is required/);
+      expect(() => resolveDatabaseUrl(undefined)).toThrowError(/DATABASE_URL is required/);
+    } finally {
+      if (prevEnv !== undefined) {
+        process.env.DATABASE_URL = prevEnv;
+      }
+    }
   });
 
   it('throws when placeholder password token is present', () => {
