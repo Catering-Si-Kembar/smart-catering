@@ -16,13 +16,13 @@
     "dist"
   ],
   "scripts": {
-    "db:generate": "prisma generate",
+    "db:generate": "node scripts/db-generate.mjs",
     "db:validate": "prisma validate",
     "db:seed": "tsx prisma/seed.ts",
     "db:migrate:diff": "prisma migrate diff --from-empty --to-schema prisma/schema.prisma --script",
     "build": "npm run db:generate && tsc -p tsconfig.json",
-    "lint": "eslint src prisma.config.ts prisma/seed.ts",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "lint": "eslint src prisma.config.ts prisma/seed.ts scripts/*.mjs",
+    "typecheck": "npm run db:generate && tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",

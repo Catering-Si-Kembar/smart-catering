@@ -145,6 +145,28 @@ export async function seed() {
     },
   });
 
+  // Active menu without RecipeItem (essential for testing 'menu without recipe' warning in FS-04 & Project Plan §6)
+  const menuKerupuk = await db.menu.upsert({
+    where: { id: 'menu-kerupuk-udang' },
+    update: {
+      name: 'Kerupuk Udang Kaleng',
+      category: 'Snack Box',
+      price: 5_000,
+      description:
+        'Pelengkap renyah kerupuk udang premium (menu pelengkap tanpa resep olahan dapur).',
+      isActive: true,
+    },
+    create: {
+      id: 'menu-kerupuk-udang',
+      name: 'Kerupuk Udang Kaleng',
+      category: 'Snack Box',
+      price: 5_000,
+      description:
+        'Pelengkap renyah kerupuk udang premium (menu pelengkap tanpa resep olahan dapur).',
+      isActive: true,
+    },
+  });
+
   async function attachRecipeItems(
     menuId: string,
     items: Array<{ ingredient: string; qty: number }>,
@@ -205,30 +227,63 @@ export async function seed() {
     { ingredient: 'Minyak Goreng', qty: 35 },
   ]);
 
-  console.log('✓ Seeded standard menus & recipe items');
+  console.log(`✓ Seeded standard menus (${menuKerupuk.name} without recipe) & recipe items`);
 
-  // 4. Seed Anonymized Customers
-  const customerMandiri = await db.customer.upsert({
-    where: { id: 'cust-mandiri' },
-    update: { name: 'Bu Rina (Bank Mandiri)' },
-    create: {
-      id: 'cust-mandiri',
-      name: 'Bu Rina (Bank Mandiri)',
+  // 4. Seed Anonymized Customers (Bandung Raya service area aliases, zero real PII)
+  const customerRina = await db.customer.upsert({
+    where: { id: 'cust-rina' },
+    update: {
+      name: 'Bu Rina (Kantor Swasta Buah Batu)',
       phone: '+628111222333',
-      address: 'Jl. Pemuda No. 45, Semarang Tengah',
-      notes: 'Pelanggan korporasi rutin.',
+      address: 'Jl. Buah Batu No. 120, Lengkong, Bandung',
+      notes: 'Pelanggan korporasi rutin area perkantoran Buah Batu.',
+      isSynthetic: true,
+    },
+    create: {
+      id: 'cust-rina',
+      name: 'Bu Rina (Kantor Swasta Buah Batu)',
+      phone: '+628111222333',
+      address: 'Jl. Buah Batu No. 120, Lengkong, Bandung',
+      notes: 'Pelanggan korporasi rutin area perkantoran Buah Batu.',
+      isSynthetic: true,
     },
   });
 
-  const customerDisdik = await db.customer.upsert({
-    where: { id: 'cust-disdik' },
-    update: { name: 'Pak Bambang (Dinas Pendidikan)' },
-    create: {
-      id: 'cust-disdik',
-      name: 'Pak Bambang (Dinas Pendidikan)',
+  const customerBambang = await db.customer.upsert({
+    where: { id: 'cust-bambang' },
+    update: {
+      name: 'Pak Bambang (Komunitas Dago Bandung)',
       phone: '+62811444555',
-      address: 'Jl. Pahlawan No. 1, Semarang Selatan',
-      notes: 'Pemesanan acara dinas.',
+      address: 'Jl. Ir. H. Djuanda No. 85, Dago, Coblong, Bandung',
+      notes: 'Pemesanan acara gathering komunitas Dago.',
+      isSynthetic: true,
+    },
+    create: {
+      id: 'cust-bambang',
+      name: 'Pak Bambang (Komunitas Dago Bandung)',
+      phone: '+62811444555',
+      address: 'Jl. Ir. H. Djuanda No. 85, Dago, Coblong, Bandung',
+      notes: 'Pemesanan acara gathering komunitas Dago.',
+      isSynthetic: true,
+    },
+  });
+
+  const customerSiti = await db.customer.upsert({
+    where: { id: 'cust-siti' },
+    update: {
+      name: 'Ibu Siti (Warga Antapani)',
+      phone: '+62811777888',
+      address: 'Jl. Purwakarta No. 12, Antapani, Bandung',
+      notes: 'Pemesanan syukuran keluarga warga Antapani.',
+      isSynthetic: true,
+    },
+    create: {
+      id: 'cust-siti',
+      name: 'Ibu Siti (Warga Antapani)',
+      phone: '+62811777888',
+      address: 'Jl. Purwakarta No. 12, Antapani, Bandung',
+      notes: 'Pemesanan syukuran keluarga warga Antapani.',
+      isSynthetic: true,
     },
   });
 
@@ -240,17 +295,21 @@ export async function seed() {
     where: { orderNumber: 'ORD-20261125-001' },
     update: {
       status: 'IN_PREPARATION',
+      customerName: customerRina.name,
+      customerPhone: customerRina.phone,
+      deliveryAddress: customerRina.address ?? 'Bandung',
       totalAmount: order1Total,
       isSynthetic: true,
     },
     create: {
       id: 'order-sample-01',
       orderNumber: 'ORD-20261125-001',
-      customerId: customerMandiri.id,
-      customerName: customerMandiri.name,
+      customerId: customerRina.id,
+      customerName: customerRina.name,
+      customerPhone: customerRina.phone,
       eventDate: new Date('2026-11-25T09:30:00Z'),
       eventTime: '09:30',
-      deliveryAddress: customerMandiri.address ?? 'Semarang',
+      deliveryAddress: customerRina.address ?? 'Bandung',
       notes: 'Sambal dipisah per box. Minta sendok plastik higienis.',
       status: 'IN_PREPARATION',
       totalAmount: order1Total,
@@ -297,18 +356,22 @@ export async function seed() {
     where: { orderNumber: 'ORD-20261125-002' },
     update: {
       status: 'READY',
+      customerName: customerBambang.name,
+      customerPhone: customerBambang.phone,
+      deliveryAddress: customerBambang.address ?? 'Bandung',
       totalAmount: order2Total,
       isSynthetic: true,
     },
     create: {
       id: 'order-sample-02',
       orderNumber: 'ORD-20261125-002',
-      customerId: customerDisdik.id,
-      customerName: customerDisdik.name,
+      customerId: customerBambang.id,
+      customerName: customerBambang.name,
+      customerPhone: customerBambang.phone,
       eventDate: new Date('2026-11-25T11:30:00Z'),
       eventTime: '11:30',
-      deliveryAddress: customerDisdik.address ?? 'Semarang',
-      notes: 'Pengantaran tepat waktu di lobby utama lantai 1.',
+      deliveryAddress: customerBambang.address ?? 'Bandung',
+      notes: 'Pengantaran tepat waktu di lobby utama gedung Dago.',
       status: 'READY',
       totalAmount: order2Total,
       isSynthetic: true,
@@ -352,7 +415,60 @@ export async function seed() {
     },
   });
 
-  console.log(`✓ Seeded synthetic orders: ${order1.orderNumber}, ${order2.orderNumber}`);
+  // Order 3: DRAFT order with UNPAID invoice (readies DP recording test flow for FS-06)
+  const order3Total = 28_000 * 30; // 840.000
+  const order3MinDp = Math.ceil(order3Total * 0.6); // 504.000
+
+  const order3 = await db.order.upsert({
+    where: { orderNumber: 'ORD-20261125-003' },
+    update: {
+      status: 'DRAFT',
+      customerName: customerSiti.name,
+      customerPhone: customerSiti.phone,
+      deliveryAddress: customerSiti.address ?? 'Bandung',
+      totalAmount: order3Total,
+      isSynthetic: true,
+    },
+    create: {
+      id: 'order-sample-03',
+      orderNumber: 'ORD-20261125-003',
+      customerId: customerSiti.id,
+      customerName: customerSiti.name,
+      customerPhone: customerSiti.phone,
+      eventDate: new Date('2026-11-28T10:00:00Z'),
+      eventTime: '10:00',
+      deliveryAddress: customerSiti.address ?? 'Bandung',
+      notes: 'Pesanan baru menunggu verifikasi uang muka (DP 60%).',
+      status: 'DRAFT',
+      totalAmount: order3Total,
+      isSynthetic: true,
+      items: {
+        create: [
+          {
+            menuId: menuNasiKuning.id,
+            menuName: menuNasiKuning.name,
+            unitPrice: menuNasiKuning.price,
+            portion: 30,
+            subtotal: order3Total,
+          },
+        ],
+      },
+      invoice: {
+        create: {
+          invoiceNumber: 'INV-20261125-003',
+          totalAmount: order3Total,
+          minDpPercentage: 0.6,
+          minDpAmount: order3MinDp,
+          paidAmount: 0,
+          paymentStatus: 'UNPAID',
+        },
+      },
+    },
+  });
+
+  console.log(
+    `✓ Seeded synthetic orders: ${order1.orderNumber}, ${order2.orderNumber}, ${order3.orderNumber} (DRAFT/UNPAID)`,
+  );
 
   // 6. Seed Idempotent Notification Logs
   await db.notificationLog.upsert({
@@ -370,24 +486,42 @@ export async function seed() {
     },
   });
 
-  // 7. Seed Synthetic Feedback for Sentiment Model Training/Validation
-  const feedbackSample = await db.feedback.findFirst({
-    where: { customerName: 'Bu Rina (Bank Mandiri)' },
+  await db.notificationLog.upsert({
+    where: { idempotencyKey: 'notif_weekly_finance_2026w48' },
+    update: { status: 'SENT' },
+    create: {
+      idempotencyKey: 'notif_weekly_finance_2026w48',
+      type: 'WEEKLY_FINANCE_SUMMARY',
+      channel: 'IN_APP',
+      recipient: admin.username,
+      title: 'Ringkasan Keuangan Mingguan',
+      message:
+        'Laporan omzet mingguan katering telah tersedia untuk ditinjau oleh Admin di dasbor analitik.',
+      status: 'SENT',
+      sentAt: new Date(),
+    },
   });
 
-  if (!feedbackSample) {
-    await db.feedback.create({
-      data: {
-        orderId: order1.id,
-        customerName: 'Bu Rina (Bank Mandiri)',
-        rating: 5,
-        comment:
-          'Rasa ayam goreng lengkuas sangat gurih dan porsi nasi box pas untuk rapat kantor.',
-        sentiment: 'positive',
-        isSynthetic: true,
-      },
-    });
-  }
+  // 7. Seed Synthetic Feedback with Deterministic ID
+  await db.feedback.upsert({
+    where: { id: 'fb-ord-001' },
+    update: {
+      customerName: customerRina.name,
+      rating: 5,
+      comment: 'Rasa ayam goreng lengkuas sangat gurih dan porsi nasi box pas untuk rapat kantor.',
+      sentiment: 'positive',
+      isSynthetic: true,
+    },
+    create: {
+      id: 'fb-ord-001',
+      orderId: order1.id,
+      customerName: customerRina.name,
+      rating: 5,
+      comment: 'Rasa ayam goreng lengkuas sangat gurih dan porsi nasi box pas untuk rapat kantor.',
+      sentiment: 'positive',
+      isSynthetic: true,
+    },
+  });
 
   console.log('✓ Seeding complete: All entities populated cleanly with isSynthetic = true');
 }

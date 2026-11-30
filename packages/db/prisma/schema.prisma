@@ -42,6 +42,26 @@ enum PaymentType {
   FINAL_PAYMENT
 }
 
+enum NotificationType {
+  H_MINUS_1
+  DP_REMINDER
+  SHOPPING_LIST
+  WEEKLY_FINANCE_SUMMARY
+  GENERAL
+}
+
+enum NotificationChannel {
+  WHATSAPP
+  IN_APP
+  EMAIL
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
 // -----------------------------------------------------------------------------
 // Core Domain Models
 // -----------------------------------------------------------------------------
@@ -57,20 +77,24 @@ model User {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
+  chatSessions ChatSession[]
+
   @@map("users")
 }
 
 model Customer {
-  id        String   @id @default(cuid())
-  name      String
-  phone     String?
-  address   String?
-  notes     String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id          String   @id @default(cuid())
+  name        String
+  phone       String?
+  address     String?
+  notes       String?
+  isSynthetic Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   orders Order[]
 
+  @@index([isSynthetic])
   @@map("customers")
 }
 
@@ -128,6 +152,7 @@ model Order {
   orderNumber     String      @unique
   customerId      String?
   customerName    String
+  customerPhone   String?
   eventDate       DateTime
   eventTime       String
   deliveryAddress String
@@ -138,9 +163,10 @@ model Order {
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 
-  customer Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  items    OrderItem[]
-  invoice  Invoice?
+  customer  Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  items     OrderItem[]
+  invoice   Invoice?
+  feedbacks Feedback[]
 
   @@index([eventDate])
   @@index([status])
@@ -216,6 +242,7 @@ model ChatSession {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
+  user User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
   logs ChatLog[]
 
   @@index([userId])
@@ -226,7 +253,8 @@ model ChatSession {
 model ChatLog {
   id          String   @id @default(cuid())
   sessionId   String
-  sender      String // 'USER' | 'ASSISTANT' | 'SYSTEM'
+  userId      String?
+  channel     String   @default("WEB")
   message     String
   reply       String?
   isRelevant  Boolean?
@@ -239,23 +267,24 @@ model ChatLog {
   session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@index([sessionId])
+  @@index([userId])
   @@map("chat_logs")
 }
 
 model NotificationLog {
-  id             String    @id @default(cuid())
-  idempotencyKey String    @unique
-  type           String // 'H_MINUS_1' | 'DP_REMINDER' | 'SHOPPING_LIST' | 'GENERAL'
-  channel        String // 'WHATSAPP' | 'IN_APP' | 'EMAIL'
+  id             String              @id @default(cuid())
+  idempotencyKey String              @unique
+  type           NotificationType
+  channel        NotificationChannel
   recipient      String
   title          String
   message        String
-  status         String    @default("PENDING") // 'PENDING' | 'SENT' | 'FAILED'
-  retryCount     Int       @default(0)
+  status         NotificationStatus  @default(PENDING)
+  retryCount     Int                 @default(0)
   lastError      String?
   sentAt         DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
 
   @@index([status])
   @@index([type])
@@ -273,6 +302,9 @@ model Feedback {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  order Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
   @@index([sentiment])
   @@index([isSynthetic])
   @@map("feedbacks")

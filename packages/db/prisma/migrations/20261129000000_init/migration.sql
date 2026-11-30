@@ -13,6 +13,15 @@ CREATE TYPE "PaymentStatus" AS ENUM ('UNPAID', 'PARTIALLY_PAID', 'PAID');
 -- CreateEnum
 CREATE TYPE "PaymentType" AS ENUM ('DOWN_PAYMENT', 'FINAL_PAYMENT');
 
+-- CreateEnum
+CREATE TYPE "NotificationType" AS ENUM ('H_MINUS_1', 'DP_REMINDER', 'SHOPPING_LIST', 'WEEKLY_FINANCE_SUMMARY', 'GENERAL');
+
+-- CreateEnum
+CREATE TYPE "NotificationChannel" AS ENUM ('WHATSAPP', 'IN_APP', 'EMAIL');
+
+-- CreateEnum
+CREATE TYPE "NotificationStatus" AS ENUM ('PENDING', 'SENT', 'FAILED');
+
 -- CreateTable
 CREATE TABLE "users" (
     "id" TEXT NOT NULL,
@@ -35,6 +44,7 @@ CREATE TABLE "customers" (
     "phone" TEXT,
     "address" TEXT,
     "notes" TEXT,
+    "isSynthetic" BOOLEAN NOT NULL DEFAULT false,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -88,6 +98,7 @@ CREATE TABLE "orders" (
     "orderNumber" TEXT NOT NULL,
     "customerId" TEXT,
     "customerName" TEXT NOT NULL,
+    "customerPhone" TEXT,
     "eventDate" TIMESTAMP(3) NOT NULL,
     "eventTime" TEXT NOT NULL,
     "deliveryAddress" TEXT NOT NULL,
@@ -168,7 +179,8 @@ CREATE TABLE "chat_sessions" (
 CREATE TABLE "chat_logs" (
     "id" TEXT NOT NULL,
     "sessionId" TEXT NOT NULL,
-    "sender" TEXT NOT NULL,
+    "userId" TEXT,
+    "channel" TEXT NOT NULL DEFAULT 'WEB',
     "message" TEXT NOT NULL,
     "reply" TEXT,
     "isRelevant" BOOLEAN,
@@ -185,12 +197,12 @@ CREATE TABLE "chat_logs" (
 CREATE TABLE "notification_logs" (
     "id" TEXT NOT NULL,
     "idempotencyKey" TEXT NOT NULL,
-    "type" TEXT NOT NULL,
-    "channel" TEXT NOT NULL,
+    "type" "NotificationType" NOT NULL,
+    "channel" "NotificationChannel" NOT NULL,
     "recipient" TEXT NOT NULL,
     "title" TEXT NOT NULL,
     "message" TEXT NOT NULL,
-    "status" TEXT NOT NULL DEFAULT 'PENDING',
+    "status" "NotificationStatus" NOT NULL DEFAULT 'PENDING',
     "retryCount" INTEGER NOT NULL DEFAULT 0,
     "lastError" TEXT,
     "sentAt" TIMESTAMP(3),
@@ -217,6 +229,9 @@ CREATE TABLE "feedbacks" (
 
 -- CreateIndex
 CREATE UNIQUE INDEX "users_username_key" ON "users"("username");
+
+-- CreateIndex
+CREATE INDEX "customers_isSynthetic_idx" ON "customers"("isSynthetic");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "ingredients_name_key" ON "ingredients"("name");
@@ -270,6 +285,9 @@ CREATE INDEX "chat_sessions_whatsappNumber_idx" ON "chat_sessions"("whatsappNumb
 CREATE INDEX "chat_logs_sessionId_idx" ON "chat_logs"("sessionId");
 
 -- CreateIndex
+CREATE INDEX "chat_logs_userId_idx" ON "chat_logs"("userId");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "notification_logs_idempotencyKey_key" ON "notification_logs"("idempotencyKey");
 
 -- CreateIndex
@@ -277,6 +295,9 @@ CREATE INDEX "notification_logs_status_idx" ON "notification_logs"("status");
 
 -- CreateIndex
 CREATE INDEX "notification_logs_type_idx" ON "notification_logs"("type");
+
+-- CreateIndex
+CREATE INDEX "feedbacks_orderId_idx" ON "feedbacks"("orderId");
 
 -- CreateIndex
 CREATE INDEX "feedbacks_sentiment_idx" ON "feedbacks"("sentiment");
@@ -306,4 +327,11 @@ ALTER TABLE "invoices" ADD CONSTRAINT "invoices_orderId_fkey" FOREIGN KEY ("orde
 ALTER TABLE "payments" ADD CONSTRAINT "payments_invoiceId_fkey" FOREIGN KEY ("invoiceId") REFERENCES "invoices"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "chat_sessions" ADD CONSTRAINT "chat_sessions_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "chat_logs" ADD CONSTRAINT "chat_logs_sessionId_fkey" FOREIGN KEY ("sessionId") REFERENCES "chat_sessions"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "feedbacks" ADD CONSTRAINT "feedbacks_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "orders"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
