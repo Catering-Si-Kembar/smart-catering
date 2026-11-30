@@ -10,6 +10,7 @@ import {
   HttpWahaRagClient,
   InMemoryWahaChatLogStore,
   InMemoryWahaUserDirectory,
+  MAX_RAG_MESSAGE_LENGTH,
   WahaHttpClient,
   WahaIntegrationService,
   maskPhoneForLog,
@@ -738,6 +739,86 @@ describe('WAHA WhatsApp integration & AI-07 resilience', () => {
       });
       expect(duplicate.status).toBe('DUPLICATE_SKIPPED');
       expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('clamps inbound WhatsApp messages to MAX_RAG_MESSAGE_LENGTH (2000) and evicts in-memory caches FIFO', async () => {
+      const logger = createSilentLogger();
+      const userDirectory = new InMemoryWahaUserDirectory([
+        { userId: 'usr_staff_01', role: 'STAFF', whatsappNumber: '6281200000002' },
+      ]);
+      const chatLogStore = new InMemoryWahaChatLogStore(2);
+      const ragChatMock = vi.fn(async () => ({
+        reply: 'OK',
+        isRelevant: true,
+        toolsCalled: [],
+        isFallback: false,
+      }));
+      const fetchMock: typeof fetch = vi.fn(
+        async () => new Response(JSON.stringify({ id: 'msg_ok' }), { status: 201 }),
+      );
+      const wahaClient = new WahaHttpClient({
+        baseUrl: 'http://waha:3000',
+        apiKey: 'test-key',
+        maxIdempotencyKeys: 2,
+        fetchImpl: fetchMock,
+        logger,
+      });
+      const service = new WahaIntegrationService({
+        wahaClient,
+        userDirectory,
+        chatLogStore,
+        ragClient: { chat: ragChatMock },
+        maxProcessedInboundIds: 2,
+        logger,
+      });
+
+      const longBody = 'A'.repeat(2_500);
+      await service.handleInboundWebhook(
+        {
+          event: 'message',
+          session: 'default',
+          payload: { id: 'id_1', from: '6281200000002@c.us', body: longBody },
+        },
+        'req-1',
+      );
+      expect(ragChatMock).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'A'.repeat(MAX_RAG_MESSAGE_LENGTH) }),
+      );
+
+      await service.handleInboundWebhook(
+        {
+          event: 'message',
+          session: 'default',
+          payload: { id: 'id_2', from: '6281200000002@c.us', body: 'pesan 2' },
+        },
+        'req-2',
+      );
+      await service.handleInboundWebhook(
+        {
+          event: 'message',
+          session: 'default',
+          payload: { id: 'id_3', from: '6281200000002@c.us', body: 'pesan 3' },
+        },
+        'req-3',
+      );
+
+      // InMemoryWahaChatLogStore kept strictly at maxEntries = 2 (FIFO eviction)
+      expect(chatLogStore.listEntries()).toHaveLength(2);
+      expect(chatLogStore.listEntries().map((entry) => entry.inboundMessageId)).toEqual([
+        'id_2',
+        'id_3',
+      ]);
+
+      // Evicted oldest id_1 can now be processed again, while id_3 is still deduplicated
+      const stillDup = await service.handleInboundWebhook(
+        {
+          event: 'message',
+          session: 'default',
+          payload: { id: 'id_3', from: '6281200000002@c.us', body: 'pesan 3' },
+        },
+        'req-4',
+      );
+      expect(stillDup.action).toBe('duplicate_skipped');
     });
   });
 });

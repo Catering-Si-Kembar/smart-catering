@@ -31,6 +31,9 @@ export const AI_TIMEOUT_FALLBACK_REPLY =
 
 const DEFAULT_HISTORY_LIMIT = 6;
 const DEFAULT_RAG_TIMEOUT_MS = 18_000;
+export const MAX_RAG_MESSAGE_LENGTH = 2_000;
+export const DEFAULT_MAX_PROCESSED_INBOUND_IDS = 2_000;
+export const DEFAULT_MAX_IN_MEMORY_CHAT_LOGS = 1_000;
 
 const DEFAULT_LOGGER: WahaLogger = {
   info: (payload) => console.info(JSON.stringify(payload)),
@@ -119,8 +122,16 @@ export function parseWhitelistUsersFromEnv(
 
 export class InMemoryWahaChatLogStore implements WahaChatLogPort {
   private readonly entries: WahaChatLogEntry[] = [];
+  private readonly maxEntries: number;
+
+  public constructor(maxEntries = DEFAULT_MAX_IN_MEMORY_CHAT_LOGS) {
+    this.maxEntries = Math.max(1, maxEntries);
+  }
 
   public async recordExchange(entry: WahaChatLogEntry): Promise<void> {
+    if (this.entries.length >= this.maxEntries) {
+      this.entries.shift();
+    }
     this.entries.push(entry);
   }
 
@@ -256,6 +267,7 @@ export interface WahaIntegrationServiceDeps {
   readonly chatLogStore: WahaChatLogPort;
   readonly ragClient: WahaRagClientPort;
   readonly fallbackMode?: 'IN_APP_AND_EMAIL' | 'CLOUD_API_TEST';
+  readonly maxProcessedInboundIds?: number;
   readonly logger?: WahaLogger;
   readonly nowImpl?: () => Date;
 }
@@ -273,6 +285,7 @@ export class WahaIntegrationService {
   private readonly chatLogStore: WahaChatLogPort;
   private readonly ragClient: WahaRagClientPort;
   private readonly fallbackMode: 'IN_APP_AND_EMAIL' | 'CLOUD_API_TEST';
+  private readonly maxProcessedInboundIds: number;
   private readonly logger: WahaLogger;
   private readonly nowImpl: () => Date;
   private readonly processedInboundIds = new Set<string>();
@@ -283,8 +296,22 @@ export class WahaIntegrationService {
     this.chatLogStore = deps.chatLogStore;
     this.ragClient = deps.ragClient;
     this.fallbackMode = deps.fallbackMode ?? 'IN_APP_AND_EMAIL';
+    this.maxProcessedInboundIds = Math.max(
+      1,
+      deps.maxProcessedInboundIds ?? DEFAULT_MAX_PROCESSED_INBOUND_IDS,
+    );
     this.logger = deps.logger ?? DEFAULT_LOGGER;
     this.nowImpl = deps.nowImpl ?? (() => new Date());
+  }
+
+  private markInboundProcessed(messageId: string): void {
+    if (this.processedInboundIds.size >= this.maxProcessedInboundIds) {
+      const oldestId = this.processedInboundIds.values().next().value;
+      if (oldestId !== undefined) {
+        this.processedInboundIds.delete(oldestId);
+      }
+    }
+    this.processedInboundIds.add(messageId);
   }
 
   public async handleInboundWebhook(
@@ -321,7 +348,7 @@ export class WahaIntegrationService {
 
     const registeredUser = await this.userDirectory.findByWhatsappNumber(normalizedPhone);
     if (!registeredUser) {
-      this.processedInboundIds.add(messageId);
+      this.markInboundProcessed(messageId);
       this.logger.warn({
         event: 'waha_unregistered_sender_rejected',
         sender: maskPhoneForLog(normalizedPhone),
@@ -335,8 +362,12 @@ export class WahaIntegrationService {
       };
     }
 
-    this.processedInboundIds.add(messageId);
+    this.markInboundProcessed(messageId);
 
+    const ragMessage =
+      messageText.length > MAX_RAG_MESSAGE_LENGTH
+        ? messageText.slice(0, MAX_RAG_MESSAGE_LENGTH)
+        : messageText;
     const conversationId = `wa_${registeredUser.userId}`;
     const recentHistory = await this.chatLogStore.getRecentHistory(
       conversationId,
@@ -348,7 +379,7 @@ export class WahaIntegrationService {
 
     try {
       ragOutput = await this.ragClient.chat({
-        message: messageText,
+        message: ragMessage,
         conversationId,
         userId: registeredUser.userId,
         userRole: registeredUser.role,

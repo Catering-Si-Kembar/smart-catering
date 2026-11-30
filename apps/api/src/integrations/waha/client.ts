@@ -12,6 +12,7 @@ export const DEFAULT_WAHA_SESSION = 'default';
 export const DEFAULT_WAHA_TIMEOUT_MS = 8_000;
 export const DEFAULT_WAHA_MAX_ATTEMPTS = 2;
 export const DEFAULT_WAHA_RETRY_DELAY_MS = 150;
+export const DEFAULT_MAX_IDEMPOTENCY_KEYS = 2_000;
 
 export interface WahaHttpClientConfig {
   readonly baseUrl: string;
@@ -20,6 +21,7 @@ export interface WahaHttpClientConfig {
   readonly timeoutMs?: number;
   readonly maxAttempts?: number;
   readonly retryDelayMs?: number;
+  readonly maxIdempotencyKeys?: number;
   readonly fetchImpl?: typeof fetch;
   readonly logger?: WahaLogger;
   readonly sleepImpl?: (ms: number) => Promise<void>;
@@ -69,6 +71,7 @@ export class WahaHttpClient implements WahaOutboundPort {
   private readonly timeoutMs: number;
   private readonly maxAttempts: number;
   private readonly retryDelayMs: number;
+  private readonly maxIdempotencyKeys: number;
   private readonly fetchImpl: typeof fetch;
   private readonly logger: WahaLogger;
   private readonly sleepImpl: (ms: number) => Promise<void>;
@@ -81,9 +84,23 @@ export class WahaHttpClient implements WahaOutboundPort {
     this.timeoutMs = config.timeoutMs ?? DEFAULT_WAHA_TIMEOUT_MS;
     this.maxAttempts = Math.max(1, config.maxAttempts ?? DEFAULT_WAHA_MAX_ATTEMPTS);
     this.retryDelayMs = Math.max(0, config.retryDelayMs ?? DEFAULT_WAHA_RETRY_DELAY_MS);
+    this.maxIdempotencyKeys = Math.max(
+      1,
+      config.maxIdempotencyKeys ?? DEFAULT_MAX_IDEMPOTENCY_KEYS,
+    );
     this.fetchImpl = config.fetchImpl ?? fetch;
     this.logger = config.logger ?? DEFAULT_LOGGER;
     this.sleepImpl = config.sleepImpl ?? defaultSleep;
+  }
+
+  private rememberIdempotencyKey(key: string, messageId: string): void {
+    if (this.sentIdempotencyKeys.size >= this.maxIdempotencyKeys) {
+      const oldestKey = this.sentIdempotencyKeys.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.sentIdempotencyKeys.delete(oldestKey);
+      }
+    }
+    this.sentIdempotencyKeys.set(key, messageId);
   }
 
   public async sendTextMessage(input: WahaOutboundMessageInput): Promise<WahaOutboundSendResult> {
@@ -158,7 +175,7 @@ export class WahaHttpClient implements WahaOutboundPort {
             // Some WAHA versions return empty or non-JSON acknowledgment body.
           }
 
-          this.sentIdempotencyKeys.set(idempotencyKey, messageId);
+          this.rememberIdempotencyKey(idempotencyKey, messageId);
           return {
             status: 'SENT',
             normalizedPhone,
