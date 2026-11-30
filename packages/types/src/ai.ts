@@ -76,10 +76,12 @@ export type SentimentBatchResponse = ApiSuccess<readonly SentimentBatchItemResul
 // AI-04: Curated Knowledge Base & ChromaDB Retrieval
 export type ChromaValidationStatus = 'verified' | 'draft';
 
+export type ChromaCategory = 'menu' | 'faq' | 'sop' | 'payment';
+
 export type ChromaQueryRequest = Readonly<{
   query: string;
   top_k?: number;
-  category?: string | null;
+  category?: ChromaCategory | null;
 }>;
 
 export type ChromaChunkMetadata = Readonly<{

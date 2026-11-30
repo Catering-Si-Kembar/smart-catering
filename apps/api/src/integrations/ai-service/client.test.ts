@@ -186,7 +186,9 @@ describe('AiServiceClient internal integration bridge (Express -> FastAPI)', () 
         })
       )[0]?.needsAttention,
     ).toBe(true);
-    expect((await client.queryKnowledgeBase({ query: 'aturan DP' })).total_hits).toBe(0);
+    expect(
+      (await client.queryKnowledgeBase({ query: 'aturan DP', category: 'payment' })).total_hits,
+    ).toBe(0);
     expect((await client.ingestKnowledgeBase()).idempotent).toBe(true);
 
     const ragRes = await client.ragChat({
@@ -207,7 +209,7 @@ describe('AiServiceClient internal integration bridge (Express -> FastAPI)', () 
           unpaid_invoices: 4,
         },
       },
-      { actorId: 'usr_admin_1' },
+      { actorRole: 'ADMIN', actorId: 'usr_admin_1' },
     );
     expect(insightRes.is_fallback).toBe(false);
 
@@ -236,23 +238,27 @@ describe('AiServiceClient internal integration bridge (Express -> FastAPI)', () 
     expect(insightCall.headers[ACTOR_ID_HEADER]).toBe('usr_admin_1');
   });
 
-  it('enforces ADMIN role guard locally before calling generateBusinessInsight', async () => {
+  it('enforces fail-closed ADMIN role guard locally before calling generateBusinessInsight', async () => {
     const { fetchImpl, calls } = makeStubFetch(() => jsonEnvelope({}));
     const client = createAiServiceClient({ fetchImpl });
+    const samplePayload = {
+      period: 'November 2026',
+      metrics: {
+        total_orders: 10,
+        total_revenue: 5_000_000,
+        completed_orders: 9,
+        unpaid_invoices: 1,
+      },
+    };
 
     await expect(
-      client.generateBusinessInsight(
-        {
-          period: 'November 2026',
-          metrics: {
-            total_orders: 10,
-            total_revenue: 5_000_000,
-            completed_orders: 9,
-            unpaid_invoices: 1,
-          },
-        },
-        { actorRole: 'STAFF' },
-      ),
+      client.generateBusinessInsight(samplePayload, { actorRole: 'STAFF' }),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(client.generateBusinessInsight(samplePayload)).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(
+      client.generateBusinessInsight(samplePayload, { actorId: 'usr_1' }),
     ).rejects.toMatchObject({ status: 403 });
     expect(calls).toHaveLength(0);
   });

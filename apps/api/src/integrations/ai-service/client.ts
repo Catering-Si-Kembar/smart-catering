@@ -355,7 +355,7 @@ export class AiServiceClient {
     payload: InsightGenerateRequest,
     call?: AiCallContext,
   ): Promise<InsightGenerateData> {
-    if (call?.actorRole && call.actorRole !== 'ADMIN') {
+    if (call?.actorRole !== 'ADMIN') {
       throw createForbiddenError('Only ADMIN users are authorized to generate Business Insights.');
     }
     return this.requestData<InsightGenerateData>({
@@ -363,7 +363,7 @@ export class AiServiceClient {
       path: '/api/v1/insight/generate',
       body: payload,
       defaultTimeoutMs: this.timeouts.insightMs,
-      ...(call ? { call } : {}),
+      call,
       forcedActorRole: 'ADMIN',
     });
   }
