@@ -19,8 +19,11 @@ const IPV4_HOST_REGEX = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 export function isVercelDeploymentEnv(
   env: Record<string, string | undefined> = process.env,
 ): boolean {
-  const vercelFlag = env.VERCEL?.trim();
   const vercelEnv = env.VERCEL_ENV?.trim();
+  if (vercelEnv === 'development') {
+    return false;
+  }
+  const vercelFlag = env.VERCEL?.trim();
   return vercelFlag === '1' || vercelEnv === 'production' || vercelEnv === 'preview';
 }
 

@@ -116,6 +116,7 @@ describe('client api utilities', () => {
     it('detects Vercel deployment environments accurately', () => {
       expect(isVercelDeploymentEnv({})).toBe(false);
       expect(isVercelDeploymentEnv({ VERCEL_ENV: 'development' })).toBe(false);
+      expect(isVercelDeploymentEnv({ VERCEL: '1', VERCEL_ENV: 'development' })).toBe(false);
       expect(isVercelDeploymentEnv({ VERCEL: '1' })).toBe(true);
       expect(isVercelDeploymentEnv({ VERCEL_ENV: 'production' })).toBe(true);
       expect(isVercelDeploymentEnv({ VERCEL_ENV: 'preview' })).toBe(true);
@@ -123,6 +124,9 @@ describe('client api utilities', () => {
 
     it('resolves default server api base url when env is empty outside Vercel', () => {
       expect(resolveServerApiBaseUrl({})).toBe('http://127.0.0.1:3001');
+      expect(resolveServerApiBaseUrl({ VERCEL: '1', VERCEL_ENV: 'development' })).toBe(
+        'http://127.0.0.1:3001',
+      );
     });
 
     it('resolves custom server api base url from env with trailing slash trimmed', () => {
