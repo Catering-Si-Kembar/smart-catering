@@ -1,0 +1,18 @@
+raw_row_idx,order_date,customer_id,menu_raw,jumlah_raw,payment_status,invalid_reason
+149,2025-09-19,CUST_052,Nasi Kuning,,PAID,jumlah_kosong
+165,2025-09-22,CUST_302,?,"20, 35 box",PAID,menu_kosong
+256,2026-01-10,CUST_144,ayam bakr madu; Nasi Kunign,0,UNKNOWN,mismatch_jumlah_item_vs_porsi_atau_porsi_<=0
+286,2025-05-10,CUST_283,,"15, 40, 35",PAID,menu_kosong
+297,2025-04-30,CUST_079,"soto ayam, Nasi Uduk Kremes, TELUR BALADO",?,PAID,jumlah_kosong
+359,2026-04-09,CUST_066,ayam goreng,,PAID,jumlah_kosong
+362,2025-05-24,CUST_111,NASI UDUK,,PAID,jumlah_kosong
+377,2026-07-28,CUST_050,Ayam Bakar Madu dan AYAM GORENG dan rendang,,PAID,jumlah_kosong
+433,2026-03-20,CUST_085,Nasi Kuning Komplit,,PAID,jumlah_kosong
+450,2026-01-20,CUST_186,Nasi Kuning Komplit,-,PAID,jumlah_kosong
+457,2026-04-20,CUST_152,-,35 box,PAID,menu_kosong
+652,2026-09-09,CUST_168,,65,PAID,menu_kosong
+720,2026-02-17,CUST_137,,75,PAID,menu_kosong
+804,2026-03-24,CUST_251,telur balado hemat / Ayam Goreng Lengkuas,0,PARTIALLY_PAID,mismatch_jumlah_item_vs_porsi_atau_porsi_<=0
+816,2026-05-09,CUST_151,,55,PAID,menu_kosong
+851,2026-06-28,CUST_115,Telur Balado dan Empal Gepuk Spesial,,PAID,jumlah_kosong
+908,2026-11-19,CUST_310,,50 box,PARTIALLY_PAID,menu_kosong
