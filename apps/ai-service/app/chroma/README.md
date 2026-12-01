@@ -65,9 +65,11 @@ Evaluasi dijalankan lintas seluruh knowledge base **tanpa pra-filter kategori (`
 # Mode CI / offline terisolasi
 uv run --project apps/ai-service --frozen --isolated python -m app.chroma.ingest --in-memory --eval
 
-# Mode live terhadap server ChromaDB nyata (Docker `npm run infra:up` atau `chroma run`)
+# Mode live terhadap server ChromaDB nyata (Docker `npm run infra:up` atau native `chroma run`)
 uv run --project apps/ai-service --frozen --extra rag python -m app.chroma.ingest --chroma-url http://127.0.0.1:8000 --eval
 ```
+
+> Untuk panduan langkah demi langkah melengkapi `.env` lokal, menyalakan server ChromaDB tanpa Docker (`chroma.exe run`), dan menjalankan uji live Tahap A bersama Express API & webhook WAHA, lihat [Panduan Pengujian Manual AI Service](../../../../docs/manual-testing-ai-service.md).
 
 ### Metrik Evaluasi Aktual (In-Memory & Live ChromaDB HTTP Server)
 
