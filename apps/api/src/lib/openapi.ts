@@ -12,7 +12,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
       title: 'Smart Catering API',
       version: '0.0.0',
       description:
-        'Phase 0 REST contract for @smart-catering/api. Provides public liveness (/health), reusable RFC 9457 Problem Details error components, pagination metadata schemas, and environment-gated OpenAPI 3.1.0 / Scalar documentation.',
+        'REST API v1 contract for @smart-catering/api. Provides public liveness (/health, /api/v1/health), authentication and RBAC user management (/api/v1/auth/*), Joi request validation, X-Internal-Token service protection, reusable RFC 9457 Problem Details error components, pagination metadata schemas, and environment-gated OpenAPI 3.1.0 / Scalar documentation.',
     },
     servers: [
       {
@@ -24,6 +24,11 @@ export function generateOpenApiDocument(): OpenAPIObject {
       {
         name: 'Health',
         description: 'Public liveness verification without external infrastructure dependencies.',
+      },
+      {
+        name: 'Auth',
+        description:
+          'Authentication, Bearer token session management, RBAC profile inspection, and internal user administration.',
       },
       {
         name: 'Documentation',
@@ -141,6 +146,297 @@ export function generateOpenApiDocument(): OpenAPIObject {
           },
         },
       },
+      '/api/v1/auth/login': {
+        post: {
+          operationId: 'loginAuthUser',
+          summary: 'Authenticate credentials and issue Bearer token',
+          description:
+            'Authenticates an active internal user (ADMIN or STAFF) using scrypt password verification and returns a signed HS256 Bearer token and user profile.',
+          tags: ['Auth'],
+          security: [],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/LoginRequest',
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Authenticated session token and user profile.',
+              headers: {
+                'X-Request-Id': {
+                  $ref: '#/components/headers/XRequestId',
+                },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    $ref: '#/components/schemas/LoginResponse',
+                  },
+                },
+              },
+            },
+            '400': {
+              $ref: '#/components/responses/BadRequestProblem',
+            },
+            '401': {
+              $ref: '#/components/responses/UnauthorizedProblem',
+            },
+            '405': {
+              $ref: '#/components/responses/MethodNotAllowedProblem',
+            },
+            '422': {
+              $ref: '#/components/responses/UnprocessableContentProblem',
+            },
+            '500': {
+              $ref: '#/components/responses/InternalServerErrorProblem',
+            },
+          },
+        },
+      },
+      '/api/v1/auth/logout': {
+        post: {
+          operationId: 'logoutAuthUser',
+          summary: 'Invalidate active Bearer session token',
+          description:
+            'Revokes the caller active Bearer token identifier (jti) so subsequent requests with the same token are rejected with 401 Unauthorized.',
+          tags: ['Auth'],
+          security: [{ BearerAuth: [] }],
+          responses: {
+            '200': {
+              description: 'Active session token invalidated.',
+              headers: {
+                'X-Request-Id': {
+                  $ref: '#/components/headers/XRequestId',
+                },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    $ref: '#/components/schemas/LogoutResponse',
+                  },
+                },
+              },
+            },
+            '401': {
+              $ref: '#/components/responses/UnauthorizedProblem',
+            },
+            '403': {
+              $ref: '#/components/responses/ForbiddenProblem',
+            },
+            '405': {
+              $ref: '#/components/responses/MethodNotAllowedProblem',
+            },
+            '500': {
+              $ref: '#/components/responses/InternalServerErrorProblem',
+            },
+          },
+        },
+      },
+      '/api/v1/auth/me': {
+        get: {
+          operationId: 'getCurrentAuthUser',
+          summary: 'Get authenticated user profile and role',
+          description:
+            'Returns the live profile and RBAC role (ADMIN or STAFF) for the currently authenticated internal user.',
+          tags: ['Auth'],
+          security: [{ BearerAuth: [] }],
+          responses: {
+            '200': {
+              description: 'Authenticated user profile.',
+              headers: {
+                'X-Request-Id': {
+                  $ref: '#/components/headers/XRequestId',
+                },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    $ref: '#/components/schemas/UserResponse',
+                  },
+                },
+              },
+            },
+            '401': {
+              $ref: '#/components/responses/UnauthorizedProblem',
+            },
+            '403': {
+              $ref: '#/components/responses/ForbiddenProblem',
+            },
+            '405': {
+              $ref: '#/components/responses/MethodNotAllowedProblem',
+            },
+            '500': {
+              $ref: '#/components/responses/InternalServerErrorProblem',
+            },
+          },
+        },
+      },
+      '/api/v1/auth/users': {
+        post: {
+          operationId: 'createInternalUser',
+          summary: 'Create a new internal staff or admin user (ADMIN only)',
+          description:
+            'Creates an internal Smart Catering account with a scrypt-hashed password and optional WhatsApp number. Strictly restricted to ADMIN role.',
+          tags: ['Auth'],
+          security: [{ BearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/CreateUserRequest',
+                },
+              },
+            },
+          },
+          responses: {
+            '201': {
+              description: 'Internal user created successfully.',
+              headers: {
+                'X-Request-Id': {
+                  $ref: '#/components/headers/XRequestId',
+                },
+                Location: {
+                  description: 'Relative URL of the newly created user resource.',
+                  schema: {
+                    type: 'string',
+                    example: '/api/v1/auth/users/usr_01',
+                  },
+                },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    $ref: '#/components/schemas/UserResponse',
+                  },
+                },
+              },
+            },
+            '400': {
+              $ref: '#/components/responses/BadRequestProblem',
+            },
+            '401': {
+              $ref: '#/components/responses/UnauthorizedProblem',
+            },
+            '403': {
+              $ref: '#/components/responses/ForbiddenProblem',
+            },
+            '405': {
+              $ref: '#/components/responses/MethodNotAllowedProblem',
+            },
+            '409': {
+              $ref: '#/components/responses/ConflictProblem',
+            },
+            '422': {
+              $ref: '#/components/responses/UnprocessableContentProblem',
+            },
+            '500': {
+              $ref: '#/components/responses/InternalServerErrorProblem',
+            },
+          },
+        },
+        get: {
+          operationId: 'listInternalUsers',
+          summary: 'List internal users with pagination (ADMIN only)',
+          description:
+            'Returns a paginated list of internal accounts without exposing password hashes. Strictly restricted to ADMIN role.',
+          tags: ['Auth'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'page',
+              in: 'query',
+              required: false,
+              description: '1-based page number (default 1).',
+              schema: {
+                type: 'integer',
+                minimum: 1,
+                maximum: MAX_SAFE_PAGINATION_INT,
+                default: DEFAULT_PAGE,
+              },
+            },
+            {
+              name: 'limit',
+              in: 'query',
+              required: false,
+              description: 'Maximum items per page (default 20, max 100).',
+              schema: {
+                type: 'integer',
+                minimum: 1,
+                maximum: MAX_LIMIT,
+                default: DEFAULT_LIMIT,
+              },
+            },
+            {
+              name: 'role',
+              in: 'query',
+              required: false,
+              description: 'Optional role filter.',
+              schema: {
+                $ref: '#/components/schemas/UserRole',
+              },
+            },
+            {
+              name: 'isActive',
+              in: 'query',
+              required: false,
+              description: 'Optional active account filter.',
+              schema: {
+                type: 'string',
+                enum: ['true', 'false'],
+              },
+            },
+            {
+              name: 'search',
+              in: 'query',
+              required: false,
+              description: 'Optional case-insensitive username/name search query.',
+              schema: {
+                type: 'string',
+                minLength: 1,
+                maxLength: 100,
+              },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Paginated list of internal users.',
+              headers: {
+                'X-Request-Id': {
+                  $ref: '#/components/headers/XRequestId',
+                },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    $ref: '#/components/schemas/ListUsersResponse',
+                  },
+                },
+              },
+            },
+            '401': {
+              $ref: '#/components/responses/UnauthorizedProblem',
+            },
+            '403': {
+              $ref: '#/components/responses/ForbiddenProblem',
+            },
+            '405': {
+              $ref: '#/components/responses/MethodNotAllowedProblem',
+            },
+            '422': {
+              $ref: '#/components/responses/UnprocessableContentProblem',
+            },
+            '500': {
+              $ref: '#/components/responses/InternalServerErrorProblem',
+            },
+          },
+        },
+      },
       '/api/v1/integrations/whatsapp/webhook': {
         post: {
           operationId: 'receiveWhatsappWahaWebhook',
@@ -212,7 +508,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
           description:
             'Checks live WAHA session status, configured staff whitelist size, and fallback posture. Returns 503 Service Unavailable (RFC 9457) when WAHA container or session is disconnected.',
           tags: ['Integrations'],
-          security: [{ InternalServiceAuth: [] }],
+          security: [{ InternalTokenAuth: [] }],
           responses: {
             '200': {
               description: 'WAHA session is connected (WORKING).',
@@ -324,6 +620,20 @@ export function generateOpenApiDocument(): OpenAPIObject {
     },
     components: {
       securitySchemes: {
+        BearerAuth: {
+          type: 'http',
+          scheme: 'bearer',
+          bearerFormat: 'JWT',
+          description:
+            'Signed HS256 Bearer token issued by POST /api/v1/auth/login. Verified against signature, expiration, revocation store, and live database user status/role.',
+        },
+        InternalTokenAuth: {
+          type: 'apiKey',
+          in: 'header',
+          name: 'X-Internal-Token',
+          description:
+            'Constant-time shared secret header protecting internal service-to-service calls between Express API, FastAPI AI Service, and Worker.',
+        },
         DocsBasicAuth: {
           type: 'http',
           scheme: 'basic',
@@ -336,13 +646,6 @@ export function generateOpenApiDocument(): OpenAPIObject {
           name: 'X-WAHA-Token',
           description:
             'Shared secret header verifying inbound webhook calls from the internal WAHA container.',
-        },
-        InternalServiceAuth: {
-          type: 'apiKey',
-          in: 'header',
-          name: 'X-Internal-Token',
-          description:
-            'Internal service token paired with verified ADMIN role context for operational status inspection.',
         },
       },
       headers: {
@@ -559,6 +862,215 @@ export function generateOpenApiDocument(): OpenAPIObject {
           required: ['type', 'title', 'status', 'detail', 'instance', 'requestId'],
           additionalProperties: false,
         },
+        UserRole: {
+          type: 'string',
+          enum: ['ADMIN', 'STAFF'],
+          description: 'Internal RBAC role enforced on the backend.',
+          example: 'ADMIN',
+        },
+        PublicUser: {
+          type: 'object',
+          description: 'Public user profile without sensitive passwordHash.',
+          properties: {
+            id: {
+              type: 'string',
+              example: 'usr_01',
+            },
+            username: {
+              type: 'string',
+              example: 'admin_catering',
+            },
+            name: {
+              type: 'string',
+              example: 'Pengelola Katering',
+            },
+            role: {
+              $ref: '#/components/schemas/UserRole',
+            },
+            whatsappNumber: {
+              type: ['string', 'null'],
+              example: '+6281234567890',
+            },
+            isActive: {
+              type: 'boolean',
+              example: true,
+            },
+            createdAt: {
+              type: 'string',
+              format: 'date-time',
+            },
+            updatedAt: {
+              type: 'string',
+              format: 'date-time',
+            },
+          },
+          required: [
+            'id',
+            'username',
+            'name',
+            'role',
+            'whatsappNumber',
+            'isActive',
+            'createdAt',
+            'updatedAt',
+          ],
+          additionalProperties: false,
+        },
+        LoginRequest: {
+          type: 'object',
+          description: 'Credentials submitted to POST /api/v1/auth/login.',
+          properties: {
+            username: {
+              type: 'string',
+              minLength: 1,
+              maxLength: 64,
+              example: 'admin_catering',
+            },
+            password: {
+              type: 'string',
+              format: 'password',
+              minLength: 1,
+              maxLength: 1024,
+            },
+          },
+          required: ['username', 'password'],
+          additionalProperties: false,
+        },
+        LoginData: {
+          type: 'object',
+          description: 'Issued Bearer session token and authenticated user profile.',
+          properties: {
+            token: {
+              type: 'string',
+              description: 'Signed HS256 JWT Bearer token.',
+            },
+            tokenType: {
+              type: 'string',
+              const: 'Bearer',
+              example: 'Bearer',
+            },
+            expiresIn: {
+              type: 'integer',
+              minimum: 60,
+              example: 28800,
+            },
+            expiresAt: {
+              type: 'string',
+              format: 'date-time',
+            },
+            user: {
+              $ref: '#/components/schemas/PublicUser',
+            },
+          },
+          required: ['token', 'tokenType', 'expiresIn', 'expiresAt', 'user'],
+          additionalProperties: false,
+        },
+        LoginResponse: {
+          type: 'object',
+          properties: {
+            data: {
+              $ref: '#/components/schemas/LoginData',
+            },
+            meta: {
+              $ref: '#/components/schemas/ApiMeta',
+            },
+          },
+          required: ['data', 'meta'],
+          additionalProperties: false,
+        },
+        LogoutData: {
+          type: 'object',
+          properties: {
+            loggedOut: {
+              type: 'boolean',
+              const: true,
+              example: true,
+            },
+          },
+          required: ['loggedOut'],
+          additionalProperties: false,
+        },
+        LogoutResponse: {
+          type: 'object',
+          properties: {
+            data: {
+              $ref: '#/components/schemas/LogoutData',
+            },
+            meta: {
+              $ref: '#/components/schemas/ApiMeta',
+            },
+          },
+          required: ['data', 'meta'],
+          additionalProperties: false,
+        },
+        UserResponse: {
+          type: 'object',
+          properties: {
+            data: {
+              $ref: '#/components/schemas/PublicUser',
+            },
+            meta: {
+              $ref: '#/components/schemas/ApiMeta',
+            },
+          },
+          required: ['data', 'meta'],
+          additionalProperties: false,
+        },
+        CreateUserRequest: {
+          type: 'object',
+          description: 'Payload to create an internal staff or admin account.',
+          properties: {
+            username: {
+              type: 'string',
+              minLength: 3,
+              maxLength: 64,
+              pattern: '^[a-zA-Z0-9._-]+$',
+              example: 'staf_dapur_2',
+            },
+            password: {
+              type: 'string',
+              format: 'password',
+              minLength: 8,
+              maxLength: 1024,
+            },
+            name: {
+              type: 'string',
+              minLength: 1,
+              maxLength: 120,
+              example: 'Staf Operasional 2',
+            },
+            role: {
+              $ref: '#/components/schemas/UserRole',
+            },
+            whatsappNumber: {
+              type: ['string', 'null'],
+              pattern: '^\\+?[0-9]{8,20}$',
+              example: '+6281298765432',
+            },
+            isActive: {
+              type: 'boolean',
+              default: true,
+            },
+          },
+          required: ['username', 'password', 'name'],
+          additionalProperties: false,
+        },
+        ListUsersResponse: {
+          type: 'object',
+          properties: {
+            data: {
+              type: 'array',
+              items: {
+                $ref: '#/components/schemas/PublicUser',
+              },
+            },
+            meta: {
+              $ref: '#/components/schemas/ApiMeta',
+            },
+          },
+          required: ['data', 'meta'],
+          additionalProperties: false,
+        },
       },
       responses: {
         BadRequestProblem: {
@@ -672,6 +1184,29 @@ export function generateOpenApiDocument(): OpenAPIObject {
                 status: 405,
                 detail: 'The HTTP method is not allowed for this resource.',
                 instance: '/health',
+                requestId: EXAMPLE_REQUEST_ID,
+              },
+            },
+          },
+        },
+        ConflictProblem: {
+          description: '409 Conflict (RFC 9457 Problem Details)',
+          headers: {
+            'X-Request-Id': {
+              $ref: '#/components/headers/XRequestId',
+            },
+          },
+          content: {
+            'application/problem+json': {
+              schema: {
+                $ref: '#/components/schemas/ProblemDetails',
+              },
+              example: {
+                type: 'about:blank',
+                title: 'Conflict',
+                status: 409,
+                detail: 'A user with this username already exists.',
+                instance: '/api/v1/auth/users',
                 requestId: EXAMPLE_REQUEST_ID,
               },
             },
