@@ -10,7 +10,7 @@ import { formatJoiIssues } from './validation-issues.js';
 
 export const PROBLEM_CONTENT_TYPE = 'application/problem+json; charset=utf-8';
 
-export type ProblemStatus = 400 | 401 | 403 | 404 | 405 | 409 | 422 | 500;
+export type ProblemStatus = 400 | 401 | 403 | 404 | 405 | 409 | 422 | 429 | 500 | 502 | 503 | 504;
 
 export const PROBLEM_TITLES: Readonly<Record<ProblemStatus, string>> = Object.freeze({
   400: 'Bad Request',
@@ -20,7 +20,11 @@ export const PROBLEM_TITLES: Readonly<Record<ProblemStatus, string>> = Object.fr
   405: 'Method Not Allowed',
   409: 'Conflict',
   422: 'Unprocessable Content',
+  429: 'Too Many Requests',
   500: 'Internal Server Error',
+  502: 'Bad Gateway',
+  503: 'Service Unavailable',
+  504: 'Gateway Timeout',
 });
 
 export const DEFAULT_PROBLEM_DETAILS: Readonly<Record<ProblemStatus, string>> = Object.freeze({
@@ -31,7 +35,11 @@ export const DEFAULT_PROBLEM_DETAILS: Readonly<Record<ProblemStatus, string>> = 
   405: 'The HTTP method is not allowed for this resource.',
   409: 'A conflict occurred with the current state of the resource.',
   422: 'Request validation failed.',
+  429: 'Too many requests or upstream quota exceeded. Please try again shortly.',
   500: 'An unexpected error occurred.',
+  502: 'Upstream service returned an invalid response.',
+  503: 'Dependent service is temporarily unavailable.',
+  504: 'Upstream service request timed out.',
 });
 
 export function isProblemStatus(status: number): status is ProblemStatus {
@@ -43,7 +51,11 @@ export function isProblemStatus(status: number): status is ProblemStatus {
     status === 405 ||
     status === 409 ||
     status === 422 ||
-    status === 500
+    status === 429 ||
+    status === 500 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504
   );
 }
 
@@ -172,6 +184,22 @@ export function createInternalServerError(): ApiHttpError {
     status: 500,
     detail: DEFAULT_PROBLEM_DETAILS[500],
   });
+}
+
+export function createTooManyRequestsError(detail = DEFAULT_PROBLEM_DETAILS[429]): ApiHttpError {
+  return new ApiHttpError({ status: 429, detail });
+}
+
+export function createBadGatewayError(detail = DEFAULT_PROBLEM_DETAILS[502]): ApiHttpError {
+  return new ApiHttpError({ status: 502, detail });
+}
+
+export function createServiceUnavailableError(detail = DEFAULT_PROBLEM_DETAILS[503]): ApiHttpError {
+  return new ApiHttpError({ status: 503, detail });
+}
+
+export function createGatewayTimeoutError(detail = DEFAULT_PROBLEM_DETAILS[504]): ApiHttpError {
+  return new ApiHttpError({ status: 504, detail });
 }
 
 export type BuildProblemDetailsInput = Readonly<{
