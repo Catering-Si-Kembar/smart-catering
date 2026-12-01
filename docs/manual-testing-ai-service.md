@@ -293,6 +293,36 @@ Untuk menguji alur live **ChromaDB + Embedding Semantik (`EMBEDDING_MODEL`) + RA
    Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:3001/api/v1/integrations/whatsapp/webhook" -Headers $wahaHeaders -Body $wahaPayload | ConvertTo-Json -Depth 6
    ```
 
+#### Mode D — Full-Docker Lokal (`compose.dev.yaml` + `compose.ai-e2e.yaml`)
+
+Jika Docker Engine / Docker Desktop aktif dan Anda ingin menjalankan **seluruh layanan Tahap A di dalam container Docker** (`postgres`, `chroma`, `ai-service`, `api`, serta opsional `waha`) sambil tetap dapat membuka Scalar UI (`/docs`) dari host lokal (`127.0.0.1`):
+
+> **Catatan keamanan:** Overlay `infra/docker/compose.ai-e2e.yaml` hanya untuk testing lokal (`127.0.0.1`, `DOCS_ENABLED=true`). Untuk produksi VPS, tetap gunakan `infra/docker/compose.vps.yaml`.
+
+1. **Pastikan `.env` terisi lengkap** (termasuk `POSTGRES_PASSWORD`, `WAHA_API_KEY`, `INTERNAL_SERVICE_SECRET`, dan kredensial `LLM_*`/`EMBEDDING_MODEL` sesuai Template `.env` pada Bagian 2.2).
+2. **Validasi konfigurasi Compose & nyalakan seluruh container:**
+   ```powershell
+   npm run e2e:docker:config
+   # Tanpa container WAHA (postgres + chroma + ai-service + api):
+   npm run e2e:docker:up
+   # Atau lengkap dengan container WAHA (:3003):
+   npm run e2e:docker:waha
+   ```
+3. **Jalankan ingest idempoten & evaluasi Hit@3 langsung dari dalam container `ai-service` ke container `chroma` (`http://chroma:8000`):**
+   ```powershell
+   docker compose --env-file .env -f infra/docker/compose.dev.yaml -f infra/docker/compose.ai-e2e.yaml exec ai-service python -m app.chroma.ingest --eval
+   ```
+   _(Atau panggil langsung endpoint `POST http://127.0.0.1:8001/api/v1/chroma/ingest` dengan header `X-Internal-Token` dari Scalar UI / PowerShell — berkas `data/knowledge/` sudah ikut ter-bundle di `/app/data/knowledge` dalam image `ai-service`.)_
+4. **Akses layanan dari host lokal:**
+   - **AI Service Scalar UI:** `http://localhost:8001/docs` (health: `http://127.0.0.1:8001/health`)
+   - **Express API Scalar UI:** `http://localhost:3001/docs` (health: `http://127.0.0.1:3001/health`)
+   - **ChromaDB Heartbeat:** `http://127.0.0.1:8000/api/v2/heartbeat`
+   - **WAHA (jika `e2e:docker:waha` aktif):** `http://127.0.0.1:3003/ping`
+5. **Hentikan seluruh stack Docker E2E setelah selesai (volume data tetap tersimpan):**
+   ```powershell
+   npm run e2e:docker:down
+   ```
+
 ### 2.5 Pemeriksaan Cepat Sebelum Mulai Menguji di Browser
 
 Pastikan port lokal tidak bentrok sebelum menjalankan `dev:ai` atau `smoke`:
