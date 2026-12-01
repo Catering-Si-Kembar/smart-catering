@@ -31,6 +31,16 @@ export function generateOpenApiDocument(): OpenAPIObject {
           'Authentication, Bearer token session management, RBAC profile inspection, and internal user administration.',
       },
       {
+        name: 'Chat',
+        description:
+          'Authenticated AI assistant chat proxy (/api/v1/chat/*) with persistent ChatSession/ChatLog history and verified source metadata (FS-07).',
+      },
+      {
+        name: 'Internal Agent Tools',
+        description:
+          'Read-only operational PostgreSQL tools called internally by FastAPI Agentic RAG with X-Internal-Token and strict X-Actor-Role RBAC (FS-07).',
+      },
+      {
         name: 'Documentation',
         description: 'Environment-gated OpenAPI 3.1.0 specification and Scalar API Reference.',
       },
@@ -429,6 +439,292 @@ export function generateOpenApiDocument(): OpenAPIObject {
             '500': {
               $ref: '#/components/responses/InternalServerErrorProblem',
             },
+          },
+        },
+      },
+      '/api/v1/chat/messages': {
+        post: {
+          operationId: 'sendChatMessage',
+          summary: 'Send a chat prompt to Agentic RAG and persist ChatLog',
+          description:
+            'Authenticates an internal user (ADMIN or STAFF), loads recent session history, proxies the prompt to FastAPI /api/v1/rag/chat via AiServiceClient, stores ChatLog with verified source metadata, and handles AI downtime gracefully.',
+          tags: ['Chat'],
+          security: [{ BearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/SendChatMessageRequest' },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'RAG assistant reply, tool execution trace, and verified sources.',
+              headers: {
+                'X-Request-Id': { $ref: '#/components/headers/XRequestId' },
+              },
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/SendChatMessageResponse' },
+                },
+              },
+            },
+            '400': { $ref: '#/components/responses/BadRequestProblem' },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '404': { $ref: '#/components/responses/NotFoundProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+            '503': { $ref: '#/components/responses/ServiceUnavailableProblem' },
+            '504': { $ref: '#/components/responses/GatewayTimeoutProblem' },
+          },
+        },
+      },
+      '/api/v1/chat/sessions': {
+        get: {
+          operationId: 'listChatSessions',
+          summary: 'List web chat sessions belonging to the authenticated user',
+          description:
+            'Returns paginated web chat sessions owned by the current authenticated user ordered by latest activity.',
+          tags: ['Chat'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'page',
+              in: 'query',
+              required: false,
+              schema: { type: 'integer', minimum: 1, default: 1 },
+            },
+            {
+              name: 'limit',
+              in: 'query',
+              required: false,
+              schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Paginated chat sessions.',
+              headers: {
+                'X-Request-Id': { $ref: '#/components/headers/XRequestId' },
+              },
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ListChatSessionsResponse' },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+      },
+      '/api/v1/chat/sessions/{sessionId}/messages': {
+        get: {
+          operationId: 'listChatSessionMessages',
+          summary: 'List persisted messages and sources for a chat session',
+          description:
+            'Returns chronological ChatLog entries for a session. Strictly restricted to the session owner or ADMIN.',
+          tags: ['Chat'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'sessionId',
+              in: 'path',
+              required: true,
+              schema: { type: 'string', minLength: 1, maxLength: 64 },
+            },
+            {
+              name: 'page',
+              in: 'query',
+              required: false,
+              schema: { type: 'integer', minimum: 1, default: 1 },
+            },
+            {
+              name: 'limit',
+              in: 'query',
+              required: false,
+              schema: { type: 'integer', minimum: 1, maximum: 100, default: 20 },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Paginated chat messages in chronological order.',
+              headers: {
+                'X-Request-Id': { $ref: '#/components/headers/XRequestId' },
+              },
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ListChatMessagesResponse' },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '404': { $ref: '#/components/responses/NotFoundProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+      },
+      '/api/v1/internal/agent-tools/orders': {
+        get: {
+          operationId: 'agentToolGetOrders',
+          summary: 'Read-only order lookup tool for Agentic RAG (ADMIN, STAFF)',
+          description:
+            'Internal read-only Prisma query returning matching orders by orderNumber or customerName. Omits financial totals for STAFF actors and never exposes raw phone numbers.',
+          tags: ['Internal Agent Tools'],
+          security: [{ InternalTokenAuth: [] }],
+          parameters: [
+            {
+              name: 'X-Actor-Role',
+              in: 'header',
+              required: true,
+              schema: { $ref: '#/components/schemas/UserRole' },
+            },
+            {
+              name: 'q',
+              in: 'query',
+              required: true,
+              schema: { type: 'string', minLength: 1, maxLength: 120 },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Matching operational order records.',
+              headers: { 'X-Request-Id': { $ref: '#/components/headers/XRequestId' } },
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['data', 'meta'],
+                    properties: {
+                      data: { type: 'array', items: { type: 'object' } },
+                      meta: { $ref: '#/components/schemas/ApiMeta' },
+                    },
+                  },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+      },
+      '/api/v1/internal/agent-tools/schedule': {
+        get: {
+          operationId: 'agentToolGetProductionSchedule',
+          summary: 'Read-only production schedule tool for Agentic RAG (ADMIN, STAFF)',
+          description:
+            'Internal read-only Prisma query returning scheduled catering orders within an optional YYYY-MM-DD date range and OrderStatus filter.',
+          tags: ['Internal Agent Tools'],
+          security: [{ InternalTokenAuth: [] }],
+          parameters: [
+            {
+              name: 'X-Actor-Role',
+              in: 'header',
+              required: true,
+              schema: { $ref: '#/components/schemas/UserRole' },
+            },
+            {
+              name: 'startDate',
+              in: 'query',
+              required: false,
+              schema: { type: 'string', format: 'date' },
+            },
+            {
+              name: 'endDate',
+              in: 'query',
+              required: false,
+              schema: { type: 'string', format: 'date' },
+            },
+            {
+              name: 'status',
+              in: 'query',
+              required: false,
+              schema: {
+                type: 'string',
+                enum: ['DRAFT', 'CONFIRMED', 'IN_PREPARATION', 'READY', 'DELIVERED', 'CANCELLED'],
+              },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Matching production schedule records.',
+              headers: { 'X-Request-Id': { $ref: '#/components/headers/XRequestId' } },
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['data', 'meta'],
+                    properties: {
+                      data: { type: 'array', items: { type: 'object' } },
+                      meta: { $ref: '#/components/schemas/ApiMeta' },
+                    },
+                  },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+      },
+      '/api/v1/internal/agent-tools/invoices': {
+        get: {
+          operationId: 'agentToolGetInvoices',
+          summary: 'Read-only invoice and payment status tool for Agentic RAG (ADMIN only)',
+          description:
+            'Internal read-only Prisma query returning invoice, DP, and payment status details. Strictly restricted to ADMIN actors; STAFF requests receive 403 Forbidden with security audit logging.',
+          tags: ['Internal Agent Tools'],
+          security: [{ InternalTokenAuth: [] }],
+          parameters: [
+            {
+              name: 'X-Actor-Role',
+              in: 'header',
+              required: true,
+              schema: { $ref: '#/components/schemas/UserRole' },
+            },
+            {
+              name: 'q',
+              in: 'query',
+              required: true,
+              schema: { type: 'string', minLength: 1, maxLength: 120 },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Matching invoice and payment status records.',
+              headers: { 'X-Request-Id': { $ref: '#/components/headers/XRequestId' } },
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['data', 'meta'],
+                    properties: {
+                      data: { type: 'array', items: { type: 'object' } },
+                      meta: { $ref: '#/components/schemas/ApiMeta' },
+                    },
+                  },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
           },
         },
       },
@@ -958,6 +1254,148 @@ export function generateOpenApiDocument(): OpenAPIObject {
           required: ['data', 'meta'],
           additionalProperties: false,
         },
+        ChatSourceItem: {
+          type: 'object',
+          properties: {
+            source: { type: 'string', example: 'faq.md' },
+            category: { type: 'string', example: 'faq' },
+            chunkId: { type: ['string', 'null'], example: 'faq_order_01_c1' },
+            version: { type: ['string', 'null'], example: '1.0' },
+            validatedAt: { type: ['string', 'null'], example: '2026-11-27' },
+            validationStatus: { type: ['string', 'null'], enum: ['verified', 'draft', null] },
+            isVerified: { type: ['boolean', 'null'], example: true },
+            referenceId: { type: ['string', 'null'], example: 'ORD-20261128-001' },
+          },
+          required: ['source', 'category'],
+          additionalProperties: false,
+        },
+        SendChatMessageRequest: {
+          type: 'object',
+          properties: {
+            message: {
+              type: 'string',
+              minLength: 1,
+              maxLength: 2000,
+              example: 'Berapa ketentuan minimal order nasi box Catering Si Kembar?',
+            },
+            sessionId: {
+              type: 'string',
+              minLength: 1,
+              maxLength: 64,
+            },
+          },
+          required: ['message'],
+          additionalProperties: false,
+        },
+        SendChatMessageData: {
+          type: 'object',
+          properties: {
+            sessionId: { type: 'string' },
+            messageId: { type: 'string' },
+            reply: { type: 'string' },
+            isRelevant: { type: 'boolean' },
+            toolsCalled: { type: 'array', items: { type: 'string' } },
+            sources: { type: 'array', items: { $ref: '#/components/schemas/ChatSourceItem' } },
+            isFallback: { type: 'boolean' },
+            latencyMs: { type: 'integer', minimum: 0 },
+          },
+          required: [
+            'sessionId',
+            'messageId',
+            'reply',
+            'isRelevant',
+            'toolsCalled',
+            'sources',
+            'isFallback',
+            'latencyMs',
+          ],
+          additionalProperties: false,
+        },
+        SendChatMessageResponse: {
+          type: 'object',
+          properties: {
+            data: { $ref: '#/components/schemas/SendChatMessageData' },
+            meta: { $ref: '#/components/schemas/ApiMeta' },
+          },
+          required: ['data', 'meta'],
+          additionalProperties: false,
+        },
+        ChatSessionSummary: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            channel: { type: 'string', example: 'WEB' },
+            title: { type: ['string', 'null'] },
+            messageCount: { type: 'integer', minimum: 0 },
+            lastMessagePreview: { type: ['string', 'null'] },
+            createdAt: { type: 'string', format: 'date-time' },
+            updatedAt: { type: 'string', format: 'date-time' },
+          },
+          required: [
+            'id',
+            'channel',
+            'title',
+            'messageCount',
+            'lastMessagePreview',
+            'createdAt',
+            'updatedAt',
+          ],
+          additionalProperties: false,
+        },
+        ListChatSessionsResponse: {
+          type: 'object',
+          properties: {
+            data: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/ChatSessionSummary' },
+            },
+            meta: { $ref: '#/components/schemas/ApiMeta' },
+          },
+          required: ['data', 'meta'],
+          additionalProperties: false,
+        },
+        ChatMessageItem: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            sessionId: { type: 'string' },
+            channel: { type: 'string', example: 'WEB' },
+            message: { type: 'string' },
+            reply: { type: ['string', 'null'] },
+            isRelevant: { type: ['boolean', 'null'] },
+            toolsCalled: { type: 'array', items: { type: 'string' } },
+            sources: { type: 'array', items: { $ref: '#/components/schemas/ChatSourceItem' } },
+            latencyMs: { type: ['integer', 'null'] },
+            isFallback: { type: 'boolean' },
+            createdAt: { type: 'string', format: 'date-time' },
+          },
+          required: [
+            'id',
+            'sessionId',
+            'channel',
+            'message',
+            'reply',
+            'isRelevant',
+            'toolsCalled',
+            'sources',
+            'latencyMs',
+            'isFallback',
+            'createdAt',
+          ],
+          additionalProperties: false,
+        },
+        ListChatMessagesResponse: {
+          type: 'object',
+          properties: {
+            data: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/ChatMessageItem' },
+            },
+            meta: { $ref: '#/components/schemas/ApiMeta' },
+          },
+          required: ['data', 'meta'],
+          additionalProperties: false,
+        },
       },
       responses: {
         BadRequestProblem: {
@@ -1141,6 +1579,52 @@ export function generateOpenApiDocument(): OpenAPIObject {
                 status: 500,
                 detail: 'An unexpected error occurred.',
                 instance: '/health',
+                requestId: EXAMPLE_REQUEST_ID,
+              },
+            },
+          },
+        },
+        ServiceUnavailableProblem: {
+          description: '503 Service Unavailable (RFC 9457 Problem Details)',
+          headers: {
+            'X-Request-Id': {
+              $ref: '#/components/headers/XRequestId',
+            },
+          },
+          content: {
+            'application/problem+json': {
+              schema: {
+                $ref: '#/components/schemas/ProblemDetails',
+              },
+              example: {
+                type: 'about:blank',
+                title: 'Service Unavailable',
+                status: 503,
+                detail: 'AI service is currently unreachable.',
+                instance: '/api/v1/chat/messages',
+                requestId: EXAMPLE_REQUEST_ID,
+              },
+            },
+          },
+        },
+        GatewayTimeoutProblem: {
+          description: '504 Gateway Timeout (RFC 9457 Problem Details)',
+          headers: {
+            'X-Request-Id': {
+              $ref: '#/components/headers/XRequestId',
+            },
+          },
+          content: {
+            'application/problem+json': {
+              schema: {
+                $ref: '#/components/schemas/ProblemDetails',
+              },
+              example: {
+                type: 'about:blank',
+                title: 'Gateway Timeout',
+                status: 504,
+                detail: 'AI service request timed out.',
+                instance: '/api/v1/chat/messages',
                 requestId: EXAMPLE_REQUEST_ID,
               },
             },
