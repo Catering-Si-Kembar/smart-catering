@@ -20,6 +20,7 @@ const backendValues = Object.freeze({
   CHROMA_URL: 'http://private-chroma:8000',
   BACKEND_API_URL: 'http://private-api:3001',
   CHROMA_COLLECTION_NAME: 'catering_knowledge',
+  CHROMA_MAX_DISTANCE: '0.55',
   RAG_TIMEOUT_SECONDS: '15',
   AI_SERVICE_URL: 'http://private-ai:8001',
   API_BASE_URL: 'http://must-not-reach-web',
@@ -33,6 +34,8 @@ const backendValues = Object.freeze({
   LLM_BASE_URL: 'https://api.openai.com/v1',
   LLM_MODEL: 'gpt-4o',
   EMBEDDING_MODEL: 'text-embedding-3-small',
+  EMBEDDING_BASE_URL: 'https://api.openai.com/v1',
+  EMBEDDING_API_KEY: 'private-embedding-key',
   MODAL_SLM_BASE_URL: 'https://modal.run/v1',
   MODAL_API_KEY: 'private-modal-key',
   MODAL_SLM_MODEL: 'qwen-2.5-7b',
@@ -113,6 +116,9 @@ describe('service environment ownership', () => {
       'LLM_BASE_URL',
       'LLM_MODEL',
       'EMBEDDING_MODEL',
+      'EMBEDDING_BASE_URL',
+      'EMBEDDING_API_KEY',
+      'CHROMA_MAX_DISTANCE',
       'MODAL_SLM_BASE_URL',
       'MODAL_API_KEY',
       'MODAL_SLM_MODEL',
@@ -146,6 +152,9 @@ describe('service environment ownership', () => {
       'LLM_BASE_URL',
       'LLM_MODEL',
       'EMBEDDING_MODEL',
+      'EMBEDDING_BASE_URL',
+      'EMBEDDING_API_KEY',
+      'CHROMA_MAX_DISTANCE',
       'MODAL_SLM_BASE_URL',
       'MODAL_API_KEY',
       'MODAL_SLM_MODEL',
@@ -166,6 +175,7 @@ describe('service environment ownership', () => {
     expect(environment.CHROMA_URL).toBe('http://private-chroma:8000');
     expect(environment.BACKEND_API_URL).toBe('http://private-api:3001');
     expect(environment.CHROMA_COLLECTION_NAME).toBe('catering_knowledge');
+    expect(environment.CHROMA_MAX_DISTANCE).toBe('0.55');
     expect(environment.RAG_TIMEOUT_SECONDS).toBe('15');
     expect(environment.DOCS_PASSWORD).toBe('injected-docs-password');
     expect(environment.APP_ENV).toBe('production');
@@ -174,6 +184,9 @@ describe('service environment ownership', () => {
     expect(environment.INTERNAL_SERVICE_SECRET).toBe('injected-internal-secret');
     expect(environment.LLM_API_KEY).toBe('injected-llm-key');
     expect(environment.LLM_MODEL).toBe('gpt-4o');
+    expect(environment.EMBEDDING_MODEL).toBe('text-embedding-3-small');
+    expect(environment.EMBEDDING_BASE_URL).toBe('https://api.openai.com/v1');
+    expect(environment.EMBEDDING_API_KEY).toBe('private-embedding-key');
     expect(environment.MODAL_API_KEY).toBe('injected-modal-key');
     expect(environment.MODAL_SLM_MODEL).toBe('qwen-2.5-7b');
     expect(environment.MODAL_SLM_FALLBACK_MODEL).toBe('qwen-2.5-3b-awq');
