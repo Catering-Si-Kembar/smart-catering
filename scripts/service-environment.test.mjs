@@ -29,6 +29,8 @@ const backendValues = Object.freeze({
   AI_PORT: '8101',
   WORKER_PORT: '3102',
   INTERNAL_SERVICE_SECRET: 'private-internal-secret',
+  AUTH_TOKEN_SECRET: 'private-auth-token-secret',
+  AUTH_TOKEN_TTL_SECONDS: '3600',
   LLM_API_KEY: 'private-llm-key',
   LLM_BASE_URL: 'https://api.openai.com/v1',
   LLM_MODEL: 'gpt-4o',
@@ -58,6 +60,7 @@ const inherited = Object.freeze({
   NEXT_PUBLIC_APP_NAME: 'Frontend name',
   UV_CACHE_DIR: '/uv-cache',
   INTERNAL_SERVICE_SECRET: 'injected-internal-secret',
+  AUTH_TOKEN_SECRET: 'injected-auth-token-secret',
   LLM_API_KEY: 'injected-llm-key',
   MODAL_API_KEY: 'injected-modal-key',
   SMTP_PASS: 'injected-smtp-pass',
@@ -81,6 +84,8 @@ describe('service environment ownership', () => {
       'PORT',
       'HOSTNAME',
       'INTERNAL_SERVICE_SECRET',
+      'AUTH_TOKEN_SECRET',
+      'AUTH_TOKEN_TTL_SECONDS',
       'LLM_API_KEY',
       'MODAL_API_KEY',
       'SMTP_PASS',
@@ -109,6 +114,8 @@ describe('service environment ownership', () => {
       'WAHA_API_KEY',
       'AI_SERVICE_URL',
       'CHROMA_URL',
+      'AUTH_TOKEN_SECRET',
+      'AUTH_TOKEN_TTL_SECONDS',
       'LLM_API_KEY',
       'LLM_BASE_URL',
       'LLM_MODEL',
@@ -137,6 +144,8 @@ describe('service environment ownership', () => {
     expect(environment.API_PORT).toBe('3101');
     expect(environment.NODE_ENV).toBe('development');
     expect(environment.INTERNAL_SERVICE_SECRET).toBe('injected-internal-secret');
+    expect(environment.AUTH_TOKEN_SECRET).toBe('injected-auth-token-secret');
+    expect(environment.AUTH_TOKEN_TTL_SECONDS).toBe('3600');
     expect(environment.SMTP_PASS).toBe('injected-smtp-pass');
     expect(environment.SMTP_HOST).toBe('smtp.example.com');
     for (const key of [
@@ -182,6 +191,8 @@ describe('service environment ownership', () => {
       'DATABASE_URL',
       'WAHA_API_KEY',
       'AI_SERVICE_URL',
+      'AUTH_TOKEN_SECRET',
+      'AUTH_TOKEN_TTL_SECONDS',
       'SMTP_HOST',
       'SMTP_PORT',
       'SMTP_USER',

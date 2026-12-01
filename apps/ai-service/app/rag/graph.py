@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import json
 from typing import Any, TypedDict
 
 from app.contracts import RagChatData, RagSourceItem
@@ -243,14 +244,14 @@ class AgenticRagGraph:
         if llm_response.tool_calls and iterations < self._max_tool_iterations:
             assistant_msg: dict[str, Any] = {
                 "role": "assistant",
-                "content": llm_response.content,
+                "content": llm_response.content or None,
                 "tool_calls": [
                     {
                         "id": call.call_id,
                         "type": "function",
                         "function": {
                             "name": call.name,
-                            "arguments": call.arguments,
+                            "arguments": json.dumps(call.arguments, ensure_ascii=False),
                         },
                     }
                     for call in llm_response.tool_calls

@@ -6,13 +6,17 @@ import {
   ApiHttpError,
   CANONICAL_UUID_REGEX,
   buildProblemDetails,
+  createBadGatewayError,
   createBadRequestError,
   createForbiddenError,
+  createGatewayTimeoutError,
   createInternalServerError,
   createMethodNotAllowedError,
   createNotFoundError,
   createPaginationMeta,
+  createServiceUnavailableError,
   createSuccessEnvelope,
+  createTooManyRequestsError,
   createUnauthorizedError,
   createValidationError,
   extractInstancePath,
@@ -334,6 +338,10 @@ describe('errors and problem details', () => {
         .status,
     ).toBe(422);
     expect(createInternalServerError().status).toBe(500);
+    expect(createTooManyRequestsError().status).toBe(429);
+    expect(createBadGatewayError().status).toBe(502);
+    expect(createServiceUnavailableError().status).toBe(503);
+    expect(createGatewayTimeoutError().status).toBe(504);
 
     const errWithHeaders = createUnauthorizedError('details', { 'X-Auth': 'required' });
     expect(errWithHeaders.headers?.['X-Auth']).toBe('required');

@@ -17,7 +17,10 @@ const BUILD_SYNTAX_FALLBACK_DATABASE_URL =
   'postgresql://build:build@127.0.0.1:5432/smart_catering_build?schema=public';
 
 const command = process.argv[2];
-const isOfflineCommand = command === 'generate' || command === 'validate';
+const isOfflineCommand =
+  command === 'generate' ||
+  command === 'validate' ||
+  (command === 'migrate' && process.argv.includes('diff'));
 const databaseUrl =
   readDatabaseUrl() || (isOfflineCommand ? BUILD_SYNTAX_FALLBACK_DATABASE_URL : undefined);
 
