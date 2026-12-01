@@ -1,0 +1,540 @@
+import { getDb, hashPassword } from '../src/index.js';
+
+export async function seed() {
+  const db = getDb();
+  console.log('Seeding Smart Catering database via Prisma...');
+
+  // 1. Seed Users (ADMIN and STAFF)
+  const adminPasswordHash = hashPassword('Admin#2026!');
+  const staffPasswordHash = hashPassword('Staff#2026!');
+
+  const admin = await db.user.upsert({
+    where: { username: 'admin_catering' },
+    update: {
+      name: 'Pengelola Katering (Owner)',
+      role: 'ADMIN',
+      whatsappNumber: '+6281234567890',
+    },
+    create: {
+      username: 'admin_catering',
+      passwordHash: adminPasswordHash,
+      name: 'Pengelola Katering (Owner)',
+      role: 'ADMIN',
+      whatsappNumber: '+6281234567890',
+      isActive: true,
+    },
+  });
+
+  const staff = await db.user.upsert({
+    where: { username: 'staf_dapur' },
+    update: {
+      name: 'Staf Operasional Dapur',
+      role: 'STAFF',
+      whatsappNumber: '+6281298765432',
+    },
+    create: {
+      username: 'staf_dapur',
+      passwordHash: staffPasswordHash,
+      name: 'Staf Operasional Dapur',
+      role: 'STAFF',
+      whatsappNumber: '+6281298765432',
+      isActive: true,
+    },
+  });
+
+  console.log(`✓ Seeded users: ${admin.username} (ADMIN), ${staff.username} (STAFF)`);
+
+  // 2. Seed Standard Ingredients
+  const ingredientsData = [
+    { name: 'Beras Putih', baseUnit: 'gram', shoppingUnit: 'kg', conversionFactor: 1000 },
+    { name: 'Ayam Potong', baseUnit: 'gram', shoppingUnit: 'kg', conversionFactor: 1000 },
+    { name: 'Daging Sapi', baseUnit: 'gram', shoppingUnit: 'kg', conversionFactor: 1000 },
+    { name: 'Lengkuas Parut', baseUnit: 'gram', shoppingUnit: 'kg', conversionFactor: 1000 },
+    { name: 'Minyak Goreng', baseUnit: 'ml', shoppingUnit: 'liter', conversionFactor: 1000 },
+    { name: 'Daun Salam', baseUnit: 'lembar', shoppingUnit: 'pack', conversionFactor: 50 },
+    { name: 'Tahu Putih', baseUnit: 'butir', shoppingUnit: 'pack', conversionFactor: 10 },
+    { name: 'Santan Kelapa', baseUnit: 'ml', shoppingUnit: 'liter', conversionFactor: 1000 },
+    { name: 'Bumbu Rendang', baseUnit: 'gram', shoppingUnit: 'kg', conversionFactor: 1000 },
+    { name: 'Beras Kuning', baseUnit: 'gram', shoppingUnit: 'kg', conversionFactor: 1000 },
+    { name: 'Telur Ayam', baseUnit: 'butir', shoppingUnit: 'kg', conversionFactor: 16 },
+  ];
+
+  const ingredientMap = new Map<string, string>();
+  for (const ing of ingredientsData) {
+    const item = await db.ingredient.upsert({
+      where: { name: ing.name },
+      update: {
+        baseUnit: ing.baseUnit,
+        shoppingUnit: ing.shoppingUnit,
+        conversionFactor: ing.conversionFactor,
+      },
+      create: ing,
+    });
+    ingredientMap.set(ing.name, item.id);
+  }
+  console.log(`✓ Seeded ${ingredientMap.size} standard ingredients`);
+
+  // 3. Seed Menus and Recipe Items
+  const menuAyamLengkuas = await db.menu.upsert({
+    where: { id: 'menu-ayam-lengkuas' },
+    update: {
+      name: 'Nasi Box Ayam Goreng Lengkuas',
+      category: 'Nasi Box',
+      price: 25_000,
+      description: 'Nasi putih, ayam goreng lengkuas, tahu bacem, lalapan, sambal terasi.',
+    },
+    create: {
+      id: 'menu-ayam-lengkuas',
+      name: 'Nasi Box Ayam Goreng Lengkuas',
+      category: 'Nasi Box',
+      price: 25_000,
+      description: 'Nasi putih, ayam goreng lengkuas, tahu bacem, lalapan, sambal terasi.',
+    },
+  });
+
+  const menuRendang = await db.menu.upsert({
+    where: { id: 'menu-rendang' },
+    update: {
+      name: 'Nasi Box Rendang Daging Sapi',
+      category: 'Nasi Box',
+      price: 35_000,
+      description: 'Nasi putih, rendang daging empuk, daun singkong rebus, sambal ijo Padang.',
+    },
+    create: {
+      id: 'menu-rendang',
+      name: 'Nasi Box Rendang Daging Sapi',
+      category: 'Nasi Box',
+      price: 35_000,
+      description: 'Nasi putih, rendang daging empuk, daun singkong rebus, sambal ijo Padang.',
+    },
+  });
+
+  const menuNasiKuning = await db.menu.upsert({
+    where: { id: 'menu-nasi-kuning' },
+    update: {
+      name: 'Nasi Kotak Kuning Komplit',
+      category: 'Nasi Box',
+      price: 28_000,
+      description: 'Nasi kuning wangi kelapa, ayam suwir pedas, telur balado, perkedel kentang.',
+    },
+    create: {
+      id: 'menu-nasi-kuning',
+      name: 'Nasi Kotak Kuning Komplit',
+      category: 'Nasi Box',
+      price: 28_000,
+      description: 'Nasi kuning wangi kelapa, ayam suwir pedas, telur balado, perkedel kentang.',
+    },
+  });
+
+  const menuPrasmanan = await db.menu.upsert({
+    where: { id: 'menu-prasmanan-nusantara' },
+    update: {
+      name: 'Prasmanan Tradisional Nusantara',
+      category: 'Prasmanan',
+      price: 65_000,
+      description:
+        'Paket prasmanan lengkap aneka lauk daging, ayam, sayur, sop, dan hidangan penutup.',
+    },
+    create: {
+      id: 'menu-prasmanan-nusantara',
+      name: 'Prasmanan Tradisional Nusantara',
+      category: 'Prasmanan',
+      price: 65_000,
+      description:
+        'Paket prasmanan lengkap aneka lauk daging, ayam, sayur, sop, dan hidangan penutup.',
+    },
+  });
+
+  // Active menu without RecipeItem (essential for testing 'menu without recipe' warning in FS-04 & Project Plan §6)
+  const menuKerupuk = await db.menu.upsert({
+    where: { id: 'menu-kerupuk-udang' },
+    update: {
+      name: 'Kerupuk Udang Kaleng',
+      category: 'Snack Box',
+      price: 5_000,
+      description:
+        'Pelengkap renyah kerupuk udang premium (menu pelengkap tanpa resep olahan dapur).',
+      isActive: true,
+    },
+    create: {
+      id: 'menu-kerupuk-udang',
+      name: 'Kerupuk Udang Kaleng',
+      category: 'Snack Box',
+      price: 5_000,
+      description:
+        'Pelengkap renyah kerupuk udang premium (menu pelengkap tanpa resep olahan dapur).',
+      isActive: true,
+    },
+  });
+
+  async function attachRecipeItems(
+    menuId: string,
+    items: Array<{ ingredient: string; qty: number }>,
+  ) {
+    for (const r of items) {
+      const ingredientId = ingredientMap.get(r.ingredient);
+      if (!ingredientId) continue;
+      await db.recipeItem.upsert({
+        where: {
+          menuId_ingredientId: {
+            menuId,
+            ingredientId,
+          },
+        },
+        update: { quantityPerPortion: r.qty },
+        create: {
+          menuId,
+          ingredientId,
+          quantityPerPortion: r.qty,
+        },
+      });
+    }
+  }
+
+  // Attach recipes to Ayam Lengkuas
+  await attachRecipeItems(menuAyamLengkuas.id, [
+    { ingredient: 'Beras Putih', qty: 150 },
+    { ingredient: 'Ayam Potong', qty: 125 },
+    { ingredient: 'Lengkuas Parut', qty: 20 },
+    { ingredient: 'Minyak Goreng', qty: 30 },
+    { ingredient: 'Daun Salam', qty: 1 },
+    { ingredient: 'Tahu Putih', qty: 1 },
+  ]);
+
+  // Attach recipes to Rendang
+  await attachRecipeItems(menuRendang.id, [
+    { ingredient: 'Beras Putih', qty: 150 },
+    { ingredient: 'Daging Sapi', qty: 100 },
+    { ingredient: 'Santan Kelapa', qty: 50 },
+    { ingredient: 'Bumbu Rendang', qty: 25 },
+    { ingredient: 'Minyak Goreng', qty: 20 },
+  ]);
+
+  // Attach recipes to Nasi Kuning
+  await attachRecipeItems(menuNasiKuning.id, [
+    { ingredient: 'Beras Kuning', qty: 150 },
+    { ingredient: 'Ayam Potong', qty: 100 },
+    { ingredient: 'Telur Ayam', qty: 1 },
+    { ingredient: 'Minyak Goreng', qty: 25 },
+  ]);
+
+  // Attach recipes to Prasmanan
+  await attachRecipeItems(menuPrasmanan.id, [
+    { ingredient: 'Beras Putih', qty: 180 },
+    { ingredient: 'Daging Sapi', qty: 80 },
+    { ingredient: 'Ayam Potong', qty: 100 },
+    { ingredient: 'Santan Kelapa', qty: 40 },
+    { ingredient: 'Minyak Goreng', qty: 35 },
+  ]);
+
+  console.log(`✓ Seeded standard menus (${menuKerupuk.name} without recipe) & recipe items`);
+
+  // 4. Seed Anonymized Customers (Bandung Raya service area aliases, zero real PII)
+  const customerRina = await db.customer.upsert({
+    where: { id: 'cust-rina' },
+    update: {
+      name: 'Bu Rina (Kantor Swasta Buah Batu)',
+      phone: '+628111222333',
+      address: 'Jl. Buah Batu No. 120, Lengkong, Bandung',
+      notes: 'Pelanggan korporasi rutin area perkantoran Buah Batu.',
+      isSynthetic: true,
+    },
+    create: {
+      id: 'cust-rina',
+      name: 'Bu Rina (Kantor Swasta Buah Batu)',
+      phone: '+628111222333',
+      address: 'Jl. Buah Batu No. 120, Lengkong, Bandung',
+      notes: 'Pelanggan korporasi rutin area perkantoran Buah Batu.',
+      isSynthetic: true,
+    },
+  });
+
+  const customerBambang = await db.customer.upsert({
+    where: { id: 'cust-bambang' },
+    update: {
+      name: 'Pak Bambang (Komunitas Dago Bandung)',
+      phone: '+62811444555',
+      address: 'Jl. Ir. H. Djuanda No. 85, Dago, Coblong, Bandung',
+      notes: 'Pemesanan acara gathering komunitas Dago.',
+      isSynthetic: true,
+    },
+    create: {
+      id: 'cust-bambang',
+      name: 'Pak Bambang (Komunitas Dago Bandung)',
+      phone: '+62811444555',
+      address: 'Jl. Ir. H. Djuanda No. 85, Dago, Coblong, Bandung',
+      notes: 'Pemesanan acara gathering komunitas Dago.',
+      isSynthetic: true,
+    },
+  });
+
+  const customerSiti = await db.customer.upsert({
+    where: { id: 'cust-siti' },
+    update: {
+      name: 'Ibu Siti (Warga Antapani)',
+      phone: '+62811777888',
+      address: 'Jl. Purwakarta No. 12, Antapani, Bandung',
+      notes: 'Pemesanan syukuran keluarga warga Antapani.',
+      isSynthetic: true,
+    },
+    create: {
+      id: 'cust-siti',
+      name: 'Ibu Siti (Warga Antapani)',
+      phone: '+62811777888',
+      address: 'Jl. Purwakarta No. 12, Antapani, Bandung',
+      notes: 'Pemesanan syukuran keluarga warga Antapani.',
+      isSynthetic: true,
+    },
+  });
+
+  // 5. Seed Synthetic Orders with Invoices & Payments (All marked isSynthetic = true)
+  const order1Total = 25_000 * 100; // 2.500.000
+  const order1Dp = Math.ceil(order1Total * 0.6); // 1.500.000
+
+  const order1 = await db.order.upsert({
+    where: { orderNumber: 'ORD-20261125-001' },
+    update: {
+      status: 'IN_PREPARATION',
+      customerName: customerRina.name,
+      customerPhone: customerRina.phone,
+      deliveryAddress: customerRina.address ?? 'Bandung',
+      totalAmount: order1Total,
+      isSynthetic: true,
+    },
+    create: {
+      id: 'order-sample-01',
+      orderNumber: 'ORD-20261125-001',
+      customerId: customerRina.id,
+      customerName: customerRina.name,
+      customerPhone: customerRina.phone,
+      eventDate: new Date('2026-11-25T09:30:00Z'),
+      eventTime: '09:30',
+      deliveryAddress: customerRina.address ?? 'Bandung',
+      notes: 'Sambal dipisah per box. Minta sendok plastik higienis.',
+      status: 'IN_PREPARATION',
+      totalAmount: order1Total,
+      isSynthetic: true,
+      items: {
+        create: [
+          {
+            menuId: menuAyamLengkuas.id,
+            menuName: menuAyamLengkuas.name,
+            unitPrice: menuAyamLengkuas.price,
+            portion: 100,
+            subtotal: order1Total,
+          },
+        ],
+      },
+      invoice: {
+        create: {
+          invoiceNumber: 'INV-20261125-001',
+          totalAmount: order1Total,
+          minDpPercentage: 0.6,
+          minDpAmount: order1Dp,
+          paidAmount: order1Dp,
+          paymentStatus: 'PARTIALLY_PAID',
+          payments: {
+            create: [
+              {
+                paymentType: 'DOWN_PAYMENT',
+                amount: order1Dp,
+                method: 'TRANSFER_BCA',
+                notes: 'Uang muka 60% terverifikasi',
+              },
+            ],
+          },
+        },
+      },
+    },
+  });
+
+  const order2Total = 35_000 * 50; // 1.750.000
+  const order2Dp = Math.ceil(order2Total * 0.6); // 1.050.000
+  const order2Pelunasan = order2Total - order2Dp; // 700.000
+
+  const order2 = await db.order.upsert({
+    where: { orderNumber: 'ORD-20261125-002' },
+    update: {
+      status: 'READY',
+      customerName: customerBambang.name,
+      customerPhone: customerBambang.phone,
+      deliveryAddress: customerBambang.address ?? 'Bandung',
+      totalAmount: order2Total,
+      isSynthetic: true,
+    },
+    create: {
+      id: 'order-sample-02',
+      orderNumber: 'ORD-20261125-002',
+      customerId: customerBambang.id,
+      customerName: customerBambang.name,
+      customerPhone: customerBambang.phone,
+      eventDate: new Date('2026-11-25T11:30:00Z'),
+      eventTime: '11:30',
+      deliveryAddress: customerBambang.address ?? 'Bandung',
+      notes: 'Pengantaran tepat waktu di lobby utama gedung Dago.',
+      status: 'READY',
+      totalAmount: order2Total,
+      isSynthetic: true,
+      items: {
+        create: [
+          {
+            menuId: menuRendang.id,
+            menuName: menuRendang.name,
+            unitPrice: menuRendang.price,
+            portion: 50,
+            subtotal: order2Total,
+          },
+        ],
+      },
+      invoice: {
+        create: {
+          invoiceNumber: 'INV-20261125-002',
+          totalAmount: order2Total,
+          minDpPercentage: 0.6,
+          minDpAmount: order2Dp,
+          paidAmount: order2Total,
+          paymentStatus: 'PAID',
+          payments: {
+            create: [
+              {
+                paymentType: 'DOWN_PAYMENT',
+                amount: order2Dp,
+                method: 'TRANSFER_BCA',
+                notes: 'DP 60% diawal',
+              },
+              {
+                paymentType: 'FINAL_PAYMENT',
+                amount: order2Pelunasan,
+                method: 'TRANSFER_BCA',
+                notes: 'Pelunasan 40% sebelum pengiriman',
+              },
+            ],
+          },
+        },
+      },
+    },
+  });
+
+  // Order 3: DRAFT order with UNPAID invoice (readies DP recording test flow for FS-06)
+  const order3Total = 28_000 * 30; // 840.000
+  const order3MinDp = Math.ceil(order3Total * 0.6); // 504.000
+
+  const order3 = await db.order.upsert({
+    where: { orderNumber: 'ORD-20261125-003' },
+    update: {
+      status: 'DRAFT',
+      customerName: customerSiti.name,
+      customerPhone: customerSiti.phone,
+      deliveryAddress: customerSiti.address ?? 'Bandung',
+      totalAmount: order3Total,
+      isSynthetic: true,
+    },
+    create: {
+      id: 'order-sample-03',
+      orderNumber: 'ORD-20261125-003',
+      customerId: customerSiti.id,
+      customerName: customerSiti.name,
+      customerPhone: customerSiti.phone,
+      eventDate: new Date('2026-11-28T10:00:00Z'),
+      eventTime: '10:00',
+      deliveryAddress: customerSiti.address ?? 'Bandung',
+      notes: 'Pesanan baru menunggu verifikasi uang muka (DP 60%).',
+      status: 'DRAFT',
+      totalAmount: order3Total,
+      isSynthetic: true,
+      items: {
+        create: [
+          {
+            menuId: menuNasiKuning.id,
+            menuName: menuNasiKuning.name,
+            unitPrice: menuNasiKuning.price,
+            portion: 30,
+            subtotal: order3Total,
+          },
+        ],
+      },
+      invoice: {
+        create: {
+          invoiceNumber: 'INV-20261125-003',
+          totalAmount: order3Total,
+          minDpPercentage: 0.6,
+          minDpAmount: order3MinDp,
+          paidAmount: 0,
+          paymentStatus: 'UNPAID',
+        },
+      },
+    },
+  });
+
+  console.log(
+    `✓ Seeded synthetic orders: ${order1.orderNumber}, ${order2.orderNumber}, ${order3.orderNumber} (DRAFT/UNPAID)`,
+  );
+
+  // 6. Seed Idempotent Notification Logs
+  await db.notificationLog.upsert({
+    where: { idempotencyKey: 'notif_h1_ORD-20261125-001' },
+    update: { status: 'SENT' },
+    create: {
+      idempotencyKey: 'notif_h1_ORD-20261125-001',
+      type: 'H_MINUS_1',
+      channel: 'WHATSAPP',
+      recipient: admin.whatsappNumber ?? '+6281234567890',
+      title: 'Pengingat Jadwal Produksi H-1',
+      message: 'Pesanan ORD-20261125-001 untuk Bu Rina dijadwalkan besok pukul 09:30 WIB.',
+      status: 'SENT',
+      sentAt: new Date(),
+    },
+  });
+
+  await db.notificationLog.upsert({
+    where: { idempotencyKey: 'notif_weekly_finance_2026w48' },
+    update: { status: 'SENT' },
+    create: {
+      idempotencyKey: 'notif_weekly_finance_2026w48',
+      type: 'WEEKLY_FINANCE_SUMMARY',
+      channel: 'IN_APP',
+      recipient: admin.username,
+      title: 'Ringkasan Keuangan Mingguan',
+      message:
+        'Laporan omzet mingguan katering telah tersedia untuk ditinjau oleh Admin di dasbor analitik.',
+      status: 'SENT',
+      sentAt: new Date(),
+    },
+  });
+
+  // 7. Seed Synthetic Feedback with Deterministic ID
+  await db.feedback.upsert({
+    where: { id: 'fb-ord-001' },
+    update: {
+      customerName: customerRina.name,
+      rating: 5,
+      comment: 'Rasa ayam goreng lengkuas sangat gurih dan porsi nasi box pas untuk rapat kantor.',
+      sentiment: 'positive',
+      isSynthetic: true,
+    },
+    create: {
+      id: 'fb-ord-001',
+      orderId: order1.id,
+      customerName: customerRina.name,
+      rating: 5,
+      comment: 'Rasa ayam goreng lengkuas sangat gurih dan porsi nasi box pas untuk rapat kantor.',
+      sentiment: 'positive',
+      isSynthetic: true,
+    },
+  });
+
+  console.log('✓ Seeding complete: All entities populated cleanly with isSynthetic = true');
+}
+
+// Auto-run if executed directly
+if (process.argv[1]?.endsWith('seed.ts') || process.argv[1]?.endsWith('seed.js')) {
+  seed()
+    .catch((err) => {
+      console.error('Seeding error:', err);
+      process.exit(1);
+    })
+    .finally(async () => {
+      const db = getDb();
+      await db.$disconnect();
+    });
+}
