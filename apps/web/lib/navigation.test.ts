@@ -18,9 +18,10 @@ describe('navigation helpers', () => {
     expect(hrefs).toContain('/analitik');
     expect(hrefs).toContain('/chat');
     expect(hrefs).toContain('/notifikasi');
+    expect(hrefs).toContain('/akun');
   });
 
-  it('hides finance (/tagihan) and analytics (/analitik) navigation items for STAFF', () => {
+  it('hides finance (/tagihan), analytics (/analitik), and accounts (/akun) navigation items for STAFF', () => {
     const staffItems = getNavItemsForRole('STAFF');
     const hrefs = staffItems.map((item) => item.href);
 
@@ -31,6 +32,7 @@ describe('navigation helpers', () => {
     expect(hrefs).toContain('/notifikasi');
     expect(hrefs).not.toContain('/tagihan');
     expect(hrefs).not.toContain('/analitik');
+    expect(hrefs).not.toContain('/akun');
   });
 
   it('returns four concise mobile bar items per role with role-appropriate fourth slot', () => {
@@ -47,9 +49,11 @@ describe('navigation helpers', () => {
   it('enforces route access checks for ADMIN vs STAFF and allows non-restricted routes', () => {
     expect(canAccessRoute('ADMIN', '/tagihan')).toBe(true);
     expect(canAccessRoute('ADMIN', '/analitik')).toBe(true);
+    expect(canAccessRoute('ADMIN', '/akun')).toBe(true);
     expect(canAccessRoute('STAFF', '/tagihan')).toBe(false);
     expect(canAccessRoute('STAFF', '/tagihan/inv-01')).toBe(false);
     expect(canAccessRoute('STAFF', '/analitik')).toBe(false);
+    expect(canAccessRoute('STAFF', '/akun')).toBe(false);
     expect(canAccessRoute('STAFF', '/')).toBe(true);
     expect(canAccessRoute('STAFF', '/pesanan')).toBe(true);
     expect(canAccessRoute('STAFF', '/login')).toBe(true);
@@ -58,6 +62,7 @@ describe('navigation helpers', () => {
   it('resolves Indonesian page titles and fallback metadata for unknown routes', () => {
     expect(getPageMeta('/').title).toBe('Jadwal Hari Ini');
     expect(getPageMeta('/menu').title).toBe('Menu & Bahan');
+    expect(getPageMeta('/akun').title).toBe('Akun Staf');
     expect(getPageMeta('/pesanan/baru').title).toBe('Pesanan');
     expect(getPageMeta('/rute-tidak-dikenal').title).toBe('Smart Catering');
   });
