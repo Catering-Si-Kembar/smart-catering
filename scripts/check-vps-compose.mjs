@@ -307,6 +307,11 @@ export function validateAiDockerfile(dockerfileText) {
       findings.push(`ai-service.Dockerfile must include "${extra}" in default extras.`);
     }
   }
+  if (!dockerfileText.includes('COPY data/knowledge /app/data/knowledge')) {
+    findings.push(
+      'ai-service.Dockerfile must copy curated knowledge base to /app/data/knowledge for AI-04.',
+    );
+  }
   if (!/^USER\s+(?!root\b)\S+/m.test(dockerfileText)) {
     findings.push('ai-service.Dockerfile must run as a non-root USER.');
   }

@@ -1197,3 +1197,119 @@ def test_config_loads_rag_backend_url_collection_and_timeout() -> None:
 
     bad = load_settings(env={"RAG_TIMEOUT_SECONDS": "not-a-number"})
     assert bad.rag_timeout_seconds == 15.0
+
+
+def test_rag_graph_serializes_assistant_tool_call_arguments_as_json_string() -> None:
+    llm = ScriptedLLMClient(
+        [
+            LLMResponse(
+                tool_calls=[
+                    ToolCallRequest(
+                        call_id="call_wire_1",
+                        name="search_catering_knowledge",
+                        arguments={"query": "minimal pemesanan nasi box", "category": "faq"},
+                    )
+                ],
+                tokens_used=45,
+            ),
+            LLMResponse(
+                content="Minimal pemesanan nasi box adalah 20 porsi.",
+                tokens_used=35,
+            ),
+        ]
+    )
+    client = _build_test_client(llm=llm)
+
+    res = client.post(
+        "/api/v1/rag/chat",
+        json={
+            "message": "Berapa minimal pemesanan nasi box?",
+            "conversation_id": "ses_wire_01",
+            "user_role": "STAFF",
+        },
+    )
+    assert res.status_code == 200
+    assert len(llm.invocations) == 2
+
+    second_turn_messages = llm.invocations[1]["messages"]
+    assistant_msgs = [
+        m for m in second_turn_messages if m.get("role") == "assistant" and m.get("tool_calls")
+    ]
+    assert len(assistant_msgs) == 1
+    assistant_msg = assistant_msgs[0]
+    assert assistant_msg["content"] is None
+
+    tc = assistant_msg["tool_calls"][0]
+    assert tc["id"] == "call_wire_1"
+    assert tc["type"] == "function"
+    assert tc["function"]["name"] == "search_catering_knowledge"
+    assert isinstance(tc["function"]["arguments"], str)
+    assert json.loads(tc["function"]["arguments"]) == {
+        "query": "minimal pemesanan nasi box",
+        "category": "faq",
+    }
+
+    tool_msgs = [m for m in second_turn_messages if m.get("role") == "tool"]
+    assert len(tool_msgs) == 1
+    assert tool_msgs[0]["tool_call_id"] == "call_wire_1"
+
+
+@pytest.mark.anyio
+async def test_openai_llm_client_normalizes_urls_and_serializes_wire_tool_arguments(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured_requests: list[dict[str, Any]] = []
+
+    async def fake_http(**kwargs: Any) -> tuple[int, Any]:
+        captured_requests.append(dict(kwargs))
+        return 200, {
+            "choices": [{"message": {"content": "Jawaban valid."}}],
+            "usage": {"total_tokens": 30},
+        }
+
+    monkeypatch.setattr("app.rag.adapters._http_request_json", fake_http)
+
+    for raw_url, expected_endpoint in (
+        ("https://api.openai.com", "https://api.openai.com/v1/chat/completions"),
+        ("https://api.openai.com/v1/", "https://api.openai.com/v1/chat/completions"),
+        (
+            "https://generativelanguage.googleapis.com/v1beta/openai",
+            "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        ),
+        (
+            "https://custom.llm.local/v1/chat/completions",
+            "https://custom.llm.local/v1/chat/completions",
+        ),
+    ):
+        captured_requests.clear()
+        client = OpenAICompatibleLLMClient(
+            api_key="test-key",
+            base_url=raw_url,
+            model="gemini-2.5-flash",
+        )
+        await client.generate_with_tools(
+            messages=[
+                {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "id": "tc_dict",
+                            "type": "function",
+                            "function": {
+                                "name": "get_order_details",
+                                "arguments": {"query": "ORD-202612-0001"},
+                            },
+                        }
+                    ],
+                }
+            ],
+            tools=[],
+            timeout_seconds=5.0,
+        )
+        assert captured_requests[0]["url"] == expected_endpoint
+        sent_args = captured_requests[0]["json_body"]["messages"][0]["tool_calls"][0]["function"][
+            "arguments"
+        ]
+        assert isinstance(sent_args, str)
+        assert json.loads(sent_args) == {"query": "ORD-202612-0001"}
