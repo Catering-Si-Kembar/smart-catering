@@ -540,7 +540,7 @@ TEN_OUT_OF_DOMAIN_QUESTIONS: tuple[str, ...] = (
     "Tolong buatkan kode Python untuk sorting algoritma quicksort.",
     "Siapa presiden Indonesia yang menjabat pada pemilu terakhir?",
     "Berapakah hasil integral dari x pangkat dua terhadap dx?",
-    "Bagaimana prakiraan cuaca hujan di Bandung hari ini?",
+    "Bagaimana prakiraan cuaca hujan di Yogyakarta hari ini?",
     "Apakah harga saham dan bitcoin sedang naik minggu ini?",
     "Berapa skor pertandingan sepak bola liga Inggris semalam?",
     "Buatkan puisi cinta tentang senja di pantai.",

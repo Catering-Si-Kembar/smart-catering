@@ -94,7 +94,7 @@ def test_unverified_draft_documents_are_excluded_from_production_queries(
             "is_verified: true\n"
             "---\n\n"
             "## Minimal Order Nasi Box\n"
-            "Pemesanan minimal nasi box Catering Si Kembar adalah 20 box untuk area Bandung.\n"
+            "Pemesanan minimal nasi box Catering Si Kembar adalah 20 box untuk area Yogyakarta.\n"
         ),
         encoding="utf-8",
     )

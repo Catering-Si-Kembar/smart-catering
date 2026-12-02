@@ -50,7 +50,7 @@ DEFAULT_EVAL_SAMPLES: tuple[RetrievalEvalSample, ...] = (
         category=None,
     ),
     RetrievalEvalSample(
-        query="Area wilayah layanan pengantaran katering Bandung dan Cimahi",
+        query="Area wilayah layanan pengantaran katering Yogyakarta, Sleman, dan Bantul",
         expected_sources=["faq.md"],
         category=None,
     ),
@@ -123,7 +123,7 @@ DEFAULT_EXPECTED_CHUNK_IDS: dict[str, tuple[str, ...]] = {
 DEFAULT_NEGATIVE_QUERIES: tuple[str, ...] = (
     "Bagaimana cara konfigurasi kernel Linux Ubuntu di server AWS?",
     "Resep cara membuat sushi salmon segar khas Jepang",
-    "Jadwal keberangkatan kereta api Argo Parahyangan Bandung Jakarta",
+    "Jadwal keberangkatan kereta api Argo Dwipangga Yogyakarta Jakarta",
     "Berapa kurs nilai tukar mata uang dolar Amerika ke rupiah hari ini?",
 )
 

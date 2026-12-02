@@ -21,12 +21,12 @@ Modul integrasi vector database ChromaDB dan retrieval knowledge base terkurasi 
 
 Seluruh dokumen pengetahuan disimpan di folder `data/knowledge/` dalam format Markdown ber-frontmatter YAML terstruktur:
 
-| File                | Kategori  | Domain Pengetahuan                                                                        | Status Kurasi   |
-| ------------------- | --------- | ----------------------------------------------------------------------------------------- | --------------- |
-| `menus.md`          | `menu`    | Katalog Nasi Box, Nasi Liwet Tampah, Tumpeng Kuning, Snack Box, Prasmanan Silver & Gold   | Tervalidasi PIC |
-| `faq.md`            | `faq`     | Minimal order (20 box / 50 prasmanan), lead time H-3/H-7, area Bandung Raya, halal/alergi | Tervalidasi PIC |
-| `sop.md`            | `sop`     | SOP pencatatan order, persiapan dapur H-1, standar kebersihan food safety, pengantaran    | Tervalidasi PIC |
-| `payment_policy.md` | `payment` | Uang muka DP minimal 60%, pelunasan H-1, kebijakan pembatalan/reschedule, invoice         | Tervalidasi PIC |
+| File                | Kategori  | Domain Pengetahuan                                                                            | Status Kurasi   |
+| ------------------- | --------- | --------------------------------------------------------------------------------------------- | --------------- |
+| `menus.md`          | `menu`    | Katalog Nasi Box, Nasi Liwet Tampah, Tumpeng Kuning, Snack Box, Prasmanan Silver & Gold       | Tervalidasi PIC |
+| `faq.md`            | `faq`     | Minimal order (20 box / 50 prasmanan), lead time H-3/H-7, area Yogyakarta & DIY, halal/alergi | Tervalidasi PIC |
+| `sop.md`            | `sop`     | SOP pencatatan order, persiapan dapur H-1, standar kebersihan food safety, pengantaran        | Tervalidasi PIC |
+| `payment_policy.md` | `payment` | Uang muka DP minimal 60%, pelunasan H-1, kebijakan pembatalan/reschedule, invoice             | Tervalidasi PIC |
 
 ### 4 Metadata Wajib PIC
 
@@ -51,6 +51,7 @@ Bebas PII nyata (tanpa nama pelanggan/rekening pribadi asli) dan bebas HPP rahas
 - **Strategi Embedding Semantik Produksi M2/M3 (`[Perlu Konfirmasi Tim]` pada Issue `#19`):**
   - Kedua adapter (`InMemoryVectorStoreAdapter` dan `ChromaHttpVectorStoreAdapter`) menggunakan abstraksi protokol `EmbeddingFunction` yang _pluggable_ agar provider embedding semantik produksi dapat disuntikkan tanpa mengubah kontrak retrieval.
   - Untuk menangani variasi parafrase alami bahasa Indonesia di luar kamus sinonim statis pada lingkungan VPS produksi, tim menyepakati rencana migrasi provider embedding produksi (opsi: model lokal multilingual seperti `intfloat/multilingual-e5-small` atau Embedding API via `EMBEDDING_MODEL`) pada tahap integrasi M2/M3, sambil mempertahankan `LocalHashEmbeddingFunction` sebagai fallback deterministik untuk CI/unit test.
+  - Hasil benchmark parafrase Bahasa Indonesia (`app.chroma.paraphrase_eval`) dan keputusan resmi penggunaan Embedding API ramah RAM di Staging tercatat pada [ADR-0006](../../../../docs/decisions/0006-region-alignment-and-embedding-strategy.md).
 
 ---
 
