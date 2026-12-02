@@ -460,6 +460,57 @@ describe('/api/v1/chat/* proxy, persistence, ownership, and resilience (FS-07)',
     expect(msgsBody.meta.pagination?.total).toBe(MAX_HISTORY_LOGS + 2);
   });
 
+  it('clamps oversized history entries to <= 2000 chars and accepts messages up to 2000 chars', async () => {
+    const capturedHistories: ReadonlyArray<{ role: string; content: string }>[] = [];
+    const oversizedReply = 'R'.repeat(2500);
+
+    const fakeAiClient: ChatAiClient = {
+      async ragChat(payload): Promise<RagChatData> {
+        capturedHistories.push(payload.history ?? []);
+        return {
+          reply: oversizedReply,
+          is_relevant: true,
+          tools_called: [],
+          sources: [],
+          is_fallback: false,
+        };
+      },
+    };
+
+    const { origin, adminToken } = await startChatTestServer({ chatAiClient: fakeAiClient });
+
+    // Accepts message of exactly 2000 characters
+    const firstRes = await fetch(`${origin}/api/v1/chat/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'A'.repeat(2000) }),
+    });
+    expect(firstRes.status).toBe(200);
+    const firstBody = (await firstRes.json()) as ApiSuccess<SendChatMessageData>;
+    expect(firstBody.data.reply).toHaveLength(2500);
+
+    // Rejects message of 2001 characters with 422
+    const tooLongRes = await fetch(`${origin}/api/v1/chat/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'A'.repeat(2001), sessionId: firstBody.data.sessionId }),
+    });
+    expect(tooLongRes.status).toBe(422);
+
+    // Follow-up turn clamps prior 2500-char assistant reply to <= 2000 chars for FastAPI NonEmptyText
+    const secondRes = await fetch(`${origin}/api/v1/chat/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'Ringkas lagi dong', sessionId: firstBody.data.sessionId }),
+    });
+    expect(secondRes.status).toBe(200);
+    const forwardedHistory = capturedHistories[1];
+    expect(forwardedHistory).toHaveLength(2);
+    expect(forwardedHistory?.[0]?.content).toHaveLength(2000);
+    expect(forwardedHistory?.[1]?.content).toHaveLength(2000);
+    expect(forwardedHistory?.[1]?.content.endsWith('…')).toBe(true);
+  });
+
   it('handles FastAPI unavailability, timeouts, rate limits, validation errors, and 405 gracefully', async () => {
     let mode: '503' | '504' | '429' | 'ok' = '503';
     const fakeAiClient: ChatAiClient = {

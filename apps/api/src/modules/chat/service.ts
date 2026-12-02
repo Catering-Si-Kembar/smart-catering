@@ -23,6 +23,8 @@ import type { PublicUser } from '../auth/types.js';
 
 /** Only the last few turns are forwarded to FastAPI to keep token usage bounded (FS-07). */
 export const MAX_HISTORY_LOGS = 4;
+/** Mirrors FastAPI NonEmptyText max_length (2000) for RagChatHistoryItem.content (AI-05). */
+export const MAX_CHAT_HISTORY_CONTENT_LENGTH = 2000;
 export const CHAT_AI_TIMEOUT_MS = 15_000;
 const SESSION_TITLE_MAX_LENGTH = 60;
 
@@ -135,14 +137,27 @@ function buildSessionTitle(message: string): string {
     : compact;
 }
 
+function clampHistoryContent(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= MAX_CHAT_HISTORY_CONTENT_LENGTH) {
+    return trimmed;
+  }
+  return `${trimmed.slice(0, MAX_CHAT_HISTORY_CONTENT_LENGTH - 1).trimEnd()}…`;
+}
+
 function buildHistory(logs: readonly ChatLogRecord[]): RagChatHistoryItem[] {
   const history: RagChatHistoryItem[] = [];
   for (const log of logs) {
     if (log.isFallback || log.reply === null) {
       continue;
     }
-    history.push({ role: 'user', content: log.message });
-    history.push({ role: 'assistant', content: log.reply });
+    const userContent = clampHistoryContent(log.message);
+    const assistantContent = clampHistoryContent(log.reply);
+    if (userContent.length === 0 || assistantContent.length === 0) {
+      continue;
+    }
+    history.push({ role: 'user', content: userContent });
+    history.push({ role: 'assistant', content: assistantContent });
   }
   return history;
 }

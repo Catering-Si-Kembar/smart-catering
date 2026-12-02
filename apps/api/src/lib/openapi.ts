@@ -703,7 +703,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
           operationId: 'agentToolGetProductionSchedule',
           summary: 'Internal read-only lookup for catering production schedule',
           description:
-            'Parameterized read-only Prisma lookup for production schedules ordered by event date and time. Requires X-Internal-Token and X-Actor-Role (ADMIN or STAFF).',
+            'Parameterized read-only Prisma lookup for production schedules ordered by event date and time. Requires X-Internal-Token and X-Actor-Role (ADMIN or STAFF). When both startDate and endDate are omitted, defaults to an active 7-day rolling window starting from today in WIB (Asia/Jakarta).',
           tags: ['Internal Agent Tools'],
           security: [{ InternalTokenAuth: [] }],
           parameters: [
@@ -725,14 +725,16 @@ export function generateOpenApiDocument(): OpenAPIObject {
               name: 'startDate',
               in: 'query',
               required: false,
-              description: 'Inclusive event start date (YYYY-MM-DD).',
+              description:
+                'Inclusive event start date (YYYY-MM-DD). Defaults to today (WIB) when both startDate and endDate are omitted.',
               schema: { type: 'string', format: 'date' },
             },
             {
               name: 'endDate',
               in: 'query',
               required: false,
-              description: 'Inclusive event end date (YYYY-MM-DD).',
+              description:
+                'Inclusive event end date (YYYY-MM-DD). Defaults to today + 7 days (WIB) when both startDate and endDate are omitted.',
               schema: { type: 'string', format: 'date' },
             },
             {
@@ -1402,7 +1404,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
             message: {
               type: 'string',
               minLength: 1,
-              maxLength: 1000,
+              maxLength: 2000,
               example: 'Apa aturan minimal DP katering?',
             },
             sessionId: {
@@ -1541,6 +1543,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
             status: { $ref: '#/components/schemas/OrderStatus' },
             totalPortions: { type: 'integer', minimum: 0 },
             totalAmount: { type: 'integer', minimum: 0 },
+            isSynthetic: { type: 'boolean' },
             items: { type: 'array', items: { $ref: '#/components/schemas/AgentOrderItem' } },
           },
           required: [
@@ -1553,6 +1556,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
             'notes',
             'status',
             'totalPortions',
+            'isSynthetic',
             'items',
           ],
           additionalProperties: false,
@@ -1578,6 +1582,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
             notes: { type: ['string', 'null'] },
             status: { $ref: '#/components/schemas/OrderStatus' },
             totalPortions: { type: 'integer', minimum: 0 },
+            isSynthetic: { type: 'boolean' },
             items: {
               type: 'array',
               items: {
@@ -1602,6 +1607,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
             'notes',
             'status',
             'totalPortions',
+            'isSynthetic',
             'items',
           ],
           additionalProperties: false,
@@ -1646,6 +1652,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
             paymentStatus: { $ref: '#/components/schemas/PaymentStatus' },
             issuedAt: { type: 'string', format: 'date-time' },
             dueDate: { type: ['string', 'null'], format: 'date-time' },
+            isSynthetic: { type: 'boolean' },
             payments: {
               type: 'array',
               items: { $ref: '#/components/schemas/AgentInvoicePayment' },
@@ -1667,6 +1674,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
             'paymentStatus',
             'issuedAt',
             'dueDate',
+            'isSynthetic',
             'payments',
           ],
           additionalProperties: false,

@@ -44,6 +44,7 @@ export type OrderToolRecord = Readonly<{
   notes: string | null;
   status: OrderStatusValue;
   totalAmount: number;
+  isSynthetic: boolean;
   items: readonly OrderItemRecord[];
 }>;
 
@@ -72,6 +73,7 @@ export type InvoiceToolRecord = Readonly<{
     customerName: string;
     eventDate: Date;
     status: OrderStatusValue;
+    isSynthetic: boolean;
   }>;
   payments: readonly PaymentToolRecord[];
 }>;
@@ -95,6 +97,7 @@ export type AgentOrderDto = Readonly<{
   status: OrderStatusValue;
   totalPortions: number;
   totalAmount?: number;
+  isSynthetic: boolean;
   items: readonly AgentOrderItemDto[];
 }>;
 
@@ -108,6 +111,7 @@ export type AgentScheduleItemDto = Readonly<{
   notes: string | null;
   status: OrderStatusValue;
   totalPortions: number;
+  isSynthetic: boolean;
   items: readonly Readonly<{
     menuName: string;
     portion: number;
@@ -140,6 +144,7 @@ export type AgentInvoiceDto = Readonly<{
   paymentStatus: PaymentStatusValue;
   issuedAt: string;
   dueDate: string | null;
+  isSynthetic: boolean;
   payments: readonly AgentInvoicePaymentDto[];
 }>;
 

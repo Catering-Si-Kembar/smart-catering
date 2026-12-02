@@ -36,13 +36,27 @@ const defaultSecurityAuditLogger: SecurityAuditLogger = (entry) => {
   console.warn(JSON.stringify(entry));
 };
 
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+export const DEFAULT_SCHEDULE_WINDOW_DAYS = 7;
+
 export interface AgentToolsServiceDependencies {
   repository?: AgentToolsRepository | undefined;
   securityAuditLogger?: SecurityAuditLogger | undefined;
+  now?: (() => Date) | undefined;
 }
 
 function toIsoDateOnly(date: Date): string {
   return date.toISOString().slice(0, 10);
+}
+
+export function formatWibDateOnly(date: Date): string {
+  return new Date(date.getTime() + WIB_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+export function addCalendarDays(ymd: string, days: number): string {
+  const dt = new Date(`${ymd}T00:00:00.000Z`);
+  dt.setUTCDate(dt.getUTCDate() + days);
+  return dt.toISOString().slice(0, 10);
 }
 
 function validateDateRange(startDate?: string, endDate?: string): void {
@@ -86,6 +100,7 @@ function toOrderDto(record: OrderToolRecord, includeFinancials: boolean): AgentO
           status: record.status,
           totalPortions,
           totalAmount: record.totalAmount,
+          isSynthetic: record.isSynthetic,
           items,
         }
       : {
@@ -98,6 +113,7 @@ function toOrderDto(record: OrderToolRecord, includeFinancials: boolean): AgentO
           notes: record.notes,
           status: record.status,
           totalPortions,
+          isSynthetic: record.isSynthetic,
           items,
         },
   );
@@ -115,6 +131,7 @@ function toScheduleDto(record: OrderToolRecord): AgentScheduleItemDto {
     notes: record.notes,
     status: record.status,
     totalPortions,
+    isSynthetic: record.isSynthetic,
     items: record.items.map((item) =>
       Object.freeze({
         menuName: item.menuName,
@@ -143,6 +160,7 @@ function toInvoiceDto(record: InvoiceToolRecord): AgentInvoiceDto {
     paymentStatus: record.paymentStatus,
     issuedAt: record.issuedAt.toISOString(),
     dueDate: record.dueDate ? record.dueDate.toISOString() : null,
+    isSynthetic: record.order.isSynthetic,
     payments: record.payments.map((payment) =>
       Object.freeze({
         id: payment.id,
@@ -159,10 +177,12 @@ function toInvoiceDto(record: InvoiceToolRecord): AgentInvoiceDto {
 export class AgentToolsService {
   private readonly repository: AgentToolsRepository;
   private readonly auditLogger: SecurityAuditLogger;
+  private readonly now: () => Date;
 
   public constructor(dependencies: AgentToolsServiceDependencies = {}) {
     this.repository = dependencies.repository ?? new PrismaAgentToolsRepository();
     this.auditLogger = dependencies.securityAuditLogger ?? defaultSecurityAuditLogger;
+    this.now = dependencies.now ?? (() => new Date());
   }
 
   public logRbacDenial(event: SecurityAuditEvent): void {
@@ -191,9 +211,18 @@ export class AgentToolsService {
   ): Promise<readonly AgentScheduleItemDto[]> {
     validateDateRange(query.startDate, query.endDate);
     const limit = query.limit !== undefined ? Number(query.limit) : DEFAULT_AGENT_SCHEDULE_LIMIT;
+
+    let effectiveStartDate = query.startDate;
+    let effectiveEndDate = query.endDate;
+    if (effectiveStartDate === undefined && effectiveEndDate === undefined) {
+      effectiveStartDate = formatWibDateOnly(this.now());
+      effectiveEndDate = addCalendarDays(effectiveStartDate, DEFAULT_SCHEDULE_WINDOW_DAYS);
+    }
+
     const rows = await this.repository.findSchedule({
-      startDate: query.startDate !== undefined ? parseStartOfUtcDay(query.startDate) : undefined,
-      endDate: query.endDate !== undefined ? parseEndOfUtcDay(query.endDate) : undefined,
+      startDate:
+        effectiveStartDate !== undefined ? parseStartOfUtcDay(effectiveStartDate) : undefined,
+      endDate: effectiveEndDate !== undefined ? parseEndOfUtcDay(effectiveEndDate) : undefined,
       status: query.status,
       limit,
     });

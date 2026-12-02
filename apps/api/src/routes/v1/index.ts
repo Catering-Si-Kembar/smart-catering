@@ -33,6 +33,7 @@ export interface V1RouterOptions {
   agentToolsService?: AgentToolsService | undefined;
   agentToolsRepository?: AgentToolsRepository | undefined;
   agentToolsAuditLogger?: SecurityAuditLogger | undefined;
+  agentToolsNow?: (() => Date) | undefined;
 }
 
 export function createV1Router(options: V1RouterOptions = {}): Router {
@@ -61,6 +62,7 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
     new AgentToolsService({
       repository: options.agentToolsRepository,
       securityAuditLogger: options.agentToolsAuditLogger,
+      now: options.agentToolsNow,
     });
 
   router.use('/health', createHealthRouter());

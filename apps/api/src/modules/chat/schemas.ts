@@ -1,7 +1,7 @@
 import Joi from 'joi';
 import { paginationQueryKeys } from '../../lib/pagination-schema.js';
 
-export const MAX_CHAT_MESSAGE_LENGTH = 1000;
+export const MAX_CHAT_MESSAGE_LENGTH = 2000;
 
 const NON_BLANK_PATTERN = /\S/;
 const ID_PATTERN = /^[A-Za-z0-9_-]+$/;

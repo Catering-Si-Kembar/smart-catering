@@ -52,6 +52,7 @@ export class PrismaAgentToolsRepository implements AgentToolsRepository {
         notes: true,
         status: true,
         totalAmount: true,
+        isSynthetic: true,
         items: {
           select: {
             menuName: true,
@@ -97,6 +98,7 @@ export class PrismaAgentToolsRepository implements AgentToolsRepository {
         notes: true,
         status: true,
         totalAmount: true,
+        isSynthetic: true,
         items: {
           select: {
             menuName: true,
@@ -151,6 +153,7 @@ export class PrismaAgentToolsRepository implements AgentToolsRepository {
             customerName: true,
             eventDate: true,
             status: true,
+            isSynthetic: true,
           },
         },
         payments: {

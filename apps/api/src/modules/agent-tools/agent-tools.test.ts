@@ -43,6 +43,27 @@ const AUTH_SECRET = '0123456789abcdef0123456789abcdef';
 
 const SEED_ORDERS: readonly OrderToolRecord[] = [
   {
+    id: 'ord_past',
+    orderNumber: 'ORD-202611-0099',
+    customerName: 'Acara Kemarin',
+    eventDate: new Date('2026-12-09T09:00:00.000Z'),
+    eventTime: '09:00',
+    deliveryAddress: 'Jl. Braga No. 1, Bandung',
+    notes: null,
+    status: 'DELIVERED',
+    totalAmount: 1_000_000,
+    isSynthetic: true,
+    items: [
+      {
+        menuName: 'Nasi Box Ayam Bakar',
+        unitPrice: 25_000,
+        portion: 40,
+        subtotal: 1_000_000,
+        notes: null,
+      },
+    ],
+  },
+  {
     id: 'ord_1',
     orderNumber: 'ORD-202612-0001',
     customerName: 'PT Maju Bersama',
@@ -52,6 +73,7 @@ const SEED_ORDERS: readonly OrderToolRecord[] = [
     notes: 'Sambal dipisah',
     status: 'CONFIRMED',
     totalAmount: 2_500_000,
+    isSynthetic: true,
     items: [
       {
         menuName: 'Nasi Box Ayam Goreng Lengkuas',
@@ -72,6 +94,7 @@ const SEED_ORDERS: readonly OrderToolRecord[] = [
     notes: null,
     status: 'CANCELLED',
     totalAmount: 1_750_000,
+    isSynthetic: true,
     items: [
       {
         menuName: 'Nasi Box Rendang Daging Sapi',
@@ -79,6 +102,27 @@ const SEED_ORDERS: readonly OrderToolRecord[] = [
         portion: 50,
         subtotal: 1_750_000,
         notes: 'Pedas sedang',
+      },
+    ],
+  },
+  {
+    id: 'ord_future',
+    orderNumber: 'ORD-202612-0099',
+    customerName: 'Acara Bulan Depan',
+    eventDate: new Date('2026-12-25T10:00:00.000Z'),
+    eventTime: '10:00',
+    deliveryAddress: 'Jl. Dago No. 88, Bandung',
+    notes: null,
+    status: 'CONFIRMED',
+    totalAmount: 3_000_000,
+    isSynthetic: false,
+    items: [
+      {
+        menuName: 'Prasmanan Paket A',
+        unitPrice: 50_000,
+        portion: 60,
+        subtotal: 3_000_000,
+        notes: null,
       },
     ],
   },
@@ -101,6 +145,7 @@ const SEED_INVOICES: readonly InvoiceToolRecord[] = [
       customerName: 'PT Maju Bersama',
       eventDate: new Date('2026-12-10T00:00:00.000Z'),
       status: 'CONFIRMED',
+      isSynthetic: true,
     },
     payments: [
       {
@@ -189,12 +234,19 @@ afterEach(async () => {
   }
 });
 
-async function startAgentToolsApi(auditEvents: SecurityAuditEvent[]): Promise<string> {
+// 2026-12-09T18:30:00Z === 2026-12-10T01:30:00+07:00 (WIB = 2026-12-10, UTC = 2026-12-09)
+const FIXED_WIB_MIDNIGHT_CROSSING_UTC = new Date('2026-12-09T18:30:00.000Z');
+
+async function startAgentToolsApi(
+  auditEvents: SecurityAuditEvent[],
+  now: () => Date = () => FIXED_WIB_MIDNIGHT_CROSSING_UTC,
+): Promise<string> {
   const app = createApiApp(
     { NODE_ENV: 'test', INTERNAL_SERVICE_SECRET: INTERNAL_SECRET },
     {
       agentToolsRepository: new InMemoryAgentToolsRepository(),
       agentToolsAuditLogger: (event) => auditEvents.push(event),
+      agentToolsNow: now,
     },
   );
   return new Promise<string>((resolveListening) => {
@@ -243,11 +295,11 @@ describe('/api/v1/internal/agent-tools/* read-only endpoints & RBAC security (FS
     expect(auditEvents[0]?.tool).toBe('orders');
   });
 
-  it('serves /orders and /schedule read-only, stripping monetary totals for STAFF', async () => {
+  it('serves /orders and /schedule read-only, includes isSynthetic, strips monetary totals for STAFF, and applies default WIB 7-day schedule window', async () => {
     const auditEvents: SecurityAuditEvent[] = [];
     const origin = await startAgentToolsApi(auditEvents);
 
-    // STAFF gets operational order data without totalAmount/unitPrice/subtotal
+    // STAFF gets operational order data with isSynthetic and without totalAmount/unitPrice/subtotal
     const staffOrdersRes = await fetch(
       `${origin}/api/v1/internal/agent-tools/orders?q=ORD-202612-0001`,
       {
@@ -263,10 +315,11 @@ describe('/api/v1/internal/agent-tools/* read-only endpoints & RBAC security (FS
     expect(staffOrders.data).toHaveLength(1);
     expect(staffOrders.data[0]?.orderNumber).toBe('ORD-202612-0001');
     expect(staffOrders.data[0]?.totalPortions).toBe(100);
+    expect(staffOrders.data[0]?.isSynthetic).toBe(true);
     expect(staffOrders.data[0]?.totalAmount).toBeUndefined();
     expect(staffOrders.data[0]?.items[0]?.unitPrice).toBeUndefined();
 
-    // ADMIN receives monetary fields on /orders
+    // ADMIN receives monetary fields + isSynthetic on /orders
     const adminOrdersRes = await fetch(
       `${origin}/api/v1/internal/agent-tools/orders?q=ORD-202612-0001`,
       {
@@ -280,19 +333,34 @@ describe('/api/v1/internal/agent-tools/* read-only endpoints & RBAC security (FS
     expect(adminOrdersRes.status).toBe(200);
     const adminOrders = (await adminOrdersRes.json()) as ApiSuccess<AgentOrderDto[]>;
     expect(adminOrders.data[0]?.totalAmount).toBe(2_500_000);
+    expect(adminOrders.data[0]?.isSynthetic).toBe(true);
     expect(adminOrders.data[0]?.items[0]?.subtotal).toBe(2_500_000);
 
-    // Schedule excludes CANCELLED by default
-    const schedRes = await fetch(
+    // Default /schedule without startDate/endDate uses WIB rolling 7-day window (2026-12-10..2026-12-17):
+    // excludes 2026-12-09 (yesterday WIB, even though UTC is still 2026-12-09), CANCELLED, and 2026-12-25.
+    const defaultSchedRes = await fetch(`${origin}/api/v1/internal/agent-tools/schedule`, {
+      headers: { 'X-Internal-Token': INTERNAL_SECRET, 'X-Actor-Role': 'STAFF' },
+    });
+    expect(defaultSchedRes.status).toBe(200);
+    const defaultSched = (await defaultSchedRes.json()) as ApiSuccess<AgentScheduleItemDto[]>;
+    expect(defaultSched.data).toHaveLength(1);
+    expect(defaultSched.data[0]?.orderNumber).toBe('ORD-202612-0001');
+    expect(defaultSched.data[0]?.isSynthetic).toBe(true);
+
+    // Explicit date range overrides default window and still excludes CANCELLED by default
+    const wideSchedRes = await fetch(
       `${origin}/api/v1/internal/agent-tools/schedule?startDate=2026-12-01&endDate=2026-12-31`,
       {
         headers: { 'X-Internal-Token': INTERNAL_SECRET, 'X-Actor-Role': 'STAFF' },
       },
     );
-    expect(schedRes.status).toBe(200);
-    const sched = (await schedRes.json()) as ApiSuccess<AgentScheduleItemDto[]>;
-    expect(sched.data).toHaveLength(1);
-    expect(sched.data[0]?.orderNumber).toBe('ORD-202612-0001');
+    expect(wideSchedRes.status).toBe(200);
+    const wideSched = (await wideSchedRes.json()) as ApiSuccess<AgentScheduleItemDto[]>;
+    expect(wideSched.data.map((row) => row.orderNumber)).toEqual([
+      'ORD-202611-0099',
+      'ORD-202612-0001',
+      'ORD-202612-0099',
+    ]);
 
     // HEAD supported on schedule
     const headSched = await fetch(`${origin}/api/v1/internal/agent-tools/schedule`, {
@@ -329,7 +397,7 @@ describe('/api/v1/internal/agent-tools/* read-only endpoints & RBAC security (FS
       actorId: 'usr_staff_01',
     });
 
-    // ADMIN receives invoice, DP, paid, and remaining balance
+    // ADMIN receives invoice, DP, paid, remaining balance, and isSynthetic
     const adminInvRes = await fetch(
       `${origin}/api/v1/internal/agent-tools/invoices?q=INV-202612-0001`,
       {
@@ -350,6 +418,7 @@ describe('/api/v1/internal/agent-tools/* read-only endpoints & RBAC security (FS
       paidAmount: 1_500_000,
       remainingAmount: 1_000_000,
       paymentStatus: 'PARTIALLY_PAID',
+      isSynthetic: true,
     });
 
     // Rejects unknown SQL param -> 422
@@ -604,13 +673,13 @@ describe('PrismaAgentToolsRepository unit tests', () => {
       status: 'CONFIRMED',
       limit: 5,
     });
-    expect(orders).toHaveLength(2);
+    expect(orders).toHaveLength(SEED_ORDERS.length);
     expect(mockPrismaAgent.order.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ take: 5 }),
     );
 
     const schedule = await repo.findSchedule({ limit: 10 });
-    expect(schedule).toHaveLength(2);
+    expect(schedule).toHaveLength(SEED_ORDERS.length);
 
     const invoices = await repo.findInvoices({
       q: 'INV-202612',
