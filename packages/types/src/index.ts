@@ -43,3 +43,4 @@ export type ProblemDetails = Readonly<{
 }>;
 
 export * from './ai.js';
+export * from './chat.js';

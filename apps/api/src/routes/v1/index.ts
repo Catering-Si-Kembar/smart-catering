@@ -1,17 +1,38 @@
 import { Router } from 'express';
+import { createAiServiceClient } from '../../integrations/ai-service/index.js';
 import type { RuntimeEnvironment } from '../../lib/docs-security.js';
+import {
+  AgentToolsService,
+  createAgentToolsRouter,
+  type AgentToolsRepository,
+  type SecurityAuditLogger,
+} from '../../modules/agent-tools/index.js';
 import {
   AuthService,
   AuthTokenManager,
   createAuthRouter,
   type AuthRepository,
 } from '../../modules/auth/index.js';
+import {
+  ChatService,
+  createChatRouter,
+  type ChatAiClient,
+  type ChatRateLimiter,
+  type ChatRepository,
+} from '../../modules/chat/index.js';
 import { createHealthRouter } from '../health.js';
 
 export interface V1RouterOptions {
   envOverride?: RuntimeEnvironment | undefined;
   authService?: AuthService | undefined;
   authRepository?: AuthRepository | undefined;
+  chatService?: ChatService | undefined;
+  chatRepository?: ChatRepository | undefined;
+  chatAiClient?: ChatAiClient | undefined;
+  chatRateLimiter?: ChatRateLimiter | undefined;
+  agentToolsService?: AgentToolsService | undefined;
+  agentToolsRepository?: AgentToolsRepository | undefined;
+  agentToolsAuditLogger?: SecurityAuditLogger | undefined;
 }
 
 export function createV1Router(options: V1RouterOptions = {}): Router {
@@ -23,8 +44,32 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
       tokenManager: new AuthTokenManager({ envOverride: options.envOverride }),
     });
 
+  const aiClient =
+    options.chatAiClient ??
+    createAiServiceClient(options.envOverride ? { env: options.envOverride } : undefined);
+
+  const chatService =
+    options.chatService ??
+    new ChatService({
+      repository: options.chatRepository,
+      aiClient,
+      rateLimiter: options.chatRateLimiter,
+    });
+
+  const agentToolsService =
+    options.agentToolsService ??
+    new AgentToolsService({
+      repository: options.agentToolsRepository,
+      securityAuditLogger: options.agentToolsAuditLogger,
+    });
+
   router.use('/health', createHealthRouter());
   router.use('/auth', createAuthRouter(authService));
+  router.use('/chat', createChatRouter(authService, chatService));
+  router.use(
+    '/internal/agent-tools',
+    createAgentToolsRouter(agentToolsService, options.envOverride),
+  );
 
   return router;
 }

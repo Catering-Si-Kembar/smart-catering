@@ -1,0 +1,623 @@
+import type { Server } from 'node:http';
+import { createServer } from 'node:http';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { hashPassword } from '@smart-catering/db';
+import type { ApiSuccess, ProblemDetails, SendChatMessageData } from '@smart-catering/types';
+import { createApiApp } from '../../app.js';
+import { createAiServiceClient } from '../../integrations/ai-service/client.js';
+import {
+  AuthService,
+  AuthTokenManager,
+  type AuthRepository,
+  type UserRecord,
+} from '../auth/index.js';
+import {
+  PrismaAgentToolsRepository,
+  type AgentInvoiceDto,
+  type AgentOrderDto,
+  type AgentScheduleItemDto,
+  type AgentToolsRepository,
+  type InvoiceToolRecord,
+  type OrderToolRecord,
+  type QueryInvoicesFilter,
+  type QueryOrdersFilter,
+  type QueryScheduleFilter,
+  type SecurityAuditEvent,
+} from './index.js';
+
+const mockPrismaAgent = {
+  order: { findMany: vi.fn() },
+  invoice: { findMany: vi.fn() },
+};
+
+vi.mock('@smart-catering/db', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@smart-catering/db')>();
+  return {
+    ...actual,
+    getDb: () => mockPrismaAgent,
+  };
+});
+
+const INTERNAL_SECRET = 'internal-agent-secret-minimum-32-chars!!';
+const AUTH_SECRET = '0123456789abcdef0123456789abcdef';
+
+const SEED_ORDERS: readonly OrderToolRecord[] = [
+  {
+    id: 'ord_1',
+    orderNumber: 'ORD-202612-0001',
+    customerName: 'PT Maju Bersama',
+    eventDate: new Date('2026-12-10T00:00:00.000Z'),
+    eventTime: '09:30',
+    deliveryAddress: 'Jl. Merdeka No. 10, Bandung',
+    notes: 'Sambal dipisah',
+    status: 'CONFIRMED',
+    totalAmount: 2_500_000,
+    items: [
+      {
+        menuName: 'Nasi Box Ayam Goreng Lengkuas',
+        unitPrice: 25_000,
+        portion: 100,
+        subtotal: 2_500_000,
+        notes: null,
+      },
+    ],
+  },
+  {
+    id: 'ord_2',
+    orderNumber: 'ORD-202612-0002',
+    customerName: 'Ibu Ratna Sari',
+    eventDate: new Date('2026-12-11T00:00:00.000Z'),
+    eventTime: '11:30',
+    deliveryAddress: 'Jl. Asia Afrika No. 25, Bandung',
+    notes: null,
+    status: 'CANCELLED',
+    totalAmount: 1_750_000,
+    items: [
+      {
+        menuName: 'Nasi Box Rendang Daging Sapi',
+        unitPrice: 35_000,
+        portion: 50,
+        subtotal: 1_750_000,
+        notes: 'Pedas sedang',
+      },
+    ],
+  },
+];
+
+const SEED_INVOICES: readonly InvoiceToolRecord[] = [
+  {
+    id: 'inv_1',
+    invoiceNumber: 'INV-202612-0001',
+    orderId: 'ord_1',
+    totalAmount: 2_500_000,
+    minDpPercentage: 0.6,
+    minDpAmount: 1_500_000,
+    paidAmount: 1_500_000,
+    paymentStatus: 'PARTIALLY_PAID',
+    issuedAt: new Date('2026-12-01T08:00:00.000Z'),
+    dueDate: new Date('2026-12-08T08:00:00.000Z'),
+    order: {
+      orderNumber: 'ORD-202612-0001',
+      customerName: 'PT Maju Bersama',
+      eventDate: new Date('2026-12-10T00:00:00.000Z'),
+      status: 'CONFIRMED',
+    },
+    payments: [
+      {
+        id: 'pay_1',
+        paymentType: 'DOWN_PAYMENT',
+        amount: 1_500_000,
+        method: 'TRANSFER_BCA',
+        paidAt: new Date('2026-12-02T09:00:00.000Z'),
+        notes: 'DP 60% diterima',
+      },
+    ],
+  },
+];
+
+class InMemoryAgentToolsRepository implements AgentToolsRepository {
+  public async findOrders(filter: QueryOrdersFilter): Promise<readonly OrderToolRecord[]> {
+    return SEED_ORDERS.filter((order) => {
+      if (filter.q) {
+        const term = filter.q.toLowerCase();
+        if (
+          !order.orderNumber.toLowerCase().includes(term) &&
+          !order.customerName.toLowerCase().includes(term)
+        ) {
+          return false;
+        }
+      }
+      if (filter.startDate && order.eventDate < filter.startDate) {
+        return false;
+      }
+      if (filter.endDate && order.eventDate > filter.endDate) {
+        return false;
+      }
+      if (filter.status && order.status !== filter.status) {
+        return false;
+      }
+      return true;
+    }).slice(0, filter.limit);
+  }
+
+  public async findSchedule(filter: QueryScheduleFilter): Promise<readonly OrderToolRecord[]> {
+    return SEED_ORDERS.filter((order) => {
+      if (filter.startDate && order.eventDate < filter.startDate) {
+        return false;
+      }
+      if (filter.endDate && order.eventDate > filter.endDate) {
+        return false;
+      }
+      if (filter.status) {
+        if (order.status !== filter.status) return false;
+      } else if (order.status === 'CANCELLED') {
+        return false;
+      }
+      return true;
+    })
+      .sort((a, b) => a.eventDate.getTime() - b.eventDate.getTime())
+      .slice(0, filter.limit);
+  }
+
+  public async findInvoices(filter: QueryInvoicesFilter): Promise<readonly InvoiceToolRecord[]> {
+    return SEED_INVOICES.filter((inv) => {
+      if (filter.q) {
+        const term = filter.q.toLowerCase();
+        if (
+          !inv.invoiceNumber.toLowerCase().includes(term) &&
+          !inv.order.orderNumber.toLowerCase().includes(term) &&
+          !inv.order.customerName.toLowerCase().includes(term)
+        ) {
+          return false;
+        }
+      }
+      if (filter.paymentStatus && inv.paymentStatus !== filter.paymentStatus) {
+        return false;
+      }
+      return true;
+    }).slice(0, filter.limit);
+  }
+}
+
+const activeServers: Server[] = [];
+
+afterEach(async () => {
+  vi.clearAllMocks();
+  while (activeServers.length > 0) {
+    const server = activeServers.pop()!;
+    await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+  }
+});
+
+async function startAgentToolsApi(auditEvents: SecurityAuditEvent[]): Promise<string> {
+  const app = createApiApp(
+    { NODE_ENV: 'test', INTERNAL_SERVICE_SECRET: INTERNAL_SECRET },
+    {
+      agentToolsRepository: new InMemoryAgentToolsRepository(),
+      agentToolsAuditLogger: (event) => auditEvents.push(event),
+    },
+  );
+  return new Promise<string>((resolveListening) => {
+    const server = app.listen(0, '127.0.0.1', () => {
+      activeServers.push(server);
+      const addr = server.address();
+      const port = typeof addr === 'object' && addr ? addr.port : 0;
+      resolveListening(`http://127.0.0.1:${port}`);
+    });
+  });
+}
+
+describe('/api/v1/internal/agent-tools/* read-only endpoints & RBAC security (FS-07)', () => {
+  it('enforces X-Internal-Token (401), read-only GET/HEAD (405), and valid X-Actor-Role (403 + audit)', async () => {
+    const auditEvents: SecurityAuditEvent[] = [];
+    const origin = await startAgentToolsApi(auditEvents);
+
+    // Missing or wrong X-Internal-Token -> 401
+    for (const path of ['/orders', '/schedule', '/invoices']) {
+      const noToken = await fetch(`${origin}/api/v1/internal/agent-tools${path}`);
+      expect(noToken.status).toBe(401);
+
+      const wrongToken = await fetch(`${origin}/api/v1/internal/agent-tools${path}`, {
+        headers: { 'X-Internal-Token': 'wrong-secret', 'X-Actor-Role': 'ADMIN' },
+      });
+      expect(wrongToken.status).toBe(401);
+
+      // Mutating methods rejected with 405 Allow: GET, HEAD
+      for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+        const res = await fetch(`${origin}/api/v1/internal/agent-tools${path}`, {
+          method,
+          headers: { 'X-Internal-Token': INTERNAL_SECRET, 'X-Actor-Role': 'ADMIN' },
+        });
+        expect(res.status).toBe(405);
+        expect(res.headers.get('allow')).toBe('GET, HEAD');
+      }
+    }
+
+    // Missing X-Actor-Role -> 403 + security audit event
+    const missingRole = await fetch(`${origin}/api/v1/internal/agent-tools/orders?q=ORD`, {
+      headers: { 'X-Internal-Token': INTERNAL_SECRET },
+    });
+    expect(missingRole.status).toBe(403);
+    expect(auditEvents).toHaveLength(1);
+    expect(auditEvents[0]?.event).toBe('agent_tool_rbac_denied');
+    expect(auditEvents[0]?.tool).toBe('orders');
+  });
+
+  it('serves /orders and /schedule read-only, stripping monetary totals for STAFF', async () => {
+    const auditEvents: SecurityAuditEvent[] = [];
+    const origin = await startAgentToolsApi(auditEvents);
+
+    // STAFF gets operational order data without totalAmount/unitPrice/subtotal
+    const staffOrdersRes = await fetch(
+      `${origin}/api/v1/internal/agent-tools/orders?q=ORD-202612-0001`,
+      {
+        headers: {
+          'X-Internal-Token': INTERNAL_SECRET,
+          'X-Actor-Role': 'STAFF',
+          'X-Actor-Id': 'usr_staff_01',
+        },
+      },
+    );
+    expect(staffOrdersRes.status).toBe(200);
+    const staffOrders = (await staffOrdersRes.json()) as ApiSuccess<AgentOrderDto[]>;
+    expect(staffOrders.data).toHaveLength(1);
+    expect(staffOrders.data[0]?.orderNumber).toBe('ORD-202612-0001');
+    expect(staffOrders.data[0]?.totalPortions).toBe(100);
+    expect(staffOrders.data[0]?.totalAmount).toBeUndefined();
+    expect(staffOrders.data[0]?.items[0]?.unitPrice).toBeUndefined();
+
+    // ADMIN receives monetary fields on /orders
+    const adminOrdersRes = await fetch(
+      `${origin}/api/v1/internal/agent-tools/orders?q=ORD-202612-0001`,
+      {
+        headers: {
+          'X-Internal-Token': INTERNAL_SECRET,
+          'X-Actor-Role': 'ADMIN',
+          'X-Actor-Id': 'usr_admin_01',
+        },
+      },
+    );
+    expect(adminOrdersRes.status).toBe(200);
+    const adminOrders = (await adminOrdersRes.json()) as ApiSuccess<AgentOrderDto[]>;
+    expect(adminOrders.data[0]?.totalAmount).toBe(2_500_000);
+    expect(adminOrders.data[0]?.items[0]?.subtotal).toBe(2_500_000);
+
+    // Schedule excludes CANCELLED by default
+    const schedRes = await fetch(
+      `${origin}/api/v1/internal/agent-tools/schedule?startDate=2026-12-01&endDate=2026-12-31`,
+      {
+        headers: { 'X-Internal-Token': INTERNAL_SECRET, 'X-Actor-Role': 'STAFF' },
+      },
+    );
+    expect(schedRes.status).toBe(200);
+    const sched = (await schedRes.json()) as ApiSuccess<AgentScheduleItemDto[]>;
+    expect(sched.data).toHaveLength(1);
+    expect(sched.data[0]?.orderNumber).toBe('ORD-202612-0001');
+
+    // HEAD supported on schedule
+    const headSched = await fetch(`${origin}/api/v1/internal/agent-tools/schedule`, {
+      method: 'HEAD',
+      headers: { 'X-Internal-Token': INTERNAL_SECRET, 'X-Actor-Role': 'STAFF' },
+    });
+    expect(headSched.status).toBe(200);
+  });
+
+  it('rejects STAFF on /invoices with 403 + security audit log, allows ADMIN, and rejects invalid/SQL-like query params with 422', async () => {
+    const auditEvents: SecurityAuditEvent[] = [];
+    const origin = await startAgentToolsApi(auditEvents);
+
+    // STAFF attempting to query invoices (including prompt-injection style input) -> 403 + audit
+    const staffInvRes = await fetch(
+      `${origin}/api/v1/internal/agent-tools/invoices?q=ORD-202612-0001`,
+      {
+        headers: {
+          'X-Internal-Token': INTERNAL_SECRET,
+          'X-Actor-Role': 'STAFF',
+          'X-Actor-Id': 'usr_staff_01',
+        },
+      },
+    );
+    expect(staffInvRes.status).toBe(403);
+    expect(staffInvRes.headers.get('content-type')).toContain('application/problem+json');
+    const problem = (await staffInvRes.json()) as ProblemDetails;
+    expect(problem.status).toBe(403);
+    expect(auditEvents).toHaveLength(1);
+    expect(auditEvents[0]).toMatchObject({
+      event: 'agent_tool_rbac_denied',
+      tool: 'invoices',
+      actorRole: 'STAFF',
+      actorId: 'usr_staff_01',
+    });
+
+    // ADMIN receives invoice, DP, paid, and remaining balance
+    const adminInvRes = await fetch(
+      `${origin}/api/v1/internal/agent-tools/invoices?q=INV-202612-0001`,
+      {
+        headers: {
+          'X-Internal-Token': INTERNAL_SECRET,
+          'X-Actor-Role': 'ADMIN',
+          'X-Actor-Id': 'usr_admin_01',
+        },
+      },
+    );
+    expect(adminInvRes.status).toBe(200);
+    const invBody = (await adminInvRes.json()) as ApiSuccess<AgentInvoiceDto[]>;
+    expect(invBody.data).toHaveLength(1);
+    expect(invBody.data[0]).toMatchObject({
+      invoiceNumber: 'INV-202612-0001',
+      totalAmount: 2_500_000,
+      minDpAmount: 1_500_000,
+      paidAmount: 1_500_000,
+      remainingAmount: 1_000_000,
+      paymentStatus: 'PARTIALLY_PAID',
+    });
+
+    // Rejects unknown SQL param -> 422
+    const sqlAttempt = await fetch(
+      `${origin}/api/v1/internal/agent-tools/orders?sql=SELECT+*+FROM+users`,
+      {
+        headers: { 'X-Internal-Token': INTERNAL_SECRET, 'X-Actor-Role': 'ADMIN' },
+      },
+    );
+    expect(sqlAttempt.status).toBe(422);
+
+    // Rejects impossible calendar date and reversed date range -> 422
+    const badDate = await fetch(
+      `${origin}/api/v1/internal/agent-tools/schedule?startDate=2026-02-31`,
+      {
+        headers: { 'X-Internal-Token': INTERNAL_SECRET, 'X-Actor-Role': 'ADMIN' },
+      },
+    );
+    expect(badDate.status).toBe(422);
+
+    const reversedRange = await fetch(
+      `${origin}/api/v1/internal/agent-tools/schedule?startDate=2026-12-20&endDate=2026-12-10`,
+      {
+        headers: { 'X-Internal-Token': INTERNAL_SECRET, 'X-Actor-Role': 'ADMIN' },
+      },
+    );
+    expect(reversedRange.status).toBe(422);
+  });
+
+  it('completes inter-service roundtrip: Express /chat/messages -> mock FastAPI /rag/chat -> Express /internal/agent-tools/invoices', async () => {
+    const auditEvents: SecurityAuditEvent[] = [];
+    let expressOrigin = '';
+
+    // Mock FastAPI server that calls back into Express /api/v1/internal/agent-tools/invoices
+    const mockFastApi = createServer((req, res) => {
+      if (req.method === 'POST' && req.url === '/api/v1/rag/chat') {
+        const chunks: Buffer[] = [];
+        req.on('data', (chunk: Buffer) => chunks.push(chunk));
+        req.on('end', () => {
+          void (async () => {
+            const payload = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+              user_role: string;
+              user_id: string;
+            };
+            const toolRes = await fetch(
+              `${expressOrigin}/api/v1/internal/agent-tools/invoices?q=ORD-202612-0001`,
+              {
+                headers: {
+                  'X-Internal-Token': INTERNAL_SECRET,
+                  'X-Actor-Role': payload.user_role,
+                  'X-Actor-Id': payload.user_id,
+                },
+              },
+            );
+            const reply =
+              toolRes.status === 403
+                ? 'Maaf, akses data invoice hanya tersedia untuk Pengelola (ADMIN).'
+                : 'Invoice INV-202612-0001 berstatus PARTIALLY_PAID (sisa Rp1.000.000).';
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(
+              JSON.stringify({
+                data: {
+                  reply,
+                  is_relevant: true,
+                  tools_called: ['get_invoice_and_payment_status'],
+                  sources:
+                    toolRes.status === 200
+                      ? [
+                          {
+                            source: 'postgresql:invoices',
+                            category: 'operational_db',
+                            reference_id: 'INV-202612-0001',
+                          },
+                        ]
+                      : [],
+                  is_fallback: false,
+                },
+                meta: { requestId: 'b4b3cfc5-5a7e-4d0a-9c6f-740078c5158b' },
+              }),
+            );
+          })();
+        });
+        return;
+      }
+      res.statusCode = 404;
+      res.end();
+    });
+
+    const aiOrigin = await new Promise<string>((resolveListening) => {
+      mockFastApi.listen(0, '127.0.0.1', () => {
+        activeServers.push(mockFastApi);
+        const addr = mockFastApi.address();
+        const port = typeof addr === 'object' && addr ? addr.port : 0;
+        resolveListening(`http://127.0.0.1:${port}`);
+      });
+    });
+
+    const now = new Date('2026-12-01T08:00:00.000Z');
+    const users = new Map<string, UserRecord>([
+      [
+        'usr_admin',
+        {
+          id: 'usr_admin',
+          username: 'admin',
+          passwordHash: hashPassword('AdminPass#2026'),
+          name: 'Admin',
+          role: 'ADMIN',
+          whatsappNumber: null,
+          isActive: true,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ],
+      [
+        'usr_staff',
+        {
+          id: 'usr_staff',
+          username: 'staff',
+          passwordHash: hashPassword('StaffPass#2026'),
+          name: 'Staff',
+          role: 'STAFF',
+          whatsappNumber: null,
+          isActive: true,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ],
+    ]);
+    const authRepo: AuthRepository = {
+      findByUsername: async (u) => Array.from(users.values()).find((x) => x.username === u) ?? null,
+      findById: async (id) => users.get(id) ?? null,
+      createUser: async () => {
+        throw new Error('unused');
+      },
+      listUsers: async () => ({ items: [], total: 0 }),
+    };
+    const tokenManager = new AuthTokenManager({
+      envOverride: { NODE_ENV: 'test', AUTH_TOKEN_SECRET: AUTH_SECRET },
+    });
+    const authService = new AuthService({ repository: authRepo, tokenManager });
+    const adminToken = tokenManager.sign({
+      sub: 'usr_admin',
+      username: 'admin',
+      role: 'ADMIN',
+    }).token;
+    const staffToken = tokenManager.sign({
+      sub: 'usr_staff',
+      username: 'staff',
+      role: 'STAFF',
+    }).token;
+
+    const sessions = new Map<string, { id: string; userId: string }>();
+    let seq = 0;
+    const app = createApiApp(
+      {
+        NODE_ENV: 'test',
+        AUTH_TOKEN_SECRET: AUTH_SECRET,
+        INTERNAL_SERVICE_SECRET: INTERNAL_SECRET,
+        AI_SERVICE_URL: aiOrigin,
+      },
+      {
+        authService,
+        chatAiClient: createAiServiceClient({
+          baseUrl: aiOrigin,
+          internalServiceSecret: INTERNAL_SECRET,
+        }),
+        chatRepository: {
+          createSession: async (input) => {
+            seq += 1;
+            const id = `ses_rt_${seq}`;
+            sessions.set(id, { id, userId: input.userId });
+            return {
+              id,
+              channel: 'WEB',
+              userId: input.userId,
+              title: input.title,
+              messageCount: 0,
+              createdAt: now,
+              updatedAt: now,
+            };
+          },
+          findSessionForUser: async () => null,
+          listSessionsForUser: async () => ({ items: [], total: 0 }),
+          listLogs: async () => ({ items: [], total: 0 }),
+          listRecentLogs: async () => [],
+          createLog: async (input) => ({
+            id: `log_rt_${++seq}`,
+            sessionId: input.sessionId,
+            userId: input.userId,
+            channel: 'WEB',
+            message: input.message,
+            reply: input.reply,
+            isRelevant: input.isRelevant,
+            toolsCalled: input.toolsCalled,
+            sourcesJson: input.sources,
+            latencyMs: input.latencyMs,
+            isFallback: input.isFallback,
+            createdAt: now,
+          }),
+        },
+        agentToolsRepository: new InMemoryAgentToolsRepository(),
+        agentToolsAuditLogger: (event) => auditEvents.push(event),
+      },
+    );
+
+    expressOrigin = await new Promise<string>((resolveListening) => {
+      const server = app.listen(0, '127.0.0.1', () => {
+        activeServers.push(server);
+        const addr = server.address();
+        const port = typeof addr === 'object' && addr ? addr.port : 0;
+        resolveListening(`http://127.0.0.1:${port}`);
+      });
+    });
+
+    // STAFF roundtrip -> backend rejects invoice tool with 403 and logs audit event
+    const staffChatRes = await fetch(`${expressOrigin}/api/v1/chat/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${staffToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'Cek invoice ORD-202612-0001' }),
+    });
+    expect(staffChatRes.status).toBe(200);
+    const staffChatBody = (await staffChatRes.json()) as ApiSuccess<SendChatMessageData>;
+    expect(staffChatBody.data.reply).toContain('hanya tersedia untuk Pengelola');
+    expect(auditEvents).toHaveLength(1);
+
+    // ADMIN roundtrip -> backend allows invoice tool and returns reference
+    const adminChatRes = await fetch(`${expressOrigin}/api/v1/chat/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'Cek invoice ORD-202612-0001' }),
+    });
+    expect(adminChatRes.status).toBe(200);
+    const adminChatBody = (await adminChatRes.json()) as ApiSuccess<SendChatMessageData>;
+    expect(adminChatBody.data.reply).toContain('INV-202612-0001');
+    expect(adminChatBody.data.sources[0]?.referenceId).toBe('INV-202612-0001');
+  });
+});
+
+describe('PrismaAgentToolsRepository unit tests', () => {
+  it('executes strictly parameterized Prisma findMany queries for orders, schedule, and invoices', async () => {
+    const repo = new PrismaAgentToolsRepository();
+    mockPrismaAgent.order.findMany.mockResolvedValue(SEED_ORDERS);
+    mockPrismaAgent.invoice.findMany.mockResolvedValue([
+      { ...SEED_INVOICES[0], minDpPercentage: '0.60' },
+    ]);
+
+    const orders = await repo.findOrders({
+      q: 'ORD-202612',
+      startDate: new Date('2026-12-01T00:00:00.000Z'),
+      endDate: new Date('2026-12-31T23:59:59.999Z'),
+      status: 'CONFIRMED',
+      limit: 5,
+    });
+    expect(orders).toHaveLength(2);
+    expect(mockPrismaAgent.order.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ take: 5 }),
+    );
+
+    const schedule = await repo.findSchedule({ limit: 10 });
+    expect(schedule).toHaveLength(2);
+
+    const invoices = await repo.findInvoices({
+      q: 'INV-202612',
+      paymentStatus: 'PARTIALLY_PAID',
+      limit: 5,
+    });
+    expect(invoices).toHaveLength(1);
+    expect(invoices[0]?.minDpPercentage).toBe(0.6);
+  });
+});
