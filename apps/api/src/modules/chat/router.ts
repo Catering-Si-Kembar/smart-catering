@@ -33,6 +33,8 @@ import type { AgentActorContext, SendChatMessageInput } from './types.js';
 const ACTOR_ROLE_HEADER = 'x-actor-role';
 const ACTOR_ID_HEADER = 'x-actor-id';
 
+const agentActorContextMap = new WeakMap<ExpressRequest, AgentActorContext>();
+
 function extractAgentActorContext(req: ExpressRequest): AgentActorContext {
   const rawRole = req.get(ACTOR_ROLE_HEADER)?.trim().toUpperCase() ?? '';
   if (rawRole !== 'ADMIN' && rawRole !== 'STAFF') {
@@ -46,6 +48,16 @@ function extractAgentActorContext(req: ExpressRequest): AgentActorContext {
     actorId: rawActorId && rawActorId.length > 0 ? rawActorId : undefined,
     requestId: context.requestId,
   };
+}
+
+function getAgentActorContext(req: ExpressRequest): AgentActorContext {
+  const existing = agentActorContextMap.get(req);
+  if (existing) {
+    return existing;
+  }
+  const parsed = extractAgentActorContext(req);
+  agentActorContextMap.set(req, parsed);
+  return parsed;
 }
 
 export function createChatRouter(authService: AuthService, chatService: ChatService): Router {
@@ -141,7 +153,7 @@ export function createInternalAgentToolsRouter(
 
   const requireValidActor: RequestHandler = (req, _res, next) => {
     try {
-      extractAgentActorContext(req);
+      agentActorContextMap.set(req, extractAgentActorContext(req));
       next();
     } catch (error) {
       next(error);
@@ -155,7 +167,7 @@ export function createInternalAgentToolsRouter(
       requireValidActor,
       validateQueryMiddleware(agentToolSearchQuerySchema),
       async (req, res) => {
-        const actor = extractAgentActorContext(req);
+        const actor = getAgentActorContext(req);
         const query = getValidatedQuery<AgentToolSearchQueryInput>(req);
         const orders = await agentToolsService.getOrders(actor, query.q);
         sendSuccess(res, orders);
@@ -188,6 +200,7 @@ export function createInternalAgentToolsRouter(
       (req, _res, next) => {
         try {
           const actor = extractAgentActorContext(req);
+          agentActorContextMap.set(req, actor);
           agentToolsService.assertInvoiceAccess(actor);
           next();
         } catch (error) {
@@ -196,7 +209,7 @@ export function createInternalAgentToolsRouter(
       },
       validateQueryMiddleware(agentToolSearchQuerySchema),
       async (req, res) => {
-        const actor = extractAgentActorContext(req);
+        const actor = getAgentActorContext(req);
         const query = getValidatedQuery<AgentToolSearchQueryInput>(req);
         const invoices = await agentToolsService.getInvoices(actor, query.q);
         sendSuccess(res, invoices);

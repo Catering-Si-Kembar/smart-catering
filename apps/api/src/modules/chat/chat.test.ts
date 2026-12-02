@@ -13,6 +13,8 @@ import {
   type StoredAuthUser,
 } from '../auth/index.js';
 import {
+  AgentToolsService,
+  MAX_CHAT_MESSAGE_LENGTH,
   PrismaAgentToolsRepository,
   PrismaChatRepository,
   type AgentInvoiceRecord,
@@ -969,5 +971,114 @@ describe('FS-07 Chat AI Proxy & Internal Read-Only Agent Tools', () => {
     expect(sched[0]?.orderNumber).toBe('ORD-001');
     const invoices = await toolsRepo.findInvoicesByQuery('INV-001', 10);
     expect(invoices[0]?.minDpPercentage).toBe(0.6);
+  });
+
+  it('clamps >2000-char assistant replies in history, skips failed fallback turns, and rejects posting to non-WEB sessions', async () => {
+    const ragCalls: RagChatRequest[] = [];
+    let callCount = 0;
+    const mockAiClient: ChatRagClientPort = {
+      ragChat: async (payload): Promise<RagChatData> => {
+        ragCalls.push(payload);
+        callCount += 1;
+        if (callCount === 1) {
+          return {
+            reply: 'A'.repeat(2_450),
+            is_relevant: true,
+            tools_called: ['search_catering_knowledge'],
+            sources: [],
+            is_fallback: false,
+          };
+        }
+        if (callCount === 2) {
+          throw createServiceUnavailableError('AI temporarily unavailable.');
+        }
+        return {
+          reply: 'Baik, ini lanjutan percakapan.',
+          is_relevant: true,
+          tools_called: [],
+          sources: [],
+          is_fallback: false,
+        };
+      },
+    };
+
+    const chatRepo = new InMemoryChatRepository();
+    chatRepo.sessions.set('ses_wa_01', {
+      id: 'ses_wa_01',
+      channel: 'WHATSAPP',
+      userId: 'usr_admin_01',
+      title: 'WhatsApp Thread',
+      createdAt: new Date('2026-12-01T08:00:00.000Z'),
+      updatedAt: new Date('2026-12-01T08:00:00.000Z'),
+    });
+
+    const { origin, adminToken, staff1Token } = await startTestApi({
+      aiClient: mockAiClient,
+      chatRepository: chatRepo,
+    });
+
+    // Turn 1 returns >2000-char reply
+    const t1 = await fetch(`${origin}/api/v1/chat/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${staff1Token}` },
+      body: JSON.stringify({ message: 'Jelaskan katalog lengkap menu' }),
+    });
+    expect(t1.status).toBe(200);
+    const t1Body = (await t1.json()) as { data: { sessionId: string } };
+    const sessionId = t1Body.data.sessionId;
+
+    // Turn 2 fails with 503; history sent to RAG must clamp turn 1 reply to <= 2000 chars
+    const t2 = await fetch(`${origin}/api/v1/chat/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${staff1Token}` },
+      body: JSON.stringify({ sessionId, message: 'Pertanyaan saat AI sedang gangguan' }),
+    });
+    expect(t2.status).toBe(503);
+    expect(ragCalls[1]?.history).toHaveLength(2);
+    expect(ragCalls[1]?.history?.[1]?.content.length).toBeLessThanOrEqual(MAX_CHAT_MESSAGE_LENGTH);
+
+    // Turn 3 succeeds; failed fallback turn 2 must NOT appear as an orphan user message in history
+    const t3 = await fetch(`${origin}/api/v1/chat/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${staff1Token}` },
+      body: JSON.stringify({ sessionId, message: 'Coba lagi sekarang' }),
+    });
+    expect(t3.status).toBe(200);
+    expect(ragCalls[2]?.history).toHaveLength(2);
+    expect(ragCalls[2]?.history?.map((item) => item.role)).toEqual(['user', 'assistant']);
+    expect(ragCalls[2]?.history?.[0]?.content).toBe('Jelaskan katalog lengkap menu');
+
+    // Posting via web chat into a WHATSAPP session is rejected with 404 even for ADMIN
+    const crossChannelRes = await fetch(`${origin}/api/v1/chat/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ sessionId: 'ses_wa_01', message: 'Coba lintas kanal' }),
+    });
+    expect(crossChannelRes.status).toBe(404);
+  });
+
+  it('computes default schedule window in Asia/Jakarta (WIB) and supports startDate-only and endDate-only windows', async () => {
+    const toolsRepo = new InMemoryAgentToolsRepository(SAMPLE_ORDERS, SAMPLE_INVOICES);
+    // 2026-12-01T22:00:00Z is 2026-12-02 05:00 WIB (next calendar day in Jakarta!)
+    const toolsService = new AgentToolsService({
+      repository: toolsRepo,
+      nowDate: () => new Date('2026-12-01T22:00:00.000Z'),
+    });
+
+    // Default window -> starts 2026-12-02 (WIB), ends 2026-12-09
+    const defaultSchedule = await toolsService.getProductionSchedule({});
+    expect(defaultSchedule).toHaveLength(2);
+    expect(toolsRepo.lastScheduleFilter?.startDate.toISOString()).toBe('2026-12-02T00:00:00.000Z');
+    expect(toolsRepo.lastScheduleFilter?.endDate.toISOString()).toBe('2026-12-09T23:59:59.999Z');
+
+    // startDate-only -> +7 days window
+    await toolsService.getProductionSchedule({ startDate: '2026-12-03' });
+    expect(toolsRepo.lastScheduleFilter?.startDate.toISOString()).toBe('2026-12-03T00:00:00.000Z');
+    expect(toolsRepo.lastScheduleFilter?.endDate.toISOString()).toBe('2026-12-10T23:59:59.999Z');
+
+    // endDate-only -> -7 days window
+    await toolsService.getProductionSchedule({ endDate: '2026-12-08' });
+    expect(toolsRepo.lastScheduleFilter?.startDate.toISOString()).toBe('2026-12-01T00:00:00.000Z');
+    expect(toolsRepo.lastScheduleFilter?.endDate.toISOString()).toBe('2026-12-08T23:59:59.999Z');
   });
 });

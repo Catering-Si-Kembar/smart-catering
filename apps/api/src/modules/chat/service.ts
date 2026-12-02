@@ -5,6 +5,7 @@ import { createForbiddenError, createNotFoundError } from '../../lib/errors.js';
 import { createPaginationMeta, type PaginationQuery } from '../../lib/pagination.js';
 import type { PublicUser } from '../auth/types.js';
 import { PrismaAgentToolsRepository, PrismaChatRepository } from './repository.js';
+import { MAX_CHAT_MESSAGE_LENGTH } from './schemas.js';
 import type {
   AgentActorContext,
   AgentInvoiceOutput,
@@ -31,6 +32,12 @@ const MAX_AGENT_ORDER_RESULTS = 10;
 const MAX_AGENT_SCHEDULE_RESULTS = 25;
 const MAX_AGENT_INVOICE_RESULTS = 10;
 const DEFAULT_SCHEDULE_WINDOW_DAYS = 7;
+const JAKARTA_DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Jakarta',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
 
 const DEFAULT_SECURITY_LOGGER: SecurityAuditLogger = {
   warn: (payload) => console.warn(JSON.stringify(payload)),
@@ -74,17 +81,27 @@ function mapLogRecordToMessageItem(record: ChatLogRecord): ChatMessageItem {
   };
 }
 
+function clampHistoryContent(text: string, maxLength: number): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= maxLength) {
+    return trimmed;
+  }
+  return trimmed.slice(0, maxLength).trimEnd();
+}
+
 function buildRagHistoryFromLogs(logs: readonly ChatLogRecord[]): RagChatHistoryItem[] {
   const history: RagChatHistoryItem[] = [];
   for (const log of logs) {
-    const userMessage = log.message.trim();
-    if (userMessage.length > 0) {
-      history.push({ role: 'user', content: userMessage });
+    if (log.isFallback) {
+      continue;
     }
-    const assistantReply = log.reply?.trim();
-    if (assistantReply && assistantReply.length > 0 && !log.isFallback) {
-      history.push({ role: 'assistant', content: assistantReply });
+    const userMessage = clampHistoryContent(log.message, MAX_CHAT_MESSAGE_LENGTH);
+    const assistantReply = log.reply ? clampHistoryContent(log.reply, MAX_CHAT_MESSAGE_LENGTH) : '';
+    if (userMessage.length === 0 || assistantReply.length === 0) {
+      continue;
     }
+    history.push({ role: 'user', content: userMessage });
+    history.push({ role: 'assistant', content: assistantReply });
   }
   return history;
 }
@@ -96,6 +113,10 @@ function parseUtcDayBoundary(isoDate: string, endOfDay: boolean): Date {
 
 function formatUtcIsoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
+}
+
+function formatJakartaIsoDate(date: Date): string {
+  return JAKARTA_DATE_FORMATTER.format(date);
 }
 
 function addUtcDays(date: Date, days: number): Date {
@@ -154,7 +175,7 @@ export class ChatService {
     let sessionId: string;
     if (input.sessionId) {
       const existing = await this.repository.findSessionById(input.sessionId);
-      if (!existing) {
+      if (!existing || existing.channel !== 'WEB') {
         throw createNotFoundError('Chat session was not found.');
       }
       this.assertSessionAccess(existing.userId, actor, callContext.requestId);
@@ -355,7 +376,7 @@ export class AgentToolsService {
     readonly endDate?: string | undefined;
     readonly status?: OrderStatusValue | undefined;
   }): Promise<readonly AgentScheduleOutput[]> {
-    const todayStr = formatUtcIsoDate(this.nowDate());
+    const todayStr = formatJakartaIsoDate(this.nowDate());
     let startDate: Date;
     let endDate: Date;
 
