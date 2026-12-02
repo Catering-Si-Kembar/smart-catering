@@ -148,6 +148,12 @@ describe('/api/openapi route', () => {
     expect(schema.openapi).toBe('3.1.0');
     expect(schema.paths['/health']).toBeDefined();
     expect(schema.paths['/api/v1/health']).toBeDefined();
+    expect(schema.paths['/api/v1/chat/messages']).toBeDefined();
+    expect(schema.paths['/api/v1/chat/sessions']).toBeDefined();
+    expect(schema.paths['/api/v1/chat/sessions/{sessionId}/messages']).toBeDefined();
+    expect(schema.paths['/api/v1/internal/agent-tools/orders']).toBeDefined();
+    expect(schema.paths['/api/v1/internal/agent-tools/schedule']).toBeDefined();
+    expect(schema.paths['/api/v1/internal/agent-tools/invoices']).toBeDefined();
   });
 
   it('supports HEAD /api/openapi and 405 on unsupported methods', async () => {
