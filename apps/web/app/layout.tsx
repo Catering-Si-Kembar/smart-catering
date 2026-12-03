@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { Inter, JetBrains_Mono } from 'next/font/google';
-import { RoleProvider } from '@/components/shell/role-context';
 import './globals.css';
 
 const inter = Inter({
@@ -47,7 +46,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
         <a className="skip-link" href="#konten-utama">
           Lewati ke konten utama
         </a>
-        <RoleProvider>{children}</RoleProvider>
+        {children}
       </body>
     </html>
   );

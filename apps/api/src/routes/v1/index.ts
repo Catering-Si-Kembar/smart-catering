@@ -1,4 +1,8 @@
 import { Router } from 'express';
+import {
+  createWhatsappIntegrationRouter,
+  type WhatsappRouterOptions,
+} from '../../integrations/waha/index.js';
 import type { RuntimeEnvironment } from '../../lib/docs-security.js';
 import {
   AuthService,
@@ -12,6 +16,7 @@ export interface V1RouterOptions {
   envOverride?: RuntimeEnvironment | undefined;
   authService?: AuthService | undefined;
   authRepository?: AuthRepository | undefined;
+  readonly whatsapp?: Omit<WhatsappRouterOptions, 'env'> | undefined;
 }
 
 export function createV1Router(options: V1RouterOptions = {}): Router {
@@ -25,6 +30,13 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
 
   router.use('/health', createHealthRouter());
   router.use('/auth', createAuthRouter(authService));
+  router.use(
+    '/integrations/whatsapp',
+    createWhatsappIntegrationRouter({
+      ...(options.envOverride ? { env: options.envOverride } : {}),
+      ...options.whatsapp,
+    }),
+  );
 
   return router;
 }

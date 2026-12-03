@@ -540,3 +540,196 @@ def test_ingest_idempotent_flag_detects_non_idempotent_duplicate_growth() -> Non
     second = service.ingest_directory(KNOWLEDGE_DIR)
     assert first.idempotent is True
     assert second.idempotent is False
+
+
+def test_embedding_provider_factory_and_threshold_calibration() -> None:
+    from app.chroma.client import build_default_chroma_service
+    from app.chroma.embedding import (
+        DEFAULT_LOCAL_HASH_MAX_DISTANCE,
+        DEFAULT_SEMANTIC_MAX_DISTANCE,
+        LocalHashEmbeddingFunction,
+        OpenAICompatibleEmbeddingFunction,
+        SentenceTransformerEmbeddingFunction,
+        build_embedding_function,
+        describe_embedding_provider,
+        resolve_default_max_distance,
+    )
+    from app.config import load_settings
+
+    # 1. Default -> LocalHashEmbeddingFunction with 0.65 threshold
+    default_settings = load_settings(env={})
+    default_fn = build_embedding_function(default_settings)
+    assert isinstance(default_fn, LocalHashEmbeddingFunction)
+    assert describe_embedding_provider(default_fn) == "local-hash"
+    assert resolve_default_max_distance(default_settings) == DEFAULT_LOCAL_HASH_MAX_DISTANCE
+
+    # 2. OpenAI-compatible EMBEDDING_MODEL falling back to LLM_BASE_URL / LLM_API_KEY
+    api_settings = load_settings(
+        env={
+            "EMBEDDING_MODEL": "gemini-embedding-001",
+            "LLM_BASE_URL": "https://generativelanguage.googleapis.com/v1beta/openai",
+            "LLM_API_KEY": "test-llm-secret",
+        }
+    )
+    api_fn = build_embedding_function(api_settings)
+    assert isinstance(api_fn, OpenAICompatibleEmbeddingFunction)
+    assert api_fn.resolve_endpoint() == (
+        "https://generativelanguage.googleapis.com/v1beta/openai/embeddings"
+    )
+    assert describe_embedding_provider(api_fn) == "openai-compatible:gemini-embedding-001"
+    assert resolve_default_max_distance(api_settings) == DEFAULT_SEMANTIC_MAX_DISTANCE
+
+    # 3. Dedicated EMBEDDING_BASE_URL / EMBEDDING_API_KEY + explicit CHROMA_MAX_DISTANCE + redaction
+    custom_settings = load_settings(
+        env={
+            "EMBEDDING_MODEL": "text-embedding-3-small",
+            "EMBEDDING_BASE_URL": "https://embed.example.com",
+            "EMBEDDING_API_KEY": "super-secret-embed-key",
+            "CHROMA_MAX_DISTANCE": "0.42",
+        }
+    )
+    assert "super-secret-embed-key" not in repr(custom_settings)
+    assert "embedding_api_key='[REDACTED]'" in repr(custom_settings)
+    svc = build_default_chroma_service(custom_settings)
+    assert svc.default_max_distance == 0.42
+    assert isinstance(svc.adapter, ChromaHttpVectorStoreAdapter)
+    assert isinstance(svc.adapter.embedding_function, OpenAICompatibleEmbeddingFunction)
+    assert svc.adapter.embedding_function.resolve_endpoint() == (
+        "https://embed.example.com/v1/embeddings"
+    )
+
+    # 4. Invalid CHROMA_MAX_DISTANCE ignored gracefully
+    invalid_dist_settings = load_settings(
+        env={"EMBEDDING_MODEL": "local:intfloat/multilingual-e5-small", "CHROMA_MAX_DISTANCE": "9"}
+    )
+    st_fn = build_embedding_function(invalid_dist_settings)
+    assert isinstance(st_fn, SentenceTransformerEmbeddingFunction)
+    assert st_fn.model_name == "intfloat/multilingual-e5-small"
+    assert resolve_default_max_distance(invalid_dist_settings) == DEFAULT_SEMANTIC_MAX_DISTANCE
+
+
+def test_openai_compatible_embedding_function_normalizes_and_handles_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import math
+
+    from app.chroma.embedding import OpenAICompatibleEmbeddingFunction
+
+    # Missing base_url raises ChromaUnavailableError lazily on call
+    unconfigured = OpenAICompatibleEmbeddingFunction(model="text-embedding-3-small", base_url="")
+    with pytest.raises(ChromaUnavailableError):
+        unconfigured(["cek minimal order"])
+
+    # Out-of-order response indices are sorted and L2-normalized
+    captured_requests: list[tuple[str, Mapping[str, str], dict[str, Any]]] = []
+
+    def _fake_post_ok(
+        self: OpenAICompatibleEmbeddingFunction,
+        endpoint: str,
+        headers: Mapping[str, str],
+        payload: dict[str, Any],
+    ) -> tuple[int, Any]:
+        captured_requests.append((endpoint, headers, payload))
+        return 200, {
+            "data": [
+                {"index": 1, "embedding": [0.0, 3.0, 4.0]},
+                {"index": 0, "embedding": [3.0, 4.0, 0.0]},
+            ]
+        }
+
+    monkeypatch.setattr(OpenAICompatibleEmbeddingFunction, "_post_json", _fake_post_ok)
+    provider = OpenAICompatibleEmbeddingFunction(
+        model="text-embedding-3-small",
+        base_url="https://api.openai.com/v1",
+        api_key="test-token",
+    )
+    vectors = provider(["teks pertama", "teks kedua"])
+    assert len(vectors) == 2
+    assert math.isclose(vectors[0][0], 0.6, rel_tol=1e-6)
+    assert math.isclose(vectors[0][1], 0.8, rel_tol=1e-6)
+    assert math.isclose(vectors[1][1], 0.6, rel_tol=1e-6)
+    assert math.isclose(vectors[1][2], 0.8, rel_tol=1e-6)
+    assert captured_requests[0][0] == "https://api.openai.com/v1/embeddings"
+    assert captured_requests[0][1]["Authorization"] == "Bearer test-token"
+
+    # Non-200 HTTP error raises ChromaUnavailableError
+    monkeypatch.setattr(
+        OpenAICompatibleEmbeddingFunction,
+        "_post_json",
+        lambda self, endpoint, headers, payload: (429, {"error": "rate_limit"}),
+    )
+    with pytest.raises(ChromaUnavailableError, match="HTTP 429"):
+        provider(["cek DP"])
+
+
+def test_sentence_transformer_embedding_function_lazy_loads_and_errors_cleanly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import importlib
+    import math
+
+    from app.chroma.embedding import SentenceTransformerEmbeddingFunction
+
+    class _FakeModel:
+        def encode(
+            self,
+            texts: list[str],
+            *,
+            normalize_embeddings: bool = True,
+        ) -> list[list[float]]:
+            assert normalize_embeddings is True
+            return [[3.0, 4.0] for _ in texts]
+
+    class _FakeSTModule:
+        @staticmethod
+        def SentenceTransformer(name: str) -> _FakeModel:
+            assert name == "intfloat/multilingual-e5-small"
+            return _FakeModel()
+
+    monkeypatch.setattr(importlib, "import_module", lambda name: _FakeSTModule)
+    st_fn = SentenceTransformerEmbeddingFunction("intfloat/multilingual-e5-small")
+    vecs = st_fn(["minimal order nasi box"])
+    assert len(vecs) == 1
+    assert math.isclose(vecs[0][0], 0.6, rel_tol=1e-6)
+    assert math.isclose(vecs[0][1], 0.8, rel_tol=1e-6)
+
+    def _raise_import_error(name: str) -> Any:
+        raise ImportError("No module named 'sentence_transformers'")
+
+    monkeypatch.setattr(importlib, "import_module", _raise_import_error)
+    missing_fn = SentenceTransformerEmbeddingFunction("intfloat/multilingual-e5-small")
+    with pytest.raises(ChromaUnavailableError, match="sentence-transformers"):
+        missing_fn(["cek SOP"])
+
+
+def test_real_chromadb_ephemeral_client_idempotency_filter_and_hit_at_3() -> None:
+    import importlib
+    import importlib.util
+
+    if importlib.util.find_spec("chromadb") is None:
+        pytest.skip("chromadb optional [rag] extra is not installed in isolated base CI")
+
+    chromadb = importlib.import_module("chromadb")
+
+    ephemeral_client = chromadb.EphemeralClient()
+    adapter = ChromaHttpVectorStoreAdapter(
+        chroma_url="http://127.0.0.1:8000",
+        collection_name="ai04_real_chromadb_test",
+    )
+    adapter._client = ephemeral_client
+
+    service = ChromaKnowledgeService(
+        adapter=adapter,
+        default_knowledge_dir=KNOWLEDGE_DIR,
+    )
+    first = service.ingest_directory(KNOWLEDGE_DIR)
+    second = service.ingest_directory(KNOWLEDGE_DIR)
+    assert first.files_processed == 4
+    assert first.total_chunks == second.total_chunks
+    assert second.idempotent is True
+
+    report = evaluate_knowledge_base_hit_at_3(service)
+    assert report.hit_rate_at_3 == 1.0
+    assert report.chunk_hit_rate_at_3 == 1.0
+    assert report.metadata_complete_ratio == 1.0
+    assert report.negative_rejection_rate == 1.0

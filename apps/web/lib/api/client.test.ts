@@ -1,12 +1,18 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AxiosError, AxiosHeaders } from 'axios';
-import { apiClient, normalizeApiError } from './client';
+import {
+  apiClient,
+  formatProblemMessageId,
+  handleUnauthorizedRedirect,
+  normalizeApiError,
+} from './client';
 import { createServerApiClient, resolveServerApiBaseUrl } from './server';
 
 describe('client api utilities', () => {
-  it('configures apiClient with /api baseURL and JSON accept header', () => {
+  it('configures apiClient with /api baseURL, credentials, and JSON accept header', () => {
     expect(apiClient.defaults.baseURL).toBe('/api');
     expect(apiClient.defaults.timeout).toBe(10_000);
+    expect(apiClient.defaults.withCredentials).toBe(true);
     expect(apiClient.defaults.headers.Accept).toBe('application/json');
   });
 
@@ -99,6 +105,78 @@ describe('client api utilities', () => {
         instance: '/api',
         requestId: 'unknown',
       });
+    });
+  });
+
+  describe('formatProblemMessageId and handleUnauthorizedRedirect', () => {
+    it('maps ProblemDetails statuses to clear Indonesian user messages', () => {
+      expect(
+        formatProblemMessageId({
+          type: 'about:blank',
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Invalid credentials',
+          instance: '/api/v1/auth/login',
+          requestId: 'req-1',
+        }),
+      ).toContain('Nama pengguna atau kata sandi salah');
+
+      expect(
+        formatProblemMessageId({
+          type: 'about:blank',
+          title: 'Forbidden',
+          status: 403,
+          detail: 'Forbidden',
+          instance: '/api/v1/auth/users',
+          requestId: 'req-2',
+        }),
+      ).toContain('tidak memiliki izin');
+
+      expect(
+        formatProblemMessageId({
+          type: 'about:blank',
+          title: 'Conflict',
+          status: 409,
+          detail: 'Duplicate',
+          instance: '/api/v1/auth/users',
+          requestId: 'req-3',
+        }),
+      ).toContain('bentrok');
+
+      expect(
+        formatProblemMessageId({
+          type: 'about:blank',
+          title: 'Validation Error',
+          status: 422,
+          detail: 'Invalid input',
+          instance: '/api/v1/auth/users',
+          requestId: 'req-4',
+          errors: [{ path: 'body.username', code: 'invalid_value', message: 'Invalid value' }],
+        }),
+      ).toContain('Nama pengguna');
+
+      expect(
+        formatProblemMessageId({
+          type: 'about:blank',
+          title: 'Service Unavailable',
+          status: 503,
+          detail: 'Down',
+          instance: '/api/v1/auth/me',
+          requestId: 'req-5',
+        }),
+      ).toContain('Server sedang sibuk');
+    });
+
+    it('redirects to /login on 401 except on login requests or /login route', () => {
+      const redirectSpy = vi.fn();
+
+      expect(handleUnauthorizedRedirect(403, '/v1/auth/users', '/akun', redirectSpy)).toBe(false);
+      expect(handleUnauthorizedRedirect(401, '/v1/auth/login', '/login', redirectSpy)).toBe(false);
+      expect(handleUnauthorizedRedirect(401, '/v1/auth/me', '/login', redirectSpy)).toBe(false);
+      expect(redirectSpy).not.toHaveBeenCalled();
+
+      expect(handleUnauthorizedRedirect(401, '/v1/auth/users', '/akun', redirectSpy)).toBe(true);
+      expect(redirectSpy).toHaveBeenCalledWith('/login?next=%2Fakun');
     });
   });
 
