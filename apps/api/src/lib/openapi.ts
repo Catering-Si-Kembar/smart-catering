@@ -31,6 +31,11 @@ export function generateOpenApiDocument(): OpenAPIObject {
           'Authentication, Bearer token session management, RBAC profile inspection, and internal user administration.',
       },
       {
+        name: 'Finance',
+        description:
+          'ADMIN-only financial management: digital invoices, 60% DP validation, final payments, transactional order confirmation, and server-side PDF invoice generation (FS-06).',
+      },
+      {
         name: 'Documentation',
         description: 'Environment-gated OpenAPI 3.1.0 specification and Scalar API Reference.',
       },
@@ -617,6 +622,216 @@ export function generateOpenApiDocument(): OpenAPIObject {
           },
         },
       },
+      '/api/v1/finance/invoices': {
+        get: {
+          operationId: 'listFinanceInvoices',
+          summary: 'List digital invoices (ADMIN only)',
+          description:
+            'Lists digital invoices with optional paymentStatus and issuedAt date range filters plus pagination. Requires ADMIN role.',
+          tags: ['Finance'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'page',
+              in: 'query',
+              required: false,
+              schema: { type: 'integer', minimum: 1, default: DEFAULT_PAGE },
+            },
+            {
+              name: 'limit',
+              in: 'query',
+              required: false,
+              schema: { type: 'integer', minimum: 1, maximum: MAX_LIMIT, default: DEFAULT_LIMIT },
+            },
+            {
+              name: 'paymentStatus',
+              in: 'query',
+              required: false,
+              schema: { $ref: '#/components/schemas/PaymentStatus' },
+            },
+            {
+              name: 'dateFrom',
+              in: 'query',
+              required: false,
+              description: 'ISO 8601 date or datetime filter (inclusive start of issuedAt).',
+              schema: { type: 'string', format: 'date-time' },
+            },
+            {
+              name: 'dateTo',
+              in: 'query',
+              required: false,
+              description: 'ISO 8601 date or datetime filter (inclusive end of issuedAt).',
+              schema: { type: 'string', format: 'date-time' },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Paginated list of invoices.',
+              headers: { 'X-Request-Id': { $ref: '#/components/headers/XRequestId' } },
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ListInvoicesResponse' },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+        post: {
+          operationId: 'createFinanceInvoice',
+          summary: 'Issue digital invoice for a DRAFT order (idempotent 1:1, ADMIN only)',
+          description:
+            'Creates a digital invoice for an order in DRAFT status using official order totalAmount from DB. Idempotent 1:1 per orderId: returns 201 when newly created or 200 with existing invoice.',
+          tags: ['Finance'],
+          security: [{ BearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/CreateInvoiceRequest' },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Existing invoice returned idempotently for this order.',
+              headers: { 'X-Request-Id': { $ref: '#/components/headers/XRequestId' } },
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/InvoiceDetailResponse' },
+                },
+              },
+            },
+            '201': {
+              description: 'Invoice issued successfully.',
+              headers: { 'X-Request-Id': { $ref: '#/components/headers/XRequestId' } },
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/InvoiceDetailResponse' },
+                },
+              },
+            },
+            '400': { $ref: '#/components/responses/BadRequestProblem' },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '404': { $ref: '#/components/responses/NotFoundProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '409': { $ref: '#/components/responses/ConflictProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+      },
+      '/api/v1/finance/invoices/{id}': {
+        get: {
+          operationId: 'getFinanceInvoiceById',
+          summary:
+            'Get invoice details, payment history, total DP, and remaining balance (ADMIN only)',
+          tags: ['Finance'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'id',
+              in: 'path',
+              required: true,
+              schema: { type: 'string', minLength: 1, maxLength: 128 },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Invoice details with order items and payment history.',
+              headers: { 'X-Request-Id': { $ref: '#/components/headers/XRequestId' } },
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/InvoiceDetailResponse' },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '404': { $ref: '#/components/responses/NotFoundProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+      },
+      '/api/v1/finance/invoices/{id}/pdf': {
+        get: {
+          operationId: 'getFinanceInvoicePdf',
+          summary: 'Download / print digital invoice PDF (ADMIN only)',
+          description:
+            'Generates a server-side PDF invoice document (application/pdf) containing catering identity, order menu items, totals, DP, remaining balance, and payment history.',
+          tags: ['Finance'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'id',
+              in: 'path',
+              required: true,
+              schema: { type: 'string', minLength: 1, maxLength: 128 },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Generated PDF invoice document.',
+              headers: { 'X-Request-Id': { $ref: '#/components/headers/XRequestId' } },
+              content: {
+                'application/pdf': {
+                  schema: { type: 'string', format: 'binary' },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '404': { $ref: '#/components/responses/NotFoundProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+      },
+      '/api/v1/finance/payments': {
+        post: {
+          operationId: 'recordFinancePayment',
+          summary: 'Record DP or final payment and synchronize Invoice & Order status (ADMIN only)',
+          description:
+            'Records a manual DP (default min 60% configurable) or final payment, atomically updates Invoice (UNPAID -> PARTIALLY_PAID -> PAID), and confirms DRAFT orders when DP is satisfied.',
+          tags: ['Finance'],
+          security: [{ BearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/CreatePaymentRequest' },
+              },
+            },
+          },
+          responses: {
+            '201': {
+              description: 'Payment recorded and statuses synchronized.',
+              headers: { 'X-Request-Id': { $ref: '#/components/headers/XRequestId' } },
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/RecordPaymentResponse' },
+                },
+              },
+            },
+            '400': { $ref: '#/components/responses/BadRequestProblem' },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '404': { $ref: '#/components/responses/NotFoundProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '409': { $ref: '#/components/responses/ConflictProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+      },
     },
     components: {
       securitySchemes: {
@@ -1067,6 +1282,211 @@ export function generateOpenApiDocument(): OpenAPIObject {
             meta: {
               $ref: '#/components/schemas/ApiMeta',
             },
+          },
+          required: ['data', 'meta'],
+          additionalProperties: false,
+        },
+        OrderStatus: {
+          type: 'string',
+          enum: ['DRAFT', 'CONFIRMED', 'IN_PREPARATION', 'READY', 'DELIVERED', 'CANCELLED'],
+        },
+        PaymentStatus: {
+          type: 'string',
+          enum: ['UNPAID', 'PARTIALLY_PAID', 'PAID'],
+        },
+        PaymentType: {
+          type: 'string',
+          enum: ['DOWN_PAYMENT', 'FINAL_PAYMENT'],
+        },
+        InvoiceOrderItem: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            menuId: { type: 'string' },
+            menuName: { type: 'string' },
+            unitPrice: { type: 'integer' },
+            portion: { type: 'integer' },
+            subtotal: { type: 'integer' },
+            notes: { type: ['string', 'null'] },
+          },
+          required: ['id', 'menuId', 'menuName', 'unitPrice', 'portion', 'subtotal', 'notes'],
+          additionalProperties: false,
+        },
+        PaymentRecord: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            invoiceId: { type: 'string' },
+            paymentType: { $ref: '#/components/schemas/PaymentType' },
+            amount: { type: 'integer' },
+            method: { type: 'string', example: 'TRANSFER_BCA' },
+            paidAt: { type: 'string', format: 'date-time' },
+            notes: { type: ['string', 'null'] },
+            receiptUrl: { type: ['string', 'null'] },
+            createdAt: { type: 'string', format: 'date-time' },
+          },
+          required: [
+            'id',
+            'invoiceId',
+            'paymentType',
+            'amount',
+            'method',
+            'paidAt',
+            'notes',
+            'receiptUrl',
+            'createdAt',
+          ],
+          additionalProperties: false,
+        },
+        InvoiceSummary: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            invoiceNumber: { type: 'string', example: 'INV-202612-0001' },
+            orderId: { type: 'string' },
+            orderNumber: { type: 'string', example: 'ORD-202612-0001' },
+            orderStatus: { $ref: '#/components/schemas/OrderStatus' },
+            customerName: { type: 'string' },
+            customerPhone: { type: ['string', 'null'] },
+            eventDate: { type: 'string', format: 'date-time' },
+            eventTime: { type: 'string' },
+            totalAmount: { type: 'integer' },
+            minDpPercentage: { type: 'number', example: 0.6 },
+            minDpAmount: { type: 'integer' },
+            paidAmount: { type: 'integer' },
+            totalDpPaid: { type: 'integer' },
+            remainingBalance: { type: 'integer' },
+            paymentStatus: { $ref: '#/components/schemas/PaymentStatus' },
+            issuedAt: { type: 'string', format: 'date-time' },
+            dueDate: { type: ['string', 'null'], format: 'date-time' },
+            createdAt: { type: 'string', format: 'date-time' },
+            updatedAt: { type: 'string', format: 'date-time' },
+          },
+          required: [
+            'id',
+            'invoiceNumber',
+            'orderId',
+            'orderNumber',
+            'orderStatus',
+            'customerName',
+            'customerPhone',
+            'eventDate',
+            'eventTime',
+            'totalAmount',
+            'minDpPercentage',
+            'minDpAmount',
+            'paidAmount',
+            'totalDpPaid',
+            'remainingBalance',
+            'paymentStatus',
+            'issuedAt',
+            'dueDate',
+            'createdAt',
+            'updatedAt',
+          ],
+          additionalProperties: false,
+        },
+        InvoiceDetail: {
+          allOf: [
+            { $ref: '#/components/schemas/InvoiceSummary' },
+            {
+              type: 'object',
+              properties: {
+                deliveryAddress: { type: 'string' },
+                orderNotes: { type: ['string', 'null'] },
+                items: {
+                  type: 'array',
+                  items: { $ref: '#/components/schemas/InvoiceOrderItem' },
+                },
+                payments: {
+                  type: 'array',
+                  items: { $ref: '#/components/schemas/PaymentRecord' },
+                },
+              },
+              required: ['deliveryAddress', 'orderNotes', 'items', 'payments'],
+            },
+          ],
+        },
+        ListInvoicesResponse: {
+          type: 'object',
+          properties: {
+            data: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/InvoiceSummary' },
+            },
+            meta: { $ref: '#/components/schemas/ApiMeta' },
+          },
+          required: ['data', 'meta'],
+          additionalProperties: false,
+        },
+        InvoiceDetailResponse: {
+          type: 'object',
+          properties: {
+            data: { $ref: '#/components/schemas/InvoiceDetail' },
+            meta: { $ref: '#/components/schemas/ApiMeta' },
+          },
+          required: ['data', 'meta'],
+          additionalProperties: false,
+        },
+        CreateInvoiceRequest: {
+          type: 'object',
+          properties: {
+            orderId: { type: 'string', minLength: 1, maxLength: 128 },
+            minDpPercentage: { type: 'number', exclusiveMinimum: 0, maximum: 1, example: 0.6 },
+            dueDate: { type: ['string', 'null'], format: 'date-time' },
+          },
+          required: ['orderId'],
+          additionalProperties: false,
+        },
+        CreatePaymentRequest: {
+          type: 'object',
+          properties: {
+            invoiceId: { type: 'string', minLength: 1, maxLength: 128 },
+            paymentType: { $ref: '#/components/schemas/PaymentType' },
+            amount: { type: 'integer', minimum: 1, example: 1500000 },
+            method: { type: 'string', minLength: 1, maxLength: 64, example: 'TRANSFER_BCA' },
+            paidAt: { type: 'string', format: 'date-time' },
+            notes: { type: ['string', 'null'], maxLength: 500 },
+            receiptUrl: { type: ['string', 'null'], format: 'uri', maxLength: 500 },
+            allowBelowMinDp: { type: 'boolean' },
+            overrideReason: { type: 'string', minLength: 3, maxLength: 500 },
+          },
+          required: ['invoiceId', 'paymentType', 'amount', 'method'],
+          additionalProperties: false,
+        },
+        RecordPaymentResult: {
+          type: 'object',
+          properties: {
+            paymentId: { type: 'string', example: 'pay_01' },
+            invoiceId: { type: 'string', example: 'inv_01' },
+            orderId: { type: 'string', example: 'ord_01' },
+            orderStatus: { $ref: '#/components/schemas/OrderStatus' },
+            paymentType: { $ref: '#/components/schemas/PaymentType' },
+            amountPaid: { type: 'integer', example: 1500000 },
+            totalPaid: { type: 'integer', example: 1500000 },
+            remainingBalance: { type: 'integer', example: 1000000 },
+            invoiceStatus: { $ref: '#/components/schemas/PaymentStatus' },
+            dpOverrideApplied: { type: 'boolean' },
+            warning: { type: 'string' },
+          },
+          required: [
+            'paymentId',
+            'invoiceId',
+            'orderId',
+            'orderStatus',
+            'paymentType',
+            'amountPaid',
+            'totalPaid',
+            'remainingBalance',
+            'invoiceStatus',
+          ],
+          additionalProperties: false,
+        },
+        RecordPaymentResponse: {
+          type: 'object',
+          properties: {
+            data: { $ref: '#/components/schemas/RecordPaymentResult' },
+            meta: { $ref: '#/components/schemas/ApiMeta' },
           },
           required: ['data', 'meta'],
           additionalProperties: false,
