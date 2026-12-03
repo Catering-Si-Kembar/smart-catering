@@ -10,9 +10,12 @@ from urllib.parse import urlparse
 from app.chroma.chunker import load_and_chunk_knowledge_dir
 from app.chroma.embedding import (
     DEFAULT_EMBEDDING_DIM,
+    DEFAULT_LOCAL_HASH_MAX_DISTANCE,
     EmbeddingFunction,
     LocalHashEmbeddingFunction,
+    build_embedding_function,
     cosine_distance,
+    resolve_default_max_distance,
 )
 from app.chroma.schemas import (
     ChromaCollectionNotFoundError,
@@ -233,7 +236,10 @@ class ChromaHttpVectorStoreAdapter:
         client = self._get_client()
         try:
             collections = client.list_collections()
-            return any(c.name == self.collection_name for c in collections)
+            return any(
+                (c.name if hasattr(c, "name") else str(c)) == self.collection_name
+                for c in collections
+            )
         except Exception as exc:
             self._collection = None
             raise ChromaUnavailableError(f"Failed to list collections: {exc}") from exc
@@ -273,6 +279,9 @@ class ChromaHttpVectorStoreAdapter:
                 embeddings=embeddings,
             )
             return len(chunks)
+        except ChromaUnavailableError:
+            self._collection = None
+            raise
         except Exception as exc:
             self._collection = None
             raise ChromaUnavailableError(f"ChromaDB upsert failed: {exc}") from exc
@@ -338,7 +347,7 @@ class ChromaHttpVectorStoreAdapter:
                 )
 
             return hits
-        except ChromaCollectionNotFoundError:
+        except (ChromaCollectionNotFoundError, ChromaUnavailableError):
             self._collection = None
             raise
         except Exception as exc:
@@ -354,7 +363,7 @@ class ChromaKnowledgeService:
         *,
         adapter: VectorStoreAdapter,
         default_knowledge_dir: Path,
-        default_max_distance: float = 0.65,
+        default_max_distance: float = DEFAULT_LOCAL_HASH_MAX_DISTANCE,
     ) -> None:
         self._adapter = adapter
         self.default_knowledge_dir = default_knowledge_dir
@@ -474,17 +483,21 @@ def resolve_default_knowledge_dir() -> Path:
 def build_default_chroma_service(settings: AppSettings) -> ChromaKnowledgeService:
     """Factory creating production ChromaKnowledgeService using AppSettings configuration.
 
-    Currently defaults to deterministic ``LocalHashEmbeddingFunction`` until the team
-    confirms the production semantic embedding provider (local multilingual vs API via
-    ``EMBEDDING_MODEL``) during M2/M3 integration (see Issue #19).
+    Selects the configured embedding provider from ``EMBEDDING_MODEL`` (falling back to
+    deterministic ``LocalHashEmbeddingFunction`` when unset) and applies the calibrated
+    ``CHROMA_MAX_DISTANCE`` cosine similarity threshold.
     """
     default_dir = resolve_default_knowledge_dir()
+    embedding_fn = build_embedding_function(settings)
+    max_distance = resolve_default_max_distance(settings)
     adapter = ChromaHttpVectorStoreAdapter(
         chroma_url=settings.chroma_url,
         collection_name=settings.chroma_collection_name,
+        embedding_function=embedding_fn,
         timeout_seconds=settings.rag_timeout_seconds,
     )
     return ChromaKnowledgeService(
         adapter=adapter,
         default_knowledge_dir=default_dir,
+        default_max_distance=max_distance,
     )
