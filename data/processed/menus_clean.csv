@@ -1,0 +1,11 @@
+menu_id,menu_name,menu_group,selling_price,unit,is_synthetic
+MNU-001,Paket Nasi Box Ayam Bakar Madu,ayam,28000,box,False
+MNU-002,Paket Nasi Box Ayam Goreng Lengkuas,ayam,26000,box,False
+MNU-003,Paket Nasi Box Rendang Daging Sapi,daging,36000,box,False
+MNU-004,Paket Nasi Box Empal Gepuk Spesial,daging,35000,box,False
+MNU-005,Paket Nasi Box Ikan Kakap Asam Manis,ikan,30000,box,False
+MNU-006,Paket Nasi Box Telur Balado Hemat,vegetarian,19000,box,False
+MNU-007,Paket Nasi Kuning Komplit,nasi_spesial,29000,box,False
+MNU-008,Paket Nasi Uduk Ayam Kremes,nasi_spesial,27000,box,False
+MNU-009,Paket Nasi Box Rawon Daging Sapi,daging,34000,box,False
+MNU-010,Paket Nasi Box Soto Ayam Lamongan,ayam,25000,box,False
