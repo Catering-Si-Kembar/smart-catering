@@ -9,7 +9,7 @@ import {
   formatRupiah,
   type MockOrder,
 } from '@/lib/mock-data';
-import { useAppRole } from '@/components/shell/role-context';
+import { useSession } from '@/components/shell/session-context';
 import { RestrictedNotice } from '@/components/shell/restricted-notice';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -17,7 +17,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { StatusBanner } from '@/components/ui/status-banner';
 
 export default function BillingPage() {
-  const { role } = useAppRole();
+  const { role } = useSession();
   const [invoices, setInvoices] = useState<readonly MockOrder[]>(MOCK_ORDERS);
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(MOCK_ORDERS[0].id);
   const [banner, setBanner] = useState<{ title: string; detail: string } | null>(null);

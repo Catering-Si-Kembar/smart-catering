@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils';
 
 interface NewOrderFormData {
   customerAlias: string;
+  customerPhone: string;
   menuId: string;
   portions: number | string;
   eventDate: string;
@@ -30,6 +31,7 @@ interface NewOrderFormData {
 
 const INITIAL_FORM: NewOrderFormData = {
   customerAlias: '',
+  customerPhone: '',
   menuId: MOCK_MENUS[0].id,
   portions: 50,
   eventDate: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
@@ -87,6 +89,10 @@ export default function OrdersPage() {
 
     if (!formData.customerAlias.trim()) {
       errors.customerAlias = 'Nama pemesan wajib diisi';
+    }
+    const trimmedPhone = formData.customerPhone.trim();
+    if (!trimmedPhone || !/^\+?[0-9]{8,20}$/.test(trimmedPhone)) {
+      errors.customerPhone = 'Nomor telepon/WhatsApp wajib diisi (8–20 digit angka)';
     }
     const portionsNum =
       typeof formData.portions === 'number'
@@ -201,7 +207,7 @@ export default function OrdersPage() {
           </div>
 
           <div
-            className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs font-medium"
+            className="flex flex-wrap rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs font-medium"
             role="group"
             aria-label="Filter status pesanan"
           >
@@ -216,7 +222,7 @@ export default function OrdersPage() {
                 type="button"
                 onClick={() => setFilterStatus(tab.key)}
                 className={cn(
-                  'rounded-md px-2.5 py-1 text-xs transition font-medium',
+                  'min-h-[36px] rounded-md px-2.5 py-1 text-xs transition font-medium',
                   filterStatus === tab.key
                     ? 'bg-white text-slate-900 font-semibold shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900',
@@ -436,7 +442,7 @@ export default function OrdersPage() {
           aria-modal="true"
           aria-labelledby="modal-title"
         >
-          <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white shadow-xl animate-in fade-in zoom-in-95 duration-150">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
               <div>
                 <h2 id="modal-title" className="text-base font-bold text-slate-900">
@@ -449,41 +455,72 @@ export default function OrdersPage() {
               <button
                 type="button"
                 onClick={() => setIsNewOrderOpen(false)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
                 aria-label="Tutup form pesanan baru"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
 
-            <form onSubmit={handleCreateOrder} className="space-y-4 p-5">
-              <div className="space-y-1">
-                <label
-                  htmlFor="customerAlias"
-                  className="block text-xs font-semibold text-slate-700"
-                >
-                  Nama Pemesan / Instansi <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  id="customerAlias"
-                  type="text"
-                  value={formData.customerAlias}
-                  onChange={(e) =>
-                    setFormData((prev) => ({ ...prev, customerAlias: e.target.value }))
-                  }
-                  placeholder="Contoh: Bu Rina / Bank Mandiri"
-                  className={cn(
-                    'w-full rounded-lg border px-3 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-1',
-                    formErrors.customerAlias
-                      ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500'
-                      : 'border-slate-200 focus:border-[#fbcc04] focus:ring-[#fbcc04]',
+            <form onSubmit={handleCreateOrder} className="space-y-4 p-5" noValidate>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="customerAlias"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    Nama Pemesan / Instansi <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    id="customerAlias"
+                    type="text"
+                    value={formData.customerAlias}
+                    onChange={(e) =>
+                      setFormData((prev) => ({ ...prev, customerAlias: e.target.value }))
+                    }
+                    placeholder="Contoh: Ibu Rina / Kantor Kecamatan"
+                    className={cn(
+                      'min-h-[44px] w-full rounded-lg border px-3 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-1',
+                      formErrors.customerAlias
+                        ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500'
+                        : 'border-slate-200 focus:border-[#fbcc04] focus:ring-[#fbcc04]',
+                    )}
+                  />
+                  {formErrors.customerAlias && (
+                    <p className="text-[11px] text-rose-600 font-medium">
+                      {formErrors.customerAlias}
+                    </p>
                   )}
-                />
-                {formErrors.customerAlias && (
-                  <p className="text-[11px] text-rose-600 font-medium">
-                    {formErrors.customerAlias}
-                  </p>
-                )}
+                </div>
+
+                <div className="space-y-1">
+                  <label
+                    htmlFor="customerPhone"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    No. Telepon / WhatsApp <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    id="customerPhone"
+                    type="tel"
+                    value={formData.customerPhone}
+                    onChange={(e) =>
+                      setFormData((prev) => ({ ...prev, customerPhone: e.target.value }))
+                    }
+                    placeholder="Contoh: 081234567890"
+                    className={cn(
+                      'min-h-[44px] w-full rounded-lg border px-3 py-2 font-mono text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-1',
+                      formErrors.customerPhone
+                        ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500'
+                        : 'border-slate-200 focus:border-[#fbcc04] focus:ring-[#fbcc04]',
+                    )}
+                  />
+                  {formErrors.customerPhone && (
+                    <p className="text-[11px] text-rose-600 font-medium">
+                      {formErrors.customerPhone}
+                    </p>
+                  )}
+                </div>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
@@ -498,7 +535,7 @@ export default function OrdersPage() {
                     id="menuSelect"
                     value={formData.menuId}
                     onChange={(e) => setFormData((prev) => ({ ...prev, menuId: e.target.value }))}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#fbcc04] focus:outline-none focus:ring-1 focus:ring-[#fbcc04]"
+                    className="min-h-[44px] w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#fbcc04] focus:outline-none focus:ring-1 focus:ring-[#fbcc04]"
                   >
                     {MOCK_MENUS.map((menu) => (
                       <option key={menu.id} value={menu.id}>
@@ -519,7 +556,7 @@ export default function OrdersPage() {
                     value={formData.portions}
                     onChange={(e) => setFormData((prev) => ({ ...prev, portions: e.target.value }))}
                     className={cn(
-                      'w-full rounded-lg border px-3 py-2 text-xs sm:text-sm font-mono text-slate-900 focus:outline-none focus:ring-1',
+                      'min-h-[44px] w-full rounded-lg border px-3 py-2 text-xs sm:text-sm font-mono text-slate-900 focus:outline-none focus:ring-1',
                       formErrors.portions
                         ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500'
                         : 'border-slate-200 focus:border-[#fbcc04] focus:ring-[#fbcc04]',
@@ -544,7 +581,7 @@ export default function OrdersPage() {
                       setFormData((prev) => ({ ...prev, eventDate: e.target.value }))
                     }
                     className={cn(
-                      'w-full rounded-lg border px-3 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-1',
+                      'min-h-[44px] w-full rounded-lg border px-3 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-1',
                       formErrors.eventDate
                         ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500'
                         : 'border-slate-200 focus:border-[#fbcc04] focus:ring-[#fbcc04]',
@@ -567,7 +604,7 @@ export default function OrdersPage() {
                       setFormData((prev) => ({ ...prev, eventTime: e.target.value }))
                     }
                     className={cn(
-                      'w-full rounded-lg border px-3 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-1',
+                      'min-h-[44px] w-full rounded-lg border px-3 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-1',
                       formErrors.eventTime
                         ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500'
                         : 'border-slate-200 focus:border-[#fbcc04] focus:ring-[#fbcc04]',
@@ -593,9 +630,9 @@ export default function OrdersPage() {
                   onChange={(e) =>
                     setFormData((prev) => ({ ...prev, deliveryArea: e.target.value }))
                   }
-                  placeholder="Contoh: Jl. Diponegoro No. 12, Semarang Tengah"
+                  placeholder="Contoh: Jl. Melati No. 12, Kota Bandung"
                   className={cn(
-                    'w-full rounded-lg border px-3 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-1',
+                    'min-h-[44px] w-full rounded-lg border px-3 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-1',
                     formErrors.deliveryArea
                       ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500'
                       : 'border-slate-200 focus:border-[#fbcc04] focus:ring-[#fbcc04]',
@@ -616,7 +653,7 @@ export default function OrdersPage() {
                   value={formData.notes}
                   onChange={(e) => setFormData((prev) => ({ ...prev, notes: e.target.value }))}
                   placeholder="Contoh: Sambal dipisah, minta sendok plastik"
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#fbcc04] focus:outline-none focus:ring-1 focus:ring-[#fbcc04]"
+                  className="min-h-[44px] w-full rounded-lg border border-slate-200 px-3 py-2 text-xs sm:text-sm text-slate-900 focus:border-[#fbcc04] focus:outline-none focus:ring-1 focus:ring-[#fbcc04]"
                 />
               </div>
 
@@ -628,11 +665,18 @@ export default function OrdersPage() {
                 </span>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                <Button type="button" variant="outline" onClick={() => setIsNewOrderOpen(false)}>
+              <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-2 sm:flex-row sm:items-center sm:justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-[44px]"
+                  onClick={() => setIsNewOrderOpen(false)}
+                >
                   Batal
                 </Button>
-                <Button type="submit">Simpan Pesanan</Button>
+                <Button type="submit" className="min-h-[44px]">
+                  Simpan Pesanan
+                </Button>
               </div>
             </form>
           </div>

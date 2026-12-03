@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowLeft, Lock, Shield } from 'lucide-react';
-import { useAppRole } from '@/components/shell/role-context';
+import { ArrowLeft, Lock, LogOut } from 'lucide-react';
+import { useSession } from '@/components/shell/session-context';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
@@ -12,7 +12,7 @@ export interface RestrictedNoticeProps {
 }
 
 export function RestrictedNotice({ featureName }: RestrictedNoticeProps) {
-  const { setRole } = useAppRole();
+  const { user, isLoggingOut, logout } = useSession();
 
   return (
     <div className="mx-auto max-w-xl py-10">
@@ -26,33 +26,40 @@ export function RestrictedNotice({ featureName }: RestrictedNoticeProps) {
           </CardTitle>
           <CardDescription className="text-base text-slate-700">
             Halaman <span className="font-semibold text-slate-900">{featureName}</span> dikhususkan
-            untuk pemilik dan pengelola katering. Akun Anda saat ini berada dalam mode staf dapur
-            (STAFF).
+            untuk pemilik dan pengelola katering. Akun Anda (
+            <span className="font-semibold text-slate-900">@{user.username}</span>) memiliki peran
+            Staf Dapur (STAFF).
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="rounded-md border border-amber-300 bg-white p-4 text-sm text-slate-800">
-            <p className="font-semibold text-slate-900">Ingin beralih ke peran Pengelola?</p>
+            <p className="font-semibold text-slate-900">Butuh akses Pengelola?</p>
             <p className="mt-1 leading-relaxed text-slate-700">
-              Gunakan tombol di bawah atau menu profil akun di pojok kanan atas untuk beralih ke
-              akun Pengelola (ADMIN).
+              Silakan kembali ke halaman operasional dapur atau keluar untuk masuk menggunakan akun
+              Pengelola (ADMIN).
             </p>
           </div>
           <div className="flex flex-col gap-3 sm:flex-row">
-            <Button type="button" className="flex-1 min-h-[44px]" onClick={() => setRole('ADMIN')}>
-              <Shield className="h-5 w-5" aria-hidden="true" />
-              Beralih ke Mode ADMIN
-            </Button>
             <Link
               href="/"
               className={cn(
-                buttonVariants({ variant: 'outline' }),
+                buttonVariants({ variant: 'default' }),
                 'flex-1 min-h-[44px] text-center',
               )}
             >
               <ArrowLeft className="h-5 w-5" aria-hidden="true" />
               Kembali ke Jadwal
             </Link>
+            <Button
+              type="button"
+              variant="outline"
+              className="flex-1 min-h-[44px]"
+              disabled={isLoggingOut}
+              onClick={() => void logout()}
+            >
+              <LogOut className="h-5 w-5" aria-hidden="true" />
+              {isLoggingOut ? 'Sedang Keluar...' : 'Masuk dengan Akun Lain'}
+            </Button>
           </div>
         </CardContent>
       </Card>
