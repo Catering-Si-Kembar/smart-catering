@@ -16,6 +16,7 @@ ALLOWED_SETTING_KEYS: Final[frozenset[str]] = frozenset(
         "BACKEND_API_URL",
         "CHROMA_URL",
         "CHROMA_COLLECTION_NAME",
+        "CHROMA_MAX_DISTANCE",
         "RAG_TIMEOUT_SECONDS",
         "DOCS_ENABLED",
         "DOCS_USERNAME",
@@ -25,6 +26,8 @@ ALLOWED_SETTING_KEYS: Final[frozenset[str]] = frozenset(
         "LLM_BASE_URL",
         "LLM_MODEL",
         "EMBEDDING_MODEL",
+        "EMBEDDING_BASE_URL",
+        "EMBEDDING_API_KEY",
         "MODAL_SLM_BASE_URL",
         "MODAL_API_KEY",
         "MODAL_SLM_MODEL",
@@ -42,6 +45,7 @@ class AppSettings:
     backend_api_url: str = "http://127.0.0.1:3001"
     chroma_url: str = "http://127.0.0.1:8000"
     chroma_collection_name: str = "catering_knowledge"
+    chroma_max_distance: float | None = None
     rag_timeout_seconds: float = 15.0
     docs_enabled_raw: str | None = None
     docs_username: str = ""
@@ -51,6 +55,8 @@ class AppSettings:
     llm_base_url: str = ""
     llm_model: str = ""
     embedding_model: str = ""
+    embedding_base_url: str = ""
+    embedding_api_key: str = ""
     modal_slm_base_url: str = ""
     modal_api_key: str = ""
     modal_slm_model: str = ""
@@ -63,6 +69,7 @@ class AppSettings:
             f"backend_api_url={self.backend_api_url!r}, "
             f"chroma_url={self.chroma_url!r}, "
             f"chroma_collection_name={self.chroma_collection_name!r}, "
+            f"chroma_max_distance={self.chroma_max_distance!r}, "
             f"rag_timeout_seconds={self.rag_timeout_seconds!r}, "
             f"docs_enabled_raw={self.docs_enabled_raw!r}, "
             f"docs_username={self.docs_username!r}, "
@@ -72,6 +79,8 @@ class AppSettings:
             f"llm_base_url={self.llm_base_url!r}, "
             f"llm_model={self.llm_model!r}, "
             f"embedding_model={self.embedding_model!r}, "
+            f"embedding_base_url={self.embedding_base_url!r}, "
+            "embedding_api_key='[REDACTED]', "
             f"modal_slm_base_url={self.modal_slm_base_url!r}, "
             "modal_api_key='[REDACTED]', "
             f"modal_slm_model={self.modal_slm_model!r}, "
@@ -143,6 +152,16 @@ def load_settings(
         else "catering_knowledge"
     )
 
+    raw_max_distance = (merged.get("CHROMA_MAX_DISTANCE") or "").strip()
+    chroma_max_distance: float | None = None
+    if raw_max_distance:
+        try:
+            parsed_distance = float(raw_max_distance)
+            if 0.0 < parsed_distance <= 2.0:
+                chroma_max_distance = parsed_distance
+        except ValueError:
+            chroma_max_distance = None
+
     raw_timeout = (merged.get("RAG_TIMEOUT_SECONDS") or "").strip()
     rag_timeout_seconds = 15.0
     if raw_timeout:
@@ -162,6 +181,8 @@ def load_settings(
     llm_base_url = (merged.get("LLM_BASE_URL") or "").strip()
     llm_model = (merged.get("LLM_MODEL") or "").strip()
     embedding_model = (merged.get("EMBEDDING_MODEL") or "").strip()
+    embedding_base_url = (merged.get("EMBEDDING_BASE_URL") or "").strip()
+    embedding_api_key = merged.get("EMBEDDING_API_KEY") or ""
     modal_slm_base_url = (merged.get("MODAL_SLM_BASE_URL") or "").strip()
     modal_api_key = merged.get("MODAL_API_KEY") or ""
     modal_slm_model = (merged.get("MODAL_SLM_MODEL") or "").strip()
@@ -182,6 +203,7 @@ def load_settings(
         backend_api_url=backend_api_url,
         chroma_url=chroma_url,
         chroma_collection_name=chroma_collection_name,
+        chroma_max_distance=chroma_max_distance,
         rag_timeout_seconds=rag_timeout_seconds,
         docs_enabled_raw=docs_enabled_raw,
         docs_username=docs_username,
@@ -191,6 +213,8 @@ def load_settings(
         llm_base_url=llm_base_url,
         llm_model=llm_model,
         embedding_model=embedding_model,
+        embedding_base_url=embedding_base_url,
+        embedding_api_key=embedding_api_key,
         modal_slm_base_url=modal_slm_base_url,
         modal_api_key=modal_api_key,
         modal_slm_model=modal_slm_model,

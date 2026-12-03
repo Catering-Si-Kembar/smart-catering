@@ -41,3 +41,6 @@ export type ProblemDetails = Readonly<{
   requestId: string;
   errors?: readonly ValidationIssue[];
 }>;
+
+export * from './ai.js';
+export * from './auth.js';

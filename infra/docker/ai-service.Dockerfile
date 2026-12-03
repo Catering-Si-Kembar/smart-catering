@@ -19,6 +19,7 @@ ARG AI_SERVICE_EXTRAS="--extra ml --extra rag --extra insight"
 
 COPY apps/ai-service/pyproject.toml apps/ai-service/uv.lock apps/ai-service/.python-version ./
 COPY apps/ai-service/app ./app
+COPY data/knowledge /app/data/knowledge
 
 RUN uv sync --frozen --no-dev ${AI_SERVICE_EXTRAS} \
   && chown -R aiservice:aiservice /app /home/aiservice

@@ -457,9 +457,45 @@ class OpenAICompatibleLLMClient:
         max_retries: int = 1,
     ) -> None:
         self._api_key = api_key
-        self._base_url = base_url.rstrip("/")
+        self._base_url = base_url.strip().rstrip("/")
         self._model = model
         self._max_retries = max_retries
+
+    def _resolve_chat_endpoint(self) -> str:
+        if self._base_url.endswith("/chat/completions"):
+            return self._base_url
+        if self._base_url.endswith(("/v1", "/openai")):
+            return f"{self._base_url}/chat/completions"
+        return f"{self._base_url}/v1/chat/completions"
+
+    @staticmethod
+    def _serialize_messages_for_wire(
+        messages: Sequence[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        wire_messages: list[dict[str, Any]] = []
+        for msg in messages:
+            copied = dict(msg)
+            raw_tool_calls = copied.get("tool_calls")
+            if isinstance(raw_tool_calls, list):
+                normalized_calls: list[dict[str, Any]] = []
+                for tc in raw_tool_calls:
+                    if not isinstance(tc, Mapping):
+                        continue
+                    tc_copy = dict(tc)
+                    fn = tc_copy.get("function")
+                    if isinstance(fn, Mapping):
+                        fn_copy = dict(fn)
+                        args_val = fn_copy.get("arguments")
+                        if not isinstance(args_val, str):
+                            fn_copy["arguments"] = json.dumps(
+                                args_val if args_val is not None else {},
+                                ensure_ascii=False,
+                            )
+                        tc_copy["function"] = fn_copy
+                    normalized_calls.append(tc_copy)
+                copied["tool_calls"] = normalized_calls
+            wire_messages.append(copied)
+        return wire_messages
 
     async def generate_with_tools(
         self,
@@ -473,18 +509,14 @@ class OpenAICompatibleLLMClient:
                 "LLM_API_KEY, LLM_BASE_URL, and LLM_MODEL must be configured for RAG chat."
             )
 
-        endpoint = (
-            self._base_url
-            if self._base_url.endswith("/chat/completions")
-            else f"{self._base_url}/chat/completions"
-        )
+        endpoint = self._resolve_chat_endpoint()
         headers = {
             "Authorization": f"Bearer {self._api_key}",
             "Content-Type": "application/json",
         }
         payload: dict[str, Any] = {
             "model": self._model,
-            "messages": list(messages),
+            "messages": self._serialize_messages_for_wire(messages),
             "temperature": 0.1,
         }
         if tools:

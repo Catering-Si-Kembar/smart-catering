@@ -1,0 +1,11 @@
+tahap,aturan,baris_terdampak,catatan_rasional
+Standarisasi Tanggal,Parse multi-format ID & koreksi typo tahun 2062,931,Seluruh 931 baris diparse ke YYYY-MM-DD; 2 typo tahun 2062 pada tgl_acara dikoreksi sesuai tahun order.
+Anonimisasi PII,Normalisasi nama_pemesan -> CUST_xxx & ekstrak customer_category,931,Seluruh variasi penulisan pelanggan disamarkan ke format baku CUST_001..CUST_330 atau CUST_UNKNOWN.
+Anonimisasi PII,"Hapus alamat jalan/nomor rumah (Jl./No.), batasi hingga Kelurahan/Kecamatan/Kota",554,554 alamat tingkat jalan dipangkas menjadi kelurahan & kecamatan di Kota Yogyakarta.
+Deduplikasi,Hapus exact duplicates,16,Menghapus 16 baris duplikat persis dari 931 baris mentah.
+Deduplikasi,Hapus near-duplicates (kapitalisasi/spasi berbeda),15,Menghapus 15 baris near-duplicate (perbedaan huruf besar/kecil atau spasi); tersisa 900 transaksi unik.
+Standarisasi Status (PRD §4.3 / FS-02),"Selaraskan payment_status -> {UNPAID, PARTIALLY_PAID, PAID} & order_status -> {CONFIRMED, CANCELLED}",900,Status batal (42 order) dipisahkan ke order_status=CANCELLED; 31 status kosong/-/? dan status batal direkonsiliasi via payments.csv (73 baris) agar payment_status 100% patuh enum FS-02.
+Penanganan Missing Value,Pertahankan event_date NaN dengan flag is_event_date_missing,7,7 baris tanpa tgl_acara tidak diimputasi paksa agar tidak memalsukan jadwal acara.
+Pemetaan Menu & Invalid Records,Standarisasi 45 variasi menu ke 10 menu baku & isolasi record invalid (menu/jumlah kosong atau <=0) tanpa menggeser order_ref_id,17,17 transaksi dicatat ke invalid_records_df; 883 pesanan valid (1438 baris item) mempertahankan ID sumber ORD-001..ORD-900.
+Deteksi Outlier Porsi,Pelabelan outlier statistik (IQR upper=212.5) & pesanan besar (>=500 porsi) tanpa penghapusan,42,"Ditemukan 42 pesanan > IQR upper (212.5), termasuk 2 pesanan besar (>=500 porsi, maks 1000 porsi). Tidak dihapus; diberi catatan untuk konfirmasi PIC."
+Integritas Referensial Pembayaran,Saring pembayaran milik order invalid dari payments_clean agar 0 orphan payments,32,Menyaring 32 baris pembayaran milik 17 order invalid yang terisolasi; tersisa 1445 pembayaran valid yang 100% terhubung ke orders_clean.

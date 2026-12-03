@@ -34,6 +34,9 @@
         "CHROMA_URL",
         "WAHA_BASE_URL",
         "WAHA_API_KEY",
+        "INTERNAL_SERVICE_SECRET",
+        "AUTH_TOKEN_SECRET",
+        "AUTH_TOKEN_TTL_SECONDS",
         "WORKER_HOST",
         "WORKER_PORT",
         "API_BASE_URL",
@@ -57,6 +60,9 @@
         "CHROMA_URL",
         "WAHA_BASE_URL",
         "WAHA_API_KEY",
+        "INTERNAL_SERVICE_SECRET",
+        "AUTH_TOKEN_SECRET",
+        "AUTH_TOKEN_TTL_SECONDS",
         "WORKER_HOST",
         "WORKER_PORT",
         "API_BASE_URL",
@@ -72,11 +78,6 @@
     "@smart-catering/db#build": {
       "dependsOn": ["^build"],
       "outputs": ["dist/**"],
-      "passThroughEnv": ["DATABASE_URL"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.env"]
-    },
-    "@smart-catering/db#typecheck": {
-      "dependsOn": ["^build"],
       "passThroughEnv": ["DATABASE_URL"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.env"]
     },

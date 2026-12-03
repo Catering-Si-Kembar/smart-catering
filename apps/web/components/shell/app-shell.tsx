@@ -16,12 +16,20 @@ import {
   Menu,
   MessageSquare,
   Receipt,
+  Users,
   WifiOff,
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { getMobileBarItemsForRole, getNavItemsForRole, type NavIconKey } from '@/lib/navigation';
-import { useAppRole } from '@/components/shell/role-context';
+import {
+  canAccessRoute,
+  getMobileBarItemsForRole,
+  getNavItemsForRole,
+  getPageMeta,
+  type NavIconKey,
+} from '@/lib/navigation';
+import { RestrictedNotice } from '@/components/shell/restricted-notice';
+import { useSession } from '@/components/shell/session-context';
 import { cn } from '@/lib/utils';
 
 const ICON_MAP: Record<NavIconKey, LucideIcon> = {
@@ -32,6 +40,7 @@ const ICON_MAP: Record<NavIconKey, LucideIcon> = {
   bot: MessageSquare,
   chart: LineChart,
   bell: Bell,
+  users: Users,
 };
 
 export interface AppShellProps {
@@ -41,12 +50,11 @@ export interface AppShellProps {
 
 export function AppShell({ appName, children }: AppShellProps) {
   const pathname = usePathname();
-  const { role, setRole, isOnline } = useAppRole();
+  const { user, role, isOnline, isLoggingOut, logout } = useSession();
   const [mobileDrawerOpen, setMobileDrawerOpen] = React.useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = React.useState(false);
   const profileMenuRef = React.useRef<HTMLDivElement>(null);
 
-  // Close menus when pathname changes
   const [prevPathname, setPrevPathname] = React.useState(pathname);
   if (prevPathname !== pathname) {
     setPrevPathname(pathname);
@@ -54,7 +62,6 @@ export function AppShell({ appName, children }: AppShellProps) {
     setProfileMenuOpen(false);
   }
 
-  // Handle click outside and Escape key
   React.useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (profileMenuRef.current && !profileMenuRef.current.contains(event.target as Node)) {
@@ -87,9 +94,12 @@ export function AppShell({ appName, children }: AppShellProps) {
   const primaryItems = roleNavItems.filter((item) => item.section === 'utama');
   const secondaryItems = roleNavItems.filter((item) => item.section === 'tambahan');
 
+  const routeAllowed = canAccessRoute(role, pathname);
+  const pageMeta = getPageMeta(pathname);
+  const avatarInitial = (user.name.trim()[0] ?? user.username[0] ?? 'U').toUpperCase();
+
   return (
     <div className="flex min-h-screen flex-col bg-[#f9f9f8] text-[#21201c]">
-      {/* Offline Alert Banner */}
       {!isOnline && (
         <div
           role="status"
@@ -97,13 +107,13 @@ export function AppShell({ appName, children }: AppShellProps) {
           className="flex items-center justify-center gap-2 bg-[#b91c1c] px-4 py-2 text-center text-sm font-bold text-white shadow-sm"
         >
           <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Koneksi internet terputus. Sistem tetap berjalan dalam mode offline lokal.</span>
+          <span>Koneksi internet terputus. Periksa jaringan sebelum menyimpan perubahan data.</span>
         </div>
       )}
 
       {/* Top Header */}
       <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-[#dad9d6] bg-white px-4 lg:px-8">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <Link
             href="/"
             className="flex min-h-[44px] items-center gap-3 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbcc04]"
@@ -113,44 +123,42 @@ export function AppShell({ appName, children }: AppShellProps) {
               alt="Logo Catering Si Kembar"
               width={42}
               height={42}
-              className="h-10 w-10 rounded-full border border-[#dad9d6] object-cover"
+              className="h-10 w-10 shrink-0 rounded-full border border-[#dad9d6] object-cover"
               priority
             />
-            <div className="flex flex-col">
-              <span className="text-base font-bold leading-tight text-[#21201c] sm:text-lg">
+            <div className="flex min-w-0 flex-col">
+              <span className="truncate text-base font-bold leading-tight text-[#21201c] sm:text-lg">
                 Catering Si Kembar
               </span>
-              <span className="text-xs font-semibold text-[#9e1b32]">{appName}</span>
+              <span className="truncate text-xs font-semibold text-[#9e1b32]">{appName}</span>
             </div>
           </Link>
         </div>
 
         {/* Top Header Right Controls */}
-        <div className="flex items-center gap-2 sm:gap-3">
-          {/* User Profile & Role Switcher Dropdown */}
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          {/* Verified User Profile Dropdown */}
           <div className="relative" ref={profileMenuRef}>
             <button
               type="button"
               onClick={() => setProfileMenuOpen((prev) => !prev)}
               aria-expanded={profileMenuOpen}
               aria-haspopup="true"
-              aria-label="Menu akun dan peran pengguna"
+              aria-label="Menu profil pengguna"
               className={cn(
-                'inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-[#dad9d6] bg-white px-2.5 py-1.5 text-xs font-bold text-[#21201c] shadow-xs transition hover:bg-[#f1f0ef] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbcc04]',
+                'inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#dad9d6] bg-white px-2.5 py-1.5 text-xs font-bold text-[#21201c] shadow-xs transition hover:bg-[#f1f0ef] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbcc04]',
                 profileMenuOpen && 'ring-2 ring-[#fbcc04] bg-[#f9f9f8]',
               )}
             >
               <div
                 className={cn(
-                  'flex h-6 w-6 items-center justify-center rounded-full text-white text-[10px] font-extrabold',
+                  'flex h-7 w-7 items-center justify-center rounded-full text-xs font-extrabold text-white',
                   role === 'ADMIN' ? 'bg-[#9e1b32]' : 'bg-[#5c3271]',
                 )}
               >
-                {role === 'ADMIN' ? 'A' : 'S'}
+                {avatarInitial}
               </div>
-              <span className="hidden sm:inline font-bold">
-                {role === 'ADMIN' ? 'Pengelola (ADMIN)' : 'Staf Dapur'}
-              </span>
+              <span className="hidden max-w-[160px] truncate font-bold sm:inline">{user.name}</span>
               <ChevronDown
                 className={cn(
                   'h-4 w-4 text-[#82827c] transition-transform duration-150',
@@ -160,68 +168,52 @@ export function AppShell({ appName, children }: AppShellProps) {
               />
             </button>
 
-            {/* Profile & Role Dropdown Menu */}
             {profileMenuOpen && (
               <div
                 role="menu"
                 aria-orientation="vertical"
-                className="absolute right-0 mt-1.5 w-60 rounded-xl border border-[#dad9d6] bg-white p-2 shadow-lg z-50 animate-in fade-in zoom-in-95 duration-100"
+                className="absolute right-0 z-50 mt-1.5 w-64 rounded-xl border border-[#dad9d6] bg-white p-2 shadow-lg animate-in fade-in zoom-in-95 duration-100"
               >
-                <div className="px-2.5 py-2 border-b border-[#dad9d6] mb-1.5">
-                  <p className="text-xs font-bold text-[#21201c]">Akun Masuk</p>
-                  <p className="text-[11px] text-[#63635e]">
-                    {role === 'ADMIN' ? 'admin@cateringsikembar.id' : 'dapur@cateringsikembar.id'}
-                  </p>
+                <div className="mb-1.5 border-b border-[#dad9d6] px-2.5 py-2">
+                  <p className="truncate text-xs font-bold text-[#21201c]">{user.name}</p>
+                  <p className="truncate text-[11px] text-[#63635e]">@{user.username}</p>
+                  <span
+                    className={cn(
+                      'mt-1.5 inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold',
+                      role === 'ADMIN'
+                        ? 'bg-[#fdf2f4] text-[#8e182d]'
+                        : 'bg-[#f5eff8] text-[#5c3271]',
+                    )}
+                  >
+                    {role === 'ADMIN' ? 'Pengelola (ADMIN)' : 'Staf Dapur (STAFF)'}
+                  </span>
                 </div>
 
                 <div className="space-y-1">
-                  <p className="px-2.5 pt-1 text-[10px] font-bold uppercase tracking-wider text-[#82827c]">
-                    Beralih Peran Akun:
-                  </p>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setRole('ADMIN');
-                      setProfileMenuOpen(false);
-                    }}
-                    className={cn(
-                      'flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-semibold transition',
-                      role === 'ADMIN'
-                        ? 'bg-[#fdf2f4] text-[#8e182d] font-bold'
-                        : 'text-[#21201c] hover:bg-[#f1f0ef]',
-                    )}
-                  >
-                    <div className="flex items-center gap-2">
-                      <div className="h-2 w-2 rounded-full bg-[#9e1b32]" />
-                      <span>Pengelola (ADMIN)</span>
-                    </div>
-                    {role === 'ADMIN' && (
-                      <span className="text-[10px] font-bold text-[#8e182d]">Aktif</span>
-                    )}
-                  </button>
+                  {role === 'ADMIN' ? (
+                    <Link
+                      href="/akun"
+                      role="menuitem"
+                      onClick={() => setProfileMenuOpen(false)}
+                      className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-[#21201c] transition hover:bg-[#f1f0ef]"
+                    >
+                      <Users className="h-4 w-4 text-[#9e1b32]" aria-hidden="true" />
+                      <span>Kelola Akun Staf</span>
+                    </Link>
+                  ) : null}
 
                   <button
                     type="button"
                     role="menuitem"
+                    disabled={isLoggingOut}
                     onClick={() => {
-                      setRole('STAFF');
                       setProfileMenuOpen(false);
+                      void logout();
                     }}
-                    className={cn(
-                      'flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-semibold transition',
-                      role === 'STAFF'
-                        ? 'bg-[#f5eff8] text-[#5c3271] font-bold'
-                        : 'text-[#21201c] hover:bg-[#f1f0ef]',
-                    )}
+                    className="flex min-h-[44px] w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-bold text-[#b91c1c] transition hover:bg-[#fdf2f4] disabled:opacity-60"
                   >
-                    <div className="flex items-center gap-2">
-                      <div className="h-2 w-2 rounded-full bg-[#5c3271]" />
-                      <span>Staf Dapur (STAFF)</span>
-                    </div>
-                    {role === 'STAFF' && (
-                      <span className="text-[10px] font-bold text-[#5c3271]">Aktif</span>
-                    )}
+                    <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{isLoggingOut ? 'Sedang Keluar...' : 'Keluar Akun'}</span>
                   </button>
                 </div>
               </div>
@@ -234,7 +226,7 @@ export function AppShell({ appName, children }: AppShellProps) {
             onClick={() => setMobileDrawerOpen((prev) => !prev)}
             aria-expanded={mobileDrawerOpen}
             aria-label={mobileDrawerOpen ? 'Tutup navigasi' : 'Buka semua menu navigasi'}
-            className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-[#dad9d6] bg-white text-[#21201c] hover:bg-[#f1f0ef] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbcc04] lg:hidden"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-[#dad9d6] bg-white text-[#21201c] hover:bg-[#f1f0ef] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbcc04] lg:hidden"
           >
             {mobileDrawerOpen ? (
               <X className="h-5 w-5" aria-hidden="true" />
@@ -253,7 +245,6 @@ export function AppShell({ appName, children }: AppShellProps) {
           className="hidden w-64 shrink-0 border-r border-[#dad9d6] bg-[#f9f9f8] lg:flex lg:flex-col lg:justify-between"
         >
           <div className="space-y-6 p-4">
-            {/* Primary Section */}
             <div>
               <p className="px-3 text-xs font-bold uppercase tracking-wider text-[#82827c]">
                 Menu Operasional
@@ -272,7 +263,7 @@ export function AppShell({ appName, children }: AppShellProps) {
                       className={cn(
                         'flex min-h-[44px] items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbcc04]',
                         isActive
-                          ? 'bg-[#fdf2f4] text-[#8e182d] font-bold shadow-[0_0_0_1px_rgba(142,24,45,0.16)]'
+                          ? 'bg-[#fdf2f4] font-bold text-[#8e182d] shadow-[0_0_0_1px_rgba(142,24,45,0.16)]'
                           : 'text-[#63635e] hover:bg-[#f1f0ef] hover:text-[#21201c]',
                       )}
                     >
@@ -284,7 +275,6 @@ export function AppShell({ appName, children }: AppShellProps) {
               </nav>
             </div>
 
-            {/* Secondary Section */}
             {secondaryItems.length > 0 && (
               <div>
                 <p className="px-3 text-xs font-bold uppercase tracking-wider text-[#82827c]">
@@ -306,8 +296,8 @@ export function AppShell({ appName, children }: AppShellProps) {
                           'flex min-h-[44px] items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbcc04]',
                           isActive
                             ? isAi
-                              ? 'bg-[#f5eff8] text-[#5c3271] font-bold shadow-[0_0_0_1px_rgba(92,50,113,0.18)]'
-                              : 'bg-[#fdf2f4] text-[#8e182d] font-bold shadow-[0_0_0_1px_rgba(142,24,45,0.16)]'
+                              ? 'bg-[#f5eff8] font-bold text-[#5c3271] shadow-[0_0_0_1px_rgba(92,50,113,0.18)]'
+                              : 'bg-[#fdf2f4] font-bold text-[#8e182d] shadow-[0_0_0_1px_rgba(142,24,45,0.16)]'
                             : isAi
                               ? 'text-[#5c3271] hover:bg-[#f5eff8]'
                               : 'text-[#63635e] hover:bg-[#f1f0ef] hover:text-[#21201c]',
@@ -323,16 +313,17 @@ export function AppShell({ appName, children }: AppShellProps) {
             )}
           </div>
 
-          {/* Sidebar Footer info & Keluar Akun */}
-          {/* Bottom Desktop Sidebar: Clean Logout Action */}
+          {/* Bottom Desktop Sidebar: Verified Logout Action */}
           <div className="border-t border-[#dad9d6] p-3">
-            <Link
-              href="/login"
-              className="flex min-h-[40px] w-full items-center gap-2.5 rounded-lg border border-[#dad9d6] bg-white px-3 py-2 text-xs font-bold text-[#b91c1c] transition hover:bg-[#fdf2f4] hover:border-[#b91c1c]/30 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b91c1c]"
+            <button
+              type="button"
+              disabled={isLoggingOut}
+              onClick={() => void logout()}
+              className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg border border-[#dad9d6] bg-white px-3 py-2 text-xs font-bold text-[#b91c1c] shadow-xs transition hover:border-[#b91c1c]/30 hover:bg-[#fdf2f4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#b91c1c] disabled:opacity-60"
             >
               <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Keluar Akun</span>
-            </Link>
+              <span>{isLoggingOut ? 'Sedang Keluar...' : 'Keluar Akun'}</span>
+            </button>
           </div>
         </aside>
 
@@ -379,7 +370,7 @@ export function AppShell({ appName, children }: AppShellProps) {
                           className={cn(
                             'flex min-h-[44px] items-center justify-between rounded-lg px-3 py-2 text-base font-semibold transition',
                             isActive
-                              ? 'bg-[#fdf2f4] text-[#8e182d] font-bold shadow-[0_0_0_1px_rgba(142,24,45,0.16)]'
+                              ? 'bg-[#fdf2f4] font-bold text-[#8e182d] shadow-[0_0_0_1px_rgba(142,24,45,0.16)]'
                               : 'text-[#21201c] hover:bg-[#f1f0ef]',
                           )}
                         >
@@ -416,8 +407,8 @@ export function AppShell({ appName, children }: AppShellProps) {
                               'flex min-h-[44px] items-center justify-between rounded-lg px-3 py-2 text-base font-semibold transition',
                               isActive
                                 ? isAi
-                                  ? 'bg-[#f5eff8] text-[#5c3271] font-bold shadow-[0_0_0_1px_rgba(92,50,113,0.18)]'
-                                  : 'bg-[#fdf2f4] text-[#8e182d] font-bold shadow-[0_0_0_1px_rgba(142,24,45,0.16)]'
+                                  ? 'bg-[#f5eff8] font-bold text-[#5c3271] shadow-[0_0_0_1px_rgba(92,50,113,0.18)]'
+                                  : 'bg-[#fdf2f4] font-bold text-[#8e182d] shadow-[0_0_0_1px_rgba(142,24,45,0.16)]'
                                 : isAi
                                   ? 'text-[#5c3271] hover:bg-[#f5eff8]'
                                   : 'text-[#21201c] hover:bg-[#f1f0ef]',
@@ -436,14 +427,18 @@ export function AppShell({ appName, children }: AppShellProps) {
                 )}
 
                 <div className="border-t border-[#dad9d6] pt-2">
-                  <Link
-                    href="/login"
-                    onClick={() => setMobileDrawerOpen(false)}
-                    className="flex min-h-[44px] items-center gap-3 rounded-lg px-3 py-2 text-base font-semibold text-[#b91c1c] hover:bg-[#fdf2f4]"
+                  <button
+                    type="button"
+                    disabled={isLoggingOut}
+                    onClick={() => {
+                      setMobileDrawerOpen(false);
+                      void logout();
+                    }}
+                    className="flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 py-2 text-base font-semibold text-[#b91c1c] hover:bg-[#fdf2f4] disabled:opacity-60"
                   >
                     <LogOut className="h-5 w-5 shrink-0" aria-hidden="true" />
-                    <span>Keluar Akun</span>
-                  </Link>
+                    <span>{isLoggingOut ? 'Sedang Keluar...' : 'Keluar Akun'}</span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -456,7 +451,9 @@ export function AppShell({ appName, children }: AppShellProps) {
           tabIndex={-1}
           className="flex-1 overflow-x-hidden px-4 py-6 pb-24 sm:px-6 lg:px-8 lg:pb-8"
         >
-          <div className="mx-auto max-w-6xl">{children}</div>
+          <div className="mx-auto max-w-6xl">
+            {routeAllowed ? children : <RestrictedNotice featureName={pageMeta.title} />}
+          </div>
         </main>
       </div>
 

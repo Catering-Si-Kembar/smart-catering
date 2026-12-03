@@ -95,6 +95,7 @@ volumes: {}
     expect(findings.some((f) => f.includes('--extra ml'))).toBe(true);
     expect(findings.some((f) => f.includes('--extra rag'))).toBe(true);
     expect(findings.some((f) => f.includes('--extra insight'))).toBe(true);
+    expect(findings.some((f) => f.includes('/app/data/knowledge'))).toBe(true);
     expect(findings.some((f) => f.includes('non-root USER'))).toBe(true);
     expect(findings.some((f) => f.includes('HEALTHCHECK'))).toBe(true);
   });

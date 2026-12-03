@@ -1,0 +1,72 @@
+name: SonarQube
+
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sonarqube-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+  TURBO_TELEMETRY_DISABLED: '1'
+  DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/smart_catering?schema=public
+
+jobs:
+  sonarqube:
+    name: SonarQube Analysis
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install pinned npm
+        run: npm install --global npm@12.1.0
+
+      - name: Install Node.js dependencies
+        run: npm ci
+
+      - name: Set up uv for Python AI service
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: '0.13.7'
+          working-directory: apps/ai-service
+          enable-cache: true
+
+      - name: Sync Python dependencies
+        run: npm run ai:sync
+
+      - name: Run unit tests and generate coverage reports
+        run: npm run test:coverage
+
+      - name: Run Modal infrastructure tests with coverage
+        env:
+          PYTHONPATH: .
+        run: >-
+          apps/ai-service/.venv/bin/pytest
+          infra/modal/test_modal_infra.py
+          --cov=infra/modal
+          --cov-branch
+          --cov-report=xml:coverage/modal-coverage.xml
+
+      - name: SonarQube Scan
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}

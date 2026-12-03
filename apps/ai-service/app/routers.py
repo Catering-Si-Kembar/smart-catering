@@ -1,11 +1,26 @@
 from __future__ import annotations
 
+import asyncio
 import hmac
+import logging
 
 from fastapi import APIRouter, Depends, Request, Response
 
+from app.chroma.client import ChromaKnowledgeService, build_default_chroma_service
+from app.chroma.schemas import (
+    ChromaCollectionNotFoundError,
+    ChromaUnavailableError,
+)
 from app.context import get_request_id
 from app.contracts import (
+    ChromaChunkMetadata,
+    ChromaIngestData,
+    ChromaIngestRequest,
+    ChromaIngestResponse,
+    ChromaQueryData,
+    ChromaQueryRequest,
+    ChromaQueryResponse,
+    ChromaQueryResultItem,
     InsightGenerateRequest,
     InsightGenerateResponse,
     RagChatRequest,
@@ -31,6 +46,8 @@ from app.ml.sentiment.inference import (
 from app.rag.service import AgenticRagService, build_default_rag_service
 from app.responses import create_success_response
 from app.schemas import HealthData, HealthResponse
+
+logger = logging.getLogger(__name__)
 
 
 def verify_internal_token(request: Request) -> None:
@@ -244,8 +261,25 @@ def get_rag_service(request: Request) -> AgenticRagService:
     resolved = build_default_rag_service(
         settings,
         relevance_service=get_relevance_service(request),
+        knowledge_base=get_chroma_service(request),
     )
     request.app.state.rag_service = resolved
+    return resolved
+
+
+def get_chroma_service(request: Request) -> ChromaKnowledgeService:
+    """Resolve ChromaKnowledgeService via FastAPI dependency injection."""
+    service = getattr(request.app.state, "chroma_service", None)
+    if isinstance(service, ChromaKnowledgeService):
+        return service
+    settings = getattr(request.app.state, "settings", None)
+    if settings is None:
+        raise AppProblemError(
+            status_code=503,
+            detail="Chroma knowledge service is not initialized.",
+        )
+    resolved = build_default_chroma_service(settings)
+    request.app.state.chroma_service = resolved
     return resolved
 
 
@@ -279,3 +313,100 @@ async def generate_business_insights(
 ) -> Response:
     result = await insight_service.generate(payload, request_id=get_request_id(request))
     return create_success_response(request, result)
+
+
+@v1_router.post(
+    "/chroma/query",
+    response_model=ChromaQueryResponse,
+    tags=["Knowledge"],
+    summary="Query PIC-validated ChromaDB knowledge base",
+    dependencies=[Depends(verify_internal_token)],
+)
+async def post_chroma_query(
+    request: Request,
+    payload: ChromaQueryRequest,
+    service: ChromaKnowledgeService = Depends(get_chroma_service),  # noqa: B008
+) -> Response:
+    try:
+        hits = await asyncio.to_thread(
+            service.query,
+            payload.query,
+            top_k=payload.top_k,
+            category=payload.category,
+        )
+    except ChromaCollectionNotFoundError as exc:
+        logger.warning("chroma_collection_not_found request_id=%s", get_request_id(request))
+        raise AppProblemError(
+            status_code=404,
+            detail="Knowledge collection not found. Please run ingest first.",
+        ) from exc
+    except ChromaUnavailableError as exc:
+        logger.warning("chroma_query_unavailable request_id=%s", get_request_id(request))
+        raise AppProblemError(
+            status_code=503,
+            detail="ChromaDB vector store is currently unavailable.",
+        ) from exc
+
+    results = [
+        ChromaQueryResultItem(
+            chunk_id=hit.chunk_id,
+            content=hit.content,
+            distance=hit.distance,
+            metadata=ChromaChunkMetadata(
+                doc_id=hit.metadata.doc_id,
+                source=hit.metadata.source,
+                category=hit.metadata.category,
+                version=hit.metadata.version,
+                validated_at=hit.metadata.validated_at,
+                validation_status="verified"
+                if hit.metadata.validation_status == "verified"
+                else "draft",
+                is_verified=hit.metadata.is_verified,
+            ),
+        )
+        for hit in hits
+    ]
+    data = ChromaQueryData(
+        query=payload.query,
+        total_hits=len(results),
+        results=results,
+    )
+    return create_success_response(request, data)
+
+
+@v1_router.post(
+    "/chroma/ingest",
+    response_model=ChromaIngestResponse,
+    tags=["Knowledge"],
+    summary="Ingest and index curated knowledge base markdown documents into ChromaDB",
+    dependencies=[Depends(verify_internal_token)],
+)
+async def post_chroma_ingest(
+    request: Request,
+    payload: ChromaIngestRequest,
+    service: ChromaKnowledgeService = Depends(get_chroma_service),  # noqa: B008
+) -> Response:
+    try:
+        target_dir = service.resolve_knowledge_dir(payload.knowledge_dir)
+        summary = await asyncio.to_thread(service.ingest_directory, target_dir)
+    except (ValueError, FileNotFoundError) as exc:
+        logger.warning("chroma_ingest_invalid_dir request_id=%s", get_request_id(request))
+        raise AppProblemError(
+            status_code=422,
+            detail="Invalid or unavailable knowledge directory path.",
+        ) from exc
+    except ChromaUnavailableError as exc:
+        logger.warning("chroma_ingest_unavailable request_id=%s", get_request_id(request))
+        raise AppProblemError(
+            status_code=503,
+            detail="ChromaDB vector store is currently unavailable.",
+        ) from exc
+
+    data = ChromaIngestData(
+        collection_name=summary.collection_name,
+        files_processed=summary.files_processed,
+        chunks_upserted=summary.chunks_upserted,
+        total_chunks=summary.total_chunks,
+        idempotent=summary.idempotent,
+    )
+    return create_success_response(request, data)

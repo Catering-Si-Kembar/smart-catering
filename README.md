@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="#deskripsi-proyek"><img src="https://img.shields.io/badge/Capstone-Asah%20led%20by%20Dicoding-2563eb?style=flat-square" alt="Capstone Asah led by Dicoding"></a>
-  <a href="#status-pengembangan"><img src="https://img.shields.io/badge/Phase-0%20Architecture%20Foundation-f59e0b?style=flat-square" alt="Fase 0 Architecture Foundation"></a>
+  <a href="#status-pengembangan"><img src="https://img.shields.io/badge/Milestone-M2%20Core%20%26%20AI%20Active%20on%20dev-2563eb?style=flat-square" alt="Milestone M2 Core dan AI Aktif di dev"></a>
 </p>
 
 <p align="center">
@@ -36,7 +36,7 @@
   <a href="https://github.com/Catering-Si-Kembar/smart-catering/issues/new?title=%5BFeature%5D%20">Request Feature</a>
 </p>
 
-> **Status: Fase 0 — Project Setup & Architecture Foundation.** Repository ini menyediakan fondasi pengembangan, bukan aplikasi katering dengan fitur bisnis yang sudah siap digunakan. Target deployment dan fitur fase berikutnya tidak berarti sudah aktif.
+> **Status: M2 — Fondasi Monorepo, Auth/RBAC, Database Prisma, dan Layanan AI (`AI-01`–`AI-06`) Aktif di `dev`.** Modul bisnis lanjutan (`FS-04`–`FS-09`), integrasi Data Science (`DS-01`–`DS-06`), serta bring-up produksi live (VPS, Vercel, Modal GPU) sedang diselesaikan menuju M3–M4. Klaim di README ini hanya mencerminkan fitur yang telah tergabung di branch `dev`.
 
 ## Deskripsi proyek
 
@@ -56,32 +56,31 @@ Repository menggunakan **Hybrid Minimal Monorepo** agar frontend, backend operas
 
 ### Status pengembangan
 
-Fase saat ini (**Fase 0 — Project Setup & Architecture Foundation**) berfokus pada struktur monorepo enam workspace, arsitektur environment dua sumber (`.env` root dan `apps/web/.env`), kontrak wire REST, dokumentasi OpenAPI 3.1.0 + Scalar, konfigurasi infrastruktur container, dan pemeriksaan kualitas lintas bahasa. **Seluruh modul bisnis (`auth`, `menus`, `orders`, `finance`, `analytics`, `chat`, `reminders`), pipeline RAG/ML, jadwal reminder, dan pengiriman pesan WhatsApp di atas masih berupa batas arsitektur (skeleton struktural) dan belum diimplementasikan pada Fase 0.** Halaman web yang tersedia adalah **landing setup**, bukan dashboard operasional. Belum ada layanan publik/deployment yang diverifikasi melalui README ini; lihat [hasil validasi dan batas buktinya](docs/README.md#status-dan-batas-bukti).
+Pengembangan telah melampaui fondasi Fase 0 dan saat ini berada di **Milestone M2** pada branch `dev`. Komponen yang telah diimplementasikan dan terverifikasi di `dev` meliputi struktur monorepo 6 workspace, App Shell responsif ramah staf senior (`FS-01`), skema & seed Prisma PostgreSQL 17 (`FS-02`), autentikasi JWT + RBAC (`ADMIN`/`STAFF`) & validasi Joi (`FS-03`), seluruh layanan AI offline di `apps/ai-service` (`AI-01` kontrak OpenAPI 3.1, `AI-02` klasifikasi relevansi 2 kelas, `AI-03` analisis sentimen 2 kelas, `AI-04` ChromaDB KB tervalidasi PIC, `AI-05` Agentic RAG dual-source, dan `AI-06` Business Insight + numeric guardrail), serta hardening Docker Compose VPS (`OPS-02`), secrets hygiene (`OPS-01`), dan kode deployment Modal GPU vLLM (`OPS-04`). Modul bisnis operasional (`FS-04`–`FS-09`), integrasi frontend live, dan pipeline Data Science (`DS-01`–`DS-06`) sedang dikembangkan menuju M3–M4. Belum ada layanan produksi publik live yang diklaim aktif melalui README ini; lihat [hasil validasi dan batas buktinya](docs/README.md#status-dan-batas-bukti).
 
 ## Fitur
 
-### Tersedia pada Fase 0
+### Tersedia pada branch `dev` (M1–M2)
 
-| Area                   | Fondasi yang tersedia                                                                                      |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Monorepo               | Enam workspace, satu lockfile npm root, task development/build melalui Turborepo                           |
-| Frontend               | Next.js App Router dengan Tailwind CSS, shadcn/ui, dan Axios BFF                                           |
-| Backend operasional    | Express 5.3.0, TypeScript, health endpoint (/health, /api/v1/health), boundary modul bisnis dan integrasi  |
-| Backend AI             | FastAPI dengan health endpoint serta boundary RAG, ML, Insight, dan Chroma                                 |
-| Kontrak REST           | Success envelope, RFC 9457 errors, UUID request ID, validasi Joi, pagination helpers, dan helper 204       |
-| Dokumentasi API        | Scalar + OpenAPI 3.1 pada kedua backend, dengan gerbang akses produksi                                     |
-| Worker                 | Proses Node.js independen dengan liveness dan graceful shutdown                                            |
-| Data dan infrastruktur | Dua sumber `.env` (root + `apps/web`), Prisma server-only, PostgreSQL/Chroma, WAHA opt-in, Compose dev/VPS |
-| Quality dan CI         | Vitest, Pytest, coverage, lint, typecheck, build, dan smoke; workflow khusus `dev`                         |
+| Area                                | Kapabilitas yang telah tergabung di `dev`                                                                                                                                                                                                            |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Monorepo                            | Enam workspace, satu lockfile npm root + `uv.lock`, task development/build melalui Turborepo                                                                                                                                                         |
+| Frontend (`FS-01`)                  | Next.js App Router, Tailwind CSS v4, shadcn/ui, Axios BFF, dan App Shell responsif ramah staf senior (`1440×900` & `390×844`)                                                                                                                        |
+| Backend API (`FS-03`)               | Express 5.3.0, TypeScript, kontrak REST/Joi `/api/v1`, autentikasi JWT + RBAC (`ADMIN`/`STAFF`), dan `AiServiceClient` internal                                                                                                                      |
+| Database (`FS-02`)                  | Prisma 7 + PostgreSQL 17 (`User`, `Customer`, `Menu`, `Ingredient`, `RecipeItem`, `Order`, `Invoice`, `Payment`, `Feedback`, `ChatSession`, `ChatLog`) + seed bersih                                                                                 |
+| Layanan AI (`AI-01`–`AI-06`)        | FastAPI + OpenAPI 3.1/Scalar, model ML mandiri (`AI-02` relevansi 2 kelas, `AI-03` sentimen 2 kelas), ChromaDB KB (`AI-04`, Hit@3 `1.0`), Agentic RAG (`AI-05`), & Business Insight (`AI-06`) — lihat [README AI Service](apps/ai-service/README.md) |
+| Kontrak REST                        | Success envelope `{ data, meta }`, RFC 9457 errors, UUID `X-Request-Id`, `X-Internal-Token`, pagination helpers, dan helper 204                                                                                                                      |
+| Dokumentasi API                     | Scalar + OpenAPI 3.1 pada kedua backend, dengan gerbang akses produksi fail-closed (`DOCS_ENABLED`)                                                                                                                                                  |
+| Worker & Infra (`OPS-01`/`02`/`04`) | Worker Node.js independen, Compose dev/VPS + Caddy TLS, `security:check`, serta kode serving SLM vLLM di [`infra/modal/`](infra/modal/README.md)                                                                                                     |
+| Quality dan CI                      | Vitest, Pytest, coverage `>= 80%`, ESLint/Ruff, TypeScript/Mypy strict, build, smoke, dan validasi Compose pada workflow `dev`                                                                                                                       |
 
-### Rencana pengembangan — belum diimplementasikan
+### Sedang dikembangkan (Menuju M3–M4)
 
-- Autentikasi dan otorisasi pengguna bisnis.
-- Pengelolaan pesanan, katalog menu, resep bahan baku, dan keuangan.
-- Chatbot/RAG, embedding/retrieval, serta training atau inference model ML.
-- Job terjadwal dan reminder; WAHA untuk prototipe hanya setelah mendapat persetujuan mitra.
+- Modul operasional lengkap menu/resep (`FS-04`), pesanan/jadwal (`FS-05`), keuangan/invoice DP 60% (`FS-06`), chat web/agent tools (`FS-07`), dasbor analitik (`FS-08`), dan pengingat otomatis (`FS-09`).
+- Wrangling data UMKM, EDA KPI, kamus data, dan forecasting permintaan per menu (`DS-01`–`DS-06`).
+- Integrasi kanal WhatsApp (`AI-07`) serta bring-up live Staging VPS, Vercel, dan Modal GPU (`OPS-03`–`OPS-06`).
 
-**Redis + BullMQ hanya opsi masa depan**, tidak diinstal atau dijalankan. Telegram tidak digunakan. Boundary modul bukan bukti fitur sudah tersedia; cakupan resmi tercatat dalam [PRD Fase 0](docs/PRD_FASE_0.md).
+**Redis + BullMQ hanya opsi masa depan**, tidak diinstal atau dijalankan. Telegram tidak digunakan. Cakupan resmi dan batas fitur tercatat dalam [PRD Utama](docs/PRD.md) dan [27 spesifikasi issue](docs/spec/issues/README.md).
 
 ## Arsitektur
 
@@ -395,20 +394,21 @@ Reverse proxy, TLS, DNS, backup, rahasia, dan akses server dikelola operator. Sc
 
 ## Struktur dan dokumentasi
 
-| Dokumen                                                                            | Isi                                                     |
-| ---------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| [Indeks dokumentasi](docs/README.md)                                               | Navigasi dan bukti validasi                             |
-| [PRD Utama](docs/PRD.md)                                                           | Master PRD Capstone A26-CS105                           |
-| [PRD Fase 0](docs/PRD_FASE_0.md)                                                   | Scope dan acceptance criteria fondasi awal              |
-| [Mockup UI & Desain Responsif (`FS-01`)](docs/spec/ui-mockup-fs-01.md)             | Wireframe alur layar, peta rute, dan alasan desain UI   |
-| [Spesifikasi teknis & issues](docs/spec/README.md)                                 | Indeks spesifikasi teknis dan 27 issue untuk 4 area tim |
-| [Struktur repository](docs/repository-structure.md)                                | Pemilik source, entry point, dan artefak generated      |
-| [Arsitektur](docs/architecture.md)                                                 | Diagram, boundary, kontrak API, dan topologi            |
-| [Development](docs/development.md)                                                 | Setup lengkap, script, dan troubleshooting              |
-| [Environment](docs/environment.md)                                                 | File env, variabel, dan keamanan                        |
-| [Architecture Decision Records](docs/decisions/README.md)                          | Alasan keputusan arsitektur                             |
-| [Rencana implementasi](docs/superpowers/plans/2026-11-04-fase-0-setup-monorepo.md) | Rencana Fase 0 yang diterima                            |
-| [Changelog](CHANGELOG.md)                                                          | Riwayat perubahan                                       |
+| Dokumen                                                                            | Isi                                                                                                 |
+| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| [Indeks dokumentasi](docs/README.md)                                               | Navigasi dan bukti validasi                                                                         |
+| [Dokumentasi AI Service (`AI-01`–`AI-06`)](apps/ai-service/README.md)              | Evaluasi ML (`AI-02`/`AI-03`), RAG/ChromaDB (`AI-04`/`AI-05`), Insight (`AI-06`), & atribusi sumber |
+| [PRD Utama](docs/PRD.md)                                                           | Master PRD Capstone A26-CS105                                                                       |
+| [PRD Fase 0](docs/PRD_FASE_0.md)                                                   | Scope dan acceptance criteria fondasi awal                                                          |
+| [Mockup UI & Desain Responsif (`FS-01`)](docs/spec/ui-mockup-fs-01.md)             | Wireframe alur layar, peta rute, dan alasan desain UI                                               |
+| [Spesifikasi teknis & issues](docs/spec/README.md)                                 | Indeks spesifikasi teknis dan 27 issue untuk 4 area tim                                             |
+| [Struktur repository](docs/repository-structure.md)                                | Pemilik source, entry point, dan artefak generated                                                  |
+| [Arsitektur](docs/architecture.md)                                                 | Diagram, boundary, kontrak API, dan topologi                                                        |
+| [Development](docs/development.md)                                                 | Setup lengkap, script, dan troubleshooting                                                          |
+| [Environment](docs/environment.md)                                                 | File env, variabel, dan keamanan                                                                    |
+| [Architecture Decision Records](docs/decisions/README.md)                          | Alasan keputusan arsitektur                                                                         |
+| [Rencana implementasi](docs/superpowers/plans/2026-11-04-fase-0-setup-monorepo.md) | Rencana Fase 0 yang diterima                                                                        |
+| [Changelog](CHANGELOG.md)                                                          | Riwayat perubahan                                                                                   |
 
 ### Keputusan desain responsif ramah staf senior (`FS-01`)
 

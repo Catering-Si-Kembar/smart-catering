@@ -1,7 +1,7 @@
 export type UserRole = 'ADMIN' | 'STAFF';
 
 export type NavIconKey =
-  'calendar' | 'clipboard' | 'utensils' | 'receipt' | 'bot' | 'chart' | 'bell';
+  'calendar' | 'clipboard' | 'utensils' | 'receipt' | 'bot' | 'chart' | 'bell' | 'users';
 
 export interface NavItem {
   readonly href: string;
@@ -82,6 +82,16 @@ export const NAV_ITEMS: readonly NavItem[] = [
     description: 'Notifikasi pesanan H-1 acara dan pengingat jatuh tempo.',
     icon: 'bell',
     roles: ['ADMIN', 'STAFF'],
+    section: 'tambahan',
+    showInMobileBar: false,
+  },
+  {
+    href: '/akun',
+    label: 'Akun Staf',
+    shortLabel: 'Akun',
+    description: 'Kelola akun pengelola dan staf dapur Catering Si Kembar.',
+    icon: 'users',
+    roles: ['ADMIN'],
     section: 'tambahan',
     showInMobileBar: false,
   },

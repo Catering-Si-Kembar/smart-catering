@@ -43,9 +43,11 @@ Untuk menyelesaikan masalah di atas, sistem Smart Catering mengintegrasikan laya
 | `POST`         | `/api/v1/ml/predict-sentiment`       | `Sentiment` | `X-Internal-Token`                         | Klasifikasi sentimen ulasan tunggal.                                                                                       |
 | `POST`         | `/api/v1/ml/predict-sentiment/batch` | `Sentiment` | `X-Internal-Token`                         | Klasifikasi sentimen ulasan secara batch.                                                                                  |
 | `POST`         | `/api/v1/rag/chat`                   | `RAG`       | `X-Internal-Token`                         | Tanya-jawab SOP & operasional berbasis RAG.                                                                                |
+| `POST`         | `/api/v1/chroma/query`               | `Knowledge` | `X-Internal-Token`                         | Query retrieval basis data vektor ChromaDB tervalidasi PIC (`AI-04`).                                                      |
+| `POST`         | `/api/v1/chroma/ingest`              | `Knowledge` | `X-Internal-Token`                         | Ingest idempoten dokumen knowledge base terkurasi (`AI-04`).                                                               |
 | `POST`         | `/api/v1/insight/generate`           | `Insights`  | `X-Internal-Token` + `X-Actor-Role: ADMIN` | Sintesis laporan wawasan bisnis katering via Modal SLM (`AI-06`, aktif dengan numeric guardrail & fallback deterministik). |
 
-> Endpoint retrieval ChromaDB (`/api/v1/chroma/*` — `AI-04`) dan inferensi forecasting (`/api/v1/ml/forecast/demand` — `DS-05`) ditambahkan pada modul `app/chroma/` dan `app/ml/forecasting/` pada tahap implementasi masing-masing. Dokumentasi lengkap modul AI Business Insight (`AI-06`) dan hasil evaluasi 10 laporan tersedia di [`app/insight/README.md`](app/insight/README.md).
+> Dokumentasi lengkap modul retrieval ChromaDB (`AI-04`) dan evaluasi Hit@3 tersedia di [`app/chroma/README.md`](app/chroma/README.md). Inferensi forecasting (`/api/v1/ml/forecast/demand` — `DS-05`) ditambahkan pada modul `app/ml/forecasting/` pada tahap implementasi terkait. Dokumentasi modul AI Business Insight (`AI-06`) dan hasil evaluasi 10 laporan tersedia di [`app/insight/README.md`](app/insight/README.md).
 
 ### Standar Wire Contract
 
@@ -132,7 +134,12 @@ uv run --frozen pytest --cov=app --cov-report=term-missing --cov-fail-under=80
 
 ### Evaluasi Model Relevansi 2 Kelas (AI-02)
 
-Modul relevansi menyaring pertanyaan pelanggan ke dalam dua kelas: `relevant` (domain katering) dan `out_of_domain` (luar katering). Dataset awal dibangkitkan secara transparan berlabel `is_synthetic=true` pada `data/synthetic/relevance_dataset.csv` (481 sampel unik: 384 train / 97 test, rasio terstratifikasi 80:20 tanpa kebocoran data).
+Modul relevansi menyaring pertanyaan pelanggan ke dalam dua kelas: `relevant` (domain katering) dan `out_of_domain` (luar katering). Dataset awal dibangkitkan secara transparan berlabel `is_synthetic=true` pada `data/synthetic/relevance_dataset.csv` (`481` sampel unik: `384` train / `97` test, rasio terstratifikasi 80:20 tanpa kebocoran data).
+
+- **Distribusi Kelas & Penanganan _Class Imbalance_:**
+  - Keseluruhan: **`305 relevant` (`63.4%`)** vs **`176 out_of_domain` (`36.6%`)** — rasio ~`1.73:1` (ketidakseimbangan ringan–sedang).
+  - Split terstratifikasi (`0` overlap): `train` = `243 relevant` / `141 out_of_domain`; `test` = `62 relevant` / `35 out_of_domain`.
+  - Penanganan: menggunakan split terstratifikasi (`StratifiedKFold(n_splits=5)`), pembobotan **`class_weight='balanced'`** yang diuji dan terpilih melalui `GridSearchCV`, evaluasi berbasis **F1-score** (bukan hanya akurasi), serta kalibrasi threshold serving `0.60` agar pertanyaan luar domain tidak lolos ke LLM.
 
 #### Tabel Perbandingan Model & Tuning
 
@@ -153,7 +160,13 @@ Modul relevansi menyaring pertanyaan pelanggan ke dalam dua kelas: `relevant` (d
 
 ### Evaluasi Model Analisis Sentimen 2 Kelas (AI-03)
 
-Sebagai bagian dari implementasi `AI-03` (Analisis Sentimen Feedback Pelanggan), model klasifikasi teks 2 kelas (`positive` dan `negative`) dilatih menggunakan pustaka `scikit-learn` pada dataset ulasan pelanggan sintetis (`data/synthetic/sentiment_dataset.csv`, 420 sampel, berlabel eksplisit `is_synthetic=true`, bukan data feedback pelanggan nyata).
+Sebagai bagian dari implementasi `AI-03` (Analisis Sentimen Feedback Pelanggan), model klasifikasi teks 2 kelas (`positive` dan `negative`) dilatih menggunakan pustaka `scikit-learn` pada dataset ulasan pelanggan sintetis (`data/synthetic/sentiment_dataset.csv`, `420` sampel, berlabel eksplisit `is_synthetic=true`, bukan data feedback pelanggan nyata).
+
+- **Distribusi Kelas & Penanganan _Class Imbalance_:**
+  - Keseluruhan: **`260 positive` (`61.9%`)** vs **`160 negative` (`38.1%`)** — rasio ~`1.63:1` (termasuk `20` sampel _mixed sentiment_).
+  - Split terstratifikasi 80:20 (`0` overlap): `train` = `208 positive` / `128 negative` (`336` sampel); `test` = `52 positive` / `32 negative` (`84` sampel).
+  - Penanganan: menggunakan `StratifiedKFold` 5-split dan `GridSearchCV` untuk membandingkan `class_weight in ['balanced', None]` terhadap metrik `f1_macro`. Konfigurasi `class_weight=None` bersama `C=2.0` dan `ngram_range=(1, 2)` terpilih karena menghasilkan F1 holdout terbaik (`0.9677`, `Precision 1.0000`, `Recall 0.9375`, `Accuracy 0.9762`) sekaligus menjaga stabilitas kalibrasi probabilitas untuk ambang `needsAttention >= 0.75`.
+- **Rata-rata Latensi Inferensi:** `1.778 ms` per permintaan (jauh di bawah ambang SLA `< 50 ms`).
 
 #### Perbandingan Model pada Holdout Test Set (80:20)
 
@@ -171,9 +184,26 @@ Meskipun `MultinomialNB` memperoleh F1 baseline sedikit lebih tinggi pada holdou
 
 #### Confusion Matrix & Analisis Error (_Mixed Sentiment_)
 
-- **Confusion Matrix Holdout:** 52 True Positive, 30 True Negative, 0 False Positive, 2 False Negative.
+- **Confusion Matrix Holdout:** 52 True Positive, 30 True Negative, 0 False Positive, 2 False Negative (`Precision 1.0000`, `Recall 0.9375`). Kedua _false negative_ pada holdout berasal dari kategori `mixed_negative` (kalimat memuji rasa/ketepatan waktu di awal namun menyertakan keluhan keterlambatan 40 menit atau sambal tertinggal).
 - **Ulasan Campuran (_Mixed Sentiment_):** Pada pengujian ulasan dengan nada campuran (memuji rasa hidangan tetapi mengeluhkan pengantaran/kemasan), model 2 kelas memprioritaskan bobot leksikal terkuat dari kata kunci keluhan (`terlambat`, `penyok`, `basi`), sehingga mampu menandai keluhan dengan akurat.
 - **Notebook Eksperimen:** Rincian kode pelatihan, kurva evaluasi, dan error analysis selengkapnya terdokumentasi secara reproducible pada [`notebooks/05_sentiment_analysis.ipynb`](../../notebooks/05_sentiment_analysis.ipynb).
+
+---
+
+### Evaluasi Retrieval Knowledge Base ChromaDB (AI-04)
+
+Sebagai deliverable **`AI-04`** (Issue `#19`: Kurasi Knowledge Base Tervalidasi PIC & Retrieval ChromaDB), modul `app/chroma/` menyediakan 4 dokumen terkurasi (`data/knowledge/{menus,faq,sop,payment_policy}.md`) lengkap dengan 4 metadata PIC (`source`, `validated_at`, `version`, `validation_status`/`is_verified`), chunking berbasis konteks heading (300–500 karakter), serta embedding deterministik pure-Python (`LocalHashEmbeddingFunction`) dengan ambang anti-halusinasi `max_distance = 0.65`.
+
+#### Hasil Evaluasi Hit@3 & Negative Rejection (CLI `--eval`)
+
+- **Total Positive Queries:** 16 (4 domain: menu, faq, sop, payment)
+- **Hits @ 3:** 16 / 16
+- **Hit Rate @ 3:** `1.0` (100.0%, target `>= 0.85`)
+- **Metadata Complete Ratio:** `1.0` (100.0% kelengkapan 4 metadata PIC)
+- **Total Negative Queries:** 4 (di luar domain katering)
+- **Negative Rejected:** 4 / 4
+- **Negative Rejection Rate:** `1.0` (100.0% penolakan sempurna, `results: []`)
+- **Rujukan Modul:** [`apps/ai-service/app/chroma/README.md`](app/chroma/README.md).
 
 ---
 
@@ -184,3 +214,22 @@ Meskipun `MultinomialNB` memperoleh F1 baseline sedikit lebih tinggi pada holdou
 3. **Pemisahan Secret Ketat:** Kunci API LLM, secret token internal, dan kredensial Modal tidak pernah ditulis di kode sumber, log proses, atau respons error (`AppSettings` menyensor seluruh rahasia pada `__repr__`/`__str__`).
 4. **Isolasi Kegagalan AI:** Kegagalan atau batas waktu (_timeout_) pada inferensi AI tidak boleh menghentikan fitur inti Smart Catering; respons error tertangani dengan kode RFC 9457 yang aman (`503 Service Unavailable` atau `504 Gateway Timeout`) serta fallback terkontrol (untuk RAG, kegagalan API LLM tidak pernah dialihkan ke SLM Modal GPU).
 5. **Audit Agentic RAG (`AI-05`):** Rincian arsitektur dual-source tool calling, 4 read-only tools tanpa SQL bebas, hasil evaluasi retrieval `Hit@3`, daftar 10 skenario pertanyaan uji di luar konteks, serta uji keamanan _prompt injection_ dan RBAC terdokumentasi pada [`app/rag/README.md`](app/rag/README.md).
+
+---
+
+## 5. Sumber Data, Model, API, & Atribusi Pustaka
+
+Daftar transparan sumber dataset, model, layanan eksternal, dan pustaka pihak ketiga yang digunakan pada `@smart-catering/ai-service`:
+
+| Kategori                                      | Sumber / Komponen                                                                                          | Versi / Identitas                           | Peran & Batasan Penggunaan                                                                                                                                 |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Dataset Sintetis (`AI-02`)**                | `data/synthetic/relevance_dataset.csv`                                                                     | `481` baris (`384/97`, `is_synthetic=true`) | Disusun mandiri oleh tim A26-CS105 untuk pelatihan/evaluasi klasifikasi relevansi 2 kelas; bukan transkrip chat pelanggan nyata.                           |
+| **Dataset Sintetis (`AI-03`)**                | `data/synthetic/sentiment_dataset.csv`                                                                     | `420` baris (`336/84`, `is_synthetic=true`) | Disusun mandiri oleh tim A26-CS105 untuk pelatihan/evaluasi analisis sentimen 2 kelas; bukan ulasan pelanggan asli.                                        |
+| **Knowledge Base (`AI-04`)**                  | `data/knowledge/{menus,faq,sop,payment_policy}.md`                                                         | `20` chunk, 4 metadata PIC                  | Kurasi internal merujuk operasional mitra Catering Si Kembar; nilai bisnis yang belum final diberi penanda `[Menunggu Konfirmasi PIC]`.                    |
+| **Data Primer UMKM (Privat)**                 | `data/raw/*` (diabaikan Git)                                                                               | Tidak di-commit                             | Data primer UMKM dijaga privat di lokal/DS (0 PII nyata di repositori).                                                                                    |
+| **Proprietary LLM API (`AI-05`)**             | Endpoint OpenAI-compatible (mis. Gemini / OpenAI via `LLM_BASE_URL`)                                       | Konfigurasi env (`LLM_MODEL`)               | Hanya untuk sintesis jawaban & tool calling Agentic RAG (`AI-05`); bukan pengganti model klasifikasi inti (`AI-02`/`AI-03`) dan tidak dicampur ke `AI-06`. |
+| **SLM Open-Source (`AI-06`/`OPS-04`)**        | `Qwen/Qwen2.5-7B-Instruct-AWQ` (Alibaba Qwen Team, lisensi Apache-2.0)                                     | Disajikan via **vLLM** di **Modal GPU**     | Hanya untuk sintesis narasi AI Business Insight (`AI-06`) dengan numeric guardrail & fallback deterministik (`infra/modal/`).                              |
+| **Framework API & Validasi**                  | `fastapi==0.162.0`, `pydantic==2.14.2`, `uvicorn==0.54.0`, `scalar-fastapi==1.9.1`, `python-dotenv==1.2.4` | Terkunci di `pyproject.toml` & `uv.lock`    | REST serving asinkron, validasi skema ketat, dan referensi OpenAPI 3.1.0 + Scalar.                                                                         |
+| **Pustaka Machine Learning (`ml`)**           | `scikit-learn==1.9.1`, `pandas==2.2.3`, `joblib==1.6.0`                                                    | Optional extra `ml`                         | Pelatihan mandiri TF-IDF + LogisticRegression / MultinomialNB (`AI-02`, `AI-03`) dan serialisasi artefak.                                                  |
+| **Pustaka RAG & Vector DB (`rag`/`insight`)** | `chromadb==1.5.9`, `langchain==1.4.8`, `langgraph==1.2.19`, `httpx==0.28.1`                                | Optional extra `rag` / `insight`            | Retrieval vector store ChromaDB (`AI-04`), orkestrasi graph Agentic RAG (`AI-05`), dan HTTP client asinkron ke Express/LLM/Modal.                          |
+| **Pustaka Kualitas & Uji (`dev`)**            | `pytest==9.2.0`, `pytest-cov==7.1.0`, `mypy==2.4.1`, `ruff==0.17.3`                                        | Dependency group `dev`                      | Pengujian otomatis (coverage `>= 80%`), pemeriksaan tipe ketat (`mypy --strict`), serta linting/formatting.                                                |

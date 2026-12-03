@@ -96,6 +96,7 @@ jobs:
           TLS_EMAIL: ops@example.com
         run: |
           docker compose --env-file .env.example -f infra/docker/compose.dev.yaml --profile waha config --quiet
+          docker compose --env-file .env.example -f infra/docker/compose.dev.yaml -f infra/docker/compose.ai-e2e.yaml --profile waha config --quiet
           docker compose --env-file .env.example -f infra/docker/compose.vps.yaml --profile proxy --profile waha config --quiet
           docker run --rm -e API_DOMAIN=api.example.com -e TLS_EMAIL=ops@example.com -v "$PWD/infra/docker/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: Build VPS images without deploying

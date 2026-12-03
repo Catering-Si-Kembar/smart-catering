@@ -14,6 +14,7 @@ Fondasi Fase 0 menggunakan **Hybrid Minimal Monorepo**: empat aplikasi dan dua s
 | [Spesifikasi Teknis & 27 Issue](spec/README.md)                               | Indeks spesifikasi teknis dan rincian 27 issue untuk 4 area tim             |
 | [Struktur repository](repository-structure.md)                                | Pemilik source, entry point, dan artefak generated                          |
 | [Development](development.md)                                                 | Install npm + uv, menjalankan aplikasi, dan troubleshooting                 |
+| [Panduan Pengujian Manual AI Service](manual-testing-ai-service.md)           | Alur & langkah uji lokal AI Service (`/docs`, PowerShell, cURL, & Pytest)   |
 | [Environment](environment.md)                                                 | Dua sumber env (`.env` root + `apps/web/.env`), allowlist, dan gerbang docs |
 | [Tata Kelola CI, Secrets & Kelayakan M1 (`OPS-01`)](feasibility-m1.md)        | Status CI/ruleset, `security:check`, uji kelayakan layanan M1, & keputusan  |
 | [Arsitektur](architecture.md)                                                 | Boundary aplikasi, dependency, dan kontrak wire REST                        |
