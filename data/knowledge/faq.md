@@ -2,8 +2,8 @@
 doc_id: kb_faq_01
 source: faq.md
 category: faq
-version: '1.0'
-validated_at: '2026-11-27'
+version: '1.1'
+validated_at: '2026-12-02'
 validation_status: verified
 is_verified: true
 ---
@@ -18,9 +18,9 @@ Ketentuan jumlah minimal order pemesanan di Catering Si Kembar adalah 20 box unt
 
 Pemesanan konsumsi nasi box wajib dikonfirmasi paling lambat H-3 sebelum tanggal acara untuk 20 hingga 100 box [Menunggu Konfirmasi PIC]. Untuk pesanan di atas 100 box, paket tumpeng besar, atau prasmanan pesta, konfirmasi final dan pembayaran DP wajib diselesaikan minimal H-7 sebelum pengantaran [Menunggu Konfirmasi PIC] demi kesiapan bahan segar dan juru masak.
 
-## Wilayah Layanan dan Biaya Pengantaran Bandung
+## Wilayah Layanan dan Biaya Pengantaran Yogyakarta
 
-Area layanan pengantaran Catering Si Kembar mencakup Kota Bandung, Kota Cimahi, serta Bandung Raya seperti Padalarang, Jatinangor, dan Lembang [Menunggu Konfirmasi PIC]. Gratis ongkos kirim berlaku untuk pesanan nasi box minimal 50 box dalam radius maksimal 10 km dari dapur produksi [Menunggu Konfirmasi PIC]. Pengantaran di luar radius dikenakan penyesuaian tarif ongkir kurir.
+Area layanan pengantaran Catering Si Kembar mencakup Kota Yogyakarta (Kraton, Mergangsan, Tegalrejo, Umbulharjo, Gondokusuman, Jetis, Kotagede, dan sekitarnya) serta wilayah DIY sekitar seperti Kabupaten Sleman dan Kabupaten Bantul [Menunggu Konfirmasi PIC]. Gratis ongkos kirim berlaku untuk pesanan nasi box minimal 50 box dalam radius maksimal 10 km dari dapur produksi [Menunggu Konfirmasi PIC]. Pengantaran di luar radius dikenakan penyesuaian tarif ongkir kurir.
 
 ## Permintaan Khusus Menu Halal Alergi dan Vegetarian
 

@@ -21,12 +21,12 @@ Modul integrasi vector database ChromaDB dan retrieval knowledge base terkurasi 
 
 Seluruh dokumen pengetahuan disimpan di folder `data/knowledge/` dalam format Markdown ber-frontmatter YAML terstruktur:
 
-| File                | Kategori  | Domain Pengetahuan                                                                        | Status Kurasi   |
-| ------------------- | --------- | ----------------------------------------------------------------------------------------- | --------------- |
-| `menus.md`          | `menu`    | Katalog Nasi Box, Nasi Liwet Tampah, Tumpeng Kuning, Snack Box, Prasmanan Silver & Gold   | Tervalidasi PIC |
-| `faq.md`            | `faq`     | Minimal order (20 box / 50 prasmanan), lead time H-3/H-7, area Bandung Raya, halal/alergi | Tervalidasi PIC |
-| `sop.md`            | `sop`     | SOP pencatatan order, persiapan dapur H-1, standar kebersihan food safety, pengantaran    | Tervalidasi PIC |
-| `payment_policy.md` | `payment` | Uang muka DP minimal 60%, pelunasan H-1, kebijakan pembatalan/reschedule, invoice         | Tervalidasi PIC |
+| File                | Kategori  | Domain Pengetahuan                                                                            | Status Kurasi   |
+| ------------------- | --------- | --------------------------------------------------------------------------------------------- | --------------- |
+| `menus.md`          | `menu`    | Katalog Nasi Box, Nasi Liwet Tampah, Tumpeng Kuning, Snack Box, Prasmanan Silver & Gold       | Tervalidasi PIC |
+| `faq.md`            | `faq`     | Minimal order (20 box / 50 prasmanan), lead time H-3/H-7, area Yogyakarta & DIY, halal/alergi | Tervalidasi PIC |
+| `sop.md`            | `sop`     | SOP pencatatan order, persiapan dapur H-1, standar kebersihan food safety, pengantaran        | Tervalidasi PIC |
+| `payment_policy.md` | `payment` | Uang muka DP minimal 60%, pelunasan H-1, kebijakan pembatalan/reschedule, invoice             | Tervalidasi PIC |
 
 ### 4 Metadata Wajib PIC
 
@@ -54,6 +54,7 @@ Bebas PII nyata (tanpa nama pelanggan/rekening pribadi asli) dan bebas HPP rahas
     2. **API OpenAI-compatible (mis. `EMBEDDING_MODEL=text-embedding-3-small`, `gemini-embedding-001`, atau `nomic-embed-text`):** `OpenAICompatibleEmbeddingFunction` yang otomatis mewarisi `EMBEDDING_BASE_URL`/`EMBEDDING_API_KEY` atau fallback ke `LLM_BASE_URL`/`LLM_API_KEY`, menormalkan vektor (L2), dan memakai threshold terkalibrasi default `0.55`.
     3. **Model lokal multilingual (prefix `local:` / `hf:`, mis. `local:intfloat/multilingual-e5-small`):** `SentenceTransformerEmbeddingFunction` (lazy-import `sentence_transformers`) dengan threshold terkalibrasi default `0.55`.
   - Ambang batas kemiripan dapat ditimpa eksplisit lewat `CHROMA_MAX_DISTANCE` (rentang `(0.0, 2.0]`) atau flag CLI `--max-distance`.
+  - Hasil benchmark parafrase Bahasa Indonesia (`app.chroma.paraphrase_eval`) dan keputusan resmi penggunaan Embedding API ramah RAM di Staging tercatat pada [ADR-0006](../../../../docs/decisions/0006-region-alignment-and-embedding-strategy.md).
 
 ---
 
