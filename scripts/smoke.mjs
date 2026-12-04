@@ -27,7 +27,7 @@ const targets = [
     command: process.execPath,
     args: ['scripts/run-service.mjs', 'web', 'start'],
     cwd: ROOT,
-    env: {},
+    env: { API_BASE_URL: `http://${HOST}:3001` },
   },
   {
     name: 'api',
@@ -242,8 +242,11 @@ await runPhase(
     if (target.name === 'web') {
       const response = await request(target, '/');
       assert.equal(response.status, 200);
+      assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+      assert.equal(response.headers.get('x-frame-options'), 'DENY');
+      assert.match(response.headers.get('content-security-policy') ?? '', /frame-ancestors 'none'/);
       assert.match(await response.text(), /Smart Catering/);
-      console.log('PASS web: production HTTP 200');
+      console.log('PASS web: production HTTP 200 and security headers');
     } else if (target.name === 'worker') {
       const response = await request(target, '/health');
       assert.equal(response.status, 200);
@@ -258,6 +261,19 @@ await runPhase(
       console.log('PASS worker: independent liveness, 404, 405');
     } else {
       await verifyHealth(target);
+      if (target.name === 'api') {
+        const bffHealth = await request(targets[0], '/api/health', {
+          headers: { 'X-Request-Id': REQUEST_ID },
+        });
+        assert.equal(bffHealth.status, 200);
+        assert.equal(bffHealth.headers.get('x-request-id'), REQUEST_ID);
+        assert.match(bffHealth.headers.get('cache-control') ?? '', /no-store/);
+        assert.deepEqual(await bffHealth.json(), {
+          data: { status: 'ok', service: 'web', upstream: { api: 'ok' } },
+          meta: { requestId: REQUEST_ID },
+        });
+        console.log('PASS web->api BFF: /api/health connected to Express /api/v1/health');
+      }
       for (const path of ['/docs', target.schemaPath]) {
         await assertProblem(await request(target, path), 404, path);
       }

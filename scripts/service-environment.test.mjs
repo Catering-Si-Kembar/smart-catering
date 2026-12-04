@@ -32,6 +32,7 @@ const backendValues = Object.freeze({
   INTERNAL_SERVICE_SECRET: 'private-internal-secret',
   AUTH_TOKEN_SECRET: 'private-auth-token-secret',
   AUTH_TOKEN_TTL_SECONDS: '3600',
+  CORS_ALLOWED_ORIGINS: 'https://smart-catering.vercel.app',
   LLM_API_KEY: 'private-llm-key',
   LLM_BASE_URL: 'https://api.openai.com/v1',
   LLM_MODEL: 'gpt-4o',
@@ -93,6 +94,7 @@ describe('service environment ownership', () => {
       'MODAL_API_KEY',
       'SMTP_PASS',
       'SMTP_HOST',
+      'CORS_ALLOWED_ORIGINS',
     ]) {
       expect(environment).not.toHaveProperty(key);
     }
@@ -134,6 +136,7 @@ describe('service environment ownership', () => {
       'UNKNOWN_SECRET',
       'UNRELATED_SECRET',
       'UV_CACHE_DIR',
+      'CORS_ALLOWED_ORIGINS',
     ]) {
       expect(environment).not.toHaveProperty(key);
     }
@@ -152,6 +155,7 @@ describe('service environment ownership', () => {
     expect(environment.INTERNAL_SERVICE_SECRET).toBe('injected-internal-secret');
     expect(environment.AUTH_TOKEN_SECRET).toBe('injected-auth-token-secret');
     expect(environment.AUTH_TOKEN_TTL_SECONDS).toBe('3600');
+    expect(environment.CORS_ALLOWED_ORIGINS).toBe('https://smart-catering.vercel.app');
     expect(environment.SMTP_PASS).toBe('injected-smtp-pass');
     expect(environment.SMTP_HOST).toBe('smtp.example.com');
     for (const key of [
@@ -214,6 +218,7 @@ describe('service environment ownership', () => {
       'UNKNOWN_SECRET',
       'UNRELATED_SECRET',
       'API_BASE_URL',
+      'CORS_ALLOWED_ORIGINS',
     ]) {
       expect(environment).not.toHaveProperty(key);
     }

@@ -336,6 +336,7 @@ Kontrak helper berlaku pada request yang mencapai handler. Penolakan transport s
 | `npm run dev:web` / `npm run dev:backend`                                               | Development frontend saja / ketiga layanan backend            |
 | `npm run dev:api` / `npm run dev:ai` / `npm run dev:worker`                             | Development layanan backend individual                        |
 | `npm run infra:config` / `npm run infra:up` / `npm run infra:down`                      | Validasi / start / stop infra                                 |
+| `npm run infra:vps:check` / `npm run infra:vercel:check` / `npm run security:check`     | Preflight keamanan VPS Compose, Vercel BFF, dan rahasia Git   |
 | `npm run infra:waha`                                                                    | Aktifkan profil WAHA opsional                                 |
 | `npm run db:generate` / `npm run db:validate`                                           | Prisma Client generation / schema validation                  |
 | `npm run lint` / `npm run typecheck`                                                    | ESLint/Ruff dan TypeScript/Mypy                               |
@@ -374,11 +375,20 @@ Hasil lokal tercatat pada [bukti validasi](docs/README.md#status-dan-batas-bukti
 
 ## Deployment
 
-| Target    | Cakupan                                                                | Panduan                                                  |
-| --------- | ---------------------------------------------------------------------- | -------------------------------------------------------- |
-| Vercel    | `apps/web` saja                                                        | [Deployment Vercel](docs/deployment-vercel.md)           |
-| VPS       | API, AI service, worker, PostgreSQL, Chroma, dan WAHA opsional         | [Deployment VPS](docs/deployment-vps.md)                 |
-| Modal GPU | Inference SLM/LLM open-source vLLM untuk AI Business Insight (`AI-06`) | [Deployment Modal GPU (`OPS-04`)](infra/modal/README.md) |
+| Target    | Cakupan                                                                                 | Panduan                                                   |
+| --------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Vercel    | `apps/web` saja (`vercel.json`, security headers, BFF `/api/health` → `API_BASE_URL`)   | [Deployment Vercel (`OPS-03`)](docs/deployment-vercel.md) |
+| VPS       | API (`CORS_ALLOWED_ORIGINS`), AI service, worker, PostgreSQL, Chroma, dan WAHA opsional | [Deployment VPS (`OPS-02`)](docs/deployment-vps.md)       |
+| Modal GPU | Inference SLM/LLM open-source vLLM untuk AI Business Insight (`AI-06`)                  | [Deployment Modal GPU (`OPS-04`)](infra/modal/README.md)  |
+
+### Catatan Hasil Build & Tautan Akses Publik (`OPS-03`)
+
+| Aspek Deployment Frontend (`apps/web`)    | Status & Bukti Saat Ini                                                                                 |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Build Command Monorepo Vercel             | `cd ../.. && npm run build -- --filter=@smart-catering/web...` (terkunci di `apps/web/vercel.json`)     |
+| Verifikasi Build, Header & BFF Lokal / CI | Lulus `npm run infra:vercel:check`, `npm run build`, Vitest (`>= 80%` coverage), dan `npm run smoke`    |
+| Ketahanan BFF Saat Backend/DB Tidak Aktif | `/api/health` & `/api/v1/health` mengembalikan RFC 9457 `503` aman tanpa crash & tanpa bocor kredensial |
+| Tautan URL Publik Vercel (`*.vercel.app`) | `[Menunggu Deploy Akun Vercel Tim]` — perbarui tabel ini setelah project diimpor ke akun Vercel tim     |
 
 Reverse proxy, TLS, DNS, backup, rahasia, dan akses server dikelola operator. Scheduler/reminder fase berikutnya dapat berada di VPS; tidak memerlukan worker terus-menerus di Vercel atau ketergantungan pada Vercel Cron Hobby.
 

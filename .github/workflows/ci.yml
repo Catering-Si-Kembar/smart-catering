@@ -71,6 +71,7 @@ jobs:
       - run: npm run ai:sync
       - run: npm run security:check
       - run: npm run infra:vps:check
+      - run: npm run infra:vercel:check
       - run: npm run format:check
       - run: npm run lint
       - name: Check Modal GPU deployment scripts (OPS-04)
