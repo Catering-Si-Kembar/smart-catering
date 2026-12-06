@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { hashPassword } from '@smart-catering/db';
 import type { ApiSuccess, ProblemDetails } from '@smart-catering/types';
 import { createApiApp } from '../../app.js';
+import { createConflictError } from '../../lib/errors.js';
 import { generateOpenApiDocument } from '../../lib/openapi.js';
 import {
   AuthService,
@@ -41,7 +42,9 @@ import {
 const mockPrismaTx = {
   order: {
     create: vi.fn(),
+    findUnique: vi.fn(),
     update: vi.fn(),
+    updateMany: vi.fn(),
     findUniqueOrThrow: vi.fn(),
   },
   orderItem: {
@@ -458,6 +461,14 @@ class InMemoryOrdersRepository implements OrdersRepository {
     if (!existing) {
       throw new Error('Order not found');
     }
+    if (existing.status !== 'DRAFT') {
+      throw createConflictError(
+        `Only DRAFT orders can be edited. Current order status is ${existing.status}.`,
+      );
+    }
+    if ((existing.invoice?.paidAmount ?? 0) > 0) {
+      throw createConflictError('Orders with recorded payments cannot be edited.');
+    }
 
     const updatedAt = new Date(existing.updatedAt.getTime() + 5000);
     const nextItems: readonly OrderItemRecord[] =
@@ -485,9 +496,13 @@ class InMemoryOrdersRepository implements OrdersRepository {
       existing.invoice && input.invoiceSync
         ? Object.freeze({
             ...existing.invoice,
-            totalAmount: input.invoiceSync.totalAmount,
-            minDpPercentage: input.invoiceSync.minDpPercentage,
-            minDpAmount: input.invoiceSync.minDpAmount,
+            totalAmount: input.invoiceSync.totalAmount ?? existing.invoice.totalAmount,
+            minDpPercentage: input.invoiceSync.minDpPercentage ?? existing.invoice.minDpPercentage,
+            minDpAmount: input.invoiceSync.minDpAmount ?? existing.invoice.minDpAmount,
+            dueDate:
+              input.invoiceSync.dueDate !== undefined
+                ? input.invoiceSync.dueDate
+                : existing.invoice.dueDate,
             updatedAt,
           })
         : existing.invoice;
@@ -514,16 +529,22 @@ class InMemoryOrdersRepository implements OrdersRepository {
 
   public async updateOrderStatus(
     id: string,
-    status: OrderStatus,
+    expectedStatus: OrderStatus,
+    nextStatus: OrderStatus,
     notes?: string | null | undefined,
   ): Promise<OrderRecord> {
     const existing = this.orders.get(id);
     if (!existing) {
       throw new Error('Order not found');
     }
+    if (existing.status !== expectedStatus) {
+      throw createConflictError(
+        `Order status changed concurrently (current status is ${existing.status}). Please retry.`,
+      );
+    }
     const updated: OrderRecord = Object.freeze({
       ...existing,
-      status,
+      status: nextStatus,
       notes: notes !== undefined ? notes : existing.notes,
       updatedAt: new Date(existing.updatedAt.getTime() + 5000),
     });
@@ -654,7 +675,22 @@ describe('orders config & calculation helpers', () => {
       allowAdminConfirmWithoutDp: false,
     });
 
+    expect(
+      resolveOrdersConfig({
+        FINANCE_MIN_DP_PERCENTAGE: '0.666',
+      }),
+    ).toEqual({
+      minDpPercentage: 0.67,
+      allowAdminConfirmWithoutDp: false,
+    });
+
+    expect(resolveOrdersConfig({}, { minDpPercentage: 0.604 })).toEqual({
+      minDpPercentage: 0.6,
+      allowAdminConfirmWithoutDp: false,
+    });
+
     expect(() => resolveOrdersConfig({ FINANCE_MIN_DP_PERCENTAGE: '0' })).toThrow();
+    expect(() => resolveOrdersConfig({ FINANCE_MIN_DP_PERCENTAGE: '0.001' })).toThrow();
     expect(() => resolveOrdersConfig({ FINANCE_MIN_DP_PERCENTAGE: '1.5' })).toThrow();
     expect(() => resolveOrdersConfig({ FINANCE_MIN_DP_PERCENTAGE: 'abc' })).toThrow();
     expect(() => resolveOrdersConfig({ ORDERS_ALLOW_ADMIN_CONFIRM_WITHOUT_DP: 'maybe' })).toThrow();
@@ -1230,6 +1266,40 @@ describe('orders creation, pricing protection, and validation', () => {
     });
     expect(statusMissing.status).toBe(404);
   });
+
+  it('rejects PostgreSQL INT4 overflow on item subtotal and order totalAmount with 422 (path items)', async () => {
+    const { origin, adminToken } = await startOrdersApi();
+
+    const postOrder = (items: ReadonlyArray<{ menuId: string; portion: number }>) =>
+      fetch(`${origin}/api/v1/orders`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          customerName: 'Pesanan Raksasa',
+          eventDate: '2026-12-20T10:00:00.000Z',
+          deliveryAddress: 'Jl. Besar No. 1',
+          items,
+        }),
+      });
+
+    // Single item subtotal: 35_000 * 70_000 = 2_450_000_000 > MAX_PG_INT4 (2_147_483_647)
+    const subtotalOverflowRes = await postOrder([{ menuId: 'menu-rendang', portion: 70_000 }]);
+    expect(subtotalOverflowRes.status).toBe(422);
+    const subtotalProblem = (await subtotalOverflowRes.json()) as ProblemDetails;
+    expect(subtotalProblem.errors?.[0]?.path).toBe('items');
+
+    // Multi-item totalAmount: 2 * (35_000 * 40_000) = 2_800_000_000 > MAX_PG_INT4
+    const totalOverflowRes = await postOrder([
+      { menuId: 'menu-rendang', portion: 40_000 },
+      { menuId: 'menu-rendang', portion: 40_000 },
+    ]);
+    expect(totalOverflowRes.status).toBe(422);
+    const totalProblem = (await totalOverflowRes.json()) as ProblemDetails;
+    expect(totalProblem.errors?.[0]?.path).toBe('items');
+  });
 });
 
 // -----------------------------------------------------------------------------
@@ -1434,7 +1504,7 @@ describe('orders DRAFT editing and state machine transitions', () => {
     });
     expect(emptyPatch.status).toBe(422);
 
-    // Valid DRAFT edit changing items, customerName, eventDate -> syncs Invoice
+    // Valid DRAFT edit changing items, customerName, eventDate -> syncs Invoice totals & dueDate
     const patchRes = await fetch(`${origin}/api/v1/orders/${orderId}`, {
       method: 'PATCH',
       headers: {
@@ -1459,6 +1529,55 @@ describe('orders DRAFT editing and state machine transitions', () => {
     expect(patched.data.totalAmount).toBe(3_500_000);
     expect(patched.data.invoice?.totalAmount).toBe(3_500_000);
     expect(patched.data.invoice?.minDpAmount).toBe(2_100_000);
+    expect(patched.data.invoice?.dueDate).toBe('2026-12-22T02:00:00.000Z');
+
+    // Valid DRAFT edit updating only eventDate -> syncs invoice.dueDate without touching totals
+    const patchDateOnly = await fetch(`${origin}/api/v1/orders/${orderId}`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${adminToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ eventDate: '2026-12-28T04:30:00.000Z' }),
+    });
+    expect(patchDateOnly.status).toBe(200);
+    const patchedDate = (await patchDateOnly.json()) as ApiSuccess<OrderAdminDetailDto>;
+    expect(patchedDate.data.eventDate).toBe('2026-12-28T04:30:00.000Z');
+    expect(patchedDate.data.eventTime).toBe('11:30');
+    expect(patchedDate.data.invoice?.dueDate).toBe('2026-12-28T04:30:00.000Z');
+    expect(patchedDate.data.invoice?.totalAmount).toBe(3_500_000);
+
+    // Anti-tampering pricing (unitPrice/subtotal/totalAmount) & inactive menu on PATCH -> 422
+    for (const badPatch of [
+      {
+        payload: { items: [{ menuId: 'menu-ayam-lengkuas', portion: 10, unitPrice: 1 }] },
+        expectedPath: 'items.0.unitPrice',
+      },
+      {
+        payload: { items: [{ menuId: 'menu-ayam-lengkuas', portion: 10, subtotal: 10 }] },
+        expectedPath: 'items.0.subtotal',
+      },
+      {
+        payload: { totalAmount: 10 },
+        expectedPath: 'totalAmount',
+      },
+      {
+        payload: { items: [{ menuId: 'menu-nonaktif', portion: 10 }] },
+        expectedPath: 'items.0.menuId',
+      },
+    ]) {
+      const tamperedPatch = await fetch(`${origin}/api/v1/orders/${orderId}`, {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(badPatch.payload),
+      });
+      expect(tamperedPatch.status).toBe(422);
+      const problem = (await tamperedPatch.json()) as ProblemDetails;
+      expect(problem.errors?.some((issue) => issue.path === badPatch.expectedPath)).toBe(true);
+    }
 
     // Valid DRAFT edit updating only eventTime and clearing notes
     const patchTimeOnly = await fetch(`${origin}/api/v1/orders/${orderId}`, {
@@ -1801,18 +1920,24 @@ describe('PrismaOrdersRepository', () => {
       sortOrder: 'desc',
     });
 
-    // updateDraftOrder with items + invoiceSync + customer connect/disconnect
-    mockPrismaTx.order.update.mockResolvedValue(sampleOrderRecord);
+    // updateDraftOrder with items + invoiceSync (including dueDate) + customer connect/disconnect
+    mockPrismaTx.order.findUnique.mockResolvedValue({
+      id: 'ord_prisma_01',
+      status: 'DRAFT',
+      invoice: { paidAmount: 0 },
+    });
+    mockPrismaTx.order.updateMany.mockResolvedValue({ count: 1 });
     mockPrismaTx.orderItem.deleteMany.mockResolvedValue({ count: 1 });
     mockPrismaTx.orderItem.createMany.mockResolvedValue({ count: 1 });
     mockPrismaTx.invoice.updateMany.mockResolvedValue({ count: 1 });
     mockPrismaTx.order.findUniqueOrThrow.mockResolvedValue(sampleOrderRecord);
 
+    const newEventDate = new Date('2026-12-25T05:00:00.000Z');
     const updatedDraft = await repo.updateDraftOrder('ord_prisma_01', {
       customerId: 'cust-01',
       customerName: 'Updated Name',
       customerPhone: '081200000000',
-      eventDate: new Date('2026-12-25T05:00:00.000Z'),
+      eventDate: newEventDate,
       eventTime: '12:00',
       deliveryAddress: 'Jl. Baru',
       notes: 'Catatan',
@@ -1831,31 +1956,89 @@ describe('PrismaOrdersRepository', () => {
         totalAmount: 300_000,
         minDpPercentage: 0.6,
         minDpAmount: 180_000,
+        dueDate: newEventDate,
       },
     });
     expect(updatedDraft.id).toBe('ord_prisma_01');
+    expect(mockPrismaTx.order.updateMany).toHaveBeenCalledTimes(1);
     expect(mockPrismaTx.orderItem.deleteMany).toHaveBeenCalledTimes(1);
     expect(mockPrismaTx.orderItem.createMany).toHaveBeenCalledTimes(1);
-    expect(mockPrismaTx.invoice.updateMany).toHaveBeenCalledTimes(1);
+    expect(mockPrismaTx.invoice.updateMany).toHaveBeenCalledWith({
+      where: { orderId: 'ord_prisma_01', paidAmount: 0 },
+      data: {
+        totalAmount: 300_000,
+        minDpPercentage: 0.6,
+        minDpAmount: 180_000,
+        dueDate: newEventDate,
+      },
+    });
 
     // Disconnect customer
     await repo.updateDraftOrder('ord_prisma_01', { customerId: null });
 
-    // P2025 -> 404 on updateDraftOrder & updateOrderStatus
-    const p2025 = Object.assign(new Error('Record not found'), { code: 'P2025' });
-    mockPrismaTx.order.update.mockRejectedValueOnce(p2025);
+    // TOCTOU / concurrent guards on updateDraftOrder
+    mockPrismaTx.order.findUnique.mockResolvedValueOnce(null);
     await expect(repo.updateDraftOrder('ord_missing', { customerName: 'X' })).rejects.toMatchObject(
       { status: 404 },
     );
 
-    mockPrismaDb.order.update.mockResolvedValueOnce({ ...sampleOrderRecord, status: 'CONFIRMED' });
-    const statusRes = await repo.updateOrderStatus('ord_prisma_01', 'CONFIRMED', 'Note');
-    expect(statusRes.status).toBe('CONFIRMED');
-
-    mockPrismaDb.order.update.mockRejectedValueOnce(p2025);
-    await expect(repo.updateOrderStatus('ord_missing', 'CANCELLED')).rejects.toMatchObject({
-      status: 404,
+    mockPrismaTx.order.findUnique.mockResolvedValueOnce({
+      id: 'ord_prisma_01',
+      status: 'CONFIRMED',
+      invoice: { paidAmount: 0 },
     });
+    await expect(
+      repo.updateDraftOrder('ord_prisma_01', { customerName: 'X' }),
+    ).rejects.toMatchObject({ status: 409 });
+
+    mockPrismaTx.order.findUnique.mockResolvedValueOnce({
+      id: 'ord_prisma_01',
+      status: 'DRAFT',
+      invoice: { paidAmount: 500_000 },
+    });
+    await expect(
+      repo.updateDraftOrder('ord_prisma_01', { customerName: 'X' }),
+    ).rejects.toMatchObject({ status: 409 });
+
+    mockPrismaTx.order.findUnique.mockResolvedValueOnce({
+      id: 'ord_prisma_01',
+      status: 'DRAFT',
+      invoice: { paidAmount: 0 },
+    });
+    mockPrismaTx.order.updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(
+      repo.updateDraftOrder('ord_prisma_01', { customerName: 'X' }),
+    ).rejects.toMatchObject({ status: 409 });
+
+    // Conditional updateOrderStatus happy path
+    mockPrismaTx.order.updateMany.mockResolvedValueOnce({ count: 1 });
+    mockPrismaTx.order.findUniqueOrThrow.mockResolvedValueOnce({
+      ...sampleOrderRecord,
+      status: 'CONFIRMED',
+    });
+    const statusRes = await repo.updateOrderStatus('ord_prisma_01', 'DRAFT', 'CONFIRMED', 'Note');
+    expect(statusRes.status).toBe('CONFIRMED');
+    expect(mockPrismaTx.order.updateMany).toHaveBeenLastCalledWith({
+      where: { id: 'ord_prisma_01', status: 'DRAFT' },
+      data: { status: 'CONFIRMED', notes: 'Note' },
+    });
+
+    // Concurrent status conflict on updateOrderStatus -> 409
+    mockPrismaTx.order.updateMany.mockResolvedValueOnce({ count: 0 });
+    mockPrismaTx.order.findUnique.mockResolvedValueOnce({
+      id: 'ord_prisma_01',
+      status: 'CANCELLED',
+    });
+    await expect(
+      repo.updateOrderStatus('ord_prisma_01', 'DRAFT', 'CONFIRMED'),
+    ).rejects.toMatchObject({ status: 409 });
+
+    // Missing order on updateOrderStatus -> 404
+    mockPrismaTx.order.updateMany.mockResolvedValueOnce({ count: 0 });
+    mockPrismaTx.order.findUnique.mockResolvedValueOnce(null);
+    await expect(repo.updateOrderStatus('ord_missing', 'DRAFT', 'CANCELLED')).rejects.toMatchObject(
+      { status: 404 },
+    );
   });
 });
 

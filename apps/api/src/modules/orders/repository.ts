@@ -211,13 +211,26 @@ export class PrismaOrdersRepository implements OrdersRepository {
 
     try {
       return await db.$transaction(async (tx) => {
-        const orderUpdateData: Prisma.OrderUpdateInput = {};
+        const current = await tx.order.findUnique({
+          where: { id },
+          include: { invoice: { select: { paidAmount: true } } },
+        });
+        if (!current) {
+          throw createNotFoundError('Order was not found.');
+        }
+        if (current.status !== 'DRAFT') {
+          throw createConflictError(
+            `Only DRAFT orders can be edited. Current order status is ${current.status}.`,
+          );
+        }
+        if ((current.invoice?.paidAmount ?? 0) > 0) {
+          throw createConflictError('Orders with recorded payments cannot be edited.');
+        }
+
+        const orderUpdateData: Prisma.OrderUncheckedUpdateManyInput = {};
 
         if (input.customerId !== undefined) {
-          orderUpdateData.customer =
-            input.customerId === null
-              ? { disconnect: true }
-              : { connect: { id: input.customerId } };
+          orderUpdateData.customerId = input.customerId;
         }
         if (input.customerName !== undefined) {
           orderUpdateData.customerName = input.customerName;
@@ -241,11 +254,20 @@ export class PrismaOrdersRepository implements OrdersRepository {
           orderUpdateData.totalAmount = input.totalAmount;
         }
 
-        if (Object.keys(orderUpdateData).length > 0) {
-          await tx.order.update({
-            where: { id },
-            data: orderUpdateData,
-          });
+        const updatedResult = await tx.order.updateMany({
+          where: {
+            id,
+            status: 'DRAFT',
+            OR: [{ invoice: { is: null } }, { invoice: { is: { paidAmount: 0 } } }],
+          },
+          data:
+            Object.keys(orderUpdateData).length > 0 ? orderUpdateData : { updatedAt: new Date() },
+        });
+
+        if (updatedResult.count === 0) {
+          throw createConflictError(
+            'Order state changed concurrently and can no longer be edited.',
+          );
         }
 
         if (input.items !== undefined) {
@@ -266,14 +288,26 @@ export class PrismaOrdersRepository implements OrdersRepository {
         }
 
         if (input.invoiceSync !== undefined) {
-          await tx.invoice.updateMany({
-            where: { orderId: id },
-            data: {
-              totalAmount: input.invoiceSync.totalAmount,
-              minDpPercentage: input.invoiceSync.minDpPercentage,
-              minDpAmount: input.invoiceSync.minDpAmount,
-            },
-          });
+          const invoiceUpdateData: Prisma.InvoiceUpdateManyMutationInput = {};
+          if (input.invoiceSync.totalAmount !== undefined) {
+            invoiceUpdateData.totalAmount = input.invoiceSync.totalAmount;
+          }
+          if (input.invoiceSync.minDpPercentage !== undefined) {
+            invoiceUpdateData.minDpPercentage = input.invoiceSync.minDpPercentage;
+          }
+          if (input.invoiceSync.minDpAmount !== undefined) {
+            invoiceUpdateData.minDpAmount = input.invoiceSync.minDpAmount;
+          }
+          if (input.invoiceSync.dueDate !== undefined) {
+            invoiceUpdateData.dueDate = input.invoiceSync.dueDate;
+          }
+
+          if (Object.keys(invoiceUpdateData).length > 0) {
+            await tx.invoice.updateMany({
+              where: { orderId: id, paidAmount: 0 },
+              data: invoiceUpdateData,
+            });
+          }
         }
 
         return tx.order.findUniqueOrThrow({
@@ -291,15 +325,35 @@ export class PrismaOrdersRepository implements OrdersRepository {
 
   public async updateOrderStatus(
     id: string,
-    status: OrderStatus,
+    expectedStatus: OrderStatus,
+    nextStatus: OrderStatus,
     notes?: string | null | undefined,
   ): Promise<OrderRecord> {
     const db = getDb();
     try {
-      return await db.order.update({
-        where: { id },
-        data: notes !== undefined ? { status, notes } : { status },
-        include: ORDER_DETAIL_INCLUDE,
+      return await db.$transaction(async (tx) => {
+        const result = await tx.order.updateMany({
+          where: { id, status: expectedStatus },
+          data: notes !== undefined ? { status: nextStatus, notes } : { status: nextStatus },
+        });
+
+        if (result.count === 0) {
+          const current = await tx.order.findUnique({
+            where: { id },
+            select: { id: true, status: true },
+          });
+          if (!current) {
+            throw createNotFoundError('Order was not found.');
+          }
+          throw createConflictError(
+            `Order status changed concurrently (current status is ${current.status}). Please retry.`,
+          );
+        }
+
+        return tx.order.findUniqueOrThrow({
+          where: { id },
+          include: ORDER_DETAIL_INCLUDE,
+        });
       });
     } catch (error) {
       if (getPrismaErrorCode(error) === 'P2025') {

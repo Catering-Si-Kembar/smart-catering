@@ -359,6 +359,13 @@ export type CreateOrderRecordInput = Readonly<{
   }>;
 }>;
 
+export type UpdateOrderInvoiceSyncInput = Readonly<{
+  totalAmount?: number | undefined;
+  minDpPercentage?: number | undefined;
+  minDpAmount?: number | undefined;
+  dueDate?: Date | undefined;
+}>;
+
 export type UpdateOrderRecordInput = Readonly<{
   customerId?: string | null | undefined;
   customerName?: string | undefined;
@@ -369,13 +376,7 @@ export type UpdateOrderRecordInput = Readonly<{
   notes?: string | null | undefined;
   totalAmount?: number | undefined;
   items?: readonly ResolvedOrderItemRecordInput[] | undefined;
-  invoiceSync?:
-    | Readonly<{
-        totalAmount: number;
-        minDpPercentage: number;
-        minDpAmount: number;
-      }>
-    | undefined;
+  invoiceSync?: UpdateOrderInvoiceSyncInput | undefined;
 }>;
 
 export type ListOrdersRepoQuery = Readonly<{
@@ -401,7 +402,8 @@ export interface OrdersRepository {
   updateDraftOrder(id: string, input: UpdateOrderRecordInput): Promise<OrderRecord>;
   updateOrderStatus(
     id: string,
-    status: OrderStatus,
+    expectedStatus: OrderStatus,
+    nextStatus: OrderStatus,
     notes?: string | null | undefined,
   ): Promise<OrderRecord>;
 }

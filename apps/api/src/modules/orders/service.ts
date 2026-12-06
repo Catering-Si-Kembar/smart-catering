@@ -52,6 +52,8 @@ export type OrdersActor = Readonly<{
   role: UserRole;
 }>;
 
+export const MAX_PG_INT4 = 2_147_483_647;
+
 const FINAL_ORDER_STATUSES: ReadonlySet<OrderStatus> = new Set(['DELIVERED', 'CANCELLED']);
 
 const ALLOWED_STATUS_TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatus[]>> =
@@ -414,18 +416,18 @@ export class OrdersService {
 
       const unitPrice = menu.price;
       const subtotal = unitPrice * item.portion;
-      if (!Number.isSafeInteger(subtotal) || subtotal < 0) {
+      if (!Number.isSafeInteger(subtotal) || subtotal < 0 || subtotal > MAX_PG_INT4) {
         throw createValidationError(
-          [{ path: `items.${index}.portion`, code: 'invalid_value', message: 'Invalid value' }],
-          'Order item subtotal exceeds safe integer range.',
+          [{ path: 'items', code: 'invalid_value', message: 'Invalid value' }],
+          'Order item subtotal exceeds maximum supported rupiah amount.',
         );
       }
 
       totalAmount += subtotal;
-      if (!Number.isSafeInteger(totalAmount)) {
+      if (!Number.isSafeInteger(totalAmount) || totalAmount > MAX_PG_INT4) {
         throw createValidationError(
           [{ path: 'items', code: 'invalid_value', message: 'Invalid value' }],
-          'Order total amount exceeds safe integer range.',
+          'Order total amount exceeds maximum supported rupiah amount.',
         );
       }
 
@@ -666,6 +668,14 @@ export class OrdersService {
           totalAmount,
           minDpPercentage,
           minDpAmount,
+          ...(nextEventDate !== undefined ? { dueDate: nextEventDate } : {}),
+        }),
+      };
+    } else if (nextEventDate !== undefined) {
+      updatePayload = {
+        ...updatePayload,
+        invoiceSync: Object.freeze({
+          dueDate: nextEventDate,
         }),
       };
     }
@@ -754,7 +764,12 @@ export class OrdersService {
       }
     }
 
-    const updated = await this.repository.updateOrderStatus(id, input.status, updatedNotes);
+    const updated = await this.repository.updateOrderStatus(
+      id,
+      existing.status,
+      input.status,
+      updatedNotes,
+    );
     const menuMap = await this.loadMenuMapForOrders([updated]);
     const calculated = calculateOrderIngredients(updated.items, menuMap);
     return toOrderDetailDto(updated, calculated, actor.role);

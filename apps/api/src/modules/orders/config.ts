@@ -16,17 +16,23 @@ export type OrdersConfigOverrides = Readonly<{
   allowAdminConfirmWithoutDp?: boolean | undefined;
 }>;
 
+function normalizeMinDpPercentage(value: number): number {
+  if (!Number.isFinite(value) || value <= 0 || value > 1) {
+    throw createInternalServerError();
+  }
+  const rounded = Math.round(value * 100) / 100;
+  if (rounded <= 0 || rounded > 1) {
+    throw createInternalServerError();
+  }
+  return rounded;
+}
+
 function parseMinDpPercentage(rawValue: string | undefined): number {
   if (rawValue === undefined || rawValue.trim() === '') {
     return DEFAULT_MIN_DP_PERCENTAGE;
   }
 
-  const parsed = Number(rawValue.trim());
-  if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 1) {
-    throw createInternalServerError();
-  }
-
-  return parsed;
+  return normalizeMinDpPercentage(Number(rawValue.trim()));
 }
 
 function parseAllowAdminConfirmWithoutDp(rawValue: string | undefined): boolean {
@@ -51,19 +57,10 @@ export function resolveOrdersConfig(
 ): OrdersConfig {
   const env = envOverride ?? process.env;
 
-  let minDpPercentage: number;
-  if (overrides?.minDpPercentage !== undefined) {
-    if (
-      !Number.isFinite(overrides.minDpPercentage) ||
-      overrides.minDpPercentage <= 0 ||
-      overrides.minDpPercentage > 1
-    ) {
-      throw createInternalServerError();
-    }
-    minDpPercentage = overrides.minDpPercentage;
-  } else {
-    minDpPercentage = parseMinDpPercentage(env['FINANCE_MIN_DP_PERCENTAGE']);
-  }
+  const minDpPercentage =
+    overrides?.minDpPercentage !== undefined
+      ? normalizeMinDpPercentage(overrides.minDpPercentage)
+      : parseMinDpPercentage(env['FINANCE_MIN_DP_PERCENTAGE']);
 
   const allowAdminConfirmWithoutDp =
     overrides?.allowAdminConfirmWithoutDp !== undefined
