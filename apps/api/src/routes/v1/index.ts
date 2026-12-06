@@ -1,5 +1,9 @@
 import { Router } from 'express';
 import { createAiServiceClient } from '../../integrations/ai-service/index.js';
+import {
+  createWhatsappIntegrationRouter,
+  type WhatsappRouterOptions,
+} from '../../integrations/waha/index.js';
 import type { RuntimeEnvironment } from '../../lib/docs-security.js';
 import {
   AgentToolsService,
@@ -34,6 +38,7 @@ export interface V1RouterOptions {
   agentToolsRepository?: AgentToolsRepository | undefined;
   agentToolsAuditLogger?: SecurityAuditLogger | undefined;
   agentToolsNow?: (() => Date) | undefined;
+  readonly whatsapp?: Omit<WhatsappRouterOptions, 'env'> | undefined;
 }
 
 export function createV1Router(options: V1RouterOptions = {}): Router {
@@ -71,6 +76,13 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
   router.use(
     '/internal/agent-tools',
     createAgentToolsRouter(agentToolsService, options.envOverride),
+  );
+  router.use(
+    '/integrations/whatsapp',
+    createWhatsappIntegrationRouter({
+      ...(options.envOverride ? { env: options.envOverride } : {}),
+      ...options.whatsapp,
+    }),
   );
 
   return router;

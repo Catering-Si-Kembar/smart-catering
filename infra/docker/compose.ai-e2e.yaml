@@ -1,0 +1,96 @@
+# Local Full-Docker overlay for Stage A AI End-to-End testing.
+# Paired with infra/docker/compose.dev.yaml (postgres, chroma, optional waha).
+# Loops ports strictly to 127.0.0.1 and enables local Scalar /docs for testing.
+# Never deploy this file to VPS production (use infra/docker/compose.vps.yaml instead).
+
+services:
+  ai-service:
+    build:
+      context: ../..
+      dockerfile: infra/docker/ai-service.Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - '127.0.0.1:${AI_PORT:-8001}:8001'
+    environment:
+      APP_ENV: 'development'
+      BACKEND_API_URL: 'http://api:3001'
+      CHROMA_URL: 'http://chroma:8000'
+      CHROMA_COLLECTION_NAME: ${CHROMA_COLLECTION_NAME:-catering_knowledge}
+      CHROMA_MAX_DISTANCE: ${CHROMA_MAX_DISTANCE:-}
+      RAG_TIMEOUT_SECONDS: ${RAG_TIMEOUT_SECONDS:-15}
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      MODAL_SLM_BASE_URL: ${MODAL_SLM_BASE_URL:-}
+      MODAL_API_KEY: ${MODAL_API_KEY:-}
+      MODAL_SLM_MODEL: ${MODAL_SLM_MODEL:-}
+      MODAL_SLM_FALLBACK_MODEL: ${MODAL_SLM_FALLBACK_MODEL:-}
+      MODAL_TIMEOUT_SECONDS: ${MODAL_TIMEOUT_SECONDS:-18}
+      DOCS_ENABLED: ${DOCS_ENABLED:-true}
+      DOCS_USERNAME: ${DOCS_USERNAME:-}
+      DOCS_PASSWORD: ${DOCS_PASSWORD:-}
+    depends_on:
+      chroma:
+        condition: service_healthy
+    networks:
+      - smart_catering_dev_net
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'python -c "import sys, urllib.request; r = urllib.request.urlopen(\"http://127.0.0.1:8001/health\", timeout=4); sys.exit(0 if r.status == 200 else 1)"',
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  api:
+    build:
+      context: ../..
+      dockerfile: infra/docker/api.Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - '127.0.0.1:${API_PORT:-3001}:3001'
+    environment:
+      NODE_ENV: 'development'
+      PORT: '3001'
+      HOSTNAME: '0.0.0.0'
+      DATABASE_URL: 'postgresql://${POSTGRES_USER:-smartcatering}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}@postgres:5432/${POSTGRES_DB:-smart_catering}?schema=public'
+      AI_SERVICE_URL: 'http://ai-service:8001'
+      WAHA_BASE_URL: 'http://waha:3000'
+      WAHA_API_KEY: ${WAHA_API_KEY:-}
+      WAHA_WEBHOOK_SECRET: ${WAHA_WEBHOOK_SECRET:-}
+      WAHA_SESSION_NAME: ${WAHA_SESSION_NAME:-default}
+      WAHA_WHITELIST_NUMBERS: ${WAHA_WHITELIST_NUMBERS:-}
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-}
+      AUTH_TOKEN_SECRET: ${AUTH_TOKEN_SECRET:-}
+      AUTH_TOKEN_TTL_SECONDS: ${AUTH_TOKEN_TTL_SECONDS:-}
+      DOCS_ENABLED: ${DOCS_ENABLED:-true}
+      DOCS_USERNAME: ${DOCS_USERNAME:-}
+      DOCS_PASSWORD: ${DOCS_PASSWORD:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ai-service:
+        condition: service_healthy
+    networks:
+      - smart_catering_dev_net
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'node -e "fetch(\"http://127.0.0.1:3001/health\").then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"',
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s

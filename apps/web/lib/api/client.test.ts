@@ -1,12 +1,18 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AxiosError, AxiosHeaders } from 'axios';
-import { apiClient, normalizeApiError } from './client';
-import { createServerApiClient, resolveServerApiBaseUrl } from './server';
+import {
+  apiClient,
+  formatProblemMessageId,
+  handleUnauthorizedRedirect,
+  normalizeApiError,
+} from './client';
+import { createServerApiClient, isVercelDeploymentEnv, resolveServerApiBaseUrl } from './server';
 
 describe('client api utilities', () => {
-  it('configures apiClient with /api baseURL and JSON accept header', () => {
+  it('configures apiClient with /api baseURL, credentials, and JSON accept header', () => {
     expect(apiClient.defaults.baseURL).toBe('/api');
     expect(apiClient.defaults.timeout).toBe(10_000);
+    expect(apiClient.defaults.withCredentials).toBe(true);
     expect(apiClient.defaults.headers.Accept).toBe('application/json');
   });
 
@@ -102,6 +108,78 @@ describe('client api utilities', () => {
     });
   });
 
+  describe('formatProblemMessageId and handleUnauthorizedRedirect', () => {
+    it('maps ProblemDetails statuses to clear Indonesian user messages', () => {
+      expect(
+        formatProblemMessageId({
+          type: 'about:blank',
+          title: 'Unauthorized',
+          status: 401,
+          detail: 'Invalid credentials',
+          instance: '/api/v1/auth/login',
+          requestId: 'req-1',
+        }),
+      ).toContain('Nama pengguna atau kata sandi salah');
+
+      expect(
+        formatProblemMessageId({
+          type: 'about:blank',
+          title: 'Forbidden',
+          status: 403,
+          detail: 'Forbidden',
+          instance: '/api/v1/auth/users',
+          requestId: 'req-2',
+        }),
+      ).toContain('tidak memiliki izin');
+
+      expect(
+        formatProblemMessageId({
+          type: 'about:blank',
+          title: 'Conflict',
+          status: 409,
+          detail: 'Duplicate',
+          instance: '/api/v1/auth/users',
+          requestId: 'req-3',
+        }),
+      ).toContain('bentrok');
+
+      expect(
+        formatProblemMessageId({
+          type: 'about:blank',
+          title: 'Validation Error',
+          status: 422,
+          detail: 'Invalid input',
+          instance: '/api/v1/auth/users',
+          requestId: 'req-4',
+          errors: [{ path: 'body.username', code: 'invalid_value', message: 'Invalid value' }],
+        }),
+      ).toContain('Nama pengguna');
+
+      expect(
+        formatProblemMessageId({
+          type: 'about:blank',
+          title: 'Service Unavailable',
+          status: 503,
+          detail: 'Down',
+          instance: '/api/v1/auth/me',
+          requestId: 'req-5',
+        }),
+      ).toContain('Server sedang sibuk');
+    });
+
+    it('redirects to /login on 401 except on login requests or /login route', () => {
+      const redirectSpy = vi.fn();
+
+      expect(handleUnauthorizedRedirect(403, '/v1/auth/users', '/akun', redirectSpy)).toBe(false);
+      expect(handleUnauthorizedRedirect(401, '/v1/auth/login', '/login', redirectSpy)).toBe(false);
+      expect(handleUnauthorizedRedirect(401, '/v1/auth/me', '/login', redirectSpy)).toBe(false);
+      expect(redirectSpy).not.toHaveBeenCalled();
+
+      expect(handleUnauthorizedRedirect(401, '/v1/auth/users', '/akun', redirectSpy)).toBe(true);
+      expect(redirectSpy).toHaveBeenCalledWith('/login?next=%2Fakun');
+    });
+  });
+
   describe('server api utilities', () => {
     const originalWindow = (globalThis as unknown as { window?: unknown }).window;
 
@@ -113,8 +191,20 @@ describe('client api utilities', () => {
       }
     });
 
-    it('resolves default server api base url when env is empty', () => {
+    it('detects Vercel deployment environments accurately', () => {
+      expect(isVercelDeploymentEnv({})).toBe(false);
+      expect(isVercelDeploymentEnv({ VERCEL_ENV: 'development' })).toBe(false);
+      expect(isVercelDeploymentEnv({ VERCEL: '1', VERCEL_ENV: 'development' })).toBe(false);
+      expect(isVercelDeploymentEnv({ VERCEL: '1' })).toBe(true);
+      expect(isVercelDeploymentEnv({ VERCEL_ENV: 'production' })).toBe(true);
+      expect(isVercelDeploymentEnv({ VERCEL_ENV: 'preview' })).toBe(true);
+    });
+
+    it('resolves default server api base url when env is empty outside Vercel', () => {
       expect(resolveServerApiBaseUrl({})).toBe('http://127.0.0.1:3001');
+      expect(resolveServerApiBaseUrl({ VERCEL: '1', VERCEL_ENV: 'development' })).toBe(
+        'http://127.0.0.1:3001',
+      );
     });
 
     it('resolves custom server api base url from env with trailing slash trimmed', () => {
@@ -126,6 +216,53 @@ describe('client api utilities', () => {
       );
     });
 
+    it('rejects malformed URLs, non-http protocols, and embedded credentials without echoing secrets', () => {
+      expect(() => resolveServerApiBaseUrl({ API_BASE_URL: 'not-a-valid-url' })).toThrow(
+        'API_BASE_URL must be a valid HTTP or HTTPS URL.',
+      );
+      expect(() => resolveServerApiBaseUrl({ API_BASE_URL: 'ftp://api.example.com' })).toThrow(
+        'API_BASE_URL must use http: or https: protocol.',
+      );
+      expect(() =>
+        resolveServerApiBaseUrl({ API_BASE_URL: 'https://admin:supersecret@api.example.com' }),
+      ).toThrow('API_BASE_URL must not embed URL credentials.');
+    });
+
+    it('enforces explicit HTTPS public domain when running on Vercel', () => {
+      expect(() => resolveServerApiBaseUrl({ VERCEL: '1' })).toThrow(
+        'API_BASE_URL must be explicitly configured on Vercel deployments.',
+      );
+      expect(() =>
+        resolveServerApiBaseUrl({ VERCEL: '1', API_BASE_URL: 'http://api.example.com' }),
+      ).toThrow('API_BASE_URL on Vercel must use https: protocol.');
+      expect(() =>
+        resolveServerApiBaseUrl({
+          VERCEL_ENV: 'production',
+          API_BASE_URL: 'https://localhost:3001',
+        }),
+      ).toThrow(/public HTTPS domain/);
+      expect(() =>
+        resolveServerApiBaseUrl({ VERCEL_ENV: 'preview', API_BASE_URL: 'https://127.0.0.1:3001' }),
+      ).toThrow(/public HTTPS domain/);
+      expect(() =>
+        resolveServerApiBaseUrl({ VERCEL: '1', API_BASE_URL: 'https://203.0.113.10:3001' }),
+      ).toThrow(/public HTTPS domain/);
+      expect(() =>
+        resolveServerApiBaseUrl({ VERCEL: '1', API_BASE_URL: 'https://ai-service:8001' }),
+      ).toThrow(/public HTTPS domain/);
+      expect(() =>
+        resolveServerApiBaseUrl({ VERCEL: '1', API_BASE_URL: 'https://internalhost' }),
+      ).toThrow(/public HTTPS domain/);
+
+      expect(
+        resolveServerApiBaseUrl({
+          VERCEL: '1',
+          VERCEL_ENV: 'production',
+          API_BASE_URL: 'https://api.cateringsikembar.id/',
+        }),
+      ).toBe('https://api.cateringsikembar.id');
+    });
+
     it('throws error when resolveServerApiBaseUrl is called in browser environment', () => {
       (globalThis as unknown as { window: unknown }).window = {};
       expect(() => resolveServerApiBaseUrl({})).toThrow(
@@ -133,16 +270,22 @@ describe('client api utilities', () => {
       );
     });
 
-    it('creates server api client with and without requestId', () => {
-      const clientWithId = createServerApiClient('custom-request-id');
+    it('creates server api client with requestId and env override', () => {
+      const clientWithId = createServerApiClient('custom-request-id', {});
       expect(clientWithId.defaults.baseURL).toBe('http://127.0.0.1:3001');
       expect(clientWithId.defaults.timeout).toBe(10_000);
       expect(clientWithId.defaults.headers['X-Request-Id']).toBe('custom-request-id');
 
-      const clientWithoutId = createServerApiClient();
+      const vercelClient = createServerApiClient('req-vercel', {
+        VERCEL: '1',
+        API_BASE_URL: 'https://api.example.com/',
+      });
+      expect(vercelClient.defaults.baseURL).toBe('https://api.example.com');
+
+      const clientWithoutId = createServerApiClient(undefined, {});
       expect(clientWithoutId.defaults.headers['X-Request-Id']).toBeUndefined();
 
-      const clientWithEmptyId = createServerApiClient('   ');
+      const clientWithEmptyId = createServerApiClient('   ', {});
       expect(clientWithEmptyId.defaults.headers['X-Request-Id']).toBeUndefined();
     });
   });

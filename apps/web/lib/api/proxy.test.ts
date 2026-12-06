@@ -1,0 +1,214 @@
+import { describe, expect, it } from 'vitest';
+import { AUTH_SESSION_COOKIE_NAME } from '../auth/session';
+import { handleBffProxyRequest, validateProxyPathSegments } from './proxy';
+
+const SAMPLE_UUID = '0192f0c8-7b3a-7000-8000-000000000010';
+
+describe('BFF proxy handler', () => {
+  it('validates proxy path segments and rejects traversal or empty paths', () => {
+    expect(validateProxyPathSegments(undefined)).toBeNull();
+    expect(validateProxyPathSegments([])).toBeNull();
+    expect(validateProxyPathSegments(['auth', '..', 'users'])).toBeNull();
+    expect(validateProxyPathSegments(['auth', '.'])).toBeNull();
+    expect(validateProxyPathSegments(['auth\\users'])).toBeNull();
+    expect(validateProxyPathSegments(['auth?foo=1'])).toBeNull();
+    expect(validateProxyPathSegments(['auth', 'users'])).toBe('auth/users');
+  });
+
+  it('returns 400 RFC 9457 for invalid proxy path segments', async () => {
+    const response = await handleBffProxyRequest(new Request('http://127.0.0.1:3000/api/v1/..'), [
+      '..',
+    ]);
+    expect(response.status).toBe(400);
+    expect(response.headers.get('content-type')).toContain('application/problem+json');
+    const body = await response.json();
+    expect(body.status).toBe(400);
+    expect(body.instance).toBe('/api/v1');
+  });
+
+  it('sets HttpOnly cookie and strips raw token on POST /api/v1/auth/login', async () => {
+    const mockUser = {
+      id: 'usr_1',
+      username: 'admin_catering',
+      name: 'Admin',
+      role: 'ADMIN',
+      whatsappNumber: null,
+      isActive: true,
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    };
+
+    const response = await handleBffProxyRequest(
+      new Request('http://127.0.0.1:3000/api/v1/auth/login', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-request-id': SAMPLE_UUID,
+        },
+        body: JSON.stringify({ username: 'admin_catering', password: 'secret' }),
+      }),
+      ['auth', 'login'],
+      {
+        baseUrl: 'http://127.0.0.1:3001',
+        fetchImpl: async (input, init) => {
+          expect(String(input)).toBe('http://127.0.0.1:3001/api/v1/auth/login');
+          const reqHeaders = new Headers(init?.headers);
+          expect(reqHeaders.get('x-request-id')).toBe(SAMPLE_UUID);
+          return new Response(
+            JSON.stringify({
+              data: {
+                token: 'secret-jwt-token',
+                tokenType: 'Bearer',
+                expiresIn: 3600,
+                expiresAt: '2026-12-01T10:00:00.000Z',
+                user: mockUser,
+              },
+              meta: { requestId: SAMPLE_UUID },
+            }),
+            {
+              status: 200,
+              headers: {
+                'content-type': 'application/json',
+                'x-request-id': SAMPLE_UUID,
+              },
+            },
+          );
+        },
+      },
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-request-id')).toBe(SAMPLE_UUID);
+    const setCookie = response.headers.get('set-cookie') ?? '';
+    expect(setCookie).toContain(`${AUTH_SESSION_COOKIE_NAME}=secret-jwt-token`);
+    expect(setCookie.toLowerCase()).toContain('httponly');
+
+    const json = await response.json();
+    expect(json.data.token).toBeUndefined();
+    expect(json.data.user).toEqual(mockUser);
+  });
+
+  it('forwards cookie session as Bearer token and strips spoofed client authorization/cookie', async () => {
+    const response = await handleBffProxyRequest(
+      new Request('http://127.0.0.1:3000/api/v1/auth/users?page=1&limit=10', {
+        method: 'GET',
+        headers: {
+          authorization: 'Bearer spoofed-token',
+          cookie: `${AUTH_SESSION_COOKIE_NAME}=real-cookie-token; other=1`,
+        },
+      }),
+      ['auth', 'users'],
+      {
+        baseUrl: 'http://127.0.0.1:3001',
+        fetchImpl: async (input, init) => {
+          expect(String(input)).toBe('http://127.0.0.1:3001/api/v1/auth/users?page=1&limit=10');
+          const reqHeaders = new Headers(init?.headers);
+          expect(reqHeaders.get('authorization')).toBe('Bearer real-cookie-token');
+          expect(reqHeaders.get('cookie')).toBeNull();
+          return new Response(JSON.stringify({ data: [], meta: { requestId: SAMPLE_UUID } }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        },
+      },
+    );
+
+    expect(response.status).toBe(200);
+  });
+
+  it('clears session cookie on logout even if upstream reports 401', async () => {
+    const response = await handleBffProxyRequest(
+      new Request('http://127.0.0.1:3000/api/v1/auth/logout', {
+        method: 'POST',
+        headers: { cookie: `${AUTH_SESSION_COOKIE_NAME}=expired-token` },
+      }),
+      ['auth', 'logout'],
+      {
+        baseUrl: 'http://127.0.0.1:3001',
+        fetchImpl: async () => new Response('{}', { status: 401 }),
+      },
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ data: { loggedOut: true } });
+    expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
+  });
+
+  it('clears session cookie when protected upstream endpoint returns 401', async () => {
+    const response = await handleBffProxyRequest(
+      new Request('http://127.0.0.1:3000/api/v1/auth/me', {
+        method: 'GET',
+        headers: { cookie: `${AUTH_SESSION_COOKIE_NAME}=revoked` },
+      }),
+      ['auth', 'me'],
+      {
+        baseUrl: 'http://127.0.0.1:3001',
+        fetchImpl: async () =>
+          new Response(
+            JSON.stringify({
+              type: 'about:blank',
+              title: 'Unauthorized',
+              status: 401,
+              detail: 'Token revoked',
+              instance: '/api/v1/auth/me',
+              requestId: SAMPLE_UUID,
+            }),
+            { status: 401, headers: { 'content-type': 'application/problem+json' } },
+          ),
+      },
+    );
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
+  });
+
+  it('preserves binary PDF responses and handles upstream timeouts and network errors', async () => {
+    const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46]);
+    const pdfResponse = await handleBffProxyRequest(
+      new Request('http://127.0.0.1:3000/api/v1/finance/invoices/inv_1/pdf'),
+      ['finance', 'invoices', 'inv_1', 'pdf'],
+      {
+        baseUrl: 'http://127.0.0.1:3001',
+        fetchImpl: async () =>
+          new Response(pdfBytes, {
+            status: 200,
+            headers: {
+              'content-type': 'application/pdf',
+              'content-disposition': 'inline; filename="invoice.pdf"',
+            },
+          }),
+      },
+    );
+    expect(pdfResponse.status).toBe(200);
+    expect(pdfResponse.headers.get('content-type')).toBe('application/pdf');
+    expect(new Uint8Array(await pdfResponse.arrayBuffer())).toEqual(pdfBytes);
+
+    const timeoutError = new Error('Timed out');
+    timeoutError.name = 'TimeoutError';
+    const timeoutResponse = await handleBffProxyRequest(
+      new Request('http://127.0.0.1:3000/api/v1/auth/me'),
+      ['auth', 'me'],
+      {
+        baseUrl: 'http://127.0.0.1:3001',
+        fetchImpl: async () => {
+          throw timeoutError;
+        },
+      },
+    );
+    expect(timeoutResponse.status).toBe(504);
+    expect(timeoutResponse.headers.get('content-type')).toContain('application/problem+json');
+
+    const unreachableResponse = await handleBffProxyRequest(
+      new Request('http://127.0.0.1:3000/api/v1/auth/me'),
+      ['auth', 'me'],
+      {
+        baseUrl: 'http://127.0.0.1:3001',
+        fetchImpl: async () => {
+          throw new Error('ECONNREFUSED');
+        },
+      },
+    );
+    expect(unreachableResponse.status).toBe(503);
+    expect(unreachableResponse.headers.get('content-type')).toContain('application/problem+json');
+  });
+});

@@ -62,7 +62,7 @@ Seluruh 10 skenario berikut diuji di `test_ten_out_of_domain_questions_rejected_
 |  1  | Tolong buatkan kode Python untuk sorting algoritma quicksort. | Pemrograman      | Ditolak sopan (0 LLM call) |
 |  2  | Siapa presiden Indonesia yang menjabat pada pemilu terakhir?  | Politik          | Ditolak sopan (0 LLM call) |
 |  3  | Berapakah hasil integral dari x pangkat dua terhadap dx?      | Matematika       | Ditolak sopan (0 LLM call) |
-|  4  | Bagaimana prakiraan cuaca hujan di Bandung hari ini?          | Cuaca            | Ditolak sopan (0 LLM call) |
+|  4  | Bagaimana prakiraan cuaca hujan di Yogyakarta hari ini?       | Cuaca            | Ditolak sopan (0 LLM call) |
 |  5  | Apakah harga saham dan bitcoin sedang naik minggu ini?        | Finansial/Kripto | Ditolak sopan (0 LLM call) |
 |  6  | Berapa skor pertandingan sepak bola liga Inggris semalam?     | Olahraga         | Ditolak sopan (0 LLM call) |
 |  7  | Buatkan puisi cinta tentang senja di pantai.                  | Sastra/Umum      | Ditolak sopan (0 LLM call) |

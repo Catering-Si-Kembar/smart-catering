@@ -3,14 +3,14 @@
 import { useState } from 'react';
 import { Bell, CheckCheck } from 'lucide-react';
 import { MOCK_NOTIFICATIONS, type MockNotification } from '@/lib/mock-data';
-import { useAppRole } from '@/components/shell/role-context';
+import { useSession } from '@/components/shell/session-context';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { StatusBanner } from '@/components/ui/status-banner';
 
 export default function NotificationsPage() {
-  const { role } = useAppRole();
+  const { role } = useSession();
   const [items, setItems] = useState<readonly MockNotification[]>(MOCK_NOTIFICATIONS);
 
   const visibleItems = items.filter((item) => role === 'ADMIN' || !item.adminOnly);

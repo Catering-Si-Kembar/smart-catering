@@ -50,3 +50,6 @@ data/raw/*
 
 # Checkpoint Jupyter notebook
 .ipynb_checkpoints/
+
+# Direktori penyimpanan lokal ChromaDB native (tanpa Docker)
+.chroma_local/

@@ -44,6 +44,11 @@ export function generateOpenApiDocument(): OpenAPIObject {
         name: 'Documentation',
         description: 'Environment-gated OpenAPI 3.1.0 specification and Scalar API Reference.',
       },
+      {
+        name: 'Integrations',
+        description:
+          'Internal prototype WhatsApp (WAHA) webhook & session status endpoints (AI-07).',
+      },
     ],
     paths: {
       '/health': {
@@ -838,6 +843,107 @@ export function generateOpenApiDocument(): OpenAPIObject {
           },
         },
       },
+      '/api/v1/integrations/whatsapp/webhook': {
+        post: {
+          operationId: 'receiveWhatsappWahaWebhook',
+          summary: 'Receive inbound WhatsApp message webhook from WAHA',
+          description:
+            'Authenticates WAHA webhook requests via X-WAHA-Token, enforces strict staff whitelist & RBAC role mapping, deduplicates by payload.id, forwards relevant messages to Agentic RAG (/api/v1/rag/chat), logs ChatLog (channel=WHATSAPP), and replies via WAHA with graceful fallback.',
+          tags: ['Integrations'],
+          security: [{ WahaTokenAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['event', 'payload'],
+                  properties: {
+                    event: { type: 'string', example: 'message' },
+                    session: { type: 'string', example: 'default' },
+                    payload: {
+                      type: 'object',
+                      required: ['id', 'from'],
+                      properties: {
+                        id: { type: 'string', example: 'true_6281200000001@c.us_ABC123' },
+                        from: { type: 'string', example: '6281200000001@c.us' },
+                        body: { type: 'string', example: 'Berapa minimal DP pesanan nasi box?' },
+                        fromMe: { type: 'boolean', example: false },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description:
+                'Webhook accepted and processed (replied, deduplicated, ignored, or rejected for non-whitelisted sender).',
+              headers: {
+                'X-Request-Id': {
+                  $ref: '#/components/headers/XRequestId',
+                },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['data', 'meta'],
+                    properties: {
+                      data: { type: 'object' },
+                      meta: { $ref: '#/components/schemas/ApiMeta' },
+                    },
+                  },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+            '503': { $ref: '#/components/responses/ServiceUnavailableProblem' },
+          },
+        },
+      },
+      '/api/v1/integrations/whatsapp/status': {
+        get: {
+          operationId: 'getWhatsappWahaStatus',
+          summary: 'Inspect WAHA session health, whitelist count, and fallback mode (ADMIN only)',
+          description:
+            'Checks live WAHA session status, configured staff whitelist size, and fallback posture. Returns 503 Service Unavailable (RFC 9457) when WAHA container or session is disconnected.',
+          tags: ['Integrations'],
+          security: [{ InternalTokenAuth: [] }],
+          responses: {
+            '200': {
+              description: 'WAHA session is connected (WORKING).',
+              headers: {
+                'X-Request-Id': {
+                  $ref: '#/components/headers/XRequestId',
+                },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['data', 'meta'],
+                    properties: {
+                      data: { type: 'object' },
+                      meta: { $ref: '#/components/schemas/ApiMeta' },
+                    },
+                  },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+            '503': { $ref: '#/components/responses/ServiceUnavailableProblem' },
+          },
+        },
+      },
       '/api/openapi': {
         get: {
           operationId: 'getOpenApiSpecification',
@@ -939,6 +1045,13 @@ export function generateOpenApiDocument(): OpenAPIObject {
           scheme: 'basic',
           description:
             'HTTP Basic authentication protecting /docs and /api/openapi when DOCS_ENABLED=true in production (NODE_ENV=production). Requires TLS termination at the reverse proxy. Public liveness GET /health does not require authentication.',
+        },
+        WahaTokenAuth: {
+          type: 'apiKey',
+          in: 'header',
+          name: 'X-WAHA-Token',
+          description:
+            'Shared secret header verifying inbound webhook calls from the internal WAHA container.',
         },
       },
       headers: {
@@ -1917,16 +2030,20 @@ export function generateOpenApiDocument(): OpenAPIObject {
         ServiceUnavailableProblem: {
           description: '503 Service Unavailable (RFC 9457 Problem Details)',
           headers: {
-            'X-Request-Id': { $ref: '#/components/headers/XRequestId' },
+            'X-Request-Id': {
+              $ref: '#/components/headers/XRequestId',
+            },
           },
           content: {
             'application/problem+json': {
-              schema: { $ref: '#/components/schemas/ProblemDetails' },
+              schema: {
+                $ref: '#/components/schemas/ProblemDetails',
+              },
               example: {
                 type: 'about:blank',
                 title: 'Service Unavailable',
                 status: 503,
-                detail: 'AI service is currently unreachable.',
+                detail: 'Upstream service or integration is currently unavailable.',
                 instance: '/api/v1/chat/messages',
                 requestId: EXAMPLE_REQUEST_ID,
               },

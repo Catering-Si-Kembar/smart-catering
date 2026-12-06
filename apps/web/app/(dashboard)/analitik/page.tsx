@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { BarChart3, Download, TrendingUp, UtensilsCrossed } from 'lucide-react';
 import { formatRupiah } from '@/lib/mock-data';
-import { useAppRole } from '@/components/shell/role-context';
+import { useSession } from '@/components/shell/session-context';
 import { RestrictedNotice } from '@/components/shell/restricted-notice';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -41,7 +41,7 @@ const PERIOD_DATA: Record<
 };
 
 export default function AnalyticsPage() {
-  const { role } = useAppRole();
+  const { role } = useSession();
   const [period, setPeriod] = useState<PeriodKey>('7d');
   const [downloadNotice, setDownloadNotice] = useState(false);
 
