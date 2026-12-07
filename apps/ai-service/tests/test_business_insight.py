@@ -847,3 +847,50 @@ def test_ten_report_evaluation_achieves_100_percent_numeric_accuracy_live_and_fa
     assert fallback_summary.numeric_match_rate == 1.0
     assert fallback_summary.fallback_count == 10
     assert all(row.model_used == DETERMINISTIC_FALLBACK_MODEL for row in fallback_summary.results)
+
+
+def test_modal_vllm_client_sends_user_agent_and_resolves_openai_v1_endpoint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, Any] = {}
+
+    async def _fake_post_json(
+        *,
+        url: str,
+        headers: Any,
+        json_body: dict[str, Any],
+        timeout_seconds: float,
+    ) -> tuple[int, dict[str, str], dict[str, Any]]:
+        captured["url"] = url
+        captured["headers"] = dict(headers)
+        captured["json_body"] = json_body
+        captured["timeout_seconds"] = timeout_seconds
+        return (
+            200,
+            {},
+            {
+                "model": "qwen/qwen3.8-27b",
+                "choices": [{"message": {"content": '{"executive_summary":"ok"}'}}],
+                "usage": {"total_tokens": 42},
+            },
+        )
+
+    monkeypatch.setattr("app.insight.modal_client._post_json", _fake_post_json)
+    client = ModalVLLMClient(
+        base_url="https://api.groq.com/openai/v1/",
+        api_key="test-token-openai-compat",
+        default_model="qwen/qwen3.8-27b",
+    )
+    result = asyncio.run(
+        client.generate_insight_json(
+            messages=[{"role": "user", "content": "test"}],
+            model="",
+            timeout_seconds=18.0,
+        )
+    )
+
+    assert captured["url"] == "https://api.groq.com/openai/v1/chat/completions"
+    assert captured["headers"]["User-Agent"] == "smart-catering-ai-service/1.0"
+    assert captured["headers"]["Authorization"] == "Bearer test-token-openai-compat"
+    assert result.model_used == "qwen/qwen3.8-27b"
+    assert result.tokens_used == 42
