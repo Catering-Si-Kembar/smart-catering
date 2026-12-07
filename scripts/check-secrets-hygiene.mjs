@@ -90,6 +90,11 @@ const SECRET_CONTENT_RULES = Object.freeze([
     pattern: /\b(?:ak|as)-[A-Za-z0-9]{20,}\b/,
     message: 'Modal API token credential pattern detected.',
   },
+  {
+    id: 'groq-api-key',
+    pattern: /\bgsk_[A-Za-z0-9]{20,}\b/,
+    message: 'Groq API key credential pattern detected.',
+  },
 ]);
 
 const TEXT_SCAN_SKIP_EXTENSIONS = new Set([

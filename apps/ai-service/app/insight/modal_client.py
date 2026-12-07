@@ -158,6 +158,7 @@ class ModalVLLMClient:
             "Authorization": f"Bearer {self._api_key}",
             "Content-Type": "application/json",
             "Accept": "application/json",
+            "User-Agent": "smart-catering-ai-service/1.0",
         }
         payload: dict[str, Any] = {
             "model": resolved_model,

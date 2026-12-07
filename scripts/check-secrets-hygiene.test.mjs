@@ -70,21 +70,24 @@ describe('secrets hygiene guard (OPS-01)', () => {
     const fakeGoogle = `AIza${'0123456789abcdefABCDEF_-0123456789a'}`;
     const fakeKeyHeader = ['-----BEGIN', 'RSA PRIVATE KEY-----'].join(' ');
     const fakeOpenAi = `sk-proj-${'abcdefghijklmnopqrstuvwxyz123456'}`;
+    const fakeGroq = `gsk_${'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdef'}`;
     const sample = [
       'const safe = "hello";',
       `const a = "${fakeGithub}";`,
       `const b = "${fakeGoogle}";`,
       fakeKeyHeader,
       `const c = "${fakeOpenAi}";`,
+      `const d = "${fakeGroq}";`,
     ].join('\n');
 
     const findings = scanTextForSecrets('src/example.ts', sample);
-    expect(findings).toHaveLength(4);
-    expect(findings.map((item) => item.line)).toEqual([2, 3, 4, 5]);
+    expect(findings).toHaveLength(5);
+    expect(findings.map((item) => item.line)).toEqual([2, 3, 4, 5, 6]);
     const serialized = JSON.stringify(findings);
     expect(serialized).not.toContain(fakeGithub);
     expect(serialized).not.toContain(fakeGoogle);
     expect(serialized).not.toContain(fakeOpenAi);
+    expect(serialized).not.toContain(fakeGroq);
   });
 
   test('runs end-to-end check on temporary clean and dirty repositories', () => {
