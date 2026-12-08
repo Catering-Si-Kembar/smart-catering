@@ -23,6 +23,7 @@ export function createApiApp(
   const app = express();
 
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
 
   app.use((req, res, next) => {
     const context = resolveRequestContext(req);

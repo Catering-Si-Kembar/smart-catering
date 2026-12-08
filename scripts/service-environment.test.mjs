@@ -44,6 +44,8 @@ const backendValues = Object.freeze({
   MODAL_SLM_MODEL: 'qwen-2.5-7b',
   MODAL_SLM_FALLBACK_MODEL: 'qwen-2.5-3b-awq',
   MODAL_TIMEOUT_SECONDS: '18',
+  MODAL_MAX_TOKENS: '1024',
+  MODAL_DISABLE_THINKING: 'true',
   SMTP_HOST: 'smtp.example.com',
   SMTP_PORT: '587',
   SMTP_USER: 'user@example.com',
@@ -133,6 +135,8 @@ describe('service environment ownership', () => {
       'MODAL_SLM_MODEL',
       'MODAL_SLM_FALLBACK_MODEL',
       'MODAL_TIMEOUT_SECONDS',
+      'MODAL_MAX_TOKENS',
+      'MODAL_DISABLE_THINKING',
       'UNKNOWN_SECRET',
       'UNRELATED_SECRET',
       'UV_CACHE_DIR',
@@ -173,6 +177,8 @@ describe('service environment ownership', () => {
       'MODAL_SLM_MODEL',
       'MODAL_SLM_FALLBACK_MODEL',
       'MODAL_TIMEOUT_SECONDS',
+      'MODAL_MAX_TOKENS',
+      'MODAL_DISABLE_THINKING',
       'UNKNOWN_SECRET',
       'UNRELATED_SECRET',
       'UV_CACHE_DIR',
@@ -204,6 +210,8 @@ describe('service environment ownership', () => {
     expect(environment.MODAL_SLM_MODEL).toBe('qwen-2.5-7b');
     expect(environment.MODAL_SLM_FALLBACK_MODEL).toBe('qwen-2.5-3b-awq');
     expect(environment.MODAL_TIMEOUT_SECONDS).toBe('18');
+    expect(environment.MODAL_MAX_TOKENS).toBe('1024');
+    expect(environment.MODAL_DISABLE_THINKING).toBe('true');
     for (const key of [
       'DATABASE_URL',
       'WAHA_API_KEY',

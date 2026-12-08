@@ -1,5 +1,6 @@
 import type { Server } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createApiApp } from './app.js';
 import { shutdown, startServer } from './index.js';
 
 let activeServer: Server | undefined;
@@ -56,5 +57,10 @@ describe('startServer listener and shutdown', () => {
     activeServer = startServer();
     activeServer.emit('error', new Error('test-error'));
     expect(consoleError).toHaveBeenCalled();
+  });
+
+  it('enables single-hop trust proxy for Cloudflare Tunnel and Caddy', () => {
+    const app = createApiApp({ NODE_ENV: 'test' });
+    expect(app.get('trust proxy')).toBe(1);
   });
 });
