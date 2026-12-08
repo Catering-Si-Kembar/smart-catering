@@ -151,6 +151,9 @@ describe('/api/openapi route', () => {
     expect(schema.paths['/api/v1/chat/messages']).toBeDefined();
     expect(schema.paths['/api/v1/chat/sessions']).toBeDefined();
     expect(schema.paths['/api/v1/chat/sessions/{sessionId}/messages']).toBeDefined();
+    expect(schema.paths['/api/v1/reminders']).toBeDefined();
+    expect(schema.paths['/api/v1/reminders/{id}/read']).toBeDefined();
+    expect(schema.paths['/api/v1/reminders/process-due']).toBeDefined();
     expect(schema.paths['/api/v1/internal/agent-tools/orders']).toBeDefined();
     expect(schema.paths['/api/v1/internal/agent-tools/schedule']).toBeDefined();
     expect(schema.paths['/api/v1/internal/agent-tools/invoices']).toBeDefined();
