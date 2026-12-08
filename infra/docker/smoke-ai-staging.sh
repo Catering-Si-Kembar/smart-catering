@@ -126,7 +126,7 @@ print(
 print("[3/5] Testing ML classifiers (Relevance AI-02 & Sentiment AI-03)...")
 status, rel_body = http_json(
     "POST",
-    f"{BASE_URL}/api/v1/ml/relevance/predict",
+    f"{BASE_URL}/api/v1/ml/predict-relevance",
     payload={"text": "Berapa harga nasi box ayam lengkuas untuk 100 porsi di Jogja?"},
     headers=internal_headers(),
     timeout=10.0,
@@ -137,7 +137,7 @@ if status != 200 or not rel_body.get("data", {}).get("is_relevant"):
 
 status, sent_body = http_json(
     "POST",
-    f"{BASE_URL}/api/v1/ml/sentiment/predict",
+    f"{BASE_URL}/api/v1/ml/predict-sentiment",
     payload={"text": "Makanannya enak sekali, pengiriman tepat waktu dan rapi."},
     headers=internal_headers(),
     timeout=10.0,
