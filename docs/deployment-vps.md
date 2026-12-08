@@ -135,6 +135,30 @@ Uvicorn di `ai-service` menjalankan `--no-access-log`, dan `Caddyfile` memakai `
 - **Backup PostgreSQL:** `docker compose --env-file .env -f infra/docker/compose.vps.yaml exec -T postgres pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB" > backup_$(date +%F).sql` (simpan di luar repo Git).
 - **Deploy / Rollback:** Checkout commit yang ditinjau, jalankan `docker compose --env-file .env -f infra/docker/compose.vps.yaml --profile proxy up -d --build`, lalu jalankan `bash infra/docker/verify-vps.sh`. Jangan menghapus volume saat rollback.
 
+## Topologi Staging Alternatif: Proxmox CT + Cloudflare Tunnel + Jetson `llama.cpp` (`OPS-06`)
+
+Untuk lingkungan staging di **Proxmox LXC (mis. CT 103)** yang terekspos melalui **Cloudflare Tunnel (`cloudflared` systemd service)** dan terhubung via Direct LAN ke server inferensi **NVIDIA Jetson AGX Orin (`llama.cpp`, Qwen3.5 9B MTP)** untuk Business Insight (`AI-06`), konfigurasi Compose yang sama tetap dipakai tanpa membuka port publik:
+
+1. **Prasyarat LXC & Jaringan:**
+   - Aktifkan `nesting=1` pada container Proxmox CT untuk Docker Engine.
+   - Pastikan subnet bridge Docker tidak bentrok dengan subnet LAN host CT maupun Jetson.
+2. **Jalankan Compose tanpa `--profile proxy` (Caddy tidak diperlukan saat memakai Cloudflare Tunnel):**
+   ```sh
+   docker compose --env-file .env -f infra/docker/compose.vps.yaml up -d --build
+   # Tambahkan `--profile waha` bila ingin mengaktifkan WAHA opsional
+   ```
+   Arahkan ingress `cloudflared` systemd service di host CT langsung ke `http://127.0.0.1:3001` (Express API sudah mengaktifkan `trust proxy`).
+3. **Konfigurasi AI pada `.env` CT 103:**
+   - **RAG (`AI-05`) & Embedding (`AI-04`):** isi `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `EMBEDDING_MODEL` (mis. `gemini-embedding-001` lewat endpoint OpenAI-compatible; `EMBEDDING_BASE_URL`/`EMBEDDING_API_KEY` otomatis mewarisi `LLM_*` bila dikosongkan), dan `CHROMA_MAX_DISTANCE=0.55`.
+   - **Business Insight (`AI-06`) ke Jetson `llama.cpp`:** isi `MODAL_SLM_BASE_URL=http://<ip-jetson>:8081/v1`, `MODAL_SLM_MODEL=<id-model-dari-/v1/models>`, `MODAL_API_KEY=<secret-lan>` (disarankan memakai `--api-key` di `llama-server`), `MODAL_MAX_TOKENS=1024`, `MODAL_DISABLE_THINKING=true`, dan `MODAL_TIMEOUT_SECONDS=30`.
+4. **Migrasi DB, Seed & Verifikasi End-to-End Fitur AI:**
+   - Jalankan `prisma migrate deploy` dan `npm run db:seed` terhadap PostgreSQL staging.
+   - Jalankan smoke test AI end-to-end (cek koneksi LAN Jetson, ChromaDB ingest/query, Relevance, Sentiment, RAG, dan Business Insight dengan verifikasi `is_fallback=false`):
+     ```sh
+     bash infra/docker/smoke-ai-staging.sh
+     ```
+   - Set `API_BASE_URL=https://<domain-cloudflare-tunnel>` di Vercel Staging dan verifikasi login serta `POST /api/v1/chat/messages`.
+
 ## Keputusan Terbuka yang Membutuhkan Konfirmasi (Tim / PIC)
 
 1. **`[Perlu Konfirmasi Tim]` Penyedia VPS & Domain Resmi:** Menentukan penyedia VPS (min. 2 vCPU, 4 GB RAM, 40 GB SSD) dan subdomain `API_DOMAIN` (mis. `api.<domain>`) untuk mengaktifkan sertifikat HTTPS Let's Encrypt otomatis.

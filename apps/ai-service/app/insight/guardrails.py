@@ -12,6 +12,10 @@ from app.insight.ports import InsightValidationError
 from app.insight.schemas import DerivedKPIFacts, NumericValidationResult, SLMInsightPayload
 
 _OPERATIONAL_SHORTHAND_RE: Final[re.Pattern[str]] = re.compile(r"\bH[-+]\d+\b", re.IGNORECASE)
+_THINK_BLOCK_RE: Final[re.Pattern[str]] = re.compile(
+    r"<think\b[^>]*>.*?</think>",
+    re.DOTALL | re.IGNORECASE,
+)
 _CODE_FENCE_RE: Final[re.Pattern[str]] = re.compile(
     r"^\s*```(?:json)?\s*(?P<body>.*?)\s*```\s*$",
     re.DOTALL | re.IGNORECASE,
@@ -29,6 +33,8 @@ _LEAKAGE_MARKERS: Final[tuple[str, ...]] = (
     "</verified_kpi_data>",
     "<derived_kpi_table>",
     "</derived_kpi_table>",
+    "<think>",
+    "</think>",
     "modal_api_key",
     "x-internal-token",
     "bearer ",
@@ -36,8 +42,8 @@ _LEAKAGE_MARKERS: Final[tuple[str, ...]] = (
 
 
 def parse_slm_insight_payload(raw_content: str) -> SLMInsightPayload:
-    """Parse and strictly validate JSON output from the Modal vLLM SLM."""
-    stripped = raw_content.strip()
+    """Parse and strictly validate JSON output from the Modal vLLM / llama.cpp SLM."""
+    stripped = _THINK_BLOCK_RE.sub("", raw_content).strip()
     if not stripped:
         raise InsightValidationError("SLM returned empty content.")
 
