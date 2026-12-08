@@ -226,9 +226,20 @@ uv run --no-sync python -m app.insight.evaluation
 | OOM saat menjalankan model 7B di GPU `T4` (16 GB)        | Profil `primary` (7B FP16) dijalankan di GPU 16 GB.                                                                          | Gunakan GPU `L4` untuk profil `primary`, atau pindah ke `MODAL_SLM_PROFILE=fallback` (3B di `T4`) / `MODAL_SLM_PROFILE=fallback_awq` (7B AWQ di `T4`).                    |
 | `ValueError: MODAL_SCALEDOWN_WINDOW`                     | Mencoba mengisi timeout idle di luar rentang `15..300` detik.                                                                | Isi nilai antara `15` hingga `300` detik (default aman: `60`).                                                                                                            |
 
-### Template Pencatatan Hasil Uji Live (Diisi Saat Akun Modal Tim Aktif)
+### Catatan Status Pengujian Live & Mitigasi Blokir Payment Method Modal (7 Des 2026)
 
-| Tanggal Uji                     | Profil / GPU      | Model                      | Auth 401 Check | Cold Start Latency (ms) | Avg Warm Latency (ms) | Scale-to-Zero (60s) | Estimasi Biaya Sesi (USD) |
-| :------------------------------ | :---------------- | :------------------------- | :------------: | :---------------------: | :-------------------: | :-----------------: | :-----------------------: |
-| _TBD (menunggu akun Modal tim)_ | `primary` / `L4`  | `Qwen/Qwen2.5-7B-Instruct` |   `[ ] PASS`   |          _TBD_          |         _TBD_         |     `[ ] PASS`      |           _TBD_           |
-| _TBD (opsional cadangan)_       | `fallback` / `T4` | `Qwen/Qwen2.5-3B-Instruct` |   `[ ] PASS`   |          _TBD_          |         _TBD_         |     `[ ] PASS`      |           _TBD_           |
+Pada pengujian deployment live menggunakan profil CLI `modal` tim (`smart-catering-modal-secret` dan volume `smart-catering-hf-cache` / `smart-catering-vllm-cache` telah dibuat), kedua profil GPU (`primary` `L4` maupun `fallback` `T4`) ditolak oleh API Modal dengan galat:
+
+- `InvalidError('Please add a payment method to use L4 GPU functions.')`
+- `InvalidError('Please add a payment method to use T4 GPU functions.')`
+
+Karena metode pembayaran kartu internasional Stripe belum dapat diverifikasi pada akun tim, mitigasi berikut diterapkan sesuai Project Plan §5 tanpa mengubah kontrak kode `apps/ai-service`:
+
+1. **Artefak `infra/modal/` tetap siap-deploy:** seluruh skrip `serve_vllm.py`, `auth_proxy.py`, `config.py`, `smoke_test.py`, serta unit/integration test offline lulus 100% di CI (`pytest`, `ruff`, `mypy --strict`). Begitu akun Modal dengan payment method aktif tersedia, endpoint tinggal di-deploy dan URL diganti di `.env`.
+2. **Verifikasi Mandiri GPU T4 (Kaggle Free Tier) & Endpoint Live Open-Source (Groq Free Tier):** evaluasi live 10 laporan `AI-06` telah dijalankan pada **Groq OpenAI-compatible API (`qwen/qwen3.8-27b`)** dengan hasil **`10/10` (100%)** akurasi angka (`9/10` live SLM + `1/10` guardrail catch, avg `1740.6 ms`) serta pada **Kaggle Tesla T4 (`Qwen/Qwen2.5-3B-Instruct`)** (`10/10` akurasi angka, `5/10` live SLM, avg `18559.8 ms`). Rincian tabel lengkap tersedia di [`apps/ai-service/app/insight/README.md`](../../apps/ai-service/app/insight/README.md).
+
+| Tanggal Uji | Profil / Platform                          | Model                      |  Auth / Guardrail  | Cold Start / Min (ms) | Avg Latency (ms) | Scale-to-Zero / Fallback           | Estimasi Biaya (USD) |
+| :---------- | :----------------------------------------- | :------------------------- | :----------------: | :-------------------: | :--------------: | :--------------------------------- | :------------------: |
+| 2026-12-05  | Modal `primary` (`L4`) & `fallback` (`T4`) | `Qwen/Qwen2.5-7B` / `3B`   | `BLOCKED` (Stripe) |           —           |        —         | Menunggu verifikasi payment card   |        $0.00         |
+| 2026-12-01  | Kaggle Free Tier (`Tesla T4`, FP16)        | `Qwen/Qwen2.5-3B-Instruct` |  `10/10` numeric   |        `15442`        |    `18559.8`     | `5/10` live SLM + `5/10` fallback  |        $0.00         |
+| 2026-12-07  | Groq Free Tier (OpenAI-compatible)         | `qwen/qwen3.8-27b`         |  `10/10` numeric   |        `1335`         |     `1740.6`     | `9/10` live SLM + `1/10` guardrail |        $0.00         |

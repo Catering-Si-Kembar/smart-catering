@@ -33,6 +33,8 @@ ALLOWED_SETTING_KEYS: Final[frozenset[str]] = frozenset(
         "MODAL_SLM_MODEL",
         "MODAL_SLM_FALLBACK_MODEL",
         "MODAL_TIMEOUT_SECONDS",
+        "MODAL_MAX_TOKENS",
+        "MODAL_DISABLE_THINKING",
     }
 )
 
@@ -62,6 +64,8 @@ class AppSettings:
     modal_slm_model: str = ""
     modal_slm_fallback_model: str = ""
     modal_timeout_seconds: float = 18.0
+    modal_max_tokens: int = 1024
+    modal_disable_thinking: bool = False
 
     def __repr__(self) -> str:
         return (
@@ -85,7 +89,9 @@ class AppSettings:
             "modal_api_key='[REDACTED]', "
             f"modal_slm_model={self.modal_slm_model!r}, "
             f"modal_slm_fallback_model={self.modal_slm_fallback_model!r}, "
-            f"modal_timeout_seconds={self.modal_timeout_seconds!r})"
+            f"modal_timeout_seconds={self.modal_timeout_seconds!r}, "
+            f"modal_max_tokens={self.modal_max_tokens!r}, "
+            f"modal_disable_thinking={self.modal_disable_thinking!r})"
         )
 
     def __str__(self) -> str:
@@ -193,10 +199,23 @@ def load_settings(
     if raw_modal_timeout:
         try:
             parsed_modal_timeout = float(raw_modal_timeout)
-            if 1.0 <= parsed_modal_timeout <= 60.0:
+            if 1.0 <= parsed_modal_timeout <= 120.0:
                 modal_timeout_seconds = parsed_modal_timeout
         except ValueError:
             modal_timeout_seconds = 18.0
+
+    raw_modal_max_tokens = (merged.get("MODAL_MAX_TOKENS") or "").strip()
+    modal_max_tokens = 1024
+    if raw_modal_max_tokens:
+        try:
+            parsed_max_tokens = int(raw_modal_max_tokens)
+            if 256 <= parsed_max_tokens <= 4096:
+                modal_max_tokens = parsed_max_tokens
+        except ValueError:
+            modal_max_tokens = 1024
+
+    raw_disable_thinking = (merged.get("MODAL_DISABLE_THINKING") or "").strip().lower()
+    modal_disable_thinking = raw_disable_thinking in {"true", "1", "yes"}
 
     return AppSettings(
         app_env=app_env,
@@ -220,4 +239,6 @@ def load_settings(
         modal_slm_model=modal_slm_model,
         modal_slm_fallback_model=modal_slm_fallback_model,
         modal_timeout_seconds=modal_timeout_seconds,
+        modal_max_tokens=modal_max_tokens,
+        modal_disable_thinking=modal_disable_thinking,
     )

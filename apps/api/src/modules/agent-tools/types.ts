@@ -1,0 +1,176 @@
+import type { UserRole } from '../auth/types.js';
+
+export type OrderStatusValue =
+  'DRAFT' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
+
+export type PaymentStatusValue = 'UNPAID' | 'PARTIALLY_PAID' | 'PAID';
+export type PaymentTypeValue = 'DOWN_PAYMENT' | 'FINAL_PAYMENT';
+
+export const ORDER_STATUS_VALUES: readonly OrderStatusValue[] = Object.freeze([
+  'DRAFT',
+  'CONFIRMED',
+  'IN_PREPARATION',
+  'READY',
+  'DELIVERED',
+  'CANCELLED',
+]);
+
+export const PAYMENT_STATUS_VALUES: readonly PaymentStatusValue[] = Object.freeze([
+  'UNPAID',
+  'PARTIALLY_PAID',
+  'PAID',
+]);
+
+export type AgentActorContext = Readonly<{
+  role: UserRole;
+  actorId: string | null;
+}>;
+
+export type OrderItemRecord = Readonly<{
+  menuName: string;
+  unitPrice: number;
+  portion: number;
+  subtotal: number;
+  notes: string | null;
+}>;
+
+export type OrderToolRecord = Readonly<{
+  id: string;
+  orderNumber: string;
+  customerName: string;
+  eventDate: Date;
+  eventTime: string;
+  deliveryAddress: string;
+  notes: string | null;
+  status: OrderStatusValue;
+  totalAmount: number;
+  isSynthetic: boolean;
+  items: readonly OrderItemRecord[];
+}>;
+
+export type PaymentToolRecord = Readonly<{
+  id: string;
+  paymentType: PaymentTypeValue;
+  amount: number;
+  method: string;
+  paidAt: Date;
+  notes: string | null;
+}>;
+
+export type InvoiceToolRecord = Readonly<{
+  id: string;
+  invoiceNumber: string;
+  orderId: string;
+  totalAmount: number;
+  minDpPercentage: number;
+  minDpAmount: number;
+  paidAmount: number;
+  paymentStatus: PaymentStatusValue;
+  issuedAt: Date;
+  dueDate: Date | null;
+  order: Readonly<{
+    orderNumber: string;
+    customerName: string;
+    eventDate: Date;
+    status: OrderStatusValue;
+    isSynthetic: boolean;
+  }>;
+  payments: readonly PaymentToolRecord[];
+}>;
+
+export type AgentOrderItemDto = Readonly<{
+  menuName: string;
+  portion: number;
+  notes: string | null;
+  unitPrice?: number;
+  subtotal?: number;
+}>;
+
+export type AgentOrderDto = Readonly<{
+  id: string;
+  orderNumber: string;
+  customerName: string;
+  eventDate: string;
+  eventTime: string;
+  deliveryAddress: string;
+  notes: string | null;
+  status: OrderStatusValue;
+  totalPortions: number;
+  totalAmount?: number;
+  isSynthetic: boolean;
+  items: readonly AgentOrderItemDto[];
+}>;
+
+export type AgentScheduleItemDto = Readonly<{
+  id: string;
+  orderNumber: string;
+  customerName: string;
+  eventDate: string;
+  eventTime: string;
+  deliveryAddress: string;
+  notes: string | null;
+  status: OrderStatusValue;
+  totalPortions: number;
+  isSynthetic: boolean;
+  items: readonly Readonly<{
+    menuName: string;
+    portion: number;
+    notes: string | null;
+  }>[];
+}>;
+
+export type AgentInvoicePaymentDto = Readonly<{
+  id: string;
+  paymentType: PaymentTypeValue;
+  amount: number;
+  method: string;
+  paidAt: string;
+  notes: string | null;
+}>;
+
+export type AgentInvoiceDto = Readonly<{
+  id: string;
+  invoiceNumber: string;
+  orderId: string;
+  orderNumber: string;
+  customerName: string;
+  eventDate: string;
+  orderStatus: OrderStatusValue;
+  totalAmount: number;
+  minDpPercentage: number;
+  minDpAmount: number;
+  paidAmount: number;
+  remainingAmount: number;
+  paymentStatus: PaymentStatusValue;
+  issuedAt: string;
+  dueDate: string | null;
+  isSynthetic: boolean;
+  payments: readonly AgentInvoicePaymentDto[];
+}>;
+
+export type QueryOrdersFilter = Readonly<{
+  q?: string | undefined;
+  startDate?: Date | undefined;
+  endDate?: Date | undefined;
+  status?: OrderStatusValue | undefined;
+  limit: number;
+}>;
+
+export type QueryScheduleFilter = Readonly<{
+  startDate?: Date | undefined;
+  endDate?: Date | undefined;
+  status?: OrderStatusValue | undefined;
+  limit: number;
+}>;
+
+export type QueryInvoicesFilter = Readonly<{
+  q?: string | undefined;
+  paymentStatus?: PaymentStatusValue | undefined;
+  limit: number;
+}>;
+
+export interface AgentToolsRepository {
+  findOrders(filter: QueryOrdersFilter): Promise<readonly OrderToolRecord[]>;
+  findSchedule(filter: QueryScheduleFilter): Promise<readonly OrderToolRecord[]>;
+  findInvoices(filter: QueryInvoicesFilter): Promise<readonly InvoiceToolRecord[]>;
+}

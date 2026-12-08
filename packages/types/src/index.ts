@@ -44,3 +44,4 @@ export type ProblemDetails = Readonly<{
 
 export * from './ai.js';
 export * from './auth.js';
+export * from './chat.js';

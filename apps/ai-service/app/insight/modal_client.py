@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import ipaddress
 import json
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Mapping, Sequence
 from typing import Any, Final
@@ -19,6 +21,23 @@ from app.insight.ports import (
 
 _COLD_START_THRESHOLD_MS: Final[int] = 4000
 _COLD_START_HEADERS: Final[tuple[str, ...]] = ("x-modal-cold-start", "x-cold-start")
+
+
+def _is_private_lan_url(base_url: str) -> bool:
+    """Return True when base_url targets localhost or a private/loopback/link-local LAN IP."""
+    parsed = urllib.parse.urlparse(base_url)
+    if parsed.scheme not in {"http", "https"}:
+        return False
+    host = (parsed.hostname or "").strip().lower()
+    if not host:
+        return False
+    if host == "localhost":
+        return True
+    try:
+        ip_obj = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return bool(ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local)
 
 
 def _extract_cold_start_flag(headers: Mapping[str, str], latency_ms: int) -> bool:
@@ -113,7 +132,7 @@ def _urllib_post_json_sync(
 
 
 class ModalVLLMClient:
-    """OpenAI-compatible vLLM client targeting self-hosted Modal Serverless GPU (OPS-04).
+    """OpenAI-compatible SLM client for Modal Serverless GPU (OPS-04) or LAN llama.cpp.
 
     Strictly isolated to AI Business Insight (AI-06); never used for chatbot RAG (AI-05).
     """
@@ -125,13 +144,15 @@ class ModalVLLMClient:
         api_key: str,
         default_model: str = "",
         max_retries: int = 1,
-        max_tokens: int = 700,
+        max_tokens: int = 1024,
+        disable_thinking: bool = False,
     ) -> None:
         self._base_url = base_url.strip().rstrip("/")
-        self._api_key = api_key
+        self._api_key = api_key.strip()
         self._default_model = default_model.strip()
         self._max_retries = max(0, max_retries)
         self._max_tokens = max_tokens
+        self._disable_thinking = disable_thinking
 
     def _resolve_endpoint(self) -> str:
         if self._base_url.endswith("/chat/completions"):
@@ -148,17 +169,20 @@ class ModalVLLMClient:
         timeout_seconds: float,
     ) -> ModalSLMCompletion:
         resolved_model = model.strip() or self._default_model
-        if not self._base_url or not self._api_key or not resolved_model:
+        requires_api_key = not _is_private_lan_url(self._base_url)
+        if not self._base_url or not resolved_model or (requires_api_key and not self._api_key):
             raise InsightConfigurationError(
                 "MODAL_SLM_BASE_URL, MODAL_API_KEY, and MODAL_SLM_MODEL must be configured."
             )
 
         endpoint = self._resolve_endpoint()
         headers = {
-            "Authorization": f"Bearer {self._api_key}",
             "Content-Type": "application/json",
             "Accept": "application/json",
+            "User-Agent": "smart-catering-ai-service/1.0",
         }
+        if self._api_key:
+            headers["Authorization"] = f"Bearer {self._api_key}"
         payload: dict[str, Any] = {
             "model": resolved_model,
             "messages": list(messages),
@@ -166,6 +190,8 @@ class ModalVLLMClient:
             "max_tokens": self._max_tokens,
             "response_format": {"type": "json_object"},
         }
+        if self._disable_thinking:
+            payload["chat_template_kwargs"] = {"enable_thinking": False}
 
         last_exc: Exception | None = None
         for attempt in range(self._max_retries + 1):

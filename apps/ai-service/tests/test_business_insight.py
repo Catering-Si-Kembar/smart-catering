@@ -847,3 +847,157 @@ def test_ten_report_evaluation_achieves_100_percent_numeric_accuracy_live_and_fa
     assert fallback_summary.numeric_match_rate == 1.0
     assert fallback_summary.fallback_count == 10
     assert all(row.model_used == DETERMINISTIC_FALLBACK_MODEL for row in fallback_summary.results)
+
+
+def test_modal_vllm_client_sends_user_agent_and_resolves_openai_v1_endpoint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, Any] = {}
+
+    async def _fake_post_json(
+        *,
+        url: str,
+        headers: Any,
+        json_body: dict[str, Any],
+        timeout_seconds: float,
+    ) -> tuple[int, dict[str, str], dict[str, Any]]:
+        captured["url"] = url
+        captured["headers"] = dict(headers)
+        captured["json_body"] = json_body
+        captured["timeout_seconds"] = timeout_seconds
+        return (
+            200,
+            {},
+            {
+                "model": "qwen/qwen3.8-27b",
+                "choices": [{"message": {"content": '{"executive_summary":"ok"}'}}],
+                "usage": {"total_tokens": 42},
+            },
+        )
+
+    monkeypatch.setattr("app.insight.modal_client._post_json", _fake_post_json)
+    client = ModalVLLMClient(
+        base_url="https://api.groq.com/openai/v1/",
+        api_key="test-token-openai-compat",
+        default_model="qwen/qwen3.8-27b",
+    )
+    result = asyncio.run(
+        client.generate_insight_json(
+            messages=[{"role": "user", "content": "test"}],
+            model="",
+            timeout_seconds=18.0,
+        )
+    )
+
+    assert captured["url"] == "https://api.groq.com/openai/v1/chat/completions"
+    assert captured["headers"]["User-Agent"] == "smart-catering-ai-service/1.0"
+    assert captured["headers"]["Authorization"] == "Bearer test-token-openai-compat"
+    assert result.model_used == "qwen/qwen3.8-27b"
+    assert result.tokens_used == 42
+
+
+def test_parse_slm_insight_strips_qwen_think_blocks_and_blocks_leaked_tags() -> None:
+    req = _sample_request()
+    facts = compute_derived_kpi_facts(req)
+    valid_json = _valid_slm_json_for(req)
+    wrapped = (
+        f"<think>\nHitung angka internal 999999 dulu sebelum menyusun JSON.\n</think>\n{valid_json}"
+    )
+
+    parsed = parse_slm_insight_payload(wrapped)
+    check = validate_insight_numbers(req, facts, parsed)
+    assert check.is_valid is True
+    assert check.unexpected_tokens == []
+
+    # Unclosed or leaked <think> tag inside narrative must be rejected
+    leaked = SLMInsightPayload(
+        executive_summary=(
+            "<think>draft</think> Sepanjang November 2026 tercatat 38 pesanan "
+            "dengan total omzet Rp24.500.000."
+        ),
+        key_highlights=["Terdapat 4 invoice belum lunas."],
+        operational_recommendations=["Lakukan penagihan H-1 untuk 4 invoice."],
+    )
+    leaked_check = validate_insight_numbers(req, facts, leaked)
+    assert leaked_check.is_valid is False
+    assert "<think>" in (leaked_check.reason or "")
+
+    with pytest.raises(InsightValidationError):
+        parse_slm_insight_payload("<think>only reasoning, no json</think>")
+
+
+def test_modal_vllm_client_supports_lan_llamacpp_without_api_key_and_disable_thinking(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, Any] = {}
+
+    async def _fake_post_json(
+        *,
+        url: str,
+        headers: Any,
+        json_body: dict[str, Any],
+        timeout_seconds: float,
+    ) -> tuple[int, dict[str, str], dict[str, Any]]:
+        captured["url"] = url
+        captured["headers"] = dict(headers)
+        captured["json_body"] = json_body
+        captured["timeout_seconds"] = timeout_seconds
+        return (
+            200,
+            {},
+            {
+                "model": "qwen3.5-9b-mtp",
+                "choices": [{"message": {"content": '{"executive_summary":"ok"}'}}],
+                "usage": {"total_tokens": 64},
+            },
+        )
+
+    monkeypatch.setattr("app.insight.modal_client._post_json", _fake_post_json)
+    settings = load_settings(
+        env={
+            "MODAL_SLM_BASE_URL": "http://192.168.128.131:8081/v1",
+            "MODAL_API_KEY": "",
+            "MODAL_SLM_MODEL": "qwen3.5-9b-mtp",
+            "MODAL_MAX_TOKENS": "1536",
+            "MODAL_DISABLE_THINKING": "true",
+            "MODAL_TIMEOUT_SECONDS": "30",
+        }
+    )
+    assert settings.modal_max_tokens == 1536
+    assert settings.modal_disable_thinking is True
+    assert settings.modal_timeout_seconds == 30.0
+
+    lan_client = ModalVLLMClient(
+        base_url=settings.modal_slm_base_url,
+        api_key=settings.modal_api_key,
+        default_model=settings.modal_slm_model,
+        max_tokens=settings.modal_max_tokens,
+        disable_thinking=settings.modal_disable_thinking,
+    )
+    result = asyncio.run(
+        lan_client.generate_insight_json(
+            messages=[{"role": "user", "content": "test"}],
+            model="",
+            timeout_seconds=settings.modal_timeout_seconds,
+        )
+    )
+    assert captured["url"] == "http://192.168.128.131:8081/v1/chat/completions"
+    assert "Authorization" not in captured["headers"]
+    assert captured["json_body"]["max_tokens"] == 1536
+    assert captured["json_body"]["chat_template_kwargs"] == {"enable_thinking": False}
+    assert result.model_used == "qwen3.5-9b-mtp"
+
+    # Public HTTPS endpoint must still require MODAL_API_KEY
+    public_client = ModalVLLMClient(
+        base_url="https://public-modal.example.com/v1",
+        api_key="",
+        default_model="qwen3.5-9b-mtp",
+    )
+    with pytest.raises(InsightConfigurationError):
+        asyncio.run(
+            public_client.generate_insight_json(
+                messages=[{"role": "user", "content": "test"}],
+                model="",
+                timeout_seconds=18.0,
+            )
+        )
