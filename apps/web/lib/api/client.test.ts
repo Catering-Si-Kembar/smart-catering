@@ -165,6 +165,72 @@ describe('client api utilities', () => {
           requestId: 'req-5',
         }),
       ).toContain('Server sedang sibuk');
+
+      expect(
+        formatProblemMessageId({
+          type: 'about:blank',
+          title: 'Conflict',
+          status: 409,
+          detail: 'Invoice is already PAID',
+          instance: '/api/v1/finance/payments',
+          requestId: 'req-6',
+        }),
+      ).toContain('lunas');
+
+      expect(
+        formatProblemMessageId({
+          type: 'about:blank',
+          title: 'Conflict',
+          status: 409,
+          detail: 'Down payment required before confirming order',
+          instance: '/api/v1/orders/ord-1/status',
+          requestId: 'req-7',
+        }),
+      ).toContain('DP minimal');
+
+      expect(
+        formatProblemMessageId({
+          type: 'about:blank',
+          title: 'Conflict',
+          status: 409,
+          detail: 'Invalid status transition from DELIVERED',
+          instance: '/api/v1/orders/ord-1/status',
+          requestId: 'req-8',
+        }),
+      ).toContain('perubahan status');
+
+      expect(
+        formatProblemMessageId({
+          type: 'about:blank',
+          title: 'Unprocessable Content',
+          status: 422,
+          detail: 'Payment exceeds remaining balance',
+          instance: '/api/v1/finance/payments',
+          requestId: 'req-9',
+        }),
+      ).toContain('melebihi sisa tagihan');
+
+      expect(
+        formatProblemMessageId({
+          type: 'about:blank',
+          title: 'Unprocessable Content',
+          status: 422,
+          detail: 'DP amount below minimum 60%',
+          instance: '/api/v1/finance/payments',
+          requestId: 'req-10',
+        }),
+      ).toContain('batas minimal 60%');
+
+      expect(
+        formatProblemMessageId({
+          type: 'about:blank',
+          title: 'Unprocessable Content',
+          status: 422,
+          detail: 'Event date cannot be in the past',
+          instance: '/api/v1/orders',
+          requestId: 'req-11',
+        }),
+      ).toContain('masa lalu');
     });
 
     it('redirects to /login on 401 except on login requests or /login route', () => {

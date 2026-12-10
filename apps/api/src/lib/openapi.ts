@@ -12,7 +12,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
       title: 'Smart Catering API',
       version: '0.0.0',
       description:
-        'REST API v1 contract for @smart-catering/api. Provides public liveness (/health, /api/v1/health), authentication and RBAC user management (/api/v1/auth/*), Joi request validation, X-Internal-Token service protection, reusable RFC 9457 Problem Details error components, pagination metadata schemas, and environment-gated OpenAPI 3.1.0 / Scalar documentation.',
+        'REST API v1 contract for @smart-catering/api. Provides public liveness (/health, /api/v1/health), authentication and RBAC user management (/api/v1/auth/*), orders and production schedule management (/api/v1/orders/*), Joi request validation, X-Internal-Token service protection, reusable RFC 9457 Problem Details error components, pagination metadata schemas, and environment-gated OpenAPI 3.1.0 / Scalar documentation.',
     },
     servers: [
       {
@@ -29,6 +29,11 @@ export function generateOpenApiDocument(): OpenAPIObject {
         name: 'Auth',
         description:
           'Authentication, Bearer token session management, RBAC profile inspection, and internal user administration.',
+      },
+      {
+        name: 'Orders',
+        description:
+          'Catering order lifecycle management, authoritative DB pricing, automatic invoice issuance, ingredient requirement calculation, and production schedule dashboard (FS-05).',
       },
       {
         name: 'Chat',
@@ -442,6 +447,537 @@ export function generateOpenApiDocument(): OpenAPIObject {
             },
             '405': {
               $ref: '#/components/responses/MethodNotAllowedProblem',
+            },
+            '422': {
+              $ref: '#/components/responses/UnprocessableContentProblem',
+            },
+            '500': {
+              $ref: '#/components/responses/InternalServerErrorProblem',
+            },
+          },
+        },
+      },
+      '/api/v1/orders': {
+        get: {
+          operationId: 'listOrders',
+          summary: 'List catering orders with filters, sorting, and pagination',
+          description:
+            'Returns a paginated list of catering orders filtered by status, event date range, or search keyword. ADMIN receives full monetary totals and invoice financials; STAFF receives operational fields and invoice payment status label without monetary figures.',
+          tags: ['Orders'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'page',
+              in: 'query',
+              required: false,
+              description: '1-based page number (default 1).',
+              schema: {
+                type: 'integer',
+                minimum: 1,
+                maximum: MAX_SAFE_PAGINATION_INT,
+                default: DEFAULT_PAGE,
+              },
+            },
+            {
+              name: 'limit',
+              in: 'query',
+              required: false,
+              description: 'Maximum items per page (default 20, max 100).',
+              schema: {
+                type: 'integer',
+                minimum: 1,
+                maximum: MAX_LIMIT,
+                default: DEFAULT_LIMIT,
+              },
+            },
+            {
+              name: 'status',
+              in: 'query',
+              required: false,
+              description: 'Optional order status filter.',
+              schema: {
+                $ref: '#/components/schemas/OrderStatus',
+              },
+            },
+            {
+              name: 'dateFrom',
+              in: 'query',
+              required: false,
+              description:
+                'Inclusive start of eventDate range (YYYY-MM-DD or ISO-8601 date-time with timezone). Must not be after dateTo.',
+              schema: {
+                type: 'string',
+                example: '2026-12-01',
+              },
+            },
+            {
+              name: 'dateTo',
+              in: 'query',
+              required: false,
+              description:
+                'Inclusive end of eventDate range (YYYY-MM-DD or ISO-8601 date-time with timezone).',
+              schema: {
+                type: 'string',
+                example: '2026-12-31',
+              },
+            },
+            {
+              name: 'search',
+              in: 'query',
+              required: false,
+              description:
+                'Optional case-insensitive search against orderNumber, customerName, customerPhone, and deliveryAddress.',
+              schema: {
+                type: 'string',
+                minLength: 1,
+                maxLength: 100,
+              },
+            },
+            {
+              name: 'sortBy',
+              in: 'query',
+              required: false,
+              description: 'Field used to sort orders (default createdAt).',
+              schema: {
+                type: 'string',
+                enum: ['eventDate', 'createdAt', 'updatedAt', 'orderNumber'],
+                default: 'createdAt',
+              },
+            },
+            {
+              name: 'sortOrder',
+              in: 'query',
+              required: false,
+              description: 'Sort direction (default desc).',
+              schema: {
+                type: 'string',
+                enum: ['asc', 'desc'],
+                default: 'desc',
+              },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Paginated list of orders projected according to caller RBAC role.',
+              headers: {
+                'X-Request-Id': {
+                  $ref: '#/components/headers/XRequestId',
+                },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    $ref: '#/components/schemas/ListOrdersResponse',
+                  },
+                },
+              },
+            },
+            '401': {
+              $ref: '#/components/responses/UnauthorizedProblem',
+            },
+            '403': {
+              $ref: '#/components/responses/ForbiddenProblem',
+            },
+            '405': {
+              $ref: '#/components/responses/MethodNotAllowedProblem',
+            },
+            '422': {
+              $ref: '#/components/responses/UnprocessableContentProblem',
+            },
+            '500': {
+              $ref: '#/components/responses/InternalServerErrorProblem',
+            },
+          },
+        },
+        post: {
+          operationId: 'createOrder',
+          summary: 'Create a catering order and automatically issue an UNPAID invoice',
+          description:
+            'Creates a DRAFT order atomically with OrderItems and a 1:1 UNPAID Invoice inside a database transaction. Menu prices are fetched authoritatively from PostgreSQL (client-supplied prices are rejected with 422), ingredient requirements are calculated from standard recipes, and missing recipes emit recipeWarnings.',
+          tags: ['Orders'],
+          security: [{ BearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/CreateOrderRequest',
+                },
+              },
+            },
+          },
+          responses: {
+            '201': {
+              description: 'Order created in DRAFT status with an associated UNPAID invoice.',
+              headers: {
+                'X-Request-Id': {
+                  $ref: '#/components/headers/XRequestId',
+                },
+                Location: {
+                  description: 'Relative URL of the newly created order resource.',
+                  schema: {
+                    type: 'string',
+                    example: '/api/v1/orders/ord_01',
+                  },
+                },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    $ref: '#/components/schemas/OrderDetailResponse',
+                  },
+                },
+              },
+            },
+            '400': {
+              $ref: '#/components/responses/BadRequestProblem',
+            },
+            '401': {
+              $ref: '#/components/responses/UnauthorizedProblem',
+            },
+            '403': {
+              $ref: '#/components/responses/ForbiddenProblem',
+            },
+            '404': {
+              $ref: '#/components/responses/NotFoundProblem',
+            },
+            '405': {
+              $ref: '#/components/responses/MethodNotAllowedProblem',
+            },
+            '409': {
+              $ref: '#/components/responses/ConflictProblem',
+            },
+            '422': {
+              $ref: '#/components/responses/UnprocessableContentProblem',
+            },
+            '500': {
+              $ref: '#/components/responses/InternalServerErrorProblem',
+            },
+          },
+        },
+      },
+      '/api/v1/orders/schedule': {
+        get: {
+          operationId: 'getOrderSchedule',
+          summary: 'Get kitchen production schedule sorted by nearest event date',
+          description:
+            'Returns upcoming production orders sorted chronologically by eventDate asc and eventTime asc, including menu items, aggregated ingredient requirements, recipe warnings, and RBAC-projected invoice status. CANCELLED orders are excluded by default unless includeCancelled=true or status=CANCELLED.',
+          tags: ['Orders'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'page',
+              in: 'query',
+              required: false,
+              description: '1-based page number (default 1).',
+              schema: {
+                type: 'integer',
+                minimum: 1,
+                maximum: MAX_SAFE_PAGINATION_INT,
+                default: DEFAULT_PAGE,
+              },
+            },
+            {
+              name: 'limit',
+              in: 'query',
+              required: false,
+              description: 'Maximum items per page (default 20, max 100).',
+              schema: {
+                type: 'integer',
+                minimum: 1,
+                maximum: MAX_LIMIT,
+                default: DEFAULT_LIMIT,
+              },
+            },
+            {
+              name: 'status',
+              in: 'query',
+              required: false,
+              description: 'Optional order status filter.',
+              schema: {
+                $ref: '#/components/schemas/OrderStatus',
+              },
+            },
+            {
+              name: 'includeCancelled',
+              in: 'query',
+              required: false,
+              description: 'Set to "true" to include CANCELLED orders when status is not set.',
+              schema: {
+                type: 'string',
+                enum: ['true', 'false'],
+                default: 'false',
+              },
+            },
+            {
+              name: 'dateFrom',
+              in: 'query',
+              required: false,
+              description:
+                'Inclusive start of eventDate range (YYYY-MM-DD or ISO-8601 date-time with timezone). Must not be after dateTo.',
+              schema: {
+                type: 'string',
+                example: '2026-12-01',
+              },
+            },
+            {
+              name: 'dateTo',
+              in: 'query',
+              required: false,
+              description:
+                'Inclusive end of eventDate range (YYYY-MM-DD or ISO-8601 date-time with timezone).',
+              schema: {
+                type: 'string',
+                example: '2026-12-31',
+              },
+            },
+            {
+              name: 'search',
+              in: 'query',
+              required: false,
+              description:
+                'Optional case-insensitive search against orderNumber, customerName, customerPhone, and deliveryAddress.',
+              schema: {
+                type: 'string',
+                minLength: 1,
+                maxLength: 100,
+              },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Paginated production schedule sorted by nearest event date.',
+              headers: {
+                'X-Request-Id': {
+                  $ref: '#/components/headers/XRequestId',
+                },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    $ref: '#/components/schemas/OrderScheduleResponse',
+                  },
+                },
+              },
+            },
+            '401': {
+              $ref: '#/components/responses/UnauthorizedProblem',
+            },
+            '403': {
+              $ref: '#/components/responses/ForbiddenProblem',
+            },
+            '405': {
+              $ref: '#/components/responses/MethodNotAllowedProblem',
+            },
+            '422': {
+              $ref: '#/components/responses/UnprocessableContentProblem',
+            },
+            '500': {
+              $ref: '#/components/responses/InternalServerErrorProblem',
+            },
+          },
+        },
+      },
+      '/api/v1/orders/{id}': {
+        get: {
+          operationId: 'getOrderById',
+          summary: 'Get catering order detail with ingredient requirements and invoice reference',
+          description:
+            'Returns detailed order information, line items, aggregated ingredient requirements with unit conversion, missing recipe warnings, and RBAC-projected invoice details.',
+          tags: ['Orders'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'id',
+              in: 'path',
+              required: true,
+              description: 'Order identifier.',
+              schema: {
+                type: 'string',
+                minLength: 1,
+                maxLength: 64,
+                pattern: '^[a-zA-Z0-9_-]+$',
+                example: 'ord_01',
+              },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Order detail projected according to caller RBAC role.',
+              headers: {
+                'X-Request-Id': {
+                  $ref: '#/components/headers/XRequestId',
+                },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    $ref: '#/components/schemas/OrderDetailResponse',
+                  },
+                },
+              },
+            },
+            '401': {
+              $ref: '#/components/responses/UnauthorizedProblem',
+            },
+            '403': {
+              $ref: '#/components/responses/ForbiddenProblem',
+            },
+            '404': {
+              $ref: '#/components/responses/NotFoundProblem',
+            },
+            '405': {
+              $ref: '#/components/responses/MethodNotAllowedProblem',
+            },
+            '422': {
+              $ref: '#/components/responses/UnprocessableContentProblem',
+            },
+            '500': {
+              $ref: '#/components/responses/InternalServerErrorProblem',
+            },
+          },
+        },
+        patch: {
+          operationId: 'updateOrder',
+          summary: 'Edit a DRAFT order and synchronize its UNPAID invoice',
+          description:
+            'Updates customer details, event schedule, notes, or menu items on a DRAFT order that has no recorded payments (paidAmount === 0). When items change, menu prices are re-derived from PostgreSQL and Invoice.totalAmount / Invoice.minDpAmount are synchronized atomically.',
+          tags: ['Orders'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'id',
+              in: 'path',
+              required: true,
+              description: 'Order identifier.',
+              schema: {
+                type: 'string',
+                minLength: 1,
+                maxLength: 64,
+                pattern: '^[a-zA-Z0-9_-]+$',
+                example: 'ord_01',
+              },
+            },
+          ],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/UpdateOrderRequest',
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'DRAFT order updated and invoice synchronized.',
+              headers: {
+                'X-Request-Id': {
+                  $ref: '#/components/headers/XRequestId',
+                },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    $ref: '#/components/schemas/OrderDetailResponse',
+                  },
+                },
+              },
+            },
+            '400': {
+              $ref: '#/components/responses/BadRequestProblem',
+            },
+            '401': {
+              $ref: '#/components/responses/UnauthorizedProblem',
+            },
+            '403': {
+              $ref: '#/components/responses/ForbiddenProblem',
+            },
+            '404': {
+              $ref: '#/components/responses/NotFoundProblem',
+            },
+            '405': {
+              $ref: '#/components/responses/MethodNotAllowedProblem',
+            },
+            '409': {
+              $ref: '#/components/responses/ConflictProblem',
+            },
+            '422': {
+              $ref: '#/components/responses/UnprocessableContentProblem',
+            },
+            '500': {
+              $ref: '#/components/responses/InternalServerErrorProblem',
+            },
+          },
+        },
+      },
+      '/api/v1/orders/{id}/status': {
+        patch: {
+          operationId: 'updateOrderStatus',
+          summary: 'Transition order status along the operational state machine',
+          description:
+            'Transitions an order through DRAFT -> CONFIRMED -> IN_PREPARATION -> READY -> DELIVERED, or to CANCELLED from any non-final state. Final states (DELIVERED, CANCELLED) are locked (409). DRAFT -> CONFIRMED requires minimum DP unless ADMIN overrides with ORDERS_ALLOW_ADMIN_CONFIRM_WITHOUT_DP=true, allowWithoutDp=true, and a reason. Cancelling an order with paidAmount > 0 is restricted to ADMIN (403 for STAFF).',
+          tags: ['Orders'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'id',
+              in: 'path',
+              required: true,
+              description: 'Order identifier.',
+              schema: {
+                type: 'string',
+                minLength: 1,
+                maxLength: 64,
+                pattern: '^[a-zA-Z0-9_-]+$',
+                example: 'ord_01',
+              },
+            },
+          ],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/UpdateOrderStatusRequest',
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Order status transitioned successfully.',
+              headers: {
+                'X-Request-Id': {
+                  $ref: '#/components/headers/XRequestId',
+                },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    $ref: '#/components/schemas/OrderDetailResponse',
+                  },
+                },
+              },
+            },
+            '400': {
+              $ref: '#/components/responses/BadRequestProblem',
+            },
+            '401': {
+              $ref: '#/components/responses/UnauthorizedProblem',
+            },
+            '403': {
+              $ref: '#/components/responses/ForbiddenProblem',
+            },
+            '404': {
+              $ref: '#/components/responses/NotFoundProblem',
+            },
+            '405': {
+              $ref: '#/components/responses/MethodNotAllowedProblem',
+            },
+            '409': {
+              $ref: '#/components/responses/ConflictProblem',
             },
             '422': {
               $ref: '#/components/responses/UnprocessableContentProblem',
@@ -1650,10 +2186,677 @@ export function generateOpenApiDocument(): OpenAPIObject {
         OrderStatus: {
           type: 'string',
           enum: ['DRAFT', 'CONFIRMED', 'IN_PREPARATION', 'READY', 'DELIVERED', 'CANCELLED'],
+          description: 'Operational lifecycle status of a catering order.',
+          example: 'DRAFT',
         },
         PaymentStatus: {
           type: 'string',
           enum: ['UNPAID', 'PARTIALLY_PAID', 'PAID'],
+          description: 'Payment settlement status of an order invoice.',
+          example: 'UNPAID',
+        },
+        IngredientRequirement: {
+          type: 'object',
+          description:
+            'Aggregated raw ingredient requirement with base precision and converted shopping display unit.',
+          properties: {
+            ingredientId: {
+              type: 'string',
+              example: 'ing_01',
+            },
+            name: {
+              type: 'string',
+              example: 'Beras Putih',
+            },
+            baseAmount: {
+              type: 'number',
+              example: 15000,
+            },
+            baseUnit: {
+              type: 'string',
+              example: 'gram',
+            },
+            displayAmount: {
+              type: 'number',
+              example: 15,
+            },
+            displayUnit: {
+              type: 'string',
+              example: 'kg',
+            },
+          },
+          required: [
+            'ingredientId',
+            'name',
+            'baseAmount',
+            'baseUnit',
+            'displayAmount',
+            'displayUnit',
+          ],
+          additionalProperties: false,
+        },
+        RecipeWarning: {
+          type: 'object',
+          description: 'Explicit warning emitted when an ordered menu has no standard recipe.',
+          properties: {
+            menuId: {
+              type: 'string',
+              example: 'menu-kerupuk-udang',
+            },
+            menuName: {
+              type: 'string',
+              example: 'Kerupuk Udang Kaleng',
+            },
+            message: {
+              type: 'string',
+              example: 'Menu "Kerupuk Udang Kaleng" belum memiliki formulasi resep bahan baku.',
+            },
+          },
+          required: ['menuId', 'menuName', 'message'],
+          additionalProperties: false,
+        },
+        OrderItemInput: {
+          type: 'object',
+          description:
+            'Order line item submitted by clients. Prices are never accepted from clients and are always derived from active Menu records in PostgreSQL.',
+          properties: {
+            menuId: {
+              type: 'string',
+              minLength: 1,
+              maxLength: 64,
+              pattern: '^[a-zA-Z0-9_-]+$',
+              example: 'menu-ayam-lengkuas',
+            },
+            portion: {
+              type: 'integer',
+              minimum: 1,
+              maximum: 100000,
+              example: 100,
+            },
+            notes: {
+              type: ['string', 'null'],
+              maxLength: 500,
+              example: 'Tidak pedas',
+            },
+          },
+          required: ['menuId', 'portion'],
+          additionalProperties: false,
+        },
+        OrderItemAdmin: {
+          type: 'object',
+          description: 'Order line item projection for ADMIN including authoritative pricing.',
+          properties: {
+            id: { type: 'string', example: 'oi_01' },
+            menuId: { type: 'string', example: 'menu-ayam-lengkuas' },
+            menuName: { type: 'string', example: 'Nasi Box Ayam Goreng Lengkuas' },
+            unitPrice: { type: 'integer', minimum: 0, example: 25000 },
+            portion: { type: 'integer', minimum: 1, example: 100 },
+            subtotal: { type: 'integer', minimum: 0, example: 2500000 },
+            notes: { type: ['string', 'null'], example: 'Tidak pedas' },
+          },
+          required: ['id', 'menuId', 'menuName', 'unitPrice', 'portion', 'subtotal', 'notes'],
+          additionalProperties: false,
+        },
+        OrderItemStaff: {
+          type: 'object',
+          description: 'Operational order line item projection for STAFF without monetary figures.',
+          properties: {
+            id: { type: 'string', example: 'oi_01' },
+            menuId: { type: 'string', example: 'menu-ayam-lengkuas' },
+            menuName: { type: 'string', example: 'Nasi Box Ayam Goreng Lengkuas' },
+            portion: { type: 'integer', minimum: 1, example: 100 },
+            notes: { type: ['string', 'null'], example: 'Tidak pedas' },
+          },
+          required: ['id', 'menuId', 'menuName', 'portion', 'notes'],
+          additionalProperties: false,
+        },
+        OrderInvoiceAdmin: {
+          type: 'object',
+          description: 'Full invoice summary exposed to ADMIN.',
+          properties: {
+            id: { type: 'string', example: 'inv_01' },
+            invoiceNumber: { type: 'string', example: 'INV-202612-A1B2' },
+            totalAmount: { type: 'integer', minimum: 0, example: 2500000 },
+            minDpPercentage: { type: 'number', example: 0.6 },
+            minDpAmount: { type: 'integer', minimum: 0, example: 1500000 },
+            paidAmount: { type: 'integer', minimum: 0, example: 0 },
+            remainingBalance: { type: 'integer', minimum: 0, example: 2500000 },
+            paymentStatus: { $ref: '#/components/schemas/PaymentStatus' },
+            issuedAt: { type: 'string', format: 'date-time' },
+            dueDate: { type: ['string', 'null'], format: 'date-time' },
+          },
+          required: [
+            'id',
+            'invoiceNumber',
+            'totalAmount',
+            'minDpPercentage',
+            'minDpAmount',
+            'paidAmount',
+            'remainingBalance',
+            'paymentStatus',
+            'issuedAt',
+            'dueDate',
+          ],
+          additionalProperties: false,
+        },
+        OrderInvoiceStaff: {
+          type: 'object',
+          description:
+            'Redacted invoice reference exposed to STAFF containing status label without rupiah figures.',
+          properties: {
+            id: { type: 'string', example: 'inv_01' },
+            invoiceNumber: { type: 'string', example: 'INV-202612-A1B2' },
+            paymentStatus: { $ref: '#/components/schemas/PaymentStatus' },
+          },
+          required: ['id', 'invoiceNumber', 'paymentStatus'],
+          additionalProperties: false,
+        },
+        OrderAdminSummary: {
+          type: 'object',
+          description: 'Order summary item returned to ADMIN on list endpoints.',
+          properties: {
+            id: { type: 'string', example: 'ord_01' },
+            orderNumber: { type: 'string', example: 'ORD-202612-A1B2' },
+            customerId: { type: ['string', 'null'], example: null },
+            customerName: { type: 'string', example: 'Ibu Rahmawati' },
+            customerPhone: { type: ['string', 'null'], example: '081234567890' },
+            eventDate: { type: 'string', format: 'date-time' },
+            eventTime: {
+              type: 'string',
+              pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$',
+              example: '17:00',
+            },
+            deliveryAddress: { type: 'string', example: 'Jl. Melati No. 12, Jakarta' },
+            notes: { type: ['string', 'null'], example: 'Nasi box jangan pedas' },
+            status: { $ref: '#/components/schemas/OrderStatus' },
+            totalAmount: { type: 'integer', minimum: 0, example: 2500000 },
+            totalPortions: { type: 'integer', minimum: 0, example: 100 },
+            itemCount: { type: 'integer', minimum: 0, example: 1 },
+            invoice: {
+              oneOf: [{ $ref: '#/components/schemas/OrderInvoiceAdmin' }, { type: 'null' }],
+            },
+            createdAt: { type: 'string', format: 'date-time' },
+            updatedAt: { type: 'string', format: 'date-time' },
+          },
+          required: [
+            'id',
+            'orderNumber',
+            'customerId',
+            'customerName',
+            'customerPhone',
+            'eventDate',
+            'eventTime',
+            'deliveryAddress',
+            'notes',
+            'status',
+            'totalAmount',
+            'totalPortions',
+            'itemCount',
+            'invoice',
+            'createdAt',
+            'updatedAt',
+          ],
+          additionalProperties: false,
+        },
+        OrderStaffSummary: {
+          type: 'object',
+          description: 'Order summary item returned to STAFF without monetary figures.',
+          properties: {
+            id: { type: 'string', example: 'ord_01' },
+            orderNumber: { type: 'string', example: 'ORD-202612-A1B2' },
+            customerId: { type: ['string', 'null'], example: null },
+            customerName: { type: 'string', example: 'Ibu Rahmawati' },
+            customerPhone: { type: ['string', 'null'], example: '081234567890' },
+            eventDate: { type: 'string', format: 'date-time' },
+            eventTime: {
+              type: 'string',
+              pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$',
+              example: '17:00',
+            },
+            deliveryAddress: { type: 'string', example: 'Jl. Melati No. 12, Jakarta' },
+            notes: { type: ['string', 'null'], example: 'Nasi box jangan pedas' },
+            status: { $ref: '#/components/schemas/OrderStatus' },
+            totalPortions: { type: 'integer', minimum: 0, example: 100 },
+            itemCount: { type: 'integer', minimum: 0, example: 1 },
+            invoice: {
+              oneOf: [{ $ref: '#/components/schemas/OrderInvoiceStaff' }, { type: 'null' }],
+            },
+            createdAt: { type: 'string', format: 'date-time' },
+            updatedAt: { type: 'string', format: 'date-time' },
+          },
+          required: [
+            'id',
+            'orderNumber',
+            'customerId',
+            'customerName',
+            'customerPhone',
+            'eventDate',
+            'eventTime',
+            'deliveryAddress',
+            'notes',
+            'status',
+            'totalPortions',
+            'itemCount',
+            'invoice',
+            'createdAt',
+            'updatedAt',
+          ],
+          additionalProperties: false,
+        },
+        OrderSummary: {
+          oneOf: [
+            { $ref: '#/components/schemas/OrderAdminSummary' },
+            { $ref: '#/components/schemas/OrderStaffSummary' },
+          ],
+        },
+        OrderAdminDetail: {
+          type: 'object',
+          description: 'Full order detail returned to ADMIN.',
+          properties: {
+            id: { type: 'string', example: 'ord_01' },
+            orderNumber: { type: 'string', example: 'ORD-202612-A1B2' },
+            customerId: { type: ['string', 'null'], example: null },
+            customerName: { type: 'string', example: 'Ibu Rahmawati' },
+            customerPhone: { type: ['string', 'null'], example: '081234567890' },
+            eventDate: { type: 'string', format: 'date-time' },
+            eventTime: {
+              type: 'string',
+              pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$',
+              example: '17:00',
+            },
+            deliveryAddress: { type: 'string', example: 'Jl. Melati No. 12, Jakarta' },
+            notes: { type: ['string', 'null'], example: 'Nasi box jangan pedas' },
+            status: { $ref: '#/components/schemas/OrderStatus' },
+            totalAmount: { type: 'integer', minimum: 0, example: 2500000 },
+            totalPortions: { type: 'integer', minimum: 0, example: 100 },
+            items: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/OrderItemAdmin' },
+            },
+            invoice: {
+              oneOf: [{ $ref: '#/components/schemas/OrderInvoiceAdmin' }, { type: 'null' }],
+            },
+            ingredients: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/IngredientRequirement' },
+            },
+            recipeWarnings: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/RecipeWarning' },
+            },
+            createdAt: { type: 'string', format: 'date-time' },
+            updatedAt: { type: 'string', format: 'date-time' },
+          },
+          required: [
+            'id',
+            'orderNumber',
+            'customerId',
+            'customerName',
+            'customerPhone',
+            'eventDate',
+            'eventTime',
+            'deliveryAddress',
+            'notes',
+            'status',
+            'totalAmount',
+            'totalPortions',
+            'items',
+            'invoice',
+            'ingredients',
+            'recipeWarnings',
+            'createdAt',
+            'updatedAt',
+          ],
+          additionalProperties: false,
+        },
+        OrderStaffDetail: {
+          type: 'object',
+          description: 'Operational order detail returned to STAFF without monetary figures.',
+          properties: {
+            id: { type: 'string', example: 'ord_01' },
+            orderNumber: { type: 'string', example: 'ORD-202612-A1B2' },
+            customerId: { type: ['string', 'null'], example: null },
+            customerName: { type: 'string', example: 'Ibu Rahmawati' },
+            customerPhone: { type: ['string', 'null'], example: '081234567890' },
+            eventDate: { type: 'string', format: 'date-time' },
+            eventTime: {
+              type: 'string',
+              pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$',
+              example: '17:00',
+            },
+            deliveryAddress: { type: 'string', example: 'Jl. Melati No. 12, Jakarta' },
+            notes: { type: ['string', 'null'], example: 'Nasi box jangan pedas' },
+            status: { $ref: '#/components/schemas/OrderStatus' },
+            totalPortions: { type: 'integer', minimum: 0, example: 100 },
+            items: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/OrderItemStaff' },
+            },
+            invoice: {
+              oneOf: [{ $ref: '#/components/schemas/OrderInvoiceStaff' }, { type: 'null' }],
+            },
+            ingredients: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/IngredientRequirement' },
+            },
+            recipeWarnings: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/RecipeWarning' },
+            },
+            createdAt: { type: 'string', format: 'date-time' },
+            updatedAt: { type: 'string', format: 'date-time' },
+          },
+          required: [
+            'id',
+            'orderNumber',
+            'customerId',
+            'customerName',
+            'customerPhone',
+            'eventDate',
+            'eventTime',
+            'deliveryAddress',
+            'notes',
+            'status',
+            'totalPortions',
+            'items',
+            'invoice',
+            'ingredients',
+            'recipeWarnings',
+            'createdAt',
+            'updatedAt',
+          ],
+          additionalProperties: false,
+        },
+        OrderDetail: {
+          oneOf: [
+            { $ref: '#/components/schemas/OrderAdminDetail' },
+            { $ref: '#/components/schemas/OrderStaffDetail' },
+          ],
+        },
+        OrderScheduleAdminItem: {
+          type: 'object',
+          description: 'Production schedule item projected for ADMIN.',
+          properties: {
+            id: { type: 'string', example: 'ord_01' },
+            orderNumber: { type: 'string', example: 'ORD-202612-A1B2' },
+            customerName: { type: 'string', example: 'Ibu Rahmawati' },
+            customerPhone: { type: ['string', 'null'], example: '081234567890' },
+            eventDate: { type: 'string', format: 'date-time' },
+            eventTime: {
+              type: 'string',
+              pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$',
+              example: '17:00',
+            },
+            deliveryAddress: { type: 'string', example: 'Jl. Melati No. 12, Jakarta' },
+            notes: { type: ['string', 'null'], example: 'Nasi box jangan pedas' },
+            status: { $ref: '#/components/schemas/OrderStatus' },
+            totalAmount: { type: 'integer', minimum: 0, example: 2500000 },
+            totalPortions: { type: 'integer', minimum: 0, example: 100 },
+            items: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/OrderItemAdmin' },
+            },
+            invoice: {
+              oneOf: [{ $ref: '#/components/schemas/OrderInvoiceAdmin' }, { type: 'null' }],
+            },
+            ingredients: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/IngredientRequirement' },
+            },
+            recipeWarnings: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/RecipeWarning' },
+            },
+          },
+          required: [
+            'id',
+            'orderNumber',
+            'customerName',
+            'customerPhone',
+            'eventDate',
+            'eventTime',
+            'deliveryAddress',
+            'notes',
+            'status',
+            'totalAmount',
+            'totalPortions',
+            'items',
+            'invoice',
+            'ingredients',
+            'recipeWarnings',
+          ],
+          additionalProperties: false,
+        },
+        OrderScheduleStaffItem: {
+          type: 'object',
+          description: 'Production schedule item projected for STAFF without monetary figures.',
+          properties: {
+            id: { type: 'string', example: 'ord_01' },
+            orderNumber: { type: 'string', example: 'ORD-202612-A1B2' },
+            customerName: { type: 'string', example: 'Ibu Rahmawati' },
+            customerPhone: { type: ['string', 'null'], example: '081234567890' },
+            eventDate: { type: 'string', format: 'date-time' },
+            eventTime: {
+              type: 'string',
+              pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$',
+              example: '17:00',
+            },
+            deliveryAddress: { type: 'string', example: 'Jl. Melati No. 12, Jakarta' },
+            notes: { type: ['string', 'null'], example: 'Nasi box jangan pedas' },
+            status: { $ref: '#/components/schemas/OrderStatus' },
+            totalPortions: { type: 'integer', minimum: 0, example: 100 },
+            items: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/OrderItemStaff' },
+            },
+            invoice: {
+              oneOf: [{ $ref: '#/components/schemas/OrderInvoiceStaff' }, { type: 'null' }],
+            },
+            ingredients: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/IngredientRequirement' },
+            },
+            recipeWarnings: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/RecipeWarning' },
+            },
+          },
+          required: [
+            'id',
+            'orderNumber',
+            'customerName',
+            'customerPhone',
+            'eventDate',
+            'eventTime',
+            'deliveryAddress',
+            'notes',
+            'status',
+            'totalPortions',
+            'items',
+            'invoice',
+            'ingredients',
+            'recipeWarnings',
+          ],
+          additionalProperties: false,
+        },
+        OrderScheduleItem: {
+          oneOf: [
+            { $ref: '#/components/schemas/OrderScheduleAdminItem' },
+            { $ref: '#/components/schemas/OrderScheduleStaffItem' },
+          ],
+        },
+        CreateOrderRequest: {
+          type: 'object',
+          description:
+            'Payload to create a new catering order. Client-side pricing fields (unitPrice, subtotal, totalAmount) are forbidden.',
+          properties: {
+            customerId: {
+              type: ['string', 'null'],
+              minLength: 1,
+              maxLength: 64,
+              pattern: '^[a-zA-Z0-9_-]+$',
+            },
+            customerName: {
+              type: 'string',
+              minLength: 1,
+              maxLength: 120,
+              example: 'Ibu Rahmawati',
+            },
+            customerPhone: {
+              type: ['string', 'null'],
+              pattern: '^\\+?[0-9]{8,20}$',
+              example: '081234567890',
+            },
+            eventDate: {
+              type: 'string',
+              format: 'date-time',
+              example: '2026-12-15T10:00:00.000Z',
+            },
+            eventTime: {
+              type: 'string',
+              pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$',
+              description:
+                'Optional 24-hour WIB event time (HH:mm). Automatically derived from eventDate in Asia/Jakarta when omitted.',
+              example: '17:00',
+            },
+            deliveryAddress: {
+              type: 'string',
+              minLength: 1,
+              maxLength: 500,
+              example: 'Jl. Melati No. 12, Jakarta',
+            },
+            notes: {
+              type: ['string', 'null'],
+              maxLength: 1000,
+              example: 'Nasi box jangan pedas',
+            },
+            items: {
+              type: 'array',
+              minItems: 1,
+              maxItems: 100,
+              items: {
+                $ref: '#/components/schemas/OrderItemInput',
+              },
+            },
+          },
+          required: ['customerName', 'eventDate', 'deliveryAddress', 'items'],
+          additionalProperties: false,
+        },
+        UpdateOrderRequest: {
+          type: 'object',
+          description: 'Partial update payload for a DRAFT order without recorded payments.',
+          minProperties: 1,
+          properties: {
+            customerId: {
+              type: ['string', 'null'],
+              minLength: 1,
+              maxLength: 64,
+              pattern: '^[a-zA-Z0-9_-]+$',
+            },
+            customerName: {
+              type: 'string',
+              minLength: 1,
+              maxLength: 120,
+            },
+            customerPhone: {
+              type: ['string', 'null'],
+              pattern: '^\\+?[0-9]{8,20}$',
+            },
+            eventDate: {
+              type: 'string',
+              format: 'date-time',
+            },
+            eventTime: {
+              type: 'string',
+              pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$',
+            },
+            deliveryAddress: {
+              type: 'string',
+              minLength: 1,
+              maxLength: 500,
+            },
+            notes: {
+              type: ['string', 'null'],
+              maxLength: 1000,
+            },
+            items: {
+              type: 'array',
+              minItems: 1,
+              maxItems: 100,
+              items: {
+                $ref: '#/components/schemas/OrderItemInput',
+              },
+            },
+          },
+          additionalProperties: false,
+        },
+        UpdateOrderStatusRequest: {
+          type: 'object',
+          description: 'Payload to transition an order status along the operational state machine.',
+          properties: {
+            status: {
+              $ref: '#/components/schemas/OrderStatus',
+            },
+            allowWithoutDp: {
+              type: 'boolean',
+              description:
+                'ADMIN-only override flag to confirm a DRAFT order without minimum DP when ORDERS_ALLOW_ADMIN_CONFIRM_WITHOUT_DP=true.',
+            },
+            reason: {
+              type: 'string',
+              minLength: 3,
+              maxLength: 500,
+              description:
+                'Audit reason (mandatory when allowWithoutDp=true; optional when cancelling).',
+            },
+          },
+          required: ['status'],
+          additionalProperties: false,
+        },
+        OrderDetailResponse: {
+          type: 'object',
+          properties: {
+            data: {
+              $ref: '#/components/schemas/OrderDetail',
+            },
+            meta: {
+              $ref: '#/components/schemas/ApiMeta',
+            },
+          },
+          required: ['data', 'meta'],
+          additionalProperties: false,
+        },
+        ListOrdersResponse: {
+          type: 'object',
+          properties: {
+            data: {
+              type: 'array',
+              items: {
+                $ref: '#/components/schemas/OrderSummary',
+              },
+            },
+            meta: {
+              $ref: '#/components/schemas/ApiMeta',
+            },
+          },
+          required: ['data', 'meta'],
+          additionalProperties: false,
+        },
+        OrderScheduleResponse: {
+          type: 'object',
+          properties: {
+            data: {
+              type: 'array',
+              items: {
+                $ref: '#/components/schemas/OrderScheduleItem',
+              },
+            },
+            meta: {
+              $ref: '#/components/schemas/ApiMeta',
+            },
+          },
+          required: ['data', 'meta'],
+          additionalProperties: false,
         },
         ChatSourceItem: {
           type: 'object',
