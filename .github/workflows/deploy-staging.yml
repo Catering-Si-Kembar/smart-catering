@@ -1,0 +1,55 @@
+name: Deploy Staging (CT 103)
+
+on:
+  workflow_run:
+    workflows: ['CI Dev']
+    branches: [dev]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      skip_migrate:
+        description: 'Lewati prisma migrate deploy saat redeploy cepat'
+        required: false
+        type: boolean
+        default: false
+      docker_build_cache_keep:
+        description: 'Batas maksimal Docker BuildKit cache yang dipertahankan (mis. 4GB)'
+        required: false
+        type: string
+        default: '4GB'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to Proxmox CT 103
+    if: >-
+      (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'dev' &&
+        github.event.workflow_run.conclusion == 'success') ||
+      (github.event_name == 'workflow_dispatch' &&
+        github.ref == 'refs/heads/dev')
+    runs-on: [self-hosted, linux, ct103-staging]
+    environment: staging
+    timeout-minutes: 20
+    steps:
+      - name: Checkout verified dev commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 1
+
+      - name: Deploy Smart Catering stack on Proxmox CT 103
+        env:
+          DEPLOY_DIR: /opt/smart-catering/smart-catering
+          DEPLOY_BRANCH: dev
+          TARGET_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          SKIP_MIGRATE: ${{ github.event_name == 'workflow_dispatch' && inputs.skip_migrate || 'false' }}
+          DOCKER_BUILD_CACHE_KEEP: ${{ github.event_name == 'workflow_dispatch' && inputs.docker_build_cache_keep || '4GB' }}
+        run: bash infra/docker/deploy-staging.sh
