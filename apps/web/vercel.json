@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
-  "installCommand": "cd ../.. && npm ci",
+  "installCommand": "cd ../.. && npx --yes npm@12.1.0 ci",
   "buildCommand": "cd ../.. && npm run build -- --filter=@smart-catering/web..."
 }

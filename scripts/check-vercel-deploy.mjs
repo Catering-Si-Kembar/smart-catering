@@ -44,8 +44,10 @@ export function validateVercelJson(vercelJsonText) {
     findings.push('apps/web/vercel.json must set "framework": "nextjs".');
   }
 
-  if (parsed.installCommand !== 'cd ../.. && npm ci') {
-    findings.push('apps/web/vercel.json must set "installCommand": "cd ../.. && npm ci".');
+  if (parsed.installCommand !== 'cd ../.. && npx --yes npm@12.1.0 ci') {
+    findings.push(
+      'apps/web/vercel.json must set "installCommand": "cd ../.. && npx --yes npm@12.1.0 ci".',
+    );
   }
 
   if (parsed.buildCommand !== 'cd ../.. && npm run build -- --filter=@smart-catering/web...') {
