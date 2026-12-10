@@ -1,103 +1,105 @@
-recipe_item_id,menu_id,ingredient_id,quantity_per_portion,ingredient_name,base_unit,is_synthetic
-rcp_001,mnu_10k_a,ing_001,100,Beras Putih,gram,True
-rcp_002,mnu_10k_a,ing_002,80,Daging Ayam Potong,gram,True
-rcp_003,mnu_10k_a,ing_010,15,Sambal & Cabai,gram,True
-rcp_004,mnu_10k_a,ing_011,30,Sayuran Lalapan (Timun/Kemangi/Kubis),gram,True
-rcp_005,mnu_10k_a,ing_008,15,Kerupuk Mentah,gram,True
-rcp_006,mnu_10k_a,ing_017,20,Minyak Goreng,ml,True
-rcp_007,mnu_10k_a,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
-rcp_008,mnu_10k_b,ing_001,100,Beras Putih,gram,True
-rcp_009,mnu_10k_b,ing_002,80,Daging Ayam Potong,gram,True
-rcp_010,mnu_10k_b,ing_016,25,Bumbu Masak (Rendang/Tongseng/Semur/Bacem),gram,True
-rcp_011,mnu_10k_b,ing_012,30,Sayuran Acar (Timun/Wortel),gram,True
-rcp_012,mnu_10k_b,ing_008,15,Kerupuk Mentah,gram,True
-rcp_013,mnu_10k_b,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
-rcp_014,mnu_10k_c,ing_001,100,Beras Putih,gram,True
-rcp_015,mnu_10k_c,ing_002,80,Daging Ayam Potong,gram,True
-rcp_016,mnu_10k_c,ing_016,30,Bumbu Masak (Rendang/Tongseng/Semur/Bacem),gram,True
-rcp_017,mnu_10k_c,ing_006,40,Mie Bihun Kering,gram,True
-rcp_018,mnu_10k_c,ing_008,15,Kerupuk Mentah,gram,True
-rcp_019,mnu_10k_c,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
-rcp_020,mnu_10k_d,ing_001,100,Beras Putih,gram,True
-rcp_021,mnu_10k_d,ing_002,80,Daging Ayam Potong,gram,True
-rcp_022,mnu_10k_d,ing_016,25,Bumbu Masak (Rendang/Tongseng/Semur/Bacem),gram,True
-rcp_023,mnu_10k_d,ing_005,40,Mie Kuning Kering,gram,True
-rcp_024,mnu_10k_d,ing_008,15,Kerupuk Mentah,gram,True
-rcp_025,mnu_10k_d,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
-rcp_026,mnu_13k_a,ing_001,110,Beras Putih,gram,True
-rcp_027,mnu_13k_a,ing_002,90,Daging Ayam Potong,gram,True
-rcp_028,mnu_13k_a,ing_004,40,Tempe,gram,True
-rcp_029,mnu_13k_a,ing_009,1,Buah (Pisang/Jeruk),pcs,True
-rcp_030,mnu_13k_a,ing_008,15,Kerupuk Mentah,gram,True
-rcp_031,mnu_13k_a,ing_017,25,Minyak Goreng,ml,True
-rcp_032,mnu_13k_a,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
-rcp_033,mnu_13k_b,ing_001,110,Beras Putih,gram,True
-rcp_034,mnu_13k_b,ing_003,1,Telur Ayam,pcs,True
-rcp_035,mnu_13k_b,ing_004,40,Tempe,gram,True
-rcp_036,mnu_13k_b,ing_005,40,Mie Kuning Kering,gram,True
-rcp_037,mnu_13k_b,ing_016,20,Bumbu Masak (Rendang/Tongseng/Semur/Bacem),gram,True
-rcp_038,mnu_13k_b,ing_008,15,Kerupuk Mentah,gram,True
-rcp_039,mnu_13k_b,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
-rcp_040,mnu_13k_c,ing_001,110,Beras Putih,gram,True
-rcp_041,mnu_13k_c,ing_003,1,Telur Ayam,pcs,True
-rcp_042,mnu_13k_c,ing_010,20,Sambal & Cabai,gram,True
-rcp_043,mnu_13k_c,ing_004,40,Tempe,gram,True
-rcp_044,mnu_13k_c,ing_007,40,Mie Soun Kering,gram,True
-rcp_045,mnu_13k_c,ing_008,15,Kerupuk Mentah,gram,True
-rcp_046,mnu_13k_c,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
-rcp_047,mnu_13k_d,ing_001,110,Beras Putih,gram,True
-rcp_048,mnu_13k_d,ing_002,90,Daging Ayam Potong,gram,True
-rcp_049,mnu_13k_d,ing_016,30,Bumbu Masak (Rendang/Tongseng/Semur/Bacem),gram,True
-rcp_050,mnu_13k_d,ing_005,40,Mie Kuning Kering,gram,True
-rcp_051,mnu_13k_d,ing_009,1,Buah (Pisang/Jeruk),pcs,True
-rcp_052,mnu_13k_d,ing_008,15,Kerupuk Mentah,gram,True
-rcp_053,mnu_13k_d,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
-rcp_054,mnu_16k_a,ing_001,120,Beras Putih,gram,True
-rcp_055,mnu_16k_a,ing_002,110,Daging Ayam Potong,gram,True
-rcp_056,mnu_16k_a,ing_010,20,Sambal & Cabai,gram,True
-rcp_057,mnu_16k_a,ing_011,35,Sayuran Lalapan (Timun/Kemangi/Kubis),gram,True
-rcp_058,mnu_16k_a,ing_009,1,Buah (Pisang/Jeruk),pcs,True
-rcp_059,mnu_16k_a,ing_008,15,Kerupuk Mentah,gram,True
-rcp_060,mnu_16k_a,ing_017,25,Minyak Goreng,ml,True
-rcp_061,mnu_16k_a,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
-rcp_062,mnu_16k_b,ing_001,120,Beras Putih,gram,True
-rcp_063,mnu_16k_b,ing_015,40,Santan & Bumbu Nasi Uduk/Kuning,ml,True
-rcp_064,mnu_16k_b,ing_002,110,Daging Ayam Potong,gram,True
-rcp_065,mnu_16k_b,ing_004,40,Tempe,gram,True
-rcp_066,mnu_16k_b,ing_010,20,Sambal & Cabai,gram,True
-rcp_067,mnu_16k_b,ing_009,1,Buah (Pisang/Jeruk),pcs,True
-rcp_068,mnu_16k_b,ing_008,15,Kerupuk Mentah,gram,True
-rcp_069,mnu_16k_b,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
-rcp_070,mnu_16k_c,ing_001,120,Beras Putih,gram,True
-rcp_071,mnu_16k_c,ing_015,40,Santan & Bumbu Nasi Uduk/Kuning,ml,True
-rcp_072,mnu_16k_c,ing_002,110,Daging Ayam Potong,gram,True
-rcp_073,mnu_16k_c,ing_004,40,Tempe,gram,True
-rcp_074,mnu_16k_c,ing_003,1,Telur Ayam,pcs,True
-rcp_075,mnu_16k_c,ing_009,1,Buah (Pisang/Jeruk),pcs,True
-rcp_076,mnu_16k_c,ing_008,15,Kerupuk Mentah,gram,True
-rcp_077,mnu_16k_c,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
-rcp_078,mnu_16k_d,ing_001,120,Beras Putih,gram,True
-rcp_079,mnu_16k_d,ing_002,110,Daging Ayam Potong,gram,True
-rcp_080,mnu_16k_d,ing_004,45,Tempe,gram,True
-rcp_081,mnu_16k_d,ing_005,45,Mie Kuning Kering,gram,True
-rcp_082,mnu_16k_d,ing_009,1,Buah (Pisang/Jeruk),pcs,True
-rcp_083,mnu_16k_d,ing_008,15,Kerupuk Mentah,gram,True
-rcp_084,mnu_16k_d,ing_017,25,Minyak Goreng,ml,True
-rcp_085,mnu_16k_d,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
-rcp_086,mnu_16k_e,ing_001,120,Beras Putih,gram,True
-rcp_087,mnu_16k_e,ing_002,110,Daging Ayam Potong,gram,True
-rcp_088,mnu_16k_e,ing_016,30,Bumbu Masak (Rendang/Tongseng/Semur/Bacem),gram,True
-rcp_089,mnu_16k_e,ing_013,30,Krecek Kulit Sapi,gram,True
-rcp_090,mnu_16k_e,ing_014,40,Kentang,gram,True
-rcp_091,mnu_16k_e,ing_012,30,Sayuran Acar (Timun/Wortel),gram,True
-rcp_092,mnu_16k_e,ing_009,1,Buah (Pisang/Jeruk),pcs,True
-rcp_093,mnu_16k_e,ing_008,15,Kerupuk Mentah,gram,True
-rcp_094,mnu_16k_e,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
-rcp_095,mnu_16k_f,ing_001,120,Beras Putih,gram,True
-rcp_096,mnu_16k_f,ing_002,110,Daging Ayam Potong,gram,True
-rcp_097,mnu_16k_f,ing_016,25,Bumbu Masak (Rendang/Tongseng/Semur/Bacem),gram,True
-rcp_098,mnu_16k_f,ing_004,45,Tempe,gram,True
-rcp_099,mnu_16k_f,ing_006,45,Mie Bihun Kering,gram,True
-rcp_100,mnu_16k_f,ing_009,1,Buah (Pisang/Jeruk),pcs,True
-rcp_101,mnu_16k_f,ing_008,15,Kerupuk Mentah,gram,True
-rcp_102,mnu_16k_f,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
+recipe_item_id,menu_id,menu_name,ingredient_id,ingredient_name,quantity_per_portion,base_unit,notes,is_synthetic,created_at,updated_at
+cm4a1rstiuuxgipsdw4dffugd,cm4a1m07m3xtllllnrlkyfqc7,Paket Nasi Box Hemat A - Ayam Crispy,cm4a1gywaekah25keno7xrpqf,Beras Putih,100.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r2qspp8wa5zchhpqfz64,cm4a1m07m3xtllllnrlkyfqc7,Paket Nasi Box Hemat A - Ayam Crispy,cm4a1g6xp4e4idtrzbs3j52dr,Daging Ayam Potong,80.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r7kmakicltpcdtzc2dlv,cm4a1m07m3xtllllnrlkyfqc7,Paket Nasi Box Hemat A - Ayam Crispy,cm4a1glqm1n062fwb5m600qti,Sambal & Cabai,15.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r82b4no0f8ssc3akv11e,cm4a1m07m3xtllllnrlkyfqc7,Paket Nasi Box Hemat A - Ayam Crispy,cm4a1gcl3apcjei9vb16law27,Sayuran Lalapan (Timun/Kemangi/Kubis),20.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rfbjmz3xr2vbhwfze5p5,cm4a1m07m3xtllllnrlkyfqc7,Paket Nasi Box Hemat A - Ayam Crispy,cm4a1g19x2e0cst0dnduyngj3,Kerupuk Mentah,15.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rg51abm5619a59j0zybi,cm4a1m07m3xtllllnrlkyfqc7,Paket Nasi Box Hemat A - Ayam Crispy,cm4a1g467bsse2by26fb14dii,Minyak Goreng,15.0,ml,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r4nakk8y2o92j9rwd1ce,cm4a1m07m3xtllllnrlkyfqc7,Paket Nasi Box Hemat A - Ayam Crispy,cm4a1gqzk4owvyqcrlnvywt0n,Kemasan Nasi Box (Dus & Kertas Alas),1.0,lembar,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r16eown2p7ppazk23m0k,cm4a1mkhdyay38rmabjyr24e7,Paket Nasi Box Hemat B - Ayam Tongseng,cm4a1gywaekah25keno7xrpqf,Beras Putih,100.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rb76nc8ldmt4jha57zp5,cm4a1mkhdyay38rmabjyr24e7,Paket Nasi Box Hemat B - Ayam Tongseng,cm4a1g6xp4e4idtrzbs3j52dr,Daging Ayam Potong,80.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rc9bl92ixix4in1cnpw0,cm4a1mkhdyay38rmabjyr24e7,Paket Nasi Box Hemat B - Ayam Tongseng,cm4a1gpb0udscs8ionwmuqp22,Bumbu Masak (Rendang/Tongseng/Semur/Bacem),20.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rl1f2kqr5n7gjvrki10n,cm4a1mkhdyay38rmabjyr24e7,Paket Nasi Box Hemat B - Ayam Tongseng,cm4a1gcl3apcjei9vb16law27,Sayuran Lalapan (Timun/Kemangi/Kubis),20.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r37acv0x3p4mkk8qffb9,cm4a1mkhdyay38rmabjyr24e7,Paket Nasi Box Hemat B - Ayam Tongseng,cm4a1g19x2e0cst0dnduyngj3,Kerupuk Mentah,15.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rqumomqhi7bj96cug7a3,cm4a1mkhdyay38rmabjyr24e7,Paket Nasi Box Hemat B - Ayam Tongseng,cm4a1gqzk4owvyqcrlnvywt0n,Kemasan Nasi Box (Dus & Kertas Alas),1.0,lembar,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rxsoavn8vxynp5abd74r,cm4a1mg9khq4vm5j1t363jlox,Paket Nasi Box Hemat C - Ayam Rendang,cm4a1gywaekah25keno7xrpqf,Beras Putih,100.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1romiyvmh3w7pkg5lhfun,cm4a1mg9khq4vm5j1t363jlox,Paket Nasi Box Hemat C - Ayam Rendang,cm4a1g6xp4e4idtrzbs3j52dr,Daging Ayam Potong,80.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rwc3ifpni322san8faj4,cm4a1mg9khq4vm5j1t363jlox,Paket Nasi Box Hemat C - Ayam Rendang,cm4a1gpb0udscs8ionwmuqp22,Bumbu Masak (Rendang/Tongseng/Semur/Bacem),25.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rbojrrzqcgifj91wbu84,cm4a1mg9khq4vm5j1t363jlox,Paket Nasi Box Hemat C - Ayam Rendang,cm4a1gcl3apcjei9vb16law27,Sayuran Lalapan (Timun/Kemangi/Kubis),15.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1ruiqyumcu0oncng0vr62,cm4a1mg9khq4vm5j1t363jlox,Paket Nasi Box Hemat C - Ayam Rendang,cm4a1g19x2e0cst0dnduyngj3,Kerupuk Mentah,15.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rif1sbtwp1nlo90ja71z,cm4a1mg9khq4vm5j1t363jlox,Paket Nasi Box Hemat C - Ayam Rendang,cm4a1gqzk4owvyqcrlnvywt0n,Kemasan Nasi Box (Dus & Kertas Alas),1.0,lembar,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rgyg4m7y82z0c88951qg,cm4a1mco46x9puxcsylo0y33s,Paket Nasi Box Hemat D - Ayam Semur,cm4a1gywaekah25keno7xrpqf,Beras Putih,100.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rxspr8wh4u44qw2az4ld,cm4a1mco46x9puxcsylo0y33s,Paket Nasi Box Hemat D - Ayam Semur,cm4a1g6xp4e4idtrzbs3j52dr,Daging Ayam Potong,80.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1ragstaglkpijplduemjg,cm4a1mco46x9puxcsylo0y33s,Paket Nasi Box Hemat D - Ayam Semur,cm4a1gpb0udscs8ionwmuqp22,Bumbu Masak (Rendang/Tongseng/Semur/Bacem),20.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rpn778omj3i80ynw30hl,cm4a1mco46x9puxcsylo0y33s,Paket Nasi Box Hemat D - Ayam Semur,cm4a1gcl3apcjei9vb16law27,Sayuran Lalapan (Timun/Kemangi/Kubis),15.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rpgzcopnq3i46sxr1vwt,cm4a1mco46x9puxcsylo0y33s,Paket Nasi Box Hemat D - Ayam Semur,cm4a1g19x2e0cst0dnduyngj3,Kerupuk Mentah,15.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r53fyjpaoszro9w23e5i,cm4a1mco46x9puxcsylo0y33s,Paket Nasi Box Hemat D - Ayam Semur,cm4a1gqzk4owvyqcrlnvywt0n,Kemasan Nasi Box (Dus & Kertas Alas),1.0,lembar,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rj9rl77sg3w1a04iibut,cm4a1mw666c4hwzc6wbko04o7,Paket Nasi Box Standar A - Ayam Crispy & Oseng Tempe,cm4a1gywaekah25keno7xrpqf,Beras Putih,110.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rhwdkisztf7aw4hnfhn7,cm4a1mw666c4hwzc6wbko04o7,Paket Nasi Box Standar A - Ayam Crispy & Oseng Tempe,cm4a1g6xp4e4idtrzbs3j52dr,Daging Ayam Potong,95.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r85locqfs7k9enh1i58a,cm4a1mw666c4hwzc6wbko04o7,Paket Nasi Box Standar A - Ayam Crispy & Oseng Tempe,cm4a1glratad58i4fnacaawws,Tempe,35.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rc5x0d2pqcx1j5pmhdv2,cm4a1mw666c4hwzc6wbko04o7,Paket Nasi Box Standar A - Ayam Crispy & Oseng Tempe,cm4a1glqm1n062fwb5m600qti,Sambal & Cabai,15.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rv5anxr46wawxcpg444e,cm4a1mw666c4hwzc6wbko04o7,Paket Nasi Box Standar A - Ayam Crispy & Oseng Tempe,cm4a1gcl3apcjei9vb16law27,Sayuran Lalapan (Timun/Kemangi/Kubis),20.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rgdl9zmq52c330cnuotz,cm4a1mw666c4hwzc6wbko04o7,Paket Nasi Box Standar A - Ayam Crispy & Oseng Tempe,cm4a1g19x2e0cst0dnduyngj3,Kerupuk Mentah,15.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1ro81yy3ma9sg6sa95mrd,cm4a1mw666c4hwzc6wbko04o7,Paket Nasi Box Standar A - Ayam Crispy & Oseng Tempe,cm4a1g467bsse2by26fb14dii,Minyak Goreng,20.0,ml,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rw1vhremw78nlrbzwc8x,cm4a1mw666c4hwzc6wbko04o7,Paket Nasi Box Standar A - Ayam Crispy & Oseng Tempe,cm4a1gqzk4owvyqcrlnvywt0n,Kemasan Nasi Box (Dus & Kertas Alas),1.0,lembar,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r42em27v3tpfvt0cujmg,cm4a1m27rp6uqtzu09og50pn8,Paket Nasi Box Standar B - Telur Semur & Tempe Kering,cm4a1gywaekah25keno7xrpqf,Beras Putih,110.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r6hwxlhkpobwo48j6egp,cm4a1m27rp6uqtzu09og50pn8,Paket Nasi Box Standar B - Telur Semur & Tempe Kering,cm4a1guolzat95pml7wlm0o4f,Telur Ayam,1.0,butir,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rheptq2cexx9pg9klj6r,cm4a1m27rp6uqtzu09og50pn8,Paket Nasi Box Standar B - Telur Semur & Tempe Kering,cm4a1glratad58i4fnacaawws,Tempe,40.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rcuajisg6yb6qhcrbwy2,cm4a1m27rp6uqtzu09og50pn8,Paket Nasi Box Standar B - Telur Semur & Tempe Kering,cm4a1gmiybuupn38mivos2pio,Mie Bihun Kering,40.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rpxmtfvnkin3hbuaoqwg,cm4a1m27rp6uqtzu09og50pn8,Paket Nasi Box Standar B - Telur Semur & Tempe Kering,cm4a1gpb0udscs8ionwmuqp22,Bumbu Masak (Rendang/Tongseng/Semur/Bacem),15.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r9qglwpbg13z2ai6jf90,cm4a1m27rp6uqtzu09og50pn8,Paket Nasi Box Standar B - Telur Semur & Tempe Kering,cm4a1g19x2e0cst0dnduyngj3,Kerupuk Mentah,15.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rxci2dfr357tbueqmgiw,cm4a1m27rp6uqtzu09og50pn8,Paket Nasi Box Standar B - Telur Semur & Tempe Kering,cm4a1gqzk4owvyqcrlnvywt0n,Kemasan Nasi Box (Dus & Kertas Alas),1.0,lembar,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rz6viqomiprseyj2y2c2,cm4a1msfusqg36tx7gek41zay,Paket Nasi Box Standar C - Telur Balado & Orak-arik Tempe,cm4a1gywaekah25keno7xrpqf,Beras Putih,110.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r5s4wxs33tbnpgkjkrbf,cm4a1msfusqg36tx7gek41zay,Paket Nasi Box Standar C - Telur Balado & Orak-arik Tempe,cm4a1guolzat95pml7wlm0o4f,Telur Ayam,1.0,butir,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1racu1pkv5roqmzbvlnzf,cm4a1msfusqg36tx7gek41zay,Paket Nasi Box Standar C - Telur Balado & Orak-arik Tempe,cm4a1glratad58i4fnacaawws,Tempe,40.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r61uv2dqs3fn1yrkkouk,cm4a1msfusqg36tx7gek41zay,Paket Nasi Box Standar C - Telur Balado & Orak-arik Tempe,cm4a1g08lyvgcvccqo23hgyss,Mie Soun Kering,40.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rhxibaf5341n3lxab844,cm4a1msfusqg36tx7gek41zay,Paket Nasi Box Standar C - Telur Balado & Orak-arik Tempe,cm4a1glqm1n062fwb5m600qti,Sambal & Cabai,20.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rt11f0d2umzcwrj8o09g,cm4a1msfusqg36tx7gek41zay,Paket Nasi Box Standar C - Telur Balado & Orak-arik Tempe,cm4a1g19x2e0cst0dnduyngj3,Kerupuk Mentah,15.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rh0n65ow2w9bwv6ph7oy,cm4a1msfusqg36tx7gek41zay,Paket Nasi Box Standar C - Telur Balado & Orak-arik Tempe,cm4a1g467bsse2by26fb14dii,Minyak Goreng,15.0,ml,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r9jy774bfv0snap3erf5,cm4a1msfusqg36tx7gek41zay,Paket Nasi Box Standar C - Telur Balado & Orak-arik Tempe,cm4a1gqzk4owvyqcrlnvywt0n,Kemasan Nasi Box (Dus & Kertas Alas),1.0,lembar,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1ruptp4dezwu563uekfhg,cm4a1mxc50wycln2ln7bkpw9x,Paket Nasi Box Standar D - Ayam Tongseng & Mie Kuning,cm4a1gywaekah25keno7xrpqf,Beras Putih,110.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r0kr9di8g7vrhicww1fr,cm4a1mxc50wycln2ln7bkpw9x,Paket Nasi Box Standar D - Ayam Tongseng & Mie Kuning,cm4a1g6xp4e4idtrzbs3j52dr,Daging Ayam Potong,95.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rv56i9mko61yonee663n,cm4a1mxc50wycln2ln7bkpw9x,Paket Nasi Box Standar D - Ayam Tongseng & Mie Kuning,cm4a1g01ivha40vgbvzx67aqb,Mie Kuning Kering,45.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r2ec9iarcqx6pe0wuus5,cm4a1mxc50wycln2ln7bkpw9x,Paket Nasi Box Standar D - Ayam Tongseng & Mie Kuning,cm4a1gpb0udscs8ionwmuqp22,Bumbu Masak (Rendang/Tongseng/Semur/Bacem),20.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r2ffknjcedz2gl40fm7s,cm4a1mxc50wycln2ln7bkpw9x,Paket Nasi Box Standar D - Ayam Tongseng & Mie Kuning,cm4a1g19x2e0cst0dnduyngj3,Kerupuk Mentah,15.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rjp110hzjocheej3m69u,cm4a1mxc50wycln2ln7bkpw9x,Paket Nasi Box Standar D - Ayam Tongseng & Mie Kuning,cm4a1gqzk4owvyqcrlnvywt0n,Kemasan Nasi Box (Dus & Kertas Alas),1.0,lembar,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rshrdupwgp8wo5aq46sz,cm4a1mevj759ej7h8ljhtnltl,Paket Nasi Box Spesial A - Ayam Crispy/Bacem Lengkap,cm4a1gywaekah25keno7xrpqf,Beras Putih,120.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rp8d0z1kk64v3h5pqzkn,cm4a1mevj759ej7h8ljhtnltl,Paket Nasi Box Spesial A - Ayam Crispy/Bacem Lengkap,cm4a1g6xp4e4idtrzbs3j52dr,Daging Ayam Potong,110.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rsouv4qtwc0h3kvmsxd2,cm4a1mevj759ej7h8ljhtnltl,Paket Nasi Box Spesial A - Ayam Crispy/Bacem Lengkap,cm4a1glratad58i4fnacaawws,Tempe,40.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r1gt9dafe73mpmha1fco,cm4a1mevj759ej7h8ljhtnltl,Paket Nasi Box Spesial A - Ayam Crispy/Bacem Lengkap,cm4a1g01ivha40vgbvzx67aqb,Mie Kuning Kering,40.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rxr57crbbb1pvv3qg27v,cm4a1mevj759ej7h8ljhtnltl,Paket Nasi Box Spesial A - Ayam Crispy/Bacem Lengkap,cm4a1glqm1n062fwb5m600qti,Sambal & Cabai,15.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rwk7mmo9n98rzqlge6jn,cm4a1mevj759ej7h8ljhtnltl,Paket Nasi Box Spesial A - Ayam Crispy/Bacem Lengkap,cm4a1gr4tru36bgegkr6kf31s,Buah (Pisang/Jeruk),1.0,butir,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rkyhk2gkf60p1koc189o,cm4a1mevj759ej7h8ljhtnltl,Paket Nasi Box Spesial A - Ayam Crispy/Bacem Lengkap,cm4a1g19x2e0cst0dnduyngj3,Kerupuk Mentah,15.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rvy2tlqhkbxekj1pay7g,cm4a1mevj759ej7h8ljhtnltl,Paket Nasi Box Spesial A - Ayam Crispy/Bacem Lengkap,cm4a1g467bsse2by26fb14dii,Minyak Goreng,20.0,ml,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rsh9ql8ffzv5cts61kzp,cm4a1mevj759ej7h8ljhtnltl,Paket Nasi Box Spesial A - Ayam Crispy/Bacem Lengkap,cm4a1gqzk4owvyqcrlnvywt0n,Kemasan Nasi Box (Dus & Kertas Alas),1.0,lembar,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r4m5l0vvysy6uz5fkxnz,cm4a1mw4x9tf19hl1m7aufrwx,Paket Nasi Box Spesial B - Nasi Uduk Ayam Crispy,cm4a1gywaekah25keno7xrpqf,Beras Putih,120.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rza23zb6tv420t2u00e2,cm4a1mw4x9tf19hl1m7aufrwx,Paket Nasi Box Spesial B - Nasi Uduk Ayam Crispy,cm4a1g7q6cvjj865xw3fx9jfu,Santan & Bumbu Nasi Uduk/Kuning,40.0,ml,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r0u2l96jycpk2icpkxmp,cm4a1mw4x9tf19hl1m7aufrwx,Paket Nasi Box Spesial B - Nasi Uduk Ayam Crispy,cm4a1g6xp4e4idtrzbs3j52dr,Daging Ayam Potong,110.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rqfxcir5vbbkzwwgjxoh,cm4a1mw4x9tf19hl1m7aufrwx,Paket Nasi Box Spesial B - Nasi Uduk Ayam Crispy,cm4a1glratad58i4fnacaawws,Tempe,40.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rowxwhjvn80y59aidaop,cm4a1mw4x9tf19hl1m7aufrwx,Paket Nasi Box Spesial B - Nasi Uduk Ayam Crispy,cm4a1glqm1n062fwb5m600qti,Sambal & Cabai,20.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rwuven8v3907c0qnf95l,cm4a1mw4x9tf19hl1m7aufrwx,Paket Nasi Box Spesial B - Nasi Uduk Ayam Crispy,cm4a1gr4tru36bgegkr6kf31s,Buah (Pisang/Jeruk),1.0,butir,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rvqrg6sriy5850ju8604,cm4a1mw4x9tf19hl1m7aufrwx,Paket Nasi Box Spesial B - Nasi Uduk Ayam Crispy,cm4a1g19x2e0cst0dnduyngj3,Kerupuk Mentah,15.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r6s4809mmp9x12cnwwb9,cm4a1mw4x9tf19hl1m7aufrwx,Paket Nasi Box Spesial B - Nasi Uduk Ayam Crispy,cm4a1gqzk4owvyqcrlnvywt0n,Kemasan Nasi Box (Dus & Kertas Alas),1.0,lembar,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rhvfbp3a8xf40tbtl10x,cm4a1msstqtpps6g46mfnwyuo,Paket Nasi Box Spesial C - Nasi Kuning Ayam Bacem,cm4a1gywaekah25keno7xrpqf,Beras Putih,120.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r3ec2uc9ojvynp3vmv9s,cm4a1msstqtpps6g46mfnwyuo,Paket Nasi Box Spesial C - Nasi Kuning Ayam Bacem,cm4a1g7q6cvjj865xw3fx9jfu,Santan & Bumbu Nasi Uduk/Kuning,40.0,ml,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rzyxe2rchz1zizu8hene,cm4a1msstqtpps6g46mfnwyuo,Paket Nasi Box Spesial C - Nasi Kuning Ayam Bacem,cm4a1g6xp4e4idtrzbs3j52dr,Daging Ayam Potong,110.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rjxuyaqaokdxdf7s41pk,cm4a1msstqtpps6g46mfnwyuo,Paket Nasi Box Spesial C - Nasi Kuning Ayam Bacem,cm4a1glratad58i4fnacaawws,Tempe,40.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r547c31umihw08xlz0cp,cm4a1msstqtpps6g46mfnwyuo,Paket Nasi Box Spesial C - Nasi Kuning Ayam Bacem,cm4a1guolzat95pml7wlm0o4f,Telur Ayam,1.0,butir,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rjkxeie4uqylknpgrhrt,cm4a1msstqtpps6g46mfnwyuo,Paket Nasi Box Spesial C - Nasi Kuning Ayam Bacem,cm4a1gr4tru36bgegkr6kf31s,Buah (Pisang/Jeruk),1.0,butir,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r35c3qe5c74w4rn32lem,cm4a1msstqtpps6g46mfnwyuo,Paket Nasi Box Spesial C - Nasi Kuning Ayam Bacem,cm4a1g19x2e0cst0dnduyngj3,Kerupuk Mentah,15.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rzqz8ma4ot525q9542l5,cm4a1msstqtpps6g46mfnwyuo,Paket Nasi Box Spesial C - Nasi Kuning Ayam Bacem,cm4a1gqzk4owvyqcrlnvywt0n,Kemasan Nasi Box (Dus & Kertas Alas),1.0,lembar,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rhql3i27y69cmg7xsvey,cm4a1me1c9ls246d6gqs3z0b2,Paket Nasi Box Spesial D - Ayam Semur & Sayur,cm4a1gywaekah25keno7xrpqf,Beras Putih,120.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r9w9s8ryc6x1abuqm4dw,cm4a1me1c9ls246d6gqs3z0b2,Paket Nasi Box Spesial D - Ayam Semur & Sayur,cm4a1g6xp4e4idtrzbs3j52dr,Daging Ayam Potong,110.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rmxqnr8y6iqhgodjtd9s,cm4a1me1c9ls246d6gqs3z0b2,Paket Nasi Box Spesial D - Ayam Semur & Sayur,cm4a1glratad58i4fnacaawws,Tempe,45.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1ree0djry4u66neydad3r,cm4a1me1c9ls246d6gqs3z0b2,Paket Nasi Box Spesial D - Ayam Semur & Sayur,cm4a1g01ivha40vgbvzx67aqb,Mie Kuning Kering,45.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r7akgrwqch3srlymlkch,cm4a1me1c9ls246d6gqs3z0b2,Paket Nasi Box Spesial D - Ayam Semur & Sayur,cm4a1gr4tru36bgegkr6kf31s,Buah (Pisang/Jeruk),1.0,butir,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1r0gqivjibu1pspi3yh8g,cm4a1me1c9ls246d6gqs3z0b2,Paket Nasi Box Spesial D - Ayam Semur & Sayur,cm4a1g19x2e0cst0dnduyngj3,Kerupuk Mentah,15.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rwylt3e1ycvu140a7mhi,cm4a1me1c9ls246d6gqs3z0b2,Paket Nasi Box Spesial D - Ayam Semur & Sayur,cm4a1g467bsse2by26fb14dii,Minyak Goreng,25.0,ml,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1ralkauttcmh0gm23gg8u,cm4a1me1c9ls246d6gqs3z0b2,Paket Nasi Box Spesial D - Ayam Semur & Sayur,cm4a1gqzk4owvyqcrlnvywt0n,Kemasan Nasi Box (Dus & Kertas Alas),1.0,lembar,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rja9pzl1lgt91hpl305j,cm4a1mcbua6cmrrh08nwh8xvp,Paket Nasi Box Spesial E - Ayam Rendang & Krecek,cm4a1gywaekah25keno7xrpqf,Beras Putih,120.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rkp4bw5a8a69744w9wdg,cm4a1mcbua6cmrrh08nwh8xvp,Paket Nasi Box Spesial E - Ayam Rendang & Krecek,cm4a1g6xp4e4idtrzbs3j52dr,Daging Ayam Potong,110.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rbq1csw4y8lpxu9baevt,cm4a1mcbua6cmrrh08nwh8xvp,Paket Nasi Box Spesial E - Ayam Rendang & Krecek,cm4a1gpb0udscs8ionwmuqp22,Bumbu Masak (Rendang/Tongseng/Semur/Bacem),30.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rd2n062jwvnuccw4fstg,cm4a1mcbua6cmrrh08nwh8xvp,Paket Nasi Box Spesial E - Ayam Rendang & Krecek,cm4a1gp50wjbay9zgtj5r1ys3,Krecek Kulit Sapi,30.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rn99m5sc5jzy3m1lumvl,cm4a1mcbua6cmrrh08nwh8xvp,Paket Nasi Box Spesial E - Ayam Rendang & Krecek,cm4a1gzdtnjuz8v0f8g8osn45,Kentang,40.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rpanqvlnf950uiv6mf9j,cm4a1mcbua6cmrrh08nwh8xvp,Paket Nasi Box Spesial E - Ayam Rendang & Krecek,cm4a1gcxhpgw1zpucm6e1v1ea,Sayuran Acar (Timun/Wortel),30.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rlhzex6fcuh1zqrm4dnm,cm4a1mcbua6cmrrh08nwh8xvp,Paket Nasi Box Spesial E - Ayam Rendang & Krecek,cm4a1gr4tru36bgegkr6kf31s,Buah (Pisang/Jeruk),1.0,butir,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rwzaeznk53pponbndhra,cm4a1mcbua6cmrrh08nwh8xvp,Paket Nasi Box Spesial E - Ayam Rendang & Krecek,cm4a1g19x2e0cst0dnduyngj3,Kerupuk Mentah,15.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1riox7vvm2v0swsai5n3d,cm4a1mcbua6cmrrh08nwh8xvp,Paket Nasi Box Spesial E - Ayam Rendang & Krecek,cm4a1gqzk4owvyqcrlnvywt0n,Kemasan Nasi Box (Dus & Kertas Alas),1.0,lembar,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rew914eykz15x867prpb,cm4a1mqshf39jwpxsufalxie2,Paket Nasi Box Spesial F - Ayam Tongseng & Tempe Lombok Ijo,cm4a1gywaekah25keno7xrpqf,Beras Putih,120.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rcz586pkdubr5mdv69oz,cm4a1mqshf39jwpxsufalxie2,Paket Nasi Box Spesial F - Ayam Tongseng & Tempe Lombok Ijo,cm4a1g6xp4e4idtrzbs3j52dr,Daging Ayam Potong,110.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rnk78agzs74ku0138k5k,cm4a1mqshf39jwpxsufalxie2,Paket Nasi Box Spesial F - Ayam Tongseng & Tempe Lombok Ijo,cm4a1gpb0udscs8ionwmuqp22,Bumbu Masak (Rendang/Tongseng/Semur/Bacem),25.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rstxyxjjgcz5hvxsbiun,cm4a1mqshf39jwpxsufalxie2,Paket Nasi Box Spesial F - Ayam Tongseng & Tempe Lombok Ijo,cm4a1glratad58i4fnacaawws,Tempe,45.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rcxf1u2ve63dhgdia31w,cm4a1mqshf39jwpxsufalxie2,Paket Nasi Box Spesial F - Ayam Tongseng & Tempe Lombok Ijo,cm4a1gmiybuupn38mivos2pio,Mie Bihun Kering,45.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rl15i3i8uwo4s2ip698g,cm4a1mqshf39jwpxsufalxie2,Paket Nasi Box Spesial F - Ayam Tongseng & Tempe Lombok Ijo,cm4a1gr4tru36bgegkr6kf31s,Buah (Pisang/Jeruk),1.0,butir,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rrve0xsy8zdbmbcg37fe,cm4a1mqshf39jwpxsufalxie2,Paket Nasi Box Spesial F - Ayam Tongseng & Tempe Lombok Ijo,cm4a1g19x2e0cst0dnduyngj3,Kerupuk Mentah,15.0,gram,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1rbx0z0uux4lwudniu8oc,cm4a1mqshf39jwpxsufalxie2,Paket Nasi Box Spesial F - Ayam Tongseng & Tempe Lombok Ijo,cm4a1gqzk4owvyqcrlnvywt0n,Kemasan Nasi Box (Dus & Kertas Alas),1.0,lembar,,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z

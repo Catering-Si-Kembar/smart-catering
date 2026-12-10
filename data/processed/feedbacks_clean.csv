@@ -1,19 +1,102 @@
-feedback_id,order_ref_id,customer_id,rating,comment,created_date,is_synthetic
-cm4a1f001_test,ORD-20260108-001,CUST_003,5,"Nasinya pulen, ayam crispy-nya renyah dan tepat waktu. Rapat jadi lancar, terima kasih!",2026-01-18,True
-cm4a1f002_test,ORD-20260208-003,CUST_004,5,"Nasi uduknya enak banget, tamu arisan pada nambah. Pengantaran juga tepat waktu.",2026-02-15,True
-cm4a1f003_test,ORD-20260220-004,CUST_001,4,Menu buka bersama enak dan porsi pas. Sempat telat sekitar 10 menit tapi masih aman sebelum adzan.,2026-03-07,True
-cm4a1f004_test,ORD-20260301-005,CUST_007,5,"Nasi kuningnya wangi dan bacemnya meresap. Karyawan puas semua, pasti pesan lagi tahun depan.",2026-03-15,True
-cm4a1f005_test,ORD-20260311-009,CUST_002,4,"Telur balado dan ayam crispy enak, harganya terjangkau untuk acara keluarga.",2026-03-28,True
-cm4a1f006_test,ORD-20260314-010,CUST_006,3,"Rasa ayam tongseng enak, tapi nasinya agak keras di beberapa boks. Semoga bisa lebih konsisten.",2026-03-29,True
-cm4a1f007_test,ORD-20260308-008,CUST_010,5,"Ayam rendang dan tongsengnya mantap, bumbunya terasa. Pelayanannya ramah.",2026-03-30,True
-cm4a1f008_test,ORD-20260307-007,CUST_001,4,"Halal bihalal kantor berjalan lancar, rasa enak. Sayang sambalnya kurang banyak.",2026-04-03,True
-cm4a1f009_test,ORD-20260316-011,CUST_009,5,"Pas untuk halal bihalal usaha kami. Boks rapi, lauk tidak tumpah, tamu senang.",2026-04-04,True
-cm4a1f010_test,ORD-20260305-006,CUST_004,5,"Untuk resepsi 400 boks semua tertata rapi, rasa konsisten. Keluarga besar memuji.",2026-04-05,True
-cm4a1f011_test,ORD-20260321-013,CUST_003,4,"Reuni alumni kebanyakan suka mie-nya. Porsi pas, hanya kemasannya bisa lebih kuat.",2026-04-07,True
-cm4a1f012_test,ORD-20260329-014,CUST_005,5,"Pesanan sampai sebelum jam acara, ayamnya empuk. Pasien dan staf klinik semuanya senang.",2026-04-10,True
-cm4a1f013_test,ORD-20260321-012,CUST_007,4,"Paket lengkap isinya cukup, pengiriman tepat waktu. Untuk tagihan sangat jelas dan rapi.",2026-04-11,True
-cm4a1f014_test,ORD-20260502-015,CUST_006,5,"Murah tapi rasanya tidak murahan. Cocok untuk pengajian, pasti pesan lagi.",2026-05-10,True
-cm4a1f015_test,ORD-20260513-017,CUST_009,4,Dipakai untuk pembagian daging kurban dan pengajian. Porsi cukup dan masih hangat saat tiba.,2026-05-26,True
-cm4a1f016_test,ORD-20260617-018,CUST_010,5,"Acara khitanan lancar, ayam crispy-nya disukai anak-anak. Terima kasih sudah membantu.",2026-07-06,True
-cm4a1f017_test,ORD-20260727-019,CUST_001,3,"Rasa oke dan porsi sesuai, tapi pengantaran telat sekitar 30 menit dari jadwal lomba 17-an.",2026-08-16,True
-cm4a1f018_test,ORD-20260831-020,CUST_005,4,"Telur baladonya pedas pas, nasi masih hangat. Admin responsif saat konfirmasi.",2026-09-14,True
+feedback_id,order_ref_id,customer_id,rating,sentiment,comment,is_synthetic,created_at
+cm4a1fawrgoy1hvqv7c6pbfvo,ORD-20260102-001,CUST_008,5,positive,"Paket lengkap dengan harga terjangkau, cocok untuk pengajian dan acara keluarga.",True,2026-01-14T07:57:34.000Z
+cm4a1flkndzrmlhl6kemrrdnn,ORD-20260107-005,CUST_001,4,positive,"Rasa enak dan porsi sesuai untuk rapat dinas, kemasan bisa dibuat lebih kokoh.",True,2026-01-17T05:53:01.000Z
+cm4a1fe7bnlq2lcl9f8n5kvh6,ORD-20260108-006,CUST_025,3,negative,"Ayamnya gurih, hanya sambal di beberapa box kurang merata. Semoga makin konsisten.",True,2026-01-21T13:12:04.000Z
+cm4a1fym9ubx1kto9g08caht9,ORD-20260104-004,CUST_023,5,positive,"Paket lengkap dengan harga terjangkau, cocok untuk pengajian dan acara keluarga.",True,2026-01-24T09:20:21.000Z
+cm4a1fujr3w1g2k55ha9ktrnu,ORD-20260118-007,CUST_015,4,positive,"Rasa enak dan porsi sesuai untuk rapat dinas, kemasan bisa dibuat lebih kokoh.",True,2026-01-27T07:40:57.000Z
+cm4a1fxb0n3c2t2fnimmlv4m3,ORD-20260119-008,CUST_008,5,positive,"Acara khitanan lancar, kemasan rapi dan lauknya masih hangat saat dibagikan.",True,2026-01-28T07:01:31.000Z
+cm4a1f6qdzbh471znqdxzkgm4,ORD-20260121-009,CUST_009,5,positive,"Paket lengkap dengan harga terjangkau, cocok untuk pengajian dan acara keluarga.",True,2026-02-04T08:44:15.000Z
+cm4a1fu8r9737r61lkuy4e7vu,ORD-20260129-012,CUST_014,4,positive,"Porsi cukup dan masih hangat saat tiba, sangat membantu kegiatan warga dan pengajian.",True,2026-02-07T04:09:51.000Z
+cm4a1fmfsd9057tqvtt30sfts,ORD-20260125-010,CUST_013,3,negative,"Rasa oke dan porsi sesuai, namun pengantaran terlambat sekitar 20-30 menit dari jadwal.",True,2026-02-09T05:47:30.000Z
+cm4a1fxnn1p1vnaom1pwnifr6,ORD-20260125-011,CUST_016,4,positive,"Rasa enak dan porsi sesuai untuk rapat dinas, kemasan bisa dibuat lebih kokoh.",True,2026-02-15T03:55:00.000Z
+cm4a1favyxjatloznahczm45x,ORD-20260130-013,CUST_014,5,positive,"Nasinya pulen, ayam crispy-nya renyah dan datang tepat waktu. Rapat berjalan lancar!",True,2026-02-17T05:11:35.000Z
+cm4a1fwgd9ux6d906ziontkj7,ORD-20260208-014,CUST_011,5,positive,"Menu buka bersama tiba sebelum adzan maghrib, makanan masih hangat dan porsinya pas.",True,2026-02-21T02:10:50.000Z
+cm4a1fh4p38kbckd13ew0e2df,ORD-20260214-018,CUST_018,4,positive,"Rasa lauk buka bersama mantap, hanya kemasan sendok di beberapa box perlu dicek ulang.",True,2026-02-22T05:53:58.000Z
+cm4a1fvd8zl9mm29h75gi540m,ORD-20260208-015,CUST_005,5,positive,"Buka puasa bersama di kantor jadi praktis, pengantaran cepat dan rapi.",True,2026-02-25T12:52:17.000Z
+cm4a1f9pmj0elaf8dkz1hyip6,ORD-20260213-017,CUST_006,5,positive,"Menu buka bersama tiba sebelum adzan maghrib, makanan masih hangat dan porsinya pas.",True,2026-02-28T10:52:00.000Z
+cm4a1f5zkcdl47eqlxek3ugqx,ORD-20260216-019,CUST_008,3,negative,"Menu bukber rasanya enak, tapi pengiriman hampir mepet waktu berbuka.",True,2026-03-01T08:21:59.000Z
+cm4a1fazz6whhkbqtguuuu4c7,ORD-20260219-021,CUST_001,5,positive,"Buka puasa bersama di kantor jadi praktis, pengantaran cepat dan rapi.",True,2026-03-03T03:30:50.000Z
+cm4a1fe4r2bclq7n33p236mau,ORD-20260223-023,CUST_008,5,positive,"Buka puasa bersama di kantor jadi praktis, pengantaran cepat dan rapi.",True,2026-03-09T05:29:40.000Z
+cm4a1fc1nzttayiv46sywyhjt,ORD-20260220-022,CUST_009,5,positive,"Menu buka bersama tiba sebelum adzan maghrib, makanan masih hangat dan porsinya pas.",True,2026-03-09T08:06:48.000Z
+cm4a1fbp2niiu6spxhkftxsml,ORD-20260217-020,CUST_021,5,positive,"Karyawan puas sekali dengan paket bukber, sambal dan lauknya nikmat.",True,2026-03-10T07:47:30.000Z
+cm4a1fxvdobbimukoqo0mgw6h,ORD-20260223-024,CUST_008,5,positive,"Karyawan puas sekali dengan paket bukber, sambal dan lauknya nikmat.",True,2026-03-10T08:54:30.000Z
+cm4a1frjnd5yced0l5cfbnnfq,ORD-20260302-027,CUST_004,5,positive,"Karyawan puas sekali dengan paket bukber, sambal dan lauknya nikmat.",True,2026-03-14T03:43:14.000Z
+cm4a1fnie5qfh7s5zassohra0,ORD-20260301-026,CUST_006,3,negative,"Menu bukber rasanya enak, tapi pengiriman hampir mepet waktu berbuka.",True,2026-03-21T09:51:18.000Z
+cm4a1fnvmf6c92it6tf0wb6gv,ORD-20260316-040,CUST_016,4,positive,"Untuk acara halal bihalal 250+ box rasa tetap konsisten, pengiriman sangat terbantu.",True,2026-03-28T04:49:40.000Z
+cm4a1f1mtzutqfnqh6gn2zg65,ORD-20260309-035,CUST_013,5,positive,"Sangat membantu untuk acara open house Syawal, admin responsif dan rasa konsisten enak.",True,2026-03-29T03:22:54.000Z
+cm4a1f7op21suh0z26w8psbwu,ORD-20260306-031,CUST_023,4,positive,"Halal bihalal lancar dan rasa enak, sayang porsi sambalnya bisa ditambah sedikit.",True,2026-03-29T04:00:22.000Z
+cm4a1fie288bjh95luv8ftp7l,ORD-20260228-025,CUST_023,5,positive,"Pesanan syawalan keluarga besar datang tepat waktu, ayamnya empuk dan kemasan rapi.",True,2026-03-30T12:48:46.000Z
+cm4a1frlyazmbfk3e8o91xi52,ORD-20260307-032,CUST_012,2,negative,Pengantaran acara halal bihalal terlambat lebih dari 30 menit dan beberapa dus penyok.,True,2026-03-31T08:27:43.000Z
+cm4a1fdwlf0pzcdj5mbz68fds,ORD-20260306-029,CUST_001,5,positive,"Tamu reuni dan halal bihalal memuji nasi kuning bacemnya, porsi mantap dan tidak tumpah.",True,2026-04-01T12:23:34.000Z
+cm4a1fyxsmkri4ytt3pxlc3mx,ORD-20260317-041,CUST_008,5,positive,"Sangat membantu untuk acara open house Syawal, admin responsif dan rasa konsisten enak.",True,2026-04-04T02:23:53.000Z
+cm4a1frod96xyds7pkoc2h2p8,ORD-20260309-034,CUST_018,4,positive,"Untuk acara halal bihalal 250+ box rasa tetap konsisten, pengiriman sangat terbantu.",True,2026-04-05T12:07:26.000Z
+cm4a1fz5zwsnjm1bs08xrj7bx,ORD-20260308-033,CUST_007,5,positive,"Halal bihalal kantor berjalan sangat lancar, nasi box hangat dan lauknya pas semua.",True,2026-04-06T08:28:56.000Z
+cm4a1f8q2oyg7qif1l4oki7ns,ORD-20260314-039,CUST_018,5,positive,"Sangat membantu untuk acara open house Syawal, admin responsif dan rasa konsisten enak.",True,2026-04-06T10:05:25.000Z
+cm4a1f1zkkhidtvjfc7m4t5om,ORD-20260322-048,CUST_003,5,positive,"Halal bihalal kantor berjalan sangat lancar, nasi box hangat dan lauknya pas semua.",True,2026-04-07T05:01:20.000Z
+cm4a1f5kjuou60hd2ukcbf9og,ORD-20260322-046,CUST_004,5,positive,"Sangat membantu untuk acara open house Syawal, admin responsif dan rasa konsisten enak.",True,2026-04-07T13:50:28.000Z
+cm4a1f262aalrishvbkuzcuug,ORD-20260321-045,CUST_005,4,positive,"Halal bihalal lancar dan rasa enak, sayang porsi sambalnya bisa ditambah sedikit.",True,2026-04-08T04:09:04.000Z
+cm4a1fwk6ndhkiobl4jgco8kd,ORD-20260317-042,CUST_019,4,positive,"Pesanan syawalan tepat waktu dan kemasan rapi, hanya kerupuknya ada beberapa yang agak melempem.",True,2026-04-08T10:41:11.000Z
+cm4a1fl92oux3gv8zl5x5mrs0,ORD-20260312-036,CUST_024,5,positive,"Pesanan syawalan keluarga besar datang tepat waktu, ayamnya empuk dan kemasan rapi.",True,2026-04-09T03:47:33.000Z
+cm4a1fw7o97yfzkgdtfij2hyg,ORD-20260324-051,CUST_006,4,positive,"Untuk acara halal bihalal 250+ box rasa tetap konsisten, pengiriman sangat terbantu.",True,2026-04-09T12:11:51.000Z
+cm4a1fl6k35smy1hoy37csfwb,ORD-20260324-050,CUST_005,5,positive,"Acara walimahan Syawal sukses besar, seluruh box lengkap dan rasanya disukai tamu.",True,2026-04-11T08:55:30.000Z
+cm4a1fllbqbex6w43d6au6d7l,ORD-20260314-038,CUST_023,4,positive,"Pesanan syawalan tepat waktu dan kemasan rapi, hanya kerupuknya ada beberapa yang agak melempem.",True,2026-04-11T08:55:47.000Z
+cm4a1fx208zfiu35vpmrja2ma,ORD-20260324-052,CUST_019,3,negative,"Rasa lauk syawalan oke, tapi pengantaran sempat mundur 25 menit karena padatnya jadwal.",True,2026-04-12T06:07:51.000Z
+cm4a1fcgjknrom28gxqnvtijv,ORD-20260318-043,CUST_023,4,positive,"Pesanan syawalan tepat waktu dan kemasan rapi, hanya kerupuknya ada beberapa yang agak melempem.",True,2026-04-13T06:46:54.000Z
+cm4a1f8kbnyzk829pb8mjmgev,ORD-20260312-037,CUST_001,5,positive,"Acara walimahan Syawal sukses besar, seluruh box lengkap dan rasanya disukai tamu.",True,2026-04-13T10:42:19.000Z
+cm4a1fozl3e45u5cxl39myv16,ORD-20260331-057,CUST_024,5,positive,"Acara walimahan Syawal sukses besar, seluruh box lengkap dan rasanya disukai tamu.",True,2026-04-13T11:56:05.000Z
+cm4a1f40cth7m0q9gzi7tbmnz,ORD-20260322-047,CUST_010,5,positive,"Sangat membantu untuk acara open house Syawal, admin responsif dan rasa konsisten enak.",True,2026-04-15T10:59:06.000Z
+cm4a1f3zsfegked5vvkm9o19y,ORD-20260401-060,CUST_010,5,positive,"Halal bihalal kantor berjalan sangat lancar, nasi box hangat dan lauknya pas semua.",True,2026-04-15T12:34:18.000Z
+cm4a1fk8ic69t9uqylakfh4i7,ORD-20260326-056,CUST_021,3,negative,"Menu halal bihalal cukup enak, namun beberapa box nasinya agak keras.",True,2026-04-15T12:54:20.000Z
+cm4a1f6td7xprev57u60jywpt,ORD-20260323-049,CUST_015,5,positive,"Tamu reuni dan halal bihalal memuji nasi kuning bacemnya, porsi mantap dan tidak tumpah.",True,2026-04-20T02:15:26.000Z
+cm4a1f0cpcrsakfr5uil06n81,ORD-20260325-053,CUST_018,5,positive,"Halal bihalal kantor berjalan sangat lancar, nasi box hangat dan lauknya pas semua.",True,2026-04-20T12:18:19.000Z
+cm4a1fg3qpco2x9oq5zbla6z9,ORD-20260325-055,CUST_005,4,positive,"Pesanan syawalan tepat waktu dan kemasan rapi, hanya kerupuknya ada beberapa yang agak melempem.",True,2026-04-21T12:17:15.000Z
+cm4a1fxc2pk51jivit5mnbqk0,ORD-20260407-064,CUST_024,5,positive,"Tamu reuni dan halal bihalal memuji nasi kuning bacemnya, porsi mantap dan tidak tumpah.",True,2026-04-22T10:23:48.000Z
+cm4a1fysejp2xhykuyeb0zkjs,ORD-20260406-063,CUST_009,5,positive,"Halal bihalal kantor berjalan sangat lancar, nasi box hangat dan lauknya pas semua.",True,2026-04-23T04:56:16.000Z
+cm4a1fqimrtwsl20o7nm5av8b,ORD-20260401-059,CUST_009,4,positive,"Telur balado dan ayam crispy disukai peserta seminar, admin cepat merespons konfirmasi.",True,2026-04-24T03:16:12.000Z
+cm4a1fro39vhzaag6991rgmwo,ORD-20260415-065,CUST_022,4,positive,"Telur balado dan ayam crispy disukai peserta seminar, admin cepat merespons konfirmasi.",True,2026-04-25T04:25:39.000Z
+cm4a1fnmdoq2gmvo7uh70ceqi,ORD-20260419-066,CUST_014,5,positive,"Pelayanan ramah, tagihan jelas, dan kualitas rasa selalu terjaga. Pasti pesan lagi.",True,2026-04-27T13:03:37.000Z
+cm4a1fazc2wz914x91axs7v7v,ORD-20260421-067,CUST_011,5,positive,"Pelayanan ramah, tagihan jelas, dan kualitas rasa selalu terjaga. Pasti pesan lagi.",True,2026-05-01T13:46:03.000Z
+cm4a1f0bsa6gjw43f1mh70eiv,ORD-20260423-068,CUST_025,5,positive,"Paket lengkap dengan harga terjangkau, cocok untuk pengajian dan acara keluarga.",True,2026-05-12T13:13:44.000Z
+cm4a1fiqbby5ydspj5ez1hxfb,ORD-20260426-069,CUST_007,5,positive,"Paket lengkap dengan harga terjangkau, cocok untuk pengajian dan acara keluarga.",True,2026-05-13T05:12:52.000Z
+cm4a1fgbzzxjds324lk3fvwy3,ORD-20260502-073,CUST_008,4,positive,"Porsi cukup dan masih hangat saat tiba, sangat membantu kegiatan warga dan pengajian.",True,2026-05-14T04:39:54.000Z
+cm4a1fe77gegwp9dxv41x07y3,ORD-20260501-070,CUST_020,4,positive,"Rasa enak dan porsi sesuai untuk rapat dinas, kemasan bisa dibuat lebih kokoh.",True,2026-05-15T08:41:59.000Z
+cm4a1foaum55w8xdgr4re3wal,ORD-20260503-075,CUST_002,4,positive,"Telur balado dan ayam crispy disukai peserta seminar, admin cepat merespons konfirmasi.",True,2026-05-20T10:51:42.000Z
+cm4a1fxm5zu9f0ttn2r5sv7yg,ORD-20260502-074,CUST_001,4,positive,"Rasa enak dan porsi sesuai untuk rapat dinas, kemasan bisa dibuat lebih kokoh.",True,2026-05-23T12:23:44.000Z
+cm4a1f3tsmmr2apdtkip4601h,ORD-20260524-077,CUST_003,4,positive,"Rasa enak dan porsi sesuai untuk rapat dinas, kemasan bisa dibuat lebih kokoh.",True,2026-06-01T09:02:18.000Z
+cm4a1f18fqivn8chygmtvwq26,ORD-20260525-078,CUST_011,5,positive,"Nasi uduknya wangi dan gurih, tamu arisan banyak yang menanyakan kateringnya.",True,2026-06-03T10:08:46.000Z
+cm4a1fxey7u6xkgctakci2620,ORD-20260523-076,CUST_022,4,positive,"Rasa enak dan porsi sesuai untuk rapat dinas, kemasan bisa dibuat lebih kokoh.",True,2026-06-07T13:37:31.000Z
+cm4a1fjc59pnuxw9p7zedpemy,ORD-20260531-079,CUST_021,4,positive,"Porsi cukup dan masih hangat saat tiba, sangat membantu kegiatan warga dan pengajian.",True,2026-06-19T05:13:04.000Z
+cm4a1fupl4ogh632pjl9xlkuq,ORD-20260610-083,CUST_014,4,positive,"Telur balado dan ayam crispy disukai peserta seminar, admin cepat merespons konfirmasi.",True,2026-06-21T07:32:56.000Z
+cm4a1fhhwfw9t1eeyfwgyfozl,ORD-20260604-080,CUST_005,3,negative,"Rasa oke dan porsi sesuai, namun pengantaran terlambat sekitar 20-30 menit dari jadwal.",True,2026-06-23T06:17:03.000Z
+cm4a1f2ozm3qx6mll7ljat9qr,ORD-20260605-082,CUST_018,3,negative,"Rasa oke dan porsi sesuai, namun pengantaran terlambat sekitar 20-30 menit dari jadwal.",True,2026-06-28T09:13:55.000Z
+cm4a1f3rq48c1w4iu1nhogk9l,ORD-20260605-081,CUST_012,3,negative,"Ayamnya gurih, hanya sambal di beberapa box kurang merata. Semoga makin konsisten.",True,2026-06-29T09:58:03.000Z
+cm4a1fq6l5jxvdarb84ios1gg,ORD-20260620-087,CUST_024,5,positive,"Pelayanan ramah, tagihan jelas, dan kualitas rasa selalu terjaga. Pasti pesan lagi.",True,2026-06-30T04:06:58.000Z
+cm4a1fclml4u5wmft81jf4p04,ORD-20260621-088,CUST_003,5,positive,"Pelayanan ramah, tagihan jelas, dan kualitas rasa selalu terjaga. Pasti pesan lagi.",True,2026-07-01T02:40:00.000Z
+cm4a1f8o9a5hfweqxro62cnw9,ORD-20260616-084,CUST_008,4,positive,"Telur balado dan ayam crispy disukai peserta seminar, admin cepat merespons konfirmasi.",True,2026-07-05T06:48:52.000Z
+cm4a1fyk5syykegx95pq6jvqo,ORD-20260625-090,CUST_013,5,positive,"Nasinya pulen, ayam crispy-nya renyah dan datang tepat waktu. Rapat berjalan lancar!",True,2026-07-10T02:06:27.000Z
+cm4a1f9or3dge4qljpb2xi1k4,ORD-20260707-091,CUST_019,5,positive,"Nasi uduknya wangi dan gurih, tamu arisan banyak yang menanyakan kateringnya.",True,2026-07-29T03:49:39.000Z
+cm4a1fol0aqhw4vlh06hqxtpj,ORD-20260717-094,CUST_020,4,positive,"Porsi cukup dan masih hangat saat tiba, sangat membantu kegiatan warga dan pengajian.",True,2026-07-31T06:20:38.000Z
+cm4a1f9bfii5x0bd6p32t6rbu,ORD-20260711-092,CUST_023,5,positive,"Pelayanan ramah, tagihan jelas, dan kualitas rasa selalu terjaga. Pasti pesan lagi.",True,2026-08-02T03:01:05.000Z
+cm4a1fgle76eun5y8hxrbswie,ORD-20260714-093,CUST_010,5,positive,"Acara khitanan lancar, kemasan rapi dan lauknya masih hangat saat dibagikan.",True,2026-08-04T09:50:04.000Z
+cm4a1fmajaymmsr3dika881d1,ORD-20260729-098,CUST_020,5,positive,"Nasi uduknya wangi dan gurih, tamu arisan banyak yang menanyakan kateringnya.",True,2026-08-08T07:30:06.000Z
+cm4a1fzom6rfejwmyoyrijx30,ORD-20260723-097,CUST_015,2,negative,Ada kekurangan sendok di beberapa box dan pengantaran melewati jam yang disepakati.,True,2026-08-10T08:06:00.000Z
+cm4a1fs1u3qikkhz917m53ztc,ORD-20260719-095,CUST_022,4,positive,"Porsi cukup dan masih hangat saat tiba, sangat membantu kegiatan warga dan pengajian.",True,2026-08-10T13:29:45.000Z
+cm4a1f7yyx9qjxluhpq79rlx0,ORD-20260722-096,CUST_008,4,positive,"Porsi cukup dan masih hangat saat tiba, sangat membantu kegiatan warga dan pengajian.",True,2026-08-17T10:32:59.000Z
+cm4a1fjs3g20jpi7sa8zywcpi,ORD-20260814-102,CUST_012,4,positive,"Telur balado dan ayam crispy disukai peserta seminar, admin cepat merespons konfirmasi.",True,2026-08-28T09:40:34.000Z
+cm4a1f2mabh5rhu3opfv7ms1b,ORD-20260813-101,CUST_020,4,positive,"Telur balado dan ayam crispy disukai peserta seminar, admin cepat merespons konfirmasi.",True,2026-08-29T11:24:39.000Z
+cm4a1f0ose0ciygihe6wa76e2,ORD-20260807-099,CUST_016,3,negative,"Rasa oke dan porsi sesuai, namun pengantaran terlambat sekitar 20-30 menit dari jadwal.",True,2026-08-30T12:11:11.000Z
+cm4a1f4kx0fwvqyvn6iqilj4j,ORD-20260815-103,CUST_006,5,positive,"Acara khitanan lancar, kemasan rapi dan lauknya masih hangat saat dibagikan.",True,2026-09-01T13:53:28.000Z
+cm4a1fv2o3eywjck7wwbhkzl2,ORD-20260817-104,CUST_011,5,positive,"Nasinya pulen, ayam crispy-nya renyah dan datang tepat waktu. Rapat berjalan lancar!",True,2026-09-03T10:13:27.000Z
+cm4a1f1oys8dpvm2qrz6kwbjs,ORD-20260818-105,CUST_016,4,positive,"Telur balado dan ayam crispy disukai peserta seminar, admin cepat merespons konfirmasi.",True,2026-09-07T11:08:50.000Z
+cm4a1fyu7h2pmr34hzgbs78ff,ORD-20260905-107,CUST_006,4,positive,"Porsi cukup dan masih hangat saat tiba, sangat membantu kegiatan warga dan pengajian.",True,2026-09-21T09:31:20.000Z
+cm4a1folq11tos4470zz89xcg,ORD-20260912-108,CUST_021,4,positive,"Porsi cukup dan masih hangat saat tiba, sangat membantu kegiatan warga dan pengajian.",True,2026-09-27T07:57:43.000Z
+cm4a1f4dtnlt7h0iqe8wfwets,ORD-20260912-109,CUST_002,5,positive,"Paket lengkap dengan harga terjangkau, cocok untuk pengajian dan acara keluarga.",True,2026-09-28T02:25:40.000Z
+cm4a1ft8j1ib7w9s7s3d0qy41,ORD-20260928-112,CUST_024,4,positive,"Rasa enak dan porsi sesuai untuk rapat dinas, kemasan bisa dibuat lebih kokoh.",True,2026-10-07T13:01:54.000Z
+cm4a1fpo61rnbeybut4hxnw08,ORD-20260924-111,CUST_015,4,positive,"Rasa enak dan porsi sesuai untuk rapat dinas, kemasan bisa dibuat lebih kokoh.",True,2026-10-09T11:41:10.000Z
+cm4a1fn5qorxiege9hw6aogfv,ORD-20261002-115,CUST_019,5,positive,"Pelayanan ramah, tagihan jelas, dan kualitas rasa selalu terjaga. Pasti pesan lagi.",True,2026-10-19T04:34:20.000Z
+cm4a1fltyxjyru0wpbvq8d5d5,ORD-20261014-117,CUST_008,5,positive,"Paket lengkap dengan harga terjangkau, cocok untuk pengajian dan acara keluarga.",True,2026-10-25T02:21:51.000Z
+cm4a1frs1ufl4uq8uvwzb5sy6,ORD-20261021-118,CUST_020,5,positive,"Pelayanan ramah, tagihan jelas, dan kualitas rasa selalu terjaga. Pasti pesan lagi.",True,2026-11-01T02:54:55.000Z
+cm4a1f2uxk6bwi7dw7eiqp8et,ORD-20261024-119,CUST_023,4,positive,"Rasa enak dan porsi sesuai untuk rapat dinas, kemasan bisa dibuat lebih kokoh.",True,2026-11-03T05:51:33.000Z
+cm4a1f4x7k9h4gatudzxb9npq,ORD-20261031-121,CUST_017,4,positive,"Rasa enak dan porsi sesuai untuk rapat dinas, kemasan bisa dibuat lebih kokoh.",True,2026-11-10T10:15:26.000Z
+cm4a1fi0ucx7doz3upnwfbfrb,ORD-20261024-120,CUST_001,5,positive,"Pelayanan ramah, tagihan jelas, dan kualitas rasa selalu terjaga. Pasti pesan lagi.",True,2026-11-16T09:23:37.000Z
+cm4a1fx1w8julht3yf56nexcj,ORD-20261103-122,CUST_002,4,positive,"Porsi cukup dan masih hangat saat tiba, sangat membantu kegiatan warga dan pengajian.",True,2026-11-16T10:08:40.000Z

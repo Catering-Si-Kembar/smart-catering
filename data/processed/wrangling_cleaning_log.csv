@@ -1,11 +1,10 @@
-tahap,aturan,baris_terdampak,catatan_rasional
-Anonimisasi PII,customers.id -> CUST_xxx; hapus name/phone/address; city = segmen terakhir alamat,10,"Kategori pelanggan diturunkan heuristik dari awalan nama (PT/CV/UD, Klinik, dst.); alamat jalan tidak diekspor."
-Anonimisasi PII,Hapus customerName dari orders & feedbacks,38,Pelanggan ditautkan lewat customer_id anonim.
-Standarisasi Menu,Hapus akhiran harga '(Rp. ...)' dari nama menu; satuan baku = box,14,Harga tetap tersedia di kolom price; nama menu unik setelah pembakuan.
-Standarisasi Enum (FS-02),"orders.status: COMPLETED->DELIVERED; invoices: DP_PAID->PARTIALLY_PAID; payments: DP/CICILAN->DOWN_PAYMENT, PELUNASAN/LUNAS->FINAL_PAYMENT",78,payment_status diverifikasi ulang dari paidAmount vs totalAmount; payment_type_raw dipertahankan.
-Invalid Records,Tandai porsi <= 0 atau harga/total <= 0,0,0 record invalid pada ekspor ini; pemeriksaan tetap dijalankan agar reproducible untuk data berikutnya.
-Pesanan Dibatalkan,"Pertahankan, beri flag cancelled_with_payment",1,Pesanan CANCELLED yang sudah menerima pembayaran (DP) tidak dihapus agar kas masuk tetap terlacak; keputusan refund/hangus [Perlu Konfirmasi PIC].
-Deteksi Outlier,"IQR (batas atas order=475.0, item=255.0) & ambang 500 porsi",0,"0 order di atas batas IQR, 0 di atas 500 porsi (maks 400); tidak ada yang dihapus. Ambang final [Perlu Konfirmasi Tim]."
-Standarisasi Tanggal,"Timestamp -> YYYY-MM-DD (order_date, event_date, paid_date)",20,Seluruh kolom tanggal sudah berformat ISO pada sumber (0 pelanggaran format ditemukan); kolom turunan *_date dibuat konsisten.
-Penanganan Missing Value,Null dpPaidAt/paidOffAt dipertahankan (bermakna bisnis),4,"Kosong karena bayar lunas sekali, belum lunas, atau batal; tidak diimputasi."
-Duplikat,Periksa duplikat persis & kunci (id/orderNumber),0,0 duplikat pada seluruh tabel; tidak ada baris dihapus.
+step,table,rows_in,rows_out,note
+1_inventory,all_9_raw_tables,914,914,Validasi 9 tabel Prisma 7 & aturan .gitignore data/raw/*
+2_schema_validation,all_9_raw_tables,125,125,"CUID 25-char, ISO-8601 UTC, telepon +62, eventTime HH:mm, enum Prisma resmi, FK & aritmetika lulus 0 error"
+3_anonymize_customers,customers_clean,25,25,"CUID -> CUST_001..CUST_025; hapus name, phone, address; simpan city"
+4_clean_orders_invoices,orders_clean,125,125,"Gabung orders + invoices (1:1); hapus customerName, customerPhone, deliveryAddress; tambah delivery_city, due_date, min_dp_percentage"
+5_clean_order_items,order_items_clean,180,180,Verifikasi snapshot menuName & unitPrice serta subtotal == unitPrice * portion
+6_clean_payments,payments_clean,222,222,"Join payments.invoiceId -> invoices.id -> orders.orderNumber; 0 orphan, 0 overpaid"
+7_clean_catalog_recipes,menus/ingredients/recipe_items,136,136,"Validasi baseUnit {gram,ml,butir,lembar}, shoppingUnit {kg,liter,pack}, unik (menuId, ingredientId)"
+8_clean_feedbacks,feedbacks_clean,101,101,"Hapus customerName; simpan rating, sentiment, comment, created_at (tanpa updatedAt)"
+9_privacy_audit,all_8_clean_tables,0,0,0 PII hits (nama/telepon/email/alamat jalan); seluruh tabel berpenanda is_synthetic=True

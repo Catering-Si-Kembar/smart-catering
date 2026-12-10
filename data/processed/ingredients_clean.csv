@@ -1,19 +1,19 @@
-ingredient_id,ingredient_name,base_unit,shopping_unit,conversion_factor,is_synthetic
-ing_001,Beras Putih,gram,kg,1000,True
-ing_002,Daging Ayam Potong,gram,kg,1000,True
-ing_003,Telur Ayam,pcs,kg,16,True
-ing_004,Tempe,gram,papan,250,True
-ing_005,Mie Kuning Kering,gram,pack,200,True
-ing_006,Mie Bihun Kering,gram,pack,200,True
-ing_007,Mie Soun Kering,gram,pack,250,True
-ing_008,Kerupuk Mentah,gram,kg,1000,True
-ing_009,Buah (Pisang/Jeruk),pcs,kg,10,True
-ing_010,Sambal & Cabai,gram,kg,1000,True
-ing_011,Sayuran Lalapan (Timun/Kemangi/Kubis),gram,kg,1000,True
-ing_012,Sayuran Acar (Timun/Wortel),gram,kg,1000,True
-ing_013,Krecek Kulit Sapi,gram,kg,1000,True
-ing_014,Kentang,gram,kg,1000,True
-ing_015,Santan & Bumbu Nasi Uduk/Kuning,ml,liter,1000,True
-ing_016,Bumbu Masak (Rendang/Tongseng/Semur/Bacem),gram,kg,1000,True
-ing_017,Minyak Goreng,ml,liter,1000,True
-ing_018,Kotak Nasi Boks + Sendok,pcs,pack,50,True
+ingredient_id,ingredient_name,base_unit,shopping_unit,conversion_factor,notes,is_synthetic,created_at,updated_at
+cm4a1gywaekah25keno7xrpqf,Beras Putih,gram,kg,1000,Beras pulen standar katering,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1g6xp4e4idtrzbs3j52dr,Daging Ayam Potong,gram,kg,1000,Ayam broiler potong standar,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1guolzat95pml7wlm0o4f,Telur Ayam,butir,kg,16,Estimasi 16 butir per kg,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1glratad58i4fnacaawws,Tempe,gram,pack,250,1 pack/papan standar 250 gram,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1g01ivha40vgbvzx67aqb,Mie Kuning Kering,gram,pack,200,1 pack 200 gram,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1gmiybuupn38mivos2pio,Mie Bihun Kering,gram,pack,200,1 pack 200 gram,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1g08lyvgcvccqo23hgyss,Mie Soun Kering,gram,pack,250,1 pack 250 gram,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1g19x2e0cst0dnduyngj3,Kerupuk Mentah,gram,kg,1000,Kerupuk udang/bawang,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1gr4tru36bgegkr6kf31s,Buah (Pisang/Jeruk),butir,kg,10,Estimasi 10 buah per kg,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1glqm1n062fwb5m600qti,Sambal & Cabai,gram,kg,1000,"Cabai merah, rawit, bawang",True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1gcl3apcjei9vb16law27,Sayuran Lalapan (Timun/Kemangi/Kubis),gram,kg,1000,Sayuran segar potong,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1gcxhpgw1zpucm6e1v1ea,Sayuran Acar (Timun/Wortel),gram,kg,1000,Timun dan wortel segar,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1gp50wjbay9zgtj5r1ys3,Krecek Kulit Sapi,gram,kg,1000,Krecek kering untuk sambal goreng,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1gzdtnjuz8v0f8g8osn45,Kentang,gram,kg,1000,Kentang potong dadu,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1g7q6cvjj865xw3fx9jfu,Santan & Bumbu Nasi Uduk/Kuning,ml,liter,1000,Santan cair + rempah aromatik,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1gpb0udscs8ionwmuqp22,Bumbu Masak (Rendang/Tongseng/Semur/Bacem),gram,kg,1000,Bumbu dasar olahan lauk,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1g467bsse2by26fb14dii,Minyak Goreng,ml,liter,1000,Minyak goreng kemasan,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
+cm4a1gqzk4owvyqcrlnvywt0n,Kemasan Nasi Box (Dus & Kertas Alas),lembar,pack,50,1 pack isi 50 lembar dus + alas,True,2026-01-01T01:00:00.000Z,2026-01-01T01:00:00.000Z
