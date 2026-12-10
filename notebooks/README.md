@@ -2,8 +2,9 @@
 
 Ruang kerja notebook untuk tim Data Science dan Gen AI:
 
-- Eksplorasi Data (EDA) atas lima pertanyaan bisnis (menu favorit, jumlah porsi, waktu ramai, pembayaran, dan bahan baku).
-- Eksperimen training, feature engineering, dan hyperparameter tuning model relevansi, forecasting, serta analisis sentimen.
-- Perbandingan minimal dua kandidat model pada metrik yang sama serta evaluasi retrieval RAG (`Hit@3` dan 10 pertanyaan luar konteks).
+- [`01_data_wrangling.ipynb`](01_data_wrangling.ipynb) (`DS-01`) — Inventarisasi 9 tabel ekspor mentah lokal (`data/raw/`), _data assessment_, anonimisasi PII (`CUST_xxx`, kota/kabupaten), standarisasi enum `PRD §4.3`/`FS-02`, audit privasi & integritas referensial, serta ekspor 8 dataset bersih ke `data/processed/` (saat ini 100% berlabel `is_synthetic = True`).
+- [`02_eda_business_questions.ipynb`](02_eda_business_questions.ipynb) (`DS-02`) — Eksplorasi Data (EDA) atas 5 pertanyaan bisnis (menu favorit, jumlah porsi, waktu ramai, pola pembayaran, dan bahan baku dipisah per dimensi satuan), ekspor grafik ke `reports/figures/`, validasi silang, dan baseline KPI untuk [`data/dictionary/kpi_definitions.md`](../data/dictionary/kpi_definitions.md).
+- [`04_relevance_classification.ipynb`](04_relevance_classification.ipynb) (`AI-02`) — Pelatihan dan evaluasi model klasifikasi relevansi 2 kelas (`relevant` vs `out_of_domain`) pada `data/synthetic/relevance_dataset.csv`.
+- [`05_sentiment_analysis.ipynb`](05_sentiment_analysis.ipynb) (`AI-03`) — Pelatihan dan evaluasi model analisis sentimen 2 kelas (`positive` vs `negative`) pada `data/synthetic/sentiment_dataset.csv`.
 
 **Aturan Git:** Direktori `.ipynb_checkpoints/` diabaikan oleh `.gitignore`.
