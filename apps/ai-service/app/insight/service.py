@@ -214,11 +214,13 @@ class BusinessInsightService:
 
 
 def build_default_insight_service(settings: AppSettings) -> BusinessInsightService:
-    """Build default DI BusinessInsightService wired strictly to Modal GPU vLLM config."""
+    """Build default DI BusinessInsightService wired strictly to Modal/LAN SLM config."""
     client = ModalVLLMClient(
         base_url=settings.modal_slm_base_url,
         api_key=settings.modal_api_key,
         default_model=settings.modal_slm_model,
+        max_tokens=settings.modal_max_tokens,
+        disable_thinking=settings.modal_disable_thinking,
     )
     return BusinessInsightService(
         slm_client=client,

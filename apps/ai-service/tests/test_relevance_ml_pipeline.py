@@ -26,7 +26,7 @@ HAS_ML_EXTRA = (
 
 RELEVANT_PROBES: tuple[str, ...] = (
     "Apakah ada paket nasi box ayam bakar untuk acara kantor 100 orang?",
-    "Berapa harga prasmanan untuk acara lamaran 80 porsi di Bandung?",
+    "Berapa harga prasmanan untuk acara lamaran 80 porsi di Yogyakarta?",
     "Minimal order nasi tumpeng untuk syukuran keluarga berapa porsi ya?",
     "Untuk pembayaran DP katering apakah minimal 60 persen sebelum hari H?",
     "Bisa pesan snack box dan nasi liwet untuk rapat hari Jumat pagi?",
@@ -41,7 +41,7 @@ OUT_OF_DOMAIN_PROBES: tuple[str, ...] = (
     "Tolong buatkan kode Python untuk algoritma sorting quicksort.",
     "Siapa presiden Indonesia yang memenangkan pemilu terakhir?",
     "Berapakah hasil integral dari x pangkat dua terhadap dx?",
-    "Bagaimana prakiraan cuaca hujan di kota Bandung besok sore?",
+    "Bagaimana prakiraan cuaca hujan di kota Yogyakarta besok sore?",
     "Apakah harga saham bank dan bitcoin sedang naik minggu ini?",
     "Berapa jadwal dan skor pertandingan sepak bola Liga Inggris semalam?",
     "Buatkan puisi cinta singkat tentang senja di tepi pantai.",

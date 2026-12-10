@@ -148,12 +148,14 @@ describe('packages/db: Schema Model & Enum Validation (FS-02)', () => {
     expect(Prisma.FeedbackScalarFieldEnum.isSynthetic).toBe('isSynthetic');
   });
 
-  it('verifies NotificationLog has unique idempotencyKey for worker deduplication', () => {
+  it('verifies NotificationLog has unique idempotencyKey and optional readAt timestamp', () => {
     expect(Prisma.NotificationLogScalarFieldEnum.idempotencyKey).toBe('idempotencyKey');
+    expect(Prisma.NotificationLogScalarFieldEnum.readAt).toBe('readAt');
 
     const schemaPath = resolve(import.meta.dirname, '../prisma/schema.prisma');
     const schemaContent = readFileSync(schemaPath, 'utf8');
     expect(schemaContent).toContain('idempotencyKey String              @unique');
+    expect(schemaContent).toContain('readAt         DateTime?');
   });
 
   it('verifies Invoice has minDpPercentage and default 60% ratio', () => {

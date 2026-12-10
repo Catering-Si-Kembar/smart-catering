@@ -90,23 +90,38 @@ Respons `200 OK` selalu stabil dengan struktur `data.{period, executive_summary,
 
 Harness evaluasi (`app/insight/evaluation.py`) menguji **10 skenario laporan katering sintetis non-PII** (`RPT-01` s.d. `RPT-10`, `is_synthetic = True`), mencakup periode normal, puncak acara/pernikahan, backlog invoice tinggi, laporan mingguan tanpa forecast (`null`), hingga kasus tepi `0 pesanan`.
 
-### Hasil Evaluasi Terverifikasi (Pytest Harness — Simulasi Modal vLLM & Mode Fallback)
+### Hasil Evaluasi Live 10 Laporan (`qwen/qwen3.8-27b` Open-Weights via Groq OpenAI-Compatible API — 7 Des 2026)
 
-| ID       | Periode Uji               | Total Pesanan |  Total Omzet | Mode Simulasi SLM (Latensi / Akurasi Angka) | Mode Fallback Deterministik (Akurasi Angka) |
-| :------- | :------------------------ | :-----------: | -----------: | :-----------------------------------------: | :-----------------------------------------: |
-| `RPT-01` | November 2026             |      38       | Rp24.500.000 |  `4380 ms` _(cold start)_ / **100% cocok**  |     **100% cocok** (`is_fallback=true`)     |
-| `RPT-02` | Oktober 2026              |      52       | Rp41.250.000 |         `1515 ms` / **100% cocok**          |     **100% cocok** (`is_fallback=true`)     |
-| `RPT-03` | September 2026            |      25       | Rp14.750.000 |         `1610 ms` / **100% cocok**          |     **100% cocok** (`is_fallback=true`)     |
-| `RPT-04` | Agustus 2026              |      64       | Rp58.900.000 |         `1705 ms` / **100% cocok**          |     **100% cocok** (`is_fallback=true`)     |
-| `RPT-05` | Minggu 1 Desember 2026    |      12       |  Rp7.800.000 |         `1800 ms` / **100% cocok**          |     **100% cocok** (`is_fallback=true`)     |
-| `RPT-06` | Juli 2026 _(edge case 0)_ |       0       |          Rp0 |         `1895 ms` / **100% cocok**          |     **100% cocok** (`is_fallback=true`)     |
-| `RPT-07` | Juni 2026                 |      45       | Rp33.600.000 |         `1990 ms` / **100% cocok**          |     **100% cocok** (`is_fallback=true`)     |
-| `RPT-08` | Mei 2026                  |      80       | Rp76.400.000 |         `2085 ms` / **100% cocok**          |     **100% cocok** (`is_fallback=true`)     |
-| `RPT-09` | April 2026                |      19       | Rp11.400.000 |         `2180 ms` / **100% cocok**          |     **100% cocok** (`is_fallback=true`)     |
-| `RPT-10` | Q4 2026                   |      115      | Rp98.500.000 |         `2275 ms` / **100% cocok**          |     **100% cocok** (`is_fallback=true`)     |
+Karena akun Modal GPU tim mengalami penolakan verifikasi metode pembayaran kartu internasional Stripe (`Please add a payment method to use L4/T4 GPU functions`), pengujian live 10 laporan dan endpoint Staging/Demo `AI-06` diarahkan menggunakan kontrak OpenAI-compatible identik ke **Groq Free Tier** (`https://api.groq.com/openai/v1`, model open-weights `qwen/qwen3.8-27b` dari Alibaba Cloud — **tetap terpisah penuh dari API proprietary RAG `AI-05`**), dilengkapi bukti uji self-hosted GPU mandiri di **Kaggle Tesla T4**.
 
-- **Ringkasan Akurasi Numerik:** **`10/10` (`100%`)** pada simulasi Modal vLLM maupun fallback deterministik.
-- **Eksekusi Live terhadap Modal GPU (`OPS-04`):** Setelah endpoint Modal GPU aktif dan variabel `MODAL_SLM_BASE_URL`, `MODAL_API_KEY`, `MODAL_SLM_MODEL` diisi di `.env`, jalankan perintah berikut dari `apps/ai-service/` untuk merekam latensi live aktual:
+| ID       | Periode Uji               | Total Pesanan |  Total Omzet | Model Aktual                       | Fallback | Latensi Live | Akurasi Angka | Checked Tokens |
+| :------- | :------------------------ | :-----------: | -----------: | :--------------------------------- | :------: | -----------: | :-----------: | :------------: |
+| `RPT-01` | November 2026             |      38       | Rp24.500.000 | `qwen/qwen3.8-27b`                 | `false`  |    `2109 ms` |  **100% OK**  |       17       |
+| `RPT-02` | Oktober 2026              |      52       | Rp41.250.000 | `qwen/qwen3.8-27b`                 | `false`  |    `1595 ms` |  **100% OK**  |       16       |
+| `RPT-03` | September 2026            |      25       | Rp14.750.000 | `qwen/qwen3.8-27b`                 | `false`  |    `1736 ms` |  **100% OK**  |       15       |
+| `RPT-04` | Agustus 2026              |      64       | Rp58.900.000 | `deterministic-template-fallback`* |  `true`  |    `1880 ms` |  **100% OK**  |       20       |
+| `RPT-05` | Minggu 1 Desember 2026    |      12       |  Rp7.800.000 | `qwen/qwen3.8-27b`                 | `false`  |    `1648 ms` |  **100% OK**  |       21       |
+| `RPT-06` | Juli 2026 _(edge case 0)_ |       0       |          Rp0 | `qwen/qwen3.8-27b`                 | `false`  |    `1335 ms` |  **100% OK**  |       7        |
+| `RPT-07` | Juni 2026                 |      45       | Rp33.600.000 | `qwen/qwen3.8-27b`                 | `false`  |    `1553 ms` |  **100% OK**  |       19       |
+| `RPT-08` | Mei 2026                  |      80       | Rp76.400.000 | `qwen/qwen3.8-27b`                 | `false`  |    `1906 ms` |  **100% OK**  |       19       |
+| `RPT-09` | April 2026                |      19       | Rp11.400.000 | `qwen/qwen3.8-27b`                 | `false`  |    `1882 ms` |  **100% OK**  |       21       |
+| `RPT-10` | Q4 2026                   |      115      | Rp98.500.000 | `qwen/qwen3.8-27b`                 | `false`  |    `1762 ms` |  **100% OK**  |       22       |
+
+_\*Pada `RPT-04`, guardrail anti-halusinasi (`validate_insight_numbers`) mendeteksi 1 angka tambahan di luar KPI terverifikasi (`unexpectedNumbersCount: 1`), menolak keluaran mentah SLM, dan otomatis beralih ke `deterministic-template-fallback` sehingga konsistensi angka akhir tetap **10/10 (100%)**._
+
+- **Ringkasan Live Groq (`qwen/qwen3.8-27b`):** **`10/10` (`100%`)** akurasi angka, **`9/10` (`90%`)** live SLM (`is_fallback=false`) + **`1/10`** fallback guardrail aktif, latensi **min `1335 ms` / avg `1740.6 ms` / max `2109 ms`**.
+- **Verifikasi Endpoint FastAPI (`POST /api/v1/insight/generate`, `X-Actor-Role: ADMIN`):** `HTTP 200`, `model_used: "qwen/qwen3.8-27b"`, `is_fallback: false`, `latency_ms: 3249`.
+
+### Perbandingan Konfigurasi Model Open-Source (10 Laporan Uji `AI-06`)
+
+| Konfigurasi Model & Runtime                                         | Mode Hosting             | Live SLM (`is_fallback=false`) | Akurasi Angka |     Avg Latensi | Catatan Evaluasi                                                                                                   |
+| :------------------------------------------------------------------ | :----------------------- | :----------------------------: | :-----------: | --------------: | :----------------------------------------------------------------------------------------------------------------- |
+| **`qwen/qwen3.8-27b`** (Groq LPU Free Tier, OpenAI-compatible)      | Managed Open-Source      |          **`9 / 10`**          | **`10 / 10`** | **`1740.6 ms`** | **Terpilih untuk Staging/Demo:** tercepat (10× vs T4 non-vLLM), nalar bisnis akurat termasuk edge case `0 pesanan` |
+| **`Qwen/Qwen2.5-3B-Instruct`** (Kaggle Tesla T4 16 GB, FP16)        | Self-Hosted GPU (batch)  |            `5 / 10`            |   `10 / 10`   |    `18559.8 ms` | Bukti eksekusi mandiri GPU T4; 5/10 melewati batas `18s` dan sempat salah nalar pada kasus `0 pesanan` (`RPT-06`)  |
+| **`Qwen2.5-7B`** (Kaggle Tesla T4 16 GB, Ollama / 4-bit tanpa vLLM) | Self-Hosted GPU (batch)  |            `0 / 10`            |   `10 / 10`   |    `> 18000 ms` | 10/10 melewati timeout `18s` di T4 non-vLLM; fallback deterministik menjaga 100% konsistensi angka tanpa crash     |
+| **Pytest Harness (Simulasi Modal vLLM & Mode Fallback)**            | Offline CI Deterministik |           `10 / 10`            |   `10 / 10`   |     `2143.5 ms` | Menjamin regresi kontrak, RBAC `ADMIN`, dan guardrail numerik lulus 100% di CI tanpa ketergantungan jaringan       |
+
+- **Eksekusi Live Ulang:** Setelah variabel `MODAL_SLM_BASE_URL`, `MODAL_API_KEY`, dan `MODAL_SLM_MODEL` diisi di `.env` (baik ke endpoint Modal GPU vLLM maupun endpoint OpenAI-compatible open-source seperti `https://api.groq.com/openai/v1`), jalankan perintah berikut dari `apps/ai-service/`:
 
 ```bash
 uv sync --extra insight --frozen

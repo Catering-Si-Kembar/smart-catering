@@ -15,12 +15,14 @@ export default defineConfig({
       include: [
         'apps/api/src/**/*.ts',
         'apps/worker/src/environment.ts',
+        'apps/worker/src/process-due.ts',
         'apps/web/lib/**/*.ts',
         'packages/db/src/client.ts',
         'packages/db/src/password.ts',
         'scripts/service-environment.mjs',
         'scripts/check-secrets-hygiene.mjs',
         'scripts/check-vps-compose.mjs',
+        'scripts/check-vercel-deploy.mjs',
       ],
       exclude: [
         'apps/api/src/**/*.test.ts',

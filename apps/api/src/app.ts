@@ -4,6 +4,7 @@ import cors from 'cors';
 import {
   REQUEST_ID_HEADER,
   createBadRequestError,
+  createCorsOptions,
   createNotFoundError,
   handleApiError,
   resolveRequestContext,
@@ -22,6 +23,7 @@ export function createApiApp(
   const app = express();
 
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
 
   app.use((req, res, next) => {
     const context = resolveRequestContext(req);
@@ -30,7 +32,7 @@ export function createApiApp(
   });
 
   app.use(helmet({ contentSecurityPolicy: false }));
-  app.use(cors({ origin: false }));
+  app.use(cors(createCorsOptions(envOverride)));
 
   app.use(
     express.json({
