@@ -85,13 +85,96 @@ export function normalizeApiError(error: unknown, fallbackInstance = '/api'): Pr
 const FIELD_LABEL_ID: Record<string, string> = {
   username: 'Nama pengguna',
   password: 'Kata sandi',
-  name: 'Nama lengkap',
+  name: 'Nama',
   role: 'Peran akun',
   whatsappNumber: 'Nomor WhatsApp',
   isActive: 'Status aktif',
   page: 'Halaman',
   limit: 'Batas data',
+  category: 'Kategori menu',
+  price: 'Harga resmi',
+  description: 'Deskripsi',
+  items: 'Daftar item',
+  menuId: 'Pilihan menu',
+  portion: 'Jumlah porsi',
+  ingredientId: 'Bahan baku',
+  ingredientName: 'Nama bahan baku',
+  quantityPerPortion: 'Takaran per porsi',
+  baseUnit: 'Satuan dasar',
+  shoppingUnit: 'Satuan belanja',
+  conversionFactor: 'Faktor konversi',
+  customerName: 'Nama pemesan',
+  customerPhone: 'Nomor telepon',
+  eventDate: 'Tanggal acara',
+  eventTime: 'Jam pengantaran',
+  deliveryAddress: 'Alamat pengantaran',
+  notes: 'Catatan',
+  status: 'Status pesanan',
+  reason: 'Alasan',
+  allowWithoutDp: 'Konfirmasi tanpa DP',
+  dateFrom: 'Tanggal mulai',
+  dateTo: 'Tanggal selesai',
+  search: 'Kata kunci pencarian',
+  orderId: 'Pesanan',
+  invoiceId: 'Invoice',
+  paymentType: 'Jenis pembayaran',
+  amount: 'Nominal pembayaran',
+  method: 'Metode pembayaran',
+  paidAt: 'Tanggal pembayaran',
+  receiptUrl: 'Tautan bukti bayar',
+  minDpPercentage: 'Persentase DP minimal',
+  dueDate: 'Jatuh tempo',
+  allowBelowMinDp: 'Izin DP di bawah batas minimal',
+  overrideReason: 'Alasan pengecualian DP',
 };
+
+function translateDomainDetailId(status: number, detail: string): string | null {
+  const lower = detail.toLowerCase();
+
+  if (status === 409) {
+    if (lower.includes('already paid') || lower.includes('paid')) {
+      return 'Data bentrok: tagihan ini sudah berstatus lunas dan tidak dapat menerima pembayaran tambahan.';
+    }
+    if (lower.includes('dp') || lower.includes('down payment') || lower.includes('uang muka')) {
+      return 'Data bentrok: pesanan belum dapat dikonfirmasi karena pembayaran DP minimal belum tercatat.';
+    }
+    if (
+      lower.includes('transition') ||
+      lower.includes('final') ||
+      lower.includes('delivered') ||
+      lower.includes('cancelled')
+    ) {
+      return 'Data bentrok: perubahan status pesanan tidak diperbolehkan pada tahap saat ini.';
+    }
+    if (lower.includes('draft')) {
+      return 'Data bentrok: pesanan hanya dapat diubah saat masih berstatus Menunggu DP.';
+    }
+    if (
+      lower.includes('duplicate') ||
+      lower.includes('already exists') ||
+      lower.includes('unique')
+    ) {
+      return 'Data bentrok dengan catatan yang sudah ada (misalnya nama atau kode sudah dipakai).';
+    }
+  }
+
+  if (status === 422) {
+    if (lower.includes('remaining') || lower.includes('overpay') || lower.includes('exceed')) {
+      return 'Nominal pembayaran melebihi sisa tagihan yang harus dibayar.';
+    }
+    if (lower.includes('dp') || lower.includes('minimum')) {
+      return 'Nominal DP di bawah batas minimal 60%. Gunakan nominal minimal atau sertakan alasan pengecualian Pengelola.';
+    }
+    if (lower.includes('past') || lower.includes('masa lalu')) {
+      return 'Tanggal dan jam acara tidak boleh berada di masa lalu.';
+    }
+    if (lower.includes('inactive') || lower.includes('nonaktif')) {
+      return 'Menu yang dipilih sedang nonaktif dan tidak dapat dipesan.';
+    }
+  }
+
+  return null;
+}
 
 export function formatProblemMessageId(problem: ProblemDetails): string {
   switch (problem.status) {
@@ -103,8 +186,13 @@ export function formatProblemMessageId(problem: ProblemDetails): string {
       return 'Anda tidak memiliki izin untuk mengakses atau mengubah data ini.';
     case 404:
       return 'Data yang diminta tidak ditemukan.';
-    case 409:
+    case 409: {
+      const translated = translateDomainDetailId(409, problem.detail);
+      if (translated) {
+        return translated;
+      }
       return 'Data bentrok dengan catatan yang sudah ada (misalnya nama pengguna sudah dipakai).';
+    }
     case 422: {
       if (problem.errors && problem.errors.length > 0) {
         const fields = Array.from(
@@ -116,6 +204,10 @@ export function formatProblemMessageId(problem: ProblemDetails): string {
           ),
         );
         return `Periksa kembali isian berikut: ${fields.join(', ')}.`;
+      }
+      const translated = translateDomainDetailId(422, problem.detail);
+      if (translated) {
+        return translated;
       }
       return 'Beberapa data yang Anda kirimkan belum memenuhi format yang diminta.';
     }
