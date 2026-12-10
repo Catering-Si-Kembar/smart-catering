@@ -1,7 +1,11 @@
 import { Router } from 'express';
 import { createAiServiceClient } from '../../integrations/ai-service/index.js';
+import { createEmailNotifier, type EmailNotifier } from '../../integrations/email/index.js';
 import {
+  DEFAULT_WAHA_SESSION,
+  WahaHttpClient,
   createWhatsappIntegrationRouter,
+  type WahaOutboundPort,
   type WhatsappRouterOptions,
 } from '../../integrations/waha/index.js';
 import type { RuntimeEnvironment } from '../../lib/docs-security.js';
@@ -30,6 +34,12 @@ import {
   type OrdersConfigOverrides,
   type OrdersRepository,
 } from '../../modules/orders/index.js';
+import {
+  RemindersService,
+  createRemindersRouter,
+  type RemindersLogger,
+  type RemindersRepository,
+} from '../../modules/reminders/index.js';
 import { createHealthRouter } from '../health.js';
 
 export interface V1RouterOptions {
@@ -47,11 +57,18 @@ export interface V1RouterOptions {
   agentToolsRepository?: AgentToolsRepository | undefined;
   agentToolsAuditLogger?: SecurityAuditLogger | undefined;
   agentToolsNow?: (() => Date) | undefined;
+  remindersService?: RemindersService | undefined;
+  remindersRepository?: RemindersRepository | undefined;
+  remindersWahaClient?: WahaOutboundPort | undefined;
+  remindersEmailNotifier?: EmailNotifier | undefined;
+  remindersLogger?: RemindersLogger | undefined;
+  remindersNow?: (() => Date) | undefined;
   readonly whatsapp?: Omit<WhatsappRouterOptions, 'env'> | undefined;
 }
 
 export function createV1Router(options: V1RouterOptions = {}): Router {
   const router = Router();
+  const env = options.envOverride ?? process.env;
   const authService =
     options.authService ??
     new AuthService({
@@ -86,10 +103,35 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
       now: options.agentToolsNow,
     });
 
+  const remindersWahaClient =
+    options.remindersWahaClient ??
+    options.whatsapp?.wahaClient ??
+    new WahaHttpClient({
+      baseUrl: env['WAHA_BASE_URL'] ?? '',
+      apiKey: env['WAHA_API_KEY'] ?? '',
+      defaultSession: env['WAHA_SESSION_NAME']?.trim() || DEFAULT_WAHA_SESSION,
+    });
+
+  const remindersEmailNotifier = options.remindersEmailNotifier ?? createEmailNotifier({ env });
+
+  const remindersService =
+    options.remindersService ??
+    new RemindersService({
+      repository: options.remindersRepository,
+      wahaClient: remindersWahaClient,
+      emailNotifier: remindersEmailNotifier,
+      logger: options.remindersLogger,
+      now: options.remindersNow,
+    });
+
   router.use('/health', createHealthRouter());
   router.use('/auth', createAuthRouter(authService));
   router.use('/orders', createOrdersRouter(ordersService, authService));
   router.use('/chat', createChatRouter(authService, chatService));
+  router.use(
+    '/reminders',
+    createRemindersRouter(authService, remindersService, options.envOverride),
+  );
   router.use(
     '/internal/agent-tools',
     createAgentToolsRouter(agentToolsService, options.envOverride),

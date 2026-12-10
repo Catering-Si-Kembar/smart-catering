@@ -41,6 +41,11 @@ export function generateOpenApiDocument(): OpenAPIObject {
           'Authenticated web AI chat proxy to FastAPI Agentic RAG (AI-05) with PostgreSQL ChatSession/ChatLog history and per-user rate limiting.',
       },
       {
+        name: 'Reminders',
+        description:
+          'Automated operational and financial reminders (H-1 orders, unpaid DP/invoices, recipe shopping list, ADMIN-only weekly finance summary) with strict idempotency, multi-channel delivery (In-App, WAHA, optional Email), and retry support.',
+      },
+      {
         name: 'Internal Agent Tools',
         description:
           'Strictly read-only parameterized internal GET endpoints protected by X-Internal-Token and X-Actor-Role RBAC for FastAPI Agentic RAG tool calling.',
@@ -1154,6 +1159,171 @@ export function generateOpenApiDocument(): OpenAPIObject {
             '401': { $ref: '#/components/responses/UnauthorizedProblem' },
             '403': { $ref: '#/components/responses/ForbiddenProblem' },
             '404': { $ref: '#/components/responses/NotFoundProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+      },
+      '/api/v1/reminders': {
+        get: {
+          operationId: 'listReminders',
+          summary: 'List reminder notifications with RBAC filtering and pagination',
+          description:
+            'Returns paginated reminder notifications. STAFF users strictly receive only their own non-financial IN_APP notifications (H_MINUS_1, SHOPPING_LIST, GENERAL) and receive 403 Forbidden if requesting financial types or external channel logs. ADMIN users can inspect all reminder types and channels.',
+          tags: ['Reminders'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'page',
+              in: 'query',
+              required: false,
+              description: '1-based page number (default 1).',
+              schema: {
+                type: 'integer',
+                minimum: 1,
+                maximum: MAX_SAFE_PAGINATION_INT,
+                default: DEFAULT_PAGE,
+              },
+            },
+            {
+              name: 'limit',
+              in: 'query',
+              required: false,
+              description: 'Maximum items per page (default 20, max 100).',
+              schema: {
+                type: 'integer',
+                minimum: 1,
+                maximum: MAX_LIMIT,
+                default: DEFAULT_LIMIT,
+              },
+            },
+            {
+              name: 'type',
+              in: 'query',
+              required: false,
+              description: 'Optional reminder type filter (financial types require ADMIN role).',
+              schema: { $ref: '#/components/schemas/NotificationType' },
+            },
+            {
+              name: 'channel',
+              in: 'query',
+              required: false,
+              description:
+                'Optional delivery channel filter (WHATSAPP and EMAIL require ADMIN role).',
+              schema: { $ref: '#/components/schemas/NotificationChannel' },
+            },
+            {
+              name: 'status',
+              in: 'query',
+              required: false,
+              description: 'Optional delivery status filter.',
+              schema: { $ref: '#/components/schemas/NotificationStatus' },
+            },
+            {
+              name: 'unreadOnly',
+              in: 'query',
+              required: false,
+              description:
+                'When set to "true", returns only unread notifications (readAt is null).',
+              schema: { type: 'string', enum: ['true', 'false'] },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Paginated list of reminder notifications.',
+              headers: {
+                'X-Request-Id': { $ref: '#/components/headers/XRequestId' },
+              },
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ListRemindersResponse' },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+      },
+      '/api/v1/reminders/{id}/read': {
+        patch: {
+          operationId: 'markReminderAsRead',
+          summary: 'Mark an in-app reminder notification as read',
+          description:
+            'Sets readAt on the target NotificationLog entry (idempotent if already read). STAFF users may only mark their own non-financial IN_APP reminders.',
+          tags: ['Reminders'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'id',
+              in: 'path',
+              required: true,
+              description: 'NotificationLog identifier.',
+              schema: {
+                type: 'string',
+                minLength: 1,
+                maxLength: 64,
+                pattern: '^[A-Za-z0-9_-]+$',
+              },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Updated reminder notification with readAt timestamp.',
+              headers: {
+                'X-Request-Id': { $ref: '#/components/headers/XRequestId' },
+              },
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ReminderItemResponse' },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '404': { $ref: '#/components/responses/NotFoundProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+      },
+      '/api/v1/reminders/process-due': {
+        post: {
+          operationId: 'processDueReminders',
+          summary:
+            'Scan due reminders, deliver across channels with strict idempotency, and retry failed logs',
+          description:
+            'Triggered by apps/worker cron via X-Internal-Token or manually by ADMIN via Bearer token. Scans due H-1 orders, unpaid DP/invoices (ADMIN only), recipe shopping list (Order + Menu + RecipeItem), and weekly finance summary (ADMIN only). Guarantees zero duplicates using NotificationLog.idempotencyKey and retries only FAILED entries without duplicating SENT deliveries. Gracefully skips EMAIL channel when SMTP/SendGrid credentials are not configured.',
+          tags: ['Reminders'],
+          security: [{ InternalTokenAuth: [] }, { BearerAuth: [] }],
+          requestBody: {
+            required: false,
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/ProcessDueRemindersRequest' },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Summary of scanned, delivered, retried, failed, and skipped reminders.',
+              headers: {
+                'X-Request-Id': { $ref: '#/components/headers/XRequestId' },
+              },
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ProcessDueRemindersResponse' },
+                },
+              },
+            },
+            '400': { $ref: '#/components/responses/BadRequestProblem' },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
             '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
             '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
             '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
@@ -2999,6 +3169,207 @@ export function generateOpenApiDocument(): OpenAPIObject {
           type: 'object',
           properties: {
             data: { type: 'array', items: { $ref: '#/components/schemas/AgentInvoice' } },
+            meta: { $ref: '#/components/schemas/ApiMeta' },
+          },
+          required: ['data', 'meta'],
+          additionalProperties: false,
+        },
+        NotificationType: {
+          type: 'string',
+          enum: ['H_MINUS_1', 'DP_REMINDER', 'SHOPPING_LIST', 'WEEKLY_FINANCE_SUMMARY', 'GENERAL'],
+        },
+        ScheduledReminderType: {
+          type: 'string',
+          enum: ['H_MINUS_1', 'DP_REMINDER', 'SHOPPING_LIST', 'WEEKLY_FINANCE_SUMMARY'],
+        },
+        NotificationChannel: {
+          type: 'string',
+          enum: ['IN_APP', 'WHATSAPP', 'EMAIL'],
+        },
+        NotificationStatus: {
+          type: 'string',
+          enum: ['PENDING', 'SENT', 'FAILED'],
+        },
+        ReminderLogItem: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            idempotencyKey: { type: 'string' },
+            type: { $ref: '#/components/schemas/NotificationType' },
+            channel: { $ref: '#/components/schemas/NotificationChannel' },
+            recipient: { type: 'string' },
+            title: { type: 'string' },
+            message: { type: 'string' },
+            status: { $ref: '#/components/schemas/NotificationStatus' },
+            retryCount: { type: 'integer', minimum: 0 },
+            lastError: { type: ['string', 'null'] },
+            sentAt: { type: ['string', 'null'], format: 'date-time' },
+            readAt: { type: ['string', 'null'], format: 'date-time' },
+            isRead: { type: 'boolean' },
+            createdAt: { type: 'string', format: 'date-time' },
+            updatedAt: { type: 'string', format: 'date-time' },
+          },
+          required: [
+            'id',
+            'idempotencyKey',
+            'type',
+            'channel',
+            'recipient',
+            'title',
+            'message',
+            'status',
+            'retryCount',
+            'lastError',
+            'sentAt',
+            'readAt',
+            'isRead',
+            'createdAt',
+            'updatedAt',
+          ],
+          additionalProperties: false,
+        },
+        ListRemindersResponse: {
+          type: 'object',
+          properties: {
+            data: { type: 'array', items: { $ref: '#/components/schemas/ReminderLogItem' } },
+            meta: { $ref: '#/components/schemas/PaginatedApiMeta' },
+          },
+          required: ['data', 'meta'],
+          additionalProperties: false,
+        },
+        ReminderItemResponse: {
+          type: 'object',
+          properties: {
+            data: { $ref: '#/components/schemas/ReminderLogItem' },
+            meta: { $ref: '#/components/schemas/ApiMeta' },
+          },
+          required: ['data', 'meta'],
+          additionalProperties: false,
+        },
+        ProcessDueRemindersRequest: {
+          type: 'object',
+          properties: {
+            referenceDate: {
+              type: 'string',
+              format: 'date',
+              description: 'Optional WIB calendar date (YYYY-MM-DD) for deterministic processing.',
+            },
+            types: {
+              type: 'array',
+              minItems: 1,
+              uniqueItems: true,
+              items: { $ref: '#/components/schemas/ScheduledReminderType' },
+            },
+            channels: {
+              type: 'array',
+              minItems: 1,
+              uniqueItems: true,
+              items: { $ref: '#/components/schemas/NotificationChannel' },
+            },
+            retryFailedOnly: {
+              type: 'boolean',
+              description: 'When true, retries only existing FAILED NotificationLog entries.',
+            },
+            dryRun: {
+              type: 'boolean',
+              description: 'When true, calculates due counts without persisting or sending.',
+            },
+          },
+          additionalProperties: false,
+        },
+        ProcessDueChannelCounts: {
+          type: 'object',
+          properties: {
+            sent: { type: 'integer', minimum: 0 },
+            retriedSent: { type: 'integer', minimum: 0 },
+            failed: { type: 'integer', minimum: 0 },
+            skippedAlreadySent: { type: 'integer', minimum: 0 },
+            skippedMaxRetries: { type: 'integer', minimum: 0 },
+            skippedUnconfigured: { type: 'integer', minimum: 0 },
+          },
+          required: [
+            'sent',
+            'retriedSent',
+            'failed',
+            'skippedAlreadySent',
+            'skippedMaxRetries',
+            'skippedUnconfigured',
+          ],
+          additionalProperties: false,
+        },
+        ProcessDueRemindersSummary: {
+          type: 'object',
+          properties: {
+            referenceDate: { type: 'string', format: 'date' },
+            dryRun: { type: 'boolean' },
+            retryFailedOnly: { type: 'boolean' },
+            emailConfigured: { type: 'boolean' },
+            scanned: {
+              type: 'object',
+              properties: {
+                hMinus1Orders: { type: 'integer', minimum: 0 },
+                unpaidInvoices: { type: 'integer', minimum: 0 },
+                shoppingListOrders: { type: 'integer', minimum: 0 },
+                weeklyFinanceSummaries: { type: 'integer', minimum: 0 },
+                retryableFailedLogs: { type: 'integer', minimum: 0 },
+              },
+              required: [
+                'hMinus1Orders',
+                'unpaidInvoices',
+                'shoppingListOrders',
+                'weeklyFinanceSummaries',
+                'retryableFailedLogs',
+              ],
+              additionalProperties: false,
+            },
+            counts: {
+              type: 'object',
+              properties: {
+                candidates: { type: 'integer', minimum: 0 },
+                sent: { type: 'integer', minimum: 0 },
+                retriedSent: { type: 'integer', minimum: 0 },
+                failed: { type: 'integer', minimum: 0 },
+                skippedAlreadySent: { type: 'integer', minimum: 0 },
+                skippedMaxRetries: { type: 'integer', minimum: 0 },
+                skippedUnconfigured: { type: 'integer', minimum: 0 },
+              },
+              required: [
+                'candidates',
+                'sent',
+                'retriedSent',
+                'failed',
+                'skippedAlreadySent',
+                'skippedMaxRetries',
+                'skippedUnconfigured',
+              ],
+              additionalProperties: false,
+            },
+            byChannel: {
+              type: 'object',
+              properties: {
+                IN_APP: { $ref: '#/components/schemas/ProcessDueChannelCounts' },
+                WHATSAPP: { $ref: '#/components/schemas/ProcessDueChannelCounts' },
+                EMAIL: { $ref: '#/components/schemas/ProcessDueChannelCounts' },
+              },
+              required: ['IN_APP', 'WHATSAPP', 'EMAIL'],
+              additionalProperties: false,
+            },
+          },
+          required: [
+            'referenceDate',
+            'dryRun',
+            'retryFailedOnly',
+            'emailConfigured',
+            'scanned',
+            'counts',
+            'byChannel',
+          ],
+          additionalProperties: false,
+        },
+        ProcessDueRemindersResponse: {
+          type: 'object',
+          properties: {
+            data: { $ref: '#/components/schemas/ProcessDueRemindersSummary' },
             meta: { $ref: '#/components/schemas/ApiMeta' },
           },
           required: ['data', 'meta'],
