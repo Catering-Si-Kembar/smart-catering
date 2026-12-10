@@ -24,12 +24,21 @@ import {
   type ChatRateLimiter,
   type ChatRepository,
 } from '../../modules/chat/index.js';
+import {
+  OrdersService,
+  createOrdersRouter,
+  type OrdersConfigOverrides,
+  type OrdersRepository,
+} from '../../modules/orders/index.js';
 import { createHealthRouter } from '../health.js';
 
 export interface V1RouterOptions {
   envOverride?: RuntimeEnvironment | undefined;
   authService?: AuthService | undefined;
   authRepository?: AuthRepository | undefined;
+  ordersService?: OrdersService | undefined;
+  ordersRepository?: OrdersRepository | undefined;
+  ordersConfig?: OrdersConfigOverrides | undefined;
   chatService?: ChatService | undefined;
   chatRepository?: ChatRepository | undefined;
   chatAiClient?: ChatAiClient | undefined;
@@ -48,6 +57,13 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
     new AuthService({
       repository: options.authRepository,
       tokenManager: new AuthTokenManager({ envOverride: options.envOverride }),
+    });
+  const ordersService =
+    options.ordersService ??
+    new OrdersService({
+      repository: options.ordersRepository,
+      envOverride: options.envOverride,
+      config: options.ordersConfig,
     });
 
   const aiClient =
@@ -72,6 +88,7 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
 
   router.use('/health', createHealthRouter());
   router.use('/auth', createAuthRouter(authService));
+  router.use('/orders', createOrdersRouter(ordersService, authService));
   router.use('/chat', createChatRouter(authService, chatService));
   router.use(
     '/internal/agent-tools',
