@@ -159,6 +159,31 @@ Untuk lingkungan staging di **Proxmox LXC (mis. CT 103)** yang terekspos melalui
      ```
    - Set `API_BASE_URL=https://<domain-cloudflare-tunnel>` di Vercel Staging dan verifikasi login serta `POST /api/v1/chat/messages`.
 
+## Auto-Deploy Staging Otomatis via Self-Hosted Runner (`OPS-07`)
+
+Workflow [`.github/workflows/deploy-staging.yml`](../.github/workflows/deploy-staging.yml) dan skrip [`infra/docker/deploy-staging.sh`](../infra/docker/deploy-staging.sh) mengotomatiskan deployment backend ke Proxmox CT 103 setiap kali **`CI Dev` lulus pada `push`/merge ke branch `dev`** (atau pemicu manual `workflow_dispatch` khusus branch `dev`), sementara frontend `apps/web` tetap auto-deploy lewat Vercel Git Integration.
+
+### Pengamanan Wajib (Self-Hosted Runner)
+
+- Workflow **tidak pernah** berjalan pada event `pull_request` dan mengunci kondisi `workflow_run.event == 'push' && head_branch == 'dev' && conclusion == 'success'`.
+- Di GitHub **Settings → Environments → `staging`**, batasi **Deployment branches** ke **`dev` saja**.
+- Jalankan runner di CT 103 memakai user non-root khusus (`gha-runner` di grup `docker`, bukan `root`):
+  ```sh
+  useradd --create-home --shell /bin/bash gha-runner
+  usermod -aG docker gha-runner
+  chown -R gha-runner:gha-runner /opt/smart-catering/smart-catering
+  chmod 600 /opt/smart-catering/smart-catering/.env
+  ```
+- Registrasikan runner di `/home/gha-runner/actions-runner` dengan label tambahan **`ct103-staging`**, lalu pasang sebagai systemd service (`./svc.sh install gha-runner && ./svc.sh start`).
+
+### Pembersihan Storage Docker & Rollback
+
+- Setiap akhir deploy, `deploy-staging.sh` otomatis membersihkan container berhenti (`until=24h`), image _dangling_ bekas build lama (`docker image prune -f`), serta membatasi BuildKit cache (`docker builder prune -f --keep-storage 4GB`, dapat diubah via `DOCKER_BUILD_CACHE_KEEP`) lalu mencetak `docker system df` — **tanpa pernah menghapus volume PostgreSQL, ChromaDB, maupun WAHA**.
+- **Rollback cepat di CT 103** (tanpa menghapus volume data):
+  ```sh
+  TARGET_SHA=<commit-sha-sebelumnya> SKIP_MIGRATE=true bash /opt/smart-catering/smart-catering/infra/docker/deploy-staging.sh
+  ```
+
 ## Keputusan Terbuka yang Membutuhkan Konfirmasi (Tim / PIC)
 
 1. **`[Perlu Konfirmasi Tim]` Penyedia VPS & Domain Resmi:** Menentukan penyedia VPS (min. 2 vCPU, 4 GB RAM, 40 GB SSD) dan subdomain `API_DOMAIN` (mis. `api.<domain>`) untuk mengaktifkan sertifikat HTTPS Let's Encrypt otomatis.
