@@ -8,7 +8,7 @@ Hanya **`apps/web`** menjadi project Vercel. `apps/api`, `apps/ai-service`, `app
 
 ## Berkas konfigurasi yang dikunci di repositori
 
-1. **[`apps/web/vercel.json`](../apps/web/vercel.json):** mengunci `framework: "nextjs"`, `installCommand: "cd ../.. && npm ci"`, dan `buildCommand: "cd ../.. && npm run build -- --filter=@smart-catering/web..."`.
+1. **[`apps/web/vercel.json`](../apps/web/vercel.json):** mengunci `framework: "nextjs"`, `installCommand: "cd ../.. && npx --yes npm@12.1.0 ci"`, dan `buildCommand: "cd ../.. && npm run build -- --filter=@smart-catering/web..."`.
 2. **[`apps/web/next.config.ts`](../apps/web/next.config.ts):** menonaktifkan `X-Powered-By` dan mengaktifkan header keamanan dasar pada seluruh rute (`Content-Security-Policy` dengan `connect-src 'self'` dan `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, serta `Permissions-Policy`).
 3. **[`apps/web/lib/api/server.ts`](../apps/web/lib/api/server.ts):** memvalidasi `API_BASE_URL` khusus server. Saat berjalan di Vercel (`VERCEL=1` atau `VERCEL_ENV=production|preview`), `API_BASE_URL` **wajib** disetel secara eksplisit, **wajib** memakai `https://`, dan **ditolak** bila mengarah ke loopback (`localhost`, `127.0.0.1`), alamat IP mentah, kredensial tertanam, atau hostname internal container (`api`, `ai-service`, `postgres`, `chroma`, `waha`, `worker`).
 4. **[`apps/web/app/api/health/route.ts`](../apps/web/app/api/health/route.ts) & [`apps/web/lib/api/bff-health.ts`](../apps/web/lib/api/bff-health.ts):** rute BFF `GET`/`HEAD` `/api/health` (serta alias `/api/v1/health`) yang meneruskan pemeriksaan kesehatan ke `${API_BASE_URL}/api/v1/health` melalui Axios server-side dengan korelasi `X-Request-Id`. Bila backend Express atau koneksi database sedang mati/timeout, rute mengembalikan **HTTP `503 Service Unavailable` (`application/problem+json` RFC 9457)** dengan pesan bahasa Indonesia yang aman tanpa crash dan tanpa membocorkan `API_BASE_URL` ataupun kredensial internal.
@@ -25,7 +25,7 @@ Hanya **`apps/web`** menjadi project Vercel. `apps/api`, `apps/ai-service`, `app
 | Akses file di luar Root Directory | Aktifkan _Include source files outside of the Root Directory in the Build Step_            |
 | Node.js Version                   | Jalur `24.x` pada Vercel (selaras `.nvmrc` `24.15.0`)                                      |
 | Package manager                   | `npm@12.1.0` sesuai `packageManager` root                                                  |
-| Install Command                   | `cd ../.. && npm ci` (terkunci di `apps/web/vercel.json`)                                  |
+| Install Command                   | `cd ../.. && npx --yes npm@12.1.0 ci` (terkunci di `apps/web/vercel.json`)                 |
 | Build Command                     | `cd ../.. && npm run build -- --filter=@smart-catering/web...` (terkunci di `vercel.json`) |
 | Output Directory                  | Default Next.js (`.next`); jangan override ke `out` atau folder API                        |
 | Production / Preview Branch       | Sesuai keputusan tim (`dev` untuk staging/demo vs `main` untuk rilis final)                |
