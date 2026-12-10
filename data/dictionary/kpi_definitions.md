@@ -2,7 +2,7 @@
 
 **Status:** `[DRAFT - MENUNGGU PERSETUJUAN TIM]` _(Ubah ke `LOCKED` setelah disepakati bersama `DS-02`, `FS-08`, `AI-06`, dan PIC sebelum implementasi M3)_  
 **Target Kontrak:** `DS-02` (EDA & Kunci KPI M2), `FS-08` (Dasbor Analitik M3), `AI-06` (AI Business Insight M3), `DS-06` (Verifikasi & Audit Akhir M4)  
-**Referensi Skema:** `DS-01` (`data/processed/*` commit `bd96628`), `PRD §4.3`, `FS-02` (`packages/db/prisma/schema.prisma`), dan `data/knowledge/payment_policy.md`  
+**Referensi Skema:** `DS-01` (`data/processed/*`, ekspor basis data bergaya `FS-02`), `PRD §4.3`, `FS-02` (`packages/db/prisma/schema.prisma`), dan `data/knowledge/payment_policy.md`  
 **Terakhir Diperbarui:** Desember 2026
 
 Dokumen ini adalah **kontrak tunggal (_single source of truth_)** untuk perhitungan seluruh metrik pada Dasbor Analitik Catering Si Kembar. Seluruh tim wajib mengikuti definisi, filter, dan formula di bawah ini agar toleransi selisih angka antara backend Express (`FS-08`), narasi AI (`AI-06`), dan verifikasi independen Python (`DS-06`) adalah **0%**.
@@ -14,10 +14,11 @@ Dokumen ini adalah **kontrak tunggal (_single source of truth_)** untuk perhitun
 Aturan berikut berlaku secara _default_ untuk seluruh KPI transaksional (KPI #1 s.d. #6), kecuali dinyatakan berbeda pada spesifikasi masing-masing metrik:
 
 1. **Pemisahan Data Sintetis (`is_synthetic` / `isSynthetic`):**
-   - **Default:** `is_synthetic = FALSE` (`Order.isSynthetic = false`), sehingga KPI hanya menghitung data operasional primer yang teranonimisasi.
+   - **Default produksi:** `is_synthetic = FALSE` (`Order.isSynthetic = false`), sehingga KPI hanya menghitung data operasional primer yang teranonimisasi.
+   - **Status dataset `DS-01` saat ini:** 100% baris bertanda `is_synthetic = TRUE` (ekspor uji; belum ada data riil PIC). Selama belum ada data riil, filter default akan menghasilkan 0 baris; pada demonstrasi dasbor wajib memakai mode "Sertakan Data Simulasi/Sintetis" dengan banner eksplisit (lihat butir berikut).
    - Jika dasbor menyediakan _toggle_ "Sertakan Data Simulasi/Sintetis", UI wajib menampilkan badge/banner penanda eksplisit bahwa angka mencakup data `is_synthetic = TRUE` dan bukan klaim performa operasional nyata (`PRD §5.2`).
 2. **Filter Status Pesanan (`order_status` / `Order.status` — Enum `PRD §4.3` & `FS-02`):**
-   - **Pada dataset historis `DS-01` (`orders_clean` / `order_items_clean`):** enum bernilai `{CONFIRMED, CANCELLED}`; pesanan valid yang dihitung adalah `order_status = 'CONFIRMED'`.
+   - **Pada dataset historis `DS-01` (`orders_clean` / `order_items_clean`):** enum bernilai `{DELIVERED, CANCELLED}` (hasil pemetaan `COMPLETED → DELIVERED` dari ekspor sumber); pesanan valid yang dihitung adalah `order_status IN ('CONFIRMED', 'IN_PREPARATION', 'READY', 'DELIVERED')` (pada dataset saat ini hanya `DELIVERED`).
    - **Pada database transaksional `FS-02` (`orders`):** enum `OrderStatus` bernilai `{DRAFT, CONFIRMED, IN_PREPARATION, READY, DELIVERED, CANCELLED}`; pesanan valid yang dihitung adalah status operasional aktif/selesai: `status IN ('CONFIRMED', 'IN_PREPARATION', 'READY', 'DELIVERED')`.
    - **Dikecualikan:** `DRAFT` (belum terkonfirmasi) dan `CANCELLED` (dibatalkan).
 3. **Standar Enum Status Pembayaran (`payment_status` / `Invoice.paymentStatus` — Enum `PRD §4.3` & `FS-02`):**
@@ -25,7 +26,7 @@ Aturan berikut berlaku secara _default_ untuk seluruh KPI transaksional (KPI #1 
    - Tipe transaksi pembayaran (`payment_type` / `Payment.paymentType`): `DOWN_PAYMENT` dan `FINAL_PAYMENT`.
 4. **Acuan Filter Periode Waktu (`date_filter`):**
    - Default filter tanggal dasbor mengacu pada **`event_date` / `Order.eventDate` (Tanggal Acara)** karena selaras dengan beban produksi dapur dan perencanaan belanja bahan baku.
-   - **Penanganan `event_date` kosong pada data historis `DS-01`:** terdapat `7` pesanan `CONFIRMED` dengan `is_event_date_missing = TRUE` (tidak diimputasi paksa di `DS-01`). Saat filter rentang tanggal aktif berdasarkan `event_date`, ketujuh baris tersebut tidak masuk agregasi rentang tanggal; saat mode "Semua Periode" aktif, baris tetap ikut hitungan total pesanan/porsi/omzet dan dicatat pada catatan batas data.
+   - **Penanganan `event_date` kosong pada data `DS-01`:** pada ekspor saat ini `0` pesanan bertanda `is_event_date_missing = TRUE` (semua `eventDate` terisi). Bila data riil kelak memiliki `event_date` kosong, baris tersebut tidak masuk agregasi rentang tanggal tetapi tetap ikut hitungan pada mode "Semua Periode" dan dicatat pada batas data.
    - _Catatan untuk Tim:_ Apabila metrik arus kas aktual (`SUM(Payment.amount)`) ingin difilter memakai `paid_date` / `Payment.paidAt`, wajib dikonfirmasi pada bagian Sign-Off.
 
 ---
@@ -55,12 +56,12 @@ Aturan berikut berlaku secara _default_ untuk seluruh KPI transaksional (KPI #1 
 - **Deskripsi:** Total nilai pendapatan katering pada periode terpilih. Karena terdapat perbedaan akuntansi antara nilai tagihan pesanan (_accrual_) dan kas yang benar-benar diterima (_cash basis_), kontrak ini memisahkan definisi utama dan metrik pendamping:
   - **Definisi Utama (Rekomendasi Default — _Order-Based Revenue_):** Total nilai tagihan pesanan valid (`Order.totalAmount` pada DB `FS-02`).
     $$\text{Total Omzet (Order)} = \sum_{o \in \mathcal{O}_{\text{valid}}} \text{totalAmount}_o$$
-    _Catatan Pemetaan Dataset `DS-01`:_ Pada `orders_clean`, `total_price` adalah subtotal item menu (`Rp 2.166.670.000`), `addons_subtotal` adalah subtotal tambahan (`Rp 142.665.000`), dan `gross_total_price = total_price + addons_subtotal` (`Rp 2.309.335.000`) merupakan padanan paling dekat dengan `Order.totalAmount` saat add-on ikut ditagihkan di invoice.
+     _Catatan Pemetaan Dataset `DS-01`:_ Pada `orders_clean`, `total_price` adalah subtotal item menu dan identik dengan `Order.totalAmount` pada ekspor saat ini (`Rp 49.690.000` untuk 18 pesanan valid). Kolom `addons_subtotal` bernilai `0` dan `gross_total_price = total_price` karena skema baru tidak memiliki add-on terpisah (kolom dipertahankan hanya demi kompatibilitas).
   - **Metrik Pendamping (_Cash Collected_ / Kas Masuk Aktual):** Akumulasi pembayaran aktual yang tercatat pada pesanan valid:
     $$\text{Total Kas Masuk} = \sum_{p \in \mathcal{P}_{\text{valid}}} \text{amount}_p$$
     _(DB `FS-02`: `SUM(payments.amount)` bergabung via `invoices.orderId` untuk order valid; DP hangus pada pesanan `CANCELLED` dicatat terpisah dan tidak dicampur ke omzet pesanan aktif)._
 - **Filter Khusus:** Mengikuti Aturan Global. `[Perlu Konfirmasi Tim]` pada Bagian 5 apakah kartu "Total Omzet" pada `FS-08` menampilkan `Order.totalAmount` (default) atau `SUM(Payment.amount)`.
-- **Satuan / Format:** Rupiah bilangan bulat tanpa desimal (contoh: `Rp 2.309.335.000`).
+- **Satuan / Format:** Rupiah bilangan bulat tanpa desimal (contoh: `Rp 49.690.000`).
 
 ### 4. Rata-rata Porsi per Pesanan (Average Portions per Order)
 
@@ -135,53 +136,42 @@ Aturan berikut berlaku secara _default_ untuk seluruh KPI transaksional (KPI #1 
 
 | Konsep KPI                     | Dataset Bersih `DS-01` (`data/processed/`)                               | Database PostgreSQL `FS-02` (`schema.prisma`) | Catatan Penyelarasan                                                       |
 | :----------------------------- | :----------------------------------------------------------------------- | :-------------------------------------------- | :------------------------------------------------------------------------- |
-| ID Pesanan                     | `orders_clean.order_ref_id` (`ORD-001`..`ORD-900`)                       | `Order.id` / `Order.orderNumber`              | 1-to-1 dengan `order_items_clean.order_ref_id` & `payments_clean.order_id` |
-| Tanggal Acara (Default Filter) | `orders_clean.event_date` (`YYYY-MM-DD`, nullable)                       | `Order.eventDate`                             | 7 baris `DS-01` bertanda `is_event_date_missing = TRUE`                    |
+| ID Pesanan                     | `orders_clean.order_ref_id` (`ORD-YYYYMMDD-NNN`)                         | `Order.orderNumber`                           | 1-to-1 dengan `order_items_clean.order_ref_id` & `payments_clean.order_ref_id` |
+| Tanggal Acara (Default Filter) | `orders_clean.event_date` (`YYYY-MM-DD`, nullable)                       | `Order.eventDate`                             | `0` baris `is_event_date_missing = TRUE` pada ekspor saat ini              |
 | Tanggal Pesan                  | `orders_clean.order_date` (`YYYY-MM-DD`)                                 | `Order.createdAt`                             | Selalu non-null                                                            |
 | Tenggat Pelunasan              | _(belum ada di `DS-01`; fallback `event_date`)_                          | `Invoice.dueDate` (H-1 `eventDate`)           | Operasional `FS-06`/`FS-08` mengacu pada `paidAt <= dueDate`               |
-| Status Pesanan                 | `orders_clean.order_status` (`CONFIRMED`/`CANCELLED`)                    | `Order.status` (`OrderStatus`)                | Valid di DB: `CONFIRMED`, `IN_PREPARATION`, `READY`, `DELIVERED`           |
-| Status Pembayaran              | `orders_clean.payment_status` (`UNPAID`/`PARTIALLY_PAID`/`PAID`)         | `Invoice.paymentStatus` (`PaymentStatus`)     | 100% enum identik (`0 UNKNOWN`)                                            |
+| Status Pesanan                 | `orders_clean.order_status` (`DELIVERED`/`CANCELLED`)                    | `Order.status` (`OrderStatus`)                | Sumber `COMPLETED` dipetakan ke `DELIVERED`; valid di DB: `CONFIRMED`, `IN_PREPARATION`, `READY`, `DELIVERED` |
+| Status Pembayaran              | `orders_clean.payment_status` (`UNPAID`/`PARTIALLY_PAID`/`PAID`)         | `Invoice.paymentStatus` (`PaymentStatus`)     | Sumber `DP_PAID` dipetakan ke `PARTIALLY_PAID`; 100% enum identik (`0 UNKNOWN`) |
 | Porsi                          | `orders_clean.portions` / `order_items_clean.portions`                   | `OrderItem.portion`                           | Satuan baku `box`, selalu `> 0`                                            |
-| Nilai Tagihan                  | `total_price` (menu) / `gross_total_price` (menu + add-on)               | `Order.totalAmount` / `Invoice.totalAmount`   | Selaraskan apakah add-on tercatat sebagai `OrderItem` atau terpisah        |
-| Pembayaran Aktual              | `payments_clean.amount` (`payment_type`: `DOWN_PAYMENT`/`FINAL_PAYMENT`) | `Payment.amount` (`Payment.paymentType`)      | 0 _orphan payments_ di `DS-01` (`1.445` baris valid)                       |
-| Penanda Data Sintetis          | `is_synthetic` (`False` pada 100% `data/processed/`)                     | `Order.isSynthetic`, `Feedback.isSynthetic`   | Default filter KPI: `false`                                                |
+| Nilai Tagihan                  | `total_price` (= `gross_total_price`; `addons_subtotal = 0`)              | `Order.totalAmount` / `Invoice.totalAmount`   | Terverifikasi: `total_price` = jumlah `order_items.subtotal` = `Invoice.totalAmount` |
+| Pembayaran Aktual              | `payments_clean.amount` (`payment_type`: `DOWN_PAYMENT`/`FINAL_PAYMENT`) | `Payment.amount` (`Payment.paymentType`)      | `DP`,`CICILAN` → `DOWN_PAYMENT`; `PELUNASAN`,`LUNAS` → `FINAL_PAYMENT` (nilai asli di `payment_type_raw`); 0 _orphan payments_ (`38` baris) |
+| Penanda Data Sintetis          | `is_synthetic` (diturunkan dari `isSynthetic` sumber; `True` pada 100% `data/processed/` saat ini) | `Order.isSynthetic`, `Feedback.isSynthetic`   | Default filter produksi: `false`; dataset saat ini wajib berbadge simulasi |
 
 ---
 
 ## 4. Angka Baseline Verifikasi EDA (`DS-02` — Golden Numbers untuk Audit `DS-06`)
 
-Hasil perhitungan independen Python pada `notebooks/02_eda_business_questions.ipynb` untuk seluruh periode dataset primer `DS-01` (`order_date`: `2025-02-03` s.d. `2026-11-25`; `is_synthetic = FALSE`; `order_status = 'CONFIRMED'`):
+Hasil perhitungan independen Python pada `notebooks/02_eda_business_questions.ipynb` untuk seluruh periode dataset `DS-01` saat ini (`order_date`: `2026-01-08` s.d. `2026-08-31`; **`is_synthetic = TRUE` pada 100% baris — angka di bawah adalah baseline data simulasi, bukan performa operasional nyata**; `order_status` valid = `DELIVERED`, `n = 18` dari `20` pesanan):
 
-| KPI                                               | Nilai Baseline Terverifikasi (`DS-02`)                               | Catatan Audit                                                                                                                            |
-| :------------------------------------------------ | :------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------- |
-| **1. Total Pesanan**                              | `841 Pesanan`                                                        | Mengecualikan `42` order `CANCELLED` dari `883` `orders_clean`                                                                           |
-| **2. Total Porsi**                                | `77.815 Box`                                                         | Tanpa 5 anomali typo-10x (`PAID < 85%`): `75.460 Box` (tanpa 2 extreme `>=500`: `76.315 Box`)                                            |
-| **3a. Total Omzet Menu (`total_price`)**          | `Rp 2.166.670.000`                                                   | Subtotal 10 menu baku (tarif historis 2025 vs 2026); tanpa 5 anomali typo-10x: `Rp 2.109.335.000`                                        |
-| **3b. Total Omzet Bruto (`gross_total_price`)**   | `Rp 2.309.335.000`                                                   | Termasuk `addons_subtotal` `Rp 142.665.000` (`364` order); tanpa 5 anomali typo-10x: `Rp 2.251.415.000`                                  |
-| **3c. Total Kas Masuk Aktual (`payments_clean`)** | `Rp 2.095.880.000`                                                   | `1.431` transaksi bayar `CONFIRMED` (`DP Hangus` `CANCELLED`: `Rp 19.912.000` terpisah)                                                  |
-| **4. Rata-rata Porsi per Pesanan**                | `92,53 Box` _(Median: `75,0 Box`)_                                   | Tanpa 5 anomali typo-10x: Mean `90,26 Box` (tanpa 2 `>=500`: `90,96 Box`; Median tetap `75,0 Box`)                                       |
-| **5a. Menu Terfavorit — Order Count**             | `Paket Nasi Box Ayam Goreng Lengkuas` (`240 Order`)                  | Diikuti Ayam Bakar Madu (`204`), Rendang Daging Sapi (`188`)                                                                             |
-| **5b. Menu Terfavorit — Portion Volume**          | `Paket Nasi Box Ayam Goreng Lengkuas` (`13.250 Box` / `17,03%`)      | Top Omzet Menu: `Rendang Daging Sapi` (`Rp 380.780.000` / `17,57%`)                                                                      |
-| **6a. Rasio Pelunasan Order (`PAID`)**            | `90,13%` (`758 / 841` order)                                         | `PARTIALLY_PAID`: `60` (`7,13%`), `UNPAID`: `23` (`2,73%`), `UNKNOWN`: `0`                                                               |
-| **6b. Sisa Piutang Bruto & Collection Rate**      | `Rp 142.353.000` (`83` order) \| Collection Rate: `90,76%`           | Selisih `PAID` (`174` order = `Rp 71.102.000`): `5` anomali typo-10x (`Rp 50.265.000` / `70,69%`) + `169` diskon wajar (`Rp 20.837.000`) |
-| **6c. Ketepatan Pelunasan (`FINAL_PAYMENT`)**     | `50,20%` historis (`377 / 751` `paid_date <= event_date`)            | `374 / 751` (`49,80%`) terlambat pasca-acara; memakai batas H-1 (`payment_policy.md` / `dueDate`): `48,20%` (`362 / 751`, `15` Hari-H)   |
-| **7. Distribusi Sentimen (`AI-03`)**              | _(Dinamis dari `Feedback` / `data/synthetic/sentiment_dataset.csv`)_ | Wajib badge `is_synthetic = true` bila memakai data simulasi                                                                             |
-| **8. Estimasi Bahan Baku Forecasting (`DS-05`)**  | _(Dinamis dari `DS-05` × resep `FS-04`)_                             | Wajib tampilkan `modelName`, `isSyntheticTrained`, dan `dataDisclaimer`                                                                  |
+| KPI                                               | Nilai Baseline Terverifikasi (`DS-02`)                                          | Catatan Audit                                                                              |
+| :------------------------------------------------ | :------------------------------------------------------------------------------ | :----------------------------------------------------------------------------------------- |
+| **1. Total Pesanan**                              | `18 Pesanan`                                                                    | Mengecualikan `2` order `CANCELLED` dari `20` `orders_clean`                               |
+| **2. Total Porsi**                                | `3.580 Box`                                                                     | Rentang per pesanan `80`–`400` box                                                         |
+| **3a. Total Omzet Menu (`total_price`)**          | `Rp 49.690.000`                                                                 | Sama dengan `Order.totalAmount` pesanan valid                                              |
+| **3b. Total Omzet Bruto (`gross_total_price`)**   | `Rp 49.690.000`                                                                 | `addons_subtotal = 0` (tidak ada add-on pada skema baru)                                   |
+| **3c. Total Kas Masuk Aktual (`payments_clean`)** | `Rp 49.690.000`                                                                 | DP pesanan `CANCELLED` (`Rp 488.000`, 1 order) dicatat terpisah                            |
+| **4. Rata-rata Porsi per Pesanan**                | `198,89 Box` _(Median: `175,0 Box`)_                                            | `0` pesanan di atas batas IQR (`434`)                                                      |
+| **5a. Menu Terfavorit — Order Count**             | `Paket Nasi Boks A - Ayam Crispy & Oseng Tempe` (`5 Order`)                     | Menu dengan frekuensi tertinggi                                                            |
+| **5b. Menu Terfavorit — Portion Volume**          | `Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap` (`530 Box` / `14,8%`)           | Sekaligus omzet menu terbesar (`Rp 8.480.000`)                                             |
+| **6a. Rasio Pelunasan Order (`PAID`)**            | `100,00%` (`18 / 18` order)                                                     | `PARTIALLY_PAID`: `0`, `UNPAID`: `0`, `UNKNOWN`: `0` (pesanan valid)                       |
+| **6b. Sisa Piutang Bruto**                        | `Rp 0` (`0` order)                                                              | Pesanan batal berbayar sebagian (`1` order) tidak dihitung sebagai piutang                 |
+| **6c. Ketepatan Pelunasan (`FINAL_PAYMENT`)**     | `38,89%` (`7 / 18` `paid_date <= event_date`)                                   | `11 / 18` (`61,11%`) dilunasi setelah acara; batas H-1 juga `38,89%` (`7 / 18`, `0` Hari-H) |
+| **7. Distribusi Sentimen (`AI-03`)**              | `18` ulasan `feedbacks_clean`, rata-rata rating `4,39` (`16` rating ≥ 4, `0` ≤ 2) | Wajib badge `is_synthetic = true`; label sentimen model dari `AI-03`                        |
+| **8. Estimasi Bahan Baku Forecasting (`DS-05`)**  | _(Dinamis dari `DS-05` × resep `FS-04`)_                                        | Wajib tampilkan `modelName`, `isSyntheticTrained`, dan `dataDisclaimer`                    |
 
-### 4.1 Audit Diperluas 5 Transaksi Anomali Typo-10x (`PAID` dengan `total_paid / gross_total_price < 0.85`)
-
-Pemeriksaan silang seluruh pesanan `CONFIRMED` berstatus `PAID` dengan rasio `total_paid / gross_total_price < 0.85` mengidentifikasi **5 transaksi anomali** (tidak hanya 2 transaksi `is_outlier_portions >= 500`) dengan total distorsi **`Rp 50.265.000` (`Rp 50,27 juta`, atau `70,69%` dari total selisih `PAID` `Rp 71,10 juta`)**:
-
-| Order ID  | Tanggal Order | Porsi Tercatat | Tagihan Bruto (`gross_total_price`) | Dibayar (`total_paid`) | Rasio Bayar | Distorsi (Rp)       | Status Flag `DS-01`        | Indikasi Audit & Aksi                                                              |
-| :-------- | :------------ | :------------- | :---------------------------------- | :--------------------- | :---------- | :------------------ | :------------------------- | :--------------------------------------------------------------------------------- |
-| `ORD-743` | `2026-02-13`  | `1.000 box`    | `Rp 19.000.000`                     | `Rp 1.900.000`         | `10,0%`     | `Rp 17.100.000`     | `IQR=True`, `>=500=True`   | Indikasi `100` box typo `1.000` — Konfirmasi PIC & mitigasi pelatihan `DS-04`      |
-| `ORD-801` | `2026-01-11`  | `500 box`      | `Rp 14.000.000`                     | `Rp 1.400.000`         | `10,0%`     | `Rp 12.600.000`     | `IQR=True`, `>=500=True`   | Indikasi `50` box typo `500` — Konfirmasi PIC & mitigasi pelatihan `DS-04`         |
-| `ORD-087` | `2025-05-24`  | `250 box`      | `Rp 8.500.000`                      | `Rp 850.000`           | `10,0%`     | `Rp 7.650.000`      | `IQR=True`, `>=500=False`  | Indikasi `25` box typo `250` — Konfirmasi PIC & mitigasi pelatihan `DS-04`         |
-| `ORD-207` | `2025-10-26`  | `400 box`      | `Rp 10.340.000` _(termasuk add-on)_ | `Rp 1.340.000`         | `13,0%`     | `Rp 9.000.000`      | `IQR=True`, `>=500=False`  | Indikasi `40` box typo `400` (+ add-on Rp 340 rb) — Konfirmasi PIC & `DS-04`       |
-| `ORD-342` | `2026-04-08`  | `205 box`      | `Rp 6.080.000` _(2 menu + add-on)_  | `Rp 2.165.000`         | `35,6%`     | `Rp 3.915.000`      | `IQR=False`, `>=500=False` | Indikasi item `MNU-007` `15` box typo `150` (lolos IQR) — Konfirmasi PIC & `DS-04` |
-| **Total** | **5 order**   | **2.355 box**  | **`Rp 57.920.000`**                 | **`Rp 7.655.000`**     | —           | **`Rp 50.265.000`** | **2 ekstrem + 3 tambahan** | **Wajib dikonfirmasi PIC & ditandai agar tidak mendistorsi `DS-04`**               |
-
-> **Guardrail Pelatihan Forecasting (`DS-04`):** Kelima transaksi di atas dipertahankan pada dataset primer `DS-01` tanpa penghapusan sepihak sampai PIC memberikan konfirmasi tertulis, namun **wajib ditandai dan dimitigasi (pengecualian/koreksi/capping terdokumentasi) pada tahap pra-pemrosesan `DS-04`** agar lonjakan porsi typo-10x tidak merusak pola deret waktu per menu. Adapun `169` transaksi `PAID` lainnya dengan rasio bayar `95,0%–98,6%` (`Rp 20.837.000`) merupakan diskon volume/pelanggan wajar.
+> **Temuan kebijakan DP:** `min_dp_amount` pada sumber bernilai **50%** tagihan (`16 / 16` pesanan ber-DP memenuhi 50%, hanya `4 / 16` memenuhi 60%), sedangkan dokumen proyek mengacu pada DP minimal 60%. Perlu keputusan PIC/Tim sebelum `FS-06` dikunci.
+>
+> **Catatan:** Audit anomali _typo-10x_ pada versi dataset Spreadsheet sebelumnya (`ORD-743`, `ORD-801`, dst.) tidak berlaku pada ekspor ini (`0` selisih tagihan vs kas pada pesanan `PAID`) dan telah dihapus dari kontrak.
 
 ---
 
@@ -191,11 +181,11 @@ Sebelum status dokumen diubah dari `[DRAFT]` menjadi `LOCKED`, mohon konfirmasi 
 
 1. **`[Perlu Konfirmasi Tim — DS-02 / FS-08 / AI-06]` Basis KPI #3 (Total Omzet / Revenue):** Menyetujui penggunaan **`Order.totalAmount`** (pesanan valid non-`DRAFT`, non-`CANCELLED`) sebagai angka utama kartu "Total Omzet" dan **`SUM(Payment.amount)`** sebagai metrik pendamping "Kas Masuk Aktual" pada panel pembayaran/piutang.
 2. **`[Perlu Konfirmasi Tim — DS-02 / FS-08]` Acuan Tanggal Default & Ketepatan Pelunasan (#6c):** Menyetujui **`event_date` (`Order.eventDate`)** sebagai filter periode default dasbor, serta penggunaan **`paidAt <= dueDate` (H-1)** pada operasional `FS-06`/`FS-08` (dengan `paid_date <= event_date` sebagai padanan historis `DS-01`).
-3. **`[Menunggu Konfirmasi PIC]` Klarifikasi 5 Anomali Typo-10x & Daftar KPI Utama:** Konfirmasi status riil **5 transaksi anomali** (`ORD-087`, `ORD-207`, `ORD-342`, `ORD-743`, `ORD-801`; total distorsi `Rp 50,27 juta`) untuk penanganan pada pelatihan forecasting `DS-04`, serta persetujuan 8 metrik utama yang ditampilkan di dasbor web.
+3. **`[Menunggu Konfirmasi PIC]` Data Riil, Kebijakan DP & Daftar KPI Utama:** Ekspor data riil pengganti dataset simulasi saat ini, keputusan DP minimal (`50%` pada sumber vs `60%` pada dokumen proyek), perlakuan DP pesanan batal, serta persetujuan 8 metrik utama yang ditampilkan di dasbor web.
 
 | Peran / Issue                | Penanggung Jawab             | Status                      | Tanggal Persetujuan | Catatan                                   |
 | :--------------------------- | :--------------------------- | :-------------------------- | :------------------ | :---------------------------------------- |
 | **Data Science (`DS-02`)**   | Chaviela Nazwa Syaqiba       | `[Menunggu Review]`         | -                   | Penyusun kontrak & baseline EDA           |
 | **Full-Stack (`FS-08`)**     | Haidar Habibi Al Farisi      | `[Menunggu Persetujuan]`    | -                   | Implementasi `/api/v1/analytics/overview` |
 | **AI Engineering (`AI-06`)** | Tim AI Engineering           | `[Menunggu Persetujuan]`    | -                   | Konsumsi agregat KPI ke narasi insight    |
-| **Mitra / PIC UMKM**         | Pengelola Catering Si Kembar | `[Menunggu Konfirmasi PIC]` | -                   | Konfirmasi kewajaran KPI & 5 anomali      |
+| **Mitra / PIC UMKM**         | Pengelola Catering Si Kembar | `[Menunggu Konfirmasi PIC]` | -                   | Konfirmasi kewajaran KPI & kebijakan DP     |

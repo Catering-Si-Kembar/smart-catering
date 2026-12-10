@@ -1,0 +1,19 @@
+feedback_id,order_ref_id,customer_id,rating,comment,created_date,is_synthetic
+cm4a1f001_test,ORD-20260108-001,CUST_003,5,"Nasinya pulen, ayam crispy-nya renyah dan tepat waktu. Rapat jadi lancar, terima kasih!",2026-01-18,True
+cm4a1f002_test,ORD-20260208-003,CUST_004,5,"Nasi uduknya enak banget, tamu arisan pada nambah. Pengantaran juga tepat waktu.",2026-02-15,True
+cm4a1f003_test,ORD-20260220-004,CUST_001,4,Menu buka bersama enak dan porsi pas. Sempat telat sekitar 10 menit tapi masih aman sebelum adzan.,2026-03-07,True
+cm4a1f004_test,ORD-20260301-005,CUST_007,5,"Nasi kuningnya wangi dan bacemnya meresap. Karyawan puas semua, pasti pesan lagi tahun depan.",2026-03-15,True
+cm4a1f005_test,ORD-20260311-009,CUST_002,4,"Telur balado dan ayam crispy enak, harganya terjangkau untuk acara keluarga.",2026-03-28,True
+cm4a1f006_test,ORD-20260314-010,CUST_006,3,"Rasa ayam tongseng enak, tapi nasinya agak keras di beberapa boks. Semoga bisa lebih konsisten.",2026-03-29,True
+cm4a1f007_test,ORD-20260308-008,CUST_010,5,"Ayam rendang dan tongsengnya mantap, bumbunya terasa. Pelayanannya ramah.",2026-03-30,True
+cm4a1f008_test,ORD-20260307-007,CUST_001,4,"Halal bihalal kantor berjalan lancar, rasa enak. Sayang sambalnya kurang banyak.",2026-04-03,True
+cm4a1f009_test,ORD-20260316-011,CUST_009,5,"Pas untuk halal bihalal usaha kami. Boks rapi, lauk tidak tumpah, tamu senang.",2026-04-04,True
+cm4a1f010_test,ORD-20260305-006,CUST_004,5,"Untuk resepsi 400 boks semua tertata rapi, rasa konsisten. Keluarga besar memuji.",2026-04-05,True
+cm4a1f011_test,ORD-20260321-013,CUST_003,4,"Reuni alumni kebanyakan suka mie-nya. Porsi pas, hanya kemasannya bisa lebih kuat.",2026-04-07,True
+cm4a1f012_test,ORD-20260329-014,CUST_005,5,"Pesanan sampai sebelum jam acara, ayamnya empuk. Pasien dan staf klinik semuanya senang.",2026-04-10,True
+cm4a1f013_test,ORD-20260321-012,CUST_007,4,"Paket lengkap isinya cukup, pengiriman tepat waktu. Untuk tagihan sangat jelas dan rapi.",2026-04-11,True
+cm4a1f014_test,ORD-20260502-015,CUST_006,5,"Murah tapi rasanya tidak murahan. Cocok untuk pengajian, pasti pesan lagi.",2026-05-10,True
+cm4a1f015_test,ORD-20260513-017,CUST_009,4,Dipakai untuk pembagian daging kurban dan pengajian. Porsi cukup dan masih hangat saat tiba.,2026-05-26,True
+cm4a1f016_test,ORD-20260617-018,CUST_010,5,"Acara khitanan lancar, ayam crispy-nya disukai anak-anak. Terima kasih sudah membantu.",2026-07-06,True
+cm4a1f017_test,ORD-20260727-019,CUST_001,3,"Rasa oke dan porsi sesuai, tapi pengantaran telat sekitar 30 menit dari jadwal lomba 17-an.",2026-08-16,True
+cm4a1f018_test,ORD-20260831-020,CUST_005,4,"Telur baladonya pedas pas, nasi masih hangat. Admin responsif saat konfirmasi.",2026-09-14,True

@@ -1,11 +1,11 @@
 tahap,aturan,baris_terdampak,catatan_rasional
-Standarisasi Tanggal,Parse multi-format ID & koreksi typo tahun 2062,931,Seluruh 931 baris diparse ke YYYY-MM-DD; 2 typo tahun 2062 pada tgl_acara dikoreksi sesuai tahun order.
-Anonimisasi PII,Normalisasi nama_pemesan -> CUST_xxx & ekstrak customer_category,931,Seluruh variasi penulisan pelanggan disamarkan ke format baku CUST_001..CUST_330 atau CUST_UNKNOWN.
-Anonimisasi PII,"Hapus alamat jalan/nomor rumah (Jl./No.), batasi hingga Kelurahan/Kecamatan/Kota",554,554 alamat tingkat jalan dipangkas menjadi kelurahan & kecamatan di Kota Yogyakarta.
-Deduplikasi,Hapus exact duplicates,16,Menghapus 16 baris duplikat persis dari 931 baris mentah.
-Deduplikasi,Hapus near-duplicates (kapitalisasi/spasi berbeda),15,Menghapus 15 baris near-duplicate (perbedaan huruf besar/kecil atau spasi); tersisa 900 transaksi unik.
-Standarisasi Status (PRD §4.3 / FS-02),"Selaraskan payment_status -> {UNPAID, PARTIALLY_PAID, PAID} & order_status -> {CONFIRMED, CANCELLED}",900,Status batal (42 order) dipisahkan ke order_status=CANCELLED; 31 status kosong/-/? dan status batal direkonsiliasi via payments.csv (73 baris) agar payment_status 100% patuh enum FS-02.
-Penanganan Missing Value,Pertahankan event_date NaN dengan flag is_event_date_missing,7,7 baris tanpa tgl_acara tidak diimputasi paksa agar tidak memalsukan jadwal acara.
-Pemetaan Menu & Invalid Records,Standarisasi 45 variasi menu ke 10 menu baku & isolasi record invalid (menu/jumlah kosong atau <=0) tanpa menggeser order_ref_id,17,17 transaksi dicatat ke invalid_records_df; 883 pesanan valid (1438 baris item) mempertahankan ID sumber ORD-001..ORD-900.
-Deteksi Outlier Porsi,Pelabelan outlier statistik (IQR upper=212.5) & pesanan besar (>=500 porsi) tanpa penghapusan,42,"Ditemukan 42 pesanan > IQR upper (212.5), termasuk 2 pesanan besar (>=500 porsi, maks 1000 porsi). Tidak dihapus; diberi catatan untuk konfirmasi PIC."
-Integritas Referensial Pembayaran,Saring pembayaran milik order invalid dari payments_clean agar 0 orphan payments,32,Menyaring 32 baris pembayaran milik 17 order invalid yang terisolasi; tersisa 1445 pembayaran valid yang 100% terhubung ke orders_clean.
+Anonimisasi PII,customers.id -> CUST_xxx; hapus name/phone/address; city = segmen terakhir alamat,10,"Kategori pelanggan diturunkan heuristik dari awalan nama (PT/CV/UD, Klinik, dst.); alamat jalan tidak diekspor."
+Anonimisasi PII,Hapus customerName dari orders & feedbacks,38,Pelanggan ditautkan lewat customer_id anonim.
+Standarisasi Menu,Hapus akhiran harga '(Rp. ...)' dari nama menu; satuan baku = box,14,Harga tetap tersedia di kolom price; nama menu unik setelah pembakuan.
+Standarisasi Enum (FS-02),"orders.status: COMPLETED->DELIVERED; invoices: DP_PAID->PARTIALLY_PAID; payments: DP/CICILAN->DOWN_PAYMENT, PELUNASAN/LUNAS->FINAL_PAYMENT",78,payment_status diverifikasi ulang dari paidAmount vs totalAmount; payment_type_raw dipertahankan.
+Invalid Records,Tandai porsi <= 0 atau harga/total <= 0,0,0 record invalid pada ekspor ini; pemeriksaan tetap dijalankan agar reproducible untuk data berikutnya.
+Pesanan Dibatalkan,"Pertahankan, beri flag cancelled_with_payment",1,Pesanan CANCELLED yang sudah menerima pembayaran (DP) tidak dihapus agar kas masuk tetap terlacak; keputusan refund/hangus [Perlu Konfirmasi PIC].
+Deteksi Outlier,"IQR (batas atas order=475.0, item=255.0) & ambang 500 porsi",0,"0 order di atas batas IQR, 0 di atas 500 porsi (maks 400); tidak ada yang dihapus. Ambang final [Perlu Konfirmasi Tim]."
+Standarisasi Tanggal,"Timestamp -> YYYY-MM-DD (order_date, event_date, paid_date)",20,Seluruh kolom tanggal sudah berformat ISO pada sumber (0 pelanggaran format ditemukan); kolom turunan *_date dibuat konsisten.
+Penanganan Missing Value,Null dpPaidAt/paidOffAt dipertahankan (bermakna bisnis),4,"Kosong karena bayar lunas sekali, belum lunas, atau batal; tidak diimputasi."
+Duplikat,Periksa duplikat persis & kunci (id/orderNumber),0,0 duplikat pada seluruh tabel; tidak ada baris dihapus.

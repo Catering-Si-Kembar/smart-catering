@@ -1,0 +1,103 @@
+recipe_item_id,menu_id,ingredient_id,quantity_per_portion,ingredient_name,base_unit,is_synthetic
+rcp_001,mnu_10k_a,ing_001,100,Beras Putih,gram,True
+rcp_002,mnu_10k_a,ing_002,80,Daging Ayam Potong,gram,True
+rcp_003,mnu_10k_a,ing_010,15,Sambal & Cabai,gram,True
+rcp_004,mnu_10k_a,ing_011,30,Sayuran Lalapan (Timun/Kemangi/Kubis),gram,True
+rcp_005,mnu_10k_a,ing_008,15,Kerupuk Mentah,gram,True
+rcp_006,mnu_10k_a,ing_017,20,Minyak Goreng,ml,True
+rcp_007,mnu_10k_a,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
+rcp_008,mnu_10k_b,ing_001,100,Beras Putih,gram,True
+rcp_009,mnu_10k_b,ing_002,80,Daging Ayam Potong,gram,True
+rcp_010,mnu_10k_b,ing_016,25,Bumbu Masak (Rendang/Tongseng/Semur/Bacem),gram,True
+rcp_011,mnu_10k_b,ing_012,30,Sayuran Acar (Timun/Wortel),gram,True
+rcp_012,mnu_10k_b,ing_008,15,Kerupuk Mentah,gram,True
+rcp_013,mnu_10k_b,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
+rcp_014,mnu_10k_c,ing_001,100,Beras Putih,gram,True
+rcp_015,mnu_10k_c,ing_002,80,Daging Ayam Potong,gram,True
+rcp_016,mnu_10k_c,ing_016,30,Bumbu Masak (Rendang/Tongseng/Semur/Bacem),gram,True
+rcp_017,mnu_10k_c,ing_006,40,Mie Bihun Kering,gram,True
+rcp_018,mnu_10k_c,ing_008,15,Kerupuk Mentah,gram,True
+rcp_019,mnu_10k_c,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
+rcp_020,mnu_10k_d,ing_001,100,Beras Putih,gram,True
+rcp_021,mnu_10k_d,ing_002,80,Daging Ayam Potong,gram,True
+rcp_022,mnu_10k_d,ing_016,25,Bumbu Masak (Rendang/Tongseng/Semur/Bacem),gram,True
+rcp_023,mnu_10k_d,ing_005,40,Mie Kuning Kering,gram,True
+rcp_024,mnu_10k_d,ing_008,15,Kerupuk Mentah,gram,True
+rcp_025,mnu_10k_d,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
+rcp_026,mnu_13k_a,ing_001,110,Beras Putih,gram,True
+rcp_027,mnu_13k_a,ing_002,90,Daging Ayam Potong,gram,True
+rcp_028,mnu_13k_a,ing_004,40,Tempe,gram,True
+rcp_029,mnu_13k_a,ing_009,1,Buah (Pisang/Jeruk),pcs,True
+rcp_030,mnu_13k_a,ing_008,15,Kerupuk Mentah,gram,True
+rcp_031,mnu_13k_a,ing_017,25,Minyak Goreng,ml,True
+rcp_032,mnu_13k_a,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
+rcp_033,mnu_13k_b,ing_001,110,Beras Putih,gram,True
+rcp_034,mnu_13k_b,ing_003,1,Telur Ayam,pcs,True
+rcp_035,mnu_13k_b,ing_004,40,Tempe,gram,True
+rcp_036,mnu_13k_b,ing_005,40,Mie Kuning Kering,gram,True
+rcp_037,mnu_13k_b,ing_016,20,Bumbu Masak (Rendang/Tongseng/Semur/Bacem),gram,True
+rcp_038,mnu_13k_b,ing_008,15,Kerupuk Mentah,gram,True
+rcp_039,mnu_13k_b,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
+rcp_040,mnu_13k_c,ing_001,110,Beras Putih,gram,True
+rcp_041,mnu_13k_c,ing_003,1,Telur Ayam,pcs,True
+rcp_042,mnu_13k_c,ing_010,20,Sambal & Cabai,gram,True
+rcp_043,mnu_13k_c,ing_004,40,Tempe,gram,True
+rcp_044,mnu_13k_c,ing_007,40,Mie Soun Kering,gram,True
+rcp_045,mnu_13k_c,ing_008,15,Kerupuk Mentah,gram,True
+rcp_046,mnu_13k_c,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
+rcp_047,mnu_13k_d,ing_001,110,Beras Putih,gram,True
+rcp_048,mnu_13k_d,ing_002,90,Daging Ayam Potong,gram,True
+rcp_049,mnu_13k_d,ing_016,30,Bumbu Masak (Rendang/Tongseng/Semur/Bacem),gram,True
+rcp_050,mnu_13k_d,ing_005,40,Mie Kuning Kering,gram,True
+rcp_051,mnu_13k_d,ing_009,1,Buah (Pisang/Jeruk),pcs,True
+rcp_052,mnu_13k_d,ing_008,15,Kerupuk Mentah,gram,True
+rcp_053,mnu_13k_d,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
+rcp_054,mnu_16k_a,ing_001,120,Beras Putih,gram,True
+rcp_055,mnu_16k_a,ing_002,110,Daging Ayam Potong,gram,True
+rcp_056,mnu_16k_a,ing_010,20,Sambal & Cabai,gram,True
+rcp_057,mnu_16k_a,ing_011,35,Sayuran Lalapan (Timun/Kemangi/Kubis),gram,True
+rcp_058,mnu_16k_a,ing_009,1,Buah (Pisang/Jeruk),pcs,True
+rcp_059,mnu_16k_a,ing_008,15,Kerupuk Mentah,gram,True
+rcp_060,mnu_16k_a,ing_017,25,Minyak Goreng,ml,True
+rcp_061,mnu_16k_a,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
+rcp_062,mnu_16k_b,ing_001,120,Beras Putih,gram,True
+rcp_063,mnu_16k_b,ing_015,40,Santan & Bumbu Nasi Uduk/Kuning,ml,True
+rcp_064,mnu_16k_b,ing_002,110,Daging Ayam Potong,gram,True
+rcp_065,mnu_16k_b,ing_004,40,Tempe,gram,True
+rcp_066,mnu_16k_b,ing_010,20,Sambal & Cabai,gram,True
+rcp_067,mnu_16k_b,ing_009,1,Buah (Pisang/Jeruk),pcs,True
+rcp_068,mnu_16k_b,ing_008,15,Kerupuk Mentah,gram,True
+rcp_069,mnu_16k_b,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
+rcp_070,mnu_16k_c,ing_001,120,Beras Putih,gram,True
+rcp_071,mnu_16k_c,ing_015,40,Santan & Bumbu Nasi Uduk/Kuning,ml,True
+rcp_072,mnu_16k_c,ing_002,110,Daging Ayam Potong,gram,True
+rcp_073,mnu_16k_c,ing_004,40,Tempe,gram,True
+rcp_074,mnu_16k_c,ing_003,1,Telur Ayam,pcs,True
+rcp_075,mnu_16k_c,ing_009,1,Buah (Pisang/Jeruk),pcs,True
+rcp_076,mnu_16k_c,ing_008,15,Kerupuk Mentah,gram,True
+rcp_077,mnu_16k_c,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
+rcp_078,mnu_16k_d,ing_001,120,Beras Putih,gram,True
+rcp_079,mnu_16k_d,ing_002,110,Daging Ayam Potong,gram,True
+rcp_080,mnu_16k_d,ing_004,45,Tempe,gram,True
+rcp_081,mnu_16k_d,ing_005,45,Mie Kuning Kering,gram,True
+rcp_082,mnu_16k_d,ing_009,1,Buah (Pisang/Jeruk),pcs,True
+rcp_083,mnu_16k_d,ing_008,15,Kerupuk Mentah,gram,True
+rcp_084,mnu_16k_d,ing_017,25,Minyak Goreng,ml,True
+rcp_085,mnu_16k_d,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
+rcp_086,mnu_16k_e,ing_001,120,Beras Putih,gram,True
+rcp_087,mnu_16k_e,ing_002,110,Daging Ayam Potong,gram,True
+rcp_088,mnu_16k_e,ing_016,30,Bumbu Masak (Rendang/Tongseng/Semur/Bacem),gram,True
+rcp_089,mnu_16k_e,ing_013,30,Krecek Kulit Sapi,gram,True
+rcp_090,mnu_16k_e,ing_014,40,Kentang,gram,True
+rcp_091,mnu_16k_e,ing_012,30,Sayuran Acar (Timun/Wortel),gram,True
+rcp_092,mnu_16k_e,ing_009,1,Buah (Pisang/Jeruk),pcs,True
+rcp_093,mnu_16k_e,ing_008,15,Kerupuk Mentah,gram,True
+rcp_094,mnu_16k_e,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True
+rcp_095,mnu_16k_f,ing_001,120,Beras Putih,gram,True
+rcp_096,mnu_16k_f,ing_002,110,Daging Ayam Potong,gram,True
+rcp_097,mnu_16k_f,ing_016,25,Bumbu Masak (Rendang/Tongseng/Semur/Bacem),gram,True
+rcp_098,mnu_16k_f,ing_004,45,Tempe,gram,True
+rcp_099,mnu_16k_f,ing_006,45,Mie Bihun Kering,gram,True
+rcp_100,mnu_16k_f,ing_009,1,Buah (Pisang/Jeruk),pcs,True
+rcp_101,mnu_16k_f,ing_008,15,Kerupuk Mentah,gram,True
+rcp_102,mnu_16k_f,ing_018,1,Kotak Nasi Boks + Sendok,pcs,True

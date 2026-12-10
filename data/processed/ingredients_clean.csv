@@ -1,0 +1,19 @@
+ingredient_id,ingredient_name,base_unit,shopping_unit,conversion_factor,is_synthetic
+ing_001,Beras Putih,gram,kg,1000,True
+ing_002,Daging Ayam Potong,gram,kg,1000,True
+ing_003,Telur Ayam,pcs,kg,16,True
+ing_004,Tempe,gram,papan,250,True
+ing_005,Mie Kuning Kering,gram,pack,200,True
+ing_006,Mie Bihun Kering,gram,pack,200,True
+ing_007,Mie Soun Kering,gram,pack,250,True
+ing_008,Kerupuk Mentah,gram,kg,1000,True
+ing_009,Buah (Pisang/Jeruk),pcs,kg,10,True
+ing_010,Sambal & Cabai,gram,kg,1000,True
+ing_011,Sayuran Lalapan (Timun/Kemangi/Kubis),gram,kg,1000,True
+ing_012,Sayuran Acar (Timun/Wortel),gram,kg,1000,True
+ing_013,Krecek Kulit Sapi,gram,kg,1000,True
+ing_014,Kentang,gram,kg,1000,True
+ing_015,Santan & Bumbu Nasi Uduk/Kuning,ml,liter,1000,True
+ing_016,Bumbu Masak (Rendang/Tongseng/Semur/Bacem),gram,kg,1000,True
+ing_017,Minyak Goreng,ml,liter,1000,True
+ing_018,Kotak Nasi Boks + Sendok,pcs,pack,50,True

@@ -1,0 +1,11 @@
+customer_id,customer_category,city,created_date,is_synthetic
+CUST_001,Perusahaan,Yogyakarta,2026-12-09,True
+CUST_002,Perorangan,Sleman,2026-12-09,True
+CUST_003,Perusahaan,Bantul,2026-12-09,True
+CUST_004,Perorangan,Sleman,2026-12-09,True
+CUST_005,Instansi,Klaten,2026-12-09,True
+CUST_006,Perorangan,Sleman,2026-12-09,True
+CUST_007,Perusahaan,Magelang,2026-12-09,True
+CUST_008,Perorangan,Kulon Progo,2026-12-09,True
+CUST_009,Perusahaan,Gunungkidul,2026-12-09,True
+CUST_010,Perorangan,Solo,2026-12-09,True
