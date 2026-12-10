@@ -29,6 +29,12 @@ import {
   type ChatRepository,
 } from '../../modules/chat/index.js';
 import {
+  FinanceService,
+  createFinanceRouter,
+  type FinanceConfig,
+  type FinanceRepository,
+} from '../../modules/finance/index.js';
+import {
   OrdersService,
   createOrdersRouter,
   type OrdersConfigOverrides,
@@ -49,6 +55,9 @@ export interface V1RouterOptions {
   ordersService?: OrdersService | undefined;
   ordersRepository?: OrdersRepository | undefined;
   ordersConfig?: OrdersConfigOverrides | undefined;
+  financeService?: FinanceService | undefined;
+  financeRepository?: FinanceRepository | undefined;
+  financeConfig?: Partial<FinanceConfig> | undefined;
   chatService?: ChatService | undefined;
   chatRepository?: ChatRepository | undefined;
   chatAiClient?: ChatAiClient | undefined;
@@ -81,6 +90,13 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
       repository: options.ordersRepository,
       envOverride: options.envOverride,
       config: options.ordersConfig,
+    });
+  const financeService =
+    options.financeService ??
+    new FinanceService({
+      repository: options.financeRepository,
+      envOverride: options.envOverride,
+      config: options.financeConfig,
     });
 
   const aiClient =
@@ -127,6 +143,7 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
   router.use('/health', createHealthRouter());
   router.use('/auth', createAuthRouter(authService));
   router.use('/orders', createOrdersRouter(ordersService, authService));
+  router.use('/finance', createFinanceRouter(financeService, authService));
   router.use('/chat', createChatRouter(authService, chatService));
   router.use(
     '/reminders',
