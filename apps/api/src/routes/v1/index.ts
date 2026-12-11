@@ -8,6 +8,7 @@ import {
   type WahaOutboundPort,
   type WhatsappRouterOptions,
 } from '../../integrations/waha/index.js';
+import { requireBackendApiKey } from '../../lib/api-key-auth.js';
 import type { RuntimeEnvironment } from '../../lib/docs-security.js';
 import {
   AgentToolsService,
@@ -139,6 +140,8 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
       logger: options.remindersLogger,
       now: options.remindersNow,
     });
+
+  router.use(requireBackendApiKey(options.envOverride));
 
   router.use('/health', createHealthRouter());
   router.use('/auth', createAuthRouter(authService));

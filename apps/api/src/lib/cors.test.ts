@@ -83,9 +83,17 @@ describe('Express CORS allowlist configuration', () => {
   });
 
   it('omits Access-Control-Allow-Origin by default when CORS_ALLOWED_ORIGINS is empty', async () => {
-    const origin = await startTestServer({ NODE_ENV: 'production', CORS_ALLOWED_ORIGINS: '' });
+    const apiKey = 'cors-test-backend-api-key';
+    const origin = await startTestServer({
+      NODE_ENV: 'production',
+      CORS_ALLOWED_ORIGINS: '',
+      BACKEND_API_KEY: apiKey,
+    });
     const response = await fetch(`${origin}/api/v1/health`, {
-      headers: { Origin: 'https://smart-catering.vercel.app' },
+      headers: {
+        Origin: 'https://smart-catering.vercel.app',
+        'X-API-Key': apiKey,
+      },
     });
 
     expect(response.status).toBe(200);
@@ -93,14 +101,19 @@ describe('Express CORS allowlist configuration', () => {
   });
 
   it('echoes exact allowed Vercel origin on GET/OPTIONS and denies unlisted origins', async () => {
+    const apiKey = 'cors-test-backend-api-key';
     const origin = await startTestServer({
       NODE_ENV: 'production',
       CORS_ALLOWED_ORIGINS:
         'https://smart-catering.vercel.app,https://smart-catering-preview.vercel.app',
+      BACKEND_API_KEY: apiKey,
     });
 
     const allowedGet = await fetch(`${origin}/api/v1/health`, {
-      headers: { Origin: 'https://smart-catering.vercel.app' },
+      headers: {
+        Origin: 'https://smart-catering.vercel.app',
+        'X-API-Key': apiKey,
+      },
     });
     expect(allowedGet.status).toBe(200);
     expect(allowedGet.headers.get('access-control-allow-origin')).toBe(
@@ -123,12 +136,17 @@ describe('Express CORS allowlist configuration', () => {
     );
 
     const deniedGet = await fetch(`${origin}/api/v1/health`, {
-      headers: { Origin: 'https://untrusted.example.com' },
+      headers: {
+        Origin: 'https://untrusted.example.com',
+        'X-API-Key': apiKey,
+      },
     });
     expect(deniedGet.status).toBe(200);
     expect(deniedGet.headers.get('access-control-allow-origin')).toBeNull();
 
-    const serverToServerGet = await fetch(`${origin}/api/v1/health`);
+    const serverToServerGet = await fetch(`${origin}/api/v1/health`, {
+      headers: { 'X-API-Key': apiKey },
+    });
     expect(serverToServerGet.status).toBe(200);
   });
 });

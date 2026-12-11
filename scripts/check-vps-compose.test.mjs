@@ -85,6 +85,7 @@ volumes: {}
     expect(findings.some((f) => f.includes('admin off'))).toBe(true);
     expect(findings.some((f) => f.includes('Strict-Transport-Security'))).toBe(true);
     expect(findings.some((f) => f.includes('Authorization'))).toBe(true);
+    expect(findings.some((f) => f.includes('X-Api-Key'))).toBe(true);
     expect(findings.some((f) => f.includes('never proxy public traffic to internal service'))).toBe(
       true,
     );

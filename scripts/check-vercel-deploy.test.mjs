@@ -39,24 +39,30 @@ describe('Vercel monorepo & BFF preflight guard (OPS-03)', () => {
     expect(missingHeaders.length).toBeGreaterThanOrEqual(8);
   });
 
-  it('enforces strict two-variable contract in apps/web/.env.example', () => {
+  it('enforces strict three-variable contract in apps/web/.env.example', () => {
     expect(
       validateWebEnvTemplate(
-        'NEXT_PUBLIC_APP_NAME="Smart Catering"\nAPI_BASE_URL="http://localhost:3001"\n',
+        'NEXT_PUBLIC_APP_NAME="Smart Catering"\nAPI_BASE_URL="http://localhost:3001"\nBACKEND_API_KEY=\n',
       ),
     ).toEqual([]);
 
     const leakedFindings = validateWebEnvTemplate(
-      'NEXT_PUBLIC_API_BASE_URL="https://api.example.com"\nDATABASE_URL="postgresql://db"\n',
+      'NEXT_PUBLIC_API_BASE_URL="https://api.example.com"\nNEXT_PUBLIC_BACKEND_API_KEY="leaked"\nDATABASE_URL="postgresql://db"\n',
     );
     expect(leakedFindings).toContain(
       'apps/web/.env.example must not expose disallowed browser variable "NEXT_PUBLIC_API_BASE_URL".',
+    );
+    expect(leakedFindings).toContain(
+      'apps/web/.env.example must not expose disallowed browser variable "NEXT_PUBLIC_BACKEND_API_KEY".',
     );
     expect(leakedFindings).toContain(
       'apps/web/.env.example must not declare backend/server variable "DATABASE_URL".',
     );
     expect(leakedFindings).toContain(
       'apps/web/.env.example missing required variable "NEXT_PUBLIC_APP_NAME".',
+    );
+    expect(leakedFindings).toContain(
+      'apps/web/.env.example missing required variable "BACKEND_API_KEY".',
     );
   });
 

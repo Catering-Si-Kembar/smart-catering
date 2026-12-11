@@ -10,7 +10,7 @@ Hanya **`apps/web`** menjadi project Vercel. `apps/api`, `apps/ai-service`, `app
 
 1. **[`apps/web/vercel.json`](../apps/web/vercel.json):** mengunci `framework: "nextjs"`, `installCommand: "cd ../.. && npx --yes npm@12.1.0 ci"`, dan `buildCommand: "cd ../.. && npm run build -- --filter=@smart-catering/web..."`.
 2. **[`apps/web/next.config.ts`](../apps/web/next.config.ts):** menonaktifkan `X-Powered-By` dan mengaktifkan header keamanan dasar pada seluruh rute (`Content-Security-Policy` dengan `connect-src 'self'` dan `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, serta `Permissions-Policy`).
-3. **[`apps/web/lib/api/server.ts`](../apps/web/lib/api/server.ts):** memvalidasi `API_BASE_URL` khusus server. Saat berjalan di Vercel (`VERCEL=1` atau `VERCEL_ENV=production|preview`), `API_BASE_URL` **wajib** disetel secara eksplisit, **wajib** memakai `https://`, dan **ditolak** bila mengarah ke loopback (`localhost`, `127.0.0.1`), alamat IP mentah, kredensial tertanam, atau hostname internal container (`api`, `ai-service`, `postgres`, `chroma`, `waha`, `worker`).
+3. **[`apps/web/lib/api/server.ts`](../apps/web/lib/api/server.ts):** memvalidasi `API_BASE_URL` dan `BACKEND_API_KEY` khusus server. Saat berjalan di Vercel (`VERCEL=1` atau `VERCEL_ENV=production|preview`), `API_BASE_URL` **wajib** disetel secara eksplisit memakai `https://` publik (menolak loopback, alamat IP mentah, kredensial tertanam, atau hostname internal container) dan `BACKEND_API_KEY` **wajib** disetel (tanpa karakter kontrol/spasi). Seluruh panggilan server-side BFF (`proxy.ts`, `server.ts`, `bff-health.ts`, `verify.ts`) otomatis menyisipkan header `X-API-Key: <BACKEND_API_KEY>`, sementara `proxy.ts` selalu menghapus (`strip`) header `x-api-key` kiriman browser sebelum injeksi server-side.
 4. **[`apps/web/app/api/health/route.ts`](../apps/web/app/api/health/route.ts) & [`apps/web/lib/api/bff-health.ts`](../apps/web/lib/api/bff-health.ts):** rute BFF `GET`/`HEAD` `/api/health` (serta alias `/api/v1/health`) yang meneruskan pemeriksaan kesehatan ke `${API_BASE_URL}/api/v1/health` melalui Axios server-side dengan korelasi `X-Request-Id`. Bila backend Express atau koneksi database sedang mati/timeout, rute mengembalikan **HTTP `503 Service Unavailable` (`application/problem+json` RFC 9457)** dengan pesan bahasa Indonesia yang aman tanpa crash dan tanpa membocorkan `API_BASE_URL` ataupun kredensial internal.
 5. **[`apps/api/src/lib/cors.ts`](../apps/api/src/lib/cors.ts):** mengontrol header CORS di backend Express melalui variabel `CORS_ALLOWED_ORIGINS` (daftar origin eksplisit dipisahkan koma, tanpa wildcard `*`, wajib `https://` pada `NODE_ENV=production`, dan default `origin: false` bila dikosongkan).
 6. **[`scripts/check-vercel-deploy.mjs`](../scripts/check-vercel-deploy.mjs) (`npm run infra:vercel:check`):** preflight otomatis di lokal dan GitHub Actions CI yang memastikan `vercel.json`, security headers `next.config.ts`, ketiadaan variabel rahasia `NEXT_PUBLIC_*`, ketiadaan panggilan langsung ke port internal (`:5432`, `:8000`, `:8001`), serta ketiadaan impor `@smart-catering/db`/`pg` di `apps/web`.
@@ -36,18 +36,22 @@ Filter `--filter=@smart-catering/web...` hanya membangun `@smart-catering/web` b
 
 ### 1. Variabel pada Project Vercel (`apps/web`)
 
-| Variabel               | Lingkup       | Nilai                                                                                       |
-| ---------------------- | ------------- | ------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_APP_NAME` | Browser & SSR | `Smart Catering` (satu-satunya variabel `NEXT_PUBLIC_*` yang diizinkan)                     |
-| `API_BASE_URL`         | Server-only   | URL publik HTTPS reverse proxy API VPS (misal `https://<API_DOMAIN>`), tanpa slash di akhir |
+| Variabel               | Lingkup       | Nilai                                                                                                                                       |
+| ---------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_APP_NAME` | Browser & SSR | `Smart Catering` (satu-satunya variabel `NEXT_PUBLIC_*` yang diizinkan)                                                                     |
+| `API_BASE_URL`         | Server-only   | URL publik HTTPS reverse proxy API VPS (misal `https://<API_DOMAIN>`), tanpa slash di akhir                                                 |
+| `BACKEND_API_KEY`      | Server-only   | Kunci rahasia acak (`X-API-Key`) yang **wajib sama persis** dengan `BACKEND_API_KEY` di root `.env` VPS; jangan beri prefix `NEXT_PUBLIC_*` |
 
-Jangan pernah membuat `NEXT_PUBLIC_API_BASE_URL` atau menaruh `DATABASE_URL`, `INTERNAL_SERVICE_SECRET`, `LLM_API_KEY`, `MODAL_API_KEY`, `WAHA_API_KEY`, `SMTP_PASS`, maupun `DOCS_PASSWORD` di project Vercel.
+Jangan pernah membuat `NEXT_PUBLIC_API_BASE_URL` atau `NEXT_PUBLIC_BACKEND_API_KEY`, dan jangan menaruh `DATABASE_URL`, `INTERNAL_SERVICE_SECRET`, `LLM_API_KEY`, `MODAL_API_KEY`, `WAHA_API_KEY`, `SMTP_PASS`, maupun `DOCS_PASSWORD` di project Vercel.
 
-### 2. Variabel CORS pada Backend Express di VPS (`.env` root VPS)
+### 2. Variabel Keamanan & CORS pada Backend Express di VPS (`.env` root VPS)
 
-| Variabel               | Lingkup          | Nilai                                                                                            |
-| ---------------------- | ---------------- | ------------------------------------------------------------------------------------------------ |
-| `CORS_ALLOWED_ORIGINS` | `apps/api` (VPS) | Origin HTTPS Vercel eksplisit dipisahkan koma (contoh: `https://<proyek>.vercel.app`), tanpa `*` |
+| Variabel               | Lingkup          | Nilai                                                                                                                                                                                                                                  |
+| ---------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BACKEND_API_KEY`      | `apps/api` (VPS) | Kunci rahasia acak (disarankan 64 hex dari `crypto.randomBytes(32)`) untuk validasi _constant-time_ header `X-API-Key` dari BFF Vercel; wajib dipasang sinkron sebelum deploy agar rute `/api/v1/*` tidak gagal tertutup (`500`/`401`) |
+| `CORS_ALLOWED_ORIGINS` | `apps/api` (VPS) | Origin HTTPS Vercel eksplisit dipisahkan koma (contoh: `https://<proyek>.vercel.app`), tanpa `*` (kosongkan untuk `origin: false` bila seluruh trafik browser lewat BFF `/api/v1/*`)                                                   |
+
+> **Pemisahan lapisan autentikasi (`FS-13`):** `X-API-Key` (`BACKEND_API_KEY`) memvalidasi asal trafik server-to-server (BFF Vercel → Express VPS), terpisah dari `Authorization: Bearer <JWT>` (cookie `HttpOnly`) untuk autentikasi user & RBAC. Rute liveness `GET /health`, webhook WAHA `POST /api/v1/integrations/whatsapp/webhook` (`X-WAHA-Token`), serta rute internal `X-Internal-Token` (`/api/v1/internal/*`, `POST /api/v1/reminders/process-due`) tetap dikecualikan sesuai protokolnya masing-masing.
 
 Seluruh permintaan dari browser dianjurkan tetap melewati rute BFF same-origin (`/api/*` di Next.js → `API_BASE_URL` di Express). Pengaturan `CORS_ALLOWED_ORIGINS` disiapkan agar origin produksi/preview Vercel yang disetujui tim tetap tervalidasi secara eksplisit tanpa wildcard `*`.
 

@@ -30,6 +30,7 @@ const backendValues = Object.freeze({
   AI_PORT: '8101',
   WORKER_PORT: '3102',
   INTERNAL_SERVICE_SECRET: 'private-internal-secret',
+  BACKEND_API_KEY: 'private-backend-api-key',
   AUTH_TOKEN_SECRET: 'private-auth-token-secret',
   AUTH_TOKEN_TTL_SECONDS: '3600',
   CORS_ALLOWED_ORIGINS: 'https://smart-catering.vercel.app',
@@ -66,6 +67,7 @@ const inherited = Object.freeze({
   NEXT_PUBLIC_APP_NAME: 'Frontend name',
   UV_CACHE_DIR: '/uv-cache',
   INTERNAL_SERVICE_SECRET: 'injected-internal-secret',
+  BACKEND_API_KEY: 'injected-backend-api-key',
   AUTH_TOKEN_SECRET: 'injected-auth-token-secret',
   LLM_API_KEY: 'injected-llm-key',
   MODAL_API_KEY: 'injected-modal-key',
@@ -77,6 +79,7 @@ describe('service environment ownership', () => {
     const environment = createServiceEnvironment('web', 'dev', backendValues, inherited);
     expect(environment.API_BASE_URL).toBe('http://frontend-api:3101');
     expect(environment.NEXT_PUBLIC_APP_NAME).toBe('Frontend name');
+    expect(environment.BACKEND_API_KEY).toBe('injected-backend-api-key');
     for (const key of [
       'DATABASE_URL',
       'DOCS_PASSWORD',
@@ -103,6 +106,7 @@ describe('service environment ownership', () => {
     const rootOnly = createServiceEnvironment('web', 'dev', backendValues, {});
     expect(rootOnly).not.toHaveProperty('API_BASE_URL');
     expect(rootOnly).not.toHaveProperty('NEXT_PUBLIC_APP_NAME');
+    expect(rootOnly).not.toHaveProperty('BACKEND_API_KEY');
   });
 
   test('worker receives listener, internal auth, reminder target and SMTP configuration without AI/DB credentials', () => {
@@ -121,6 +125,7 @@ describe('service environment ownership', () => {
       'WAHA_API_KEY',
       'AI_SERVICE_URL',
       'CHROMA_URL',
+      'BACKEND_API_KEY',
       'AUTH_TOKEN_SECRET',
       'AUTH_TOKEN_TTL_SECONDS',
       'LLM_API_KEY',
@@ -157,6 +162,7 @@ describe('service environment ownership', () => {
     expect(environment.API_PORT).toBe('3101');
     expect(environment.NODE_ENV).toBe('development');
     expect(environment.INTERNAL_SERVICE_SECRET).toBe('injected-internal-secret');
+    expect(environment.BACKEND_API_KEY).toBe('injected-backend-api-key');
     expect(environment.AUTH_TOKEN_SECRET).toBe('injected-auth-token-secret');
     expect(environment.AUTH_TOKEN_TTL_SECONDS).toBe('3600');
     expect(environment.CORS_ALLOWED_ORIGINS).toBe('https://smart-catering.vercel.app');
@@ -216,6 +222,7 @@ describe('service environment ownership', () => {
       'DATABASE_URL',
       'WAHA_API_KEY',
       'AI_SERVICE_URL',
+      'BACKEND_API_KEY',
       'AUTH_TOKEN_SECRET',
       'AUTH_TOKEN_TTL_SECONDS',
       'SMTP_HOST',

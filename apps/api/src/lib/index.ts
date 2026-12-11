@@ -6,5 +6,6 @@ export * from './pagination.js';
 export * from './responses.js';
 export * from './docs-security.js';
 export * from './cors.js';
+export * from './api-key-auth.js';
 export * from './internal-auth.js';
 export * from './openapi.js';
