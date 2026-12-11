@@ -88,6 +88,19 @@ describe('client api utilities', () => {
       expect(normalized.requestId).toBe('header-req-id');
     });
 
+    it('normalizes Axios timeout errors without response as 504 Gateway Timeout', () => {
+      const timeoutError = new AxiosError('timeout of 20000ms exceeded', 'ECONNABORTED');
+      const normalized = normalizeApiError(timeoutError, '/api/v1/chat/messages');
+      expect(normalized).toEqual({
+        type: 'about:blank',
+        title: 'Gateway Timeout',
+        status: 504,
+        detail: 'timeout of 20000ms exceeded',
+        instance: '/api/v1/chat/messages',
+        requestId: 'unknown',
+      });
+    });
+
     it('normalizes standard Error objects', () => {
       const error = new Error('Network timeout');
       const normalized = normalizeApiError(error, '/custom/path');
@@ -160,6 +173,17 @@ describe('client api utilities', () => {
           errors: [{ path: 'body.username', code: 'invalid_value', message: 'Invalid value' }],
         }),
       ).toContain('Nama pengguna');
+
+      expect(
+        formatProblemMessageId({
+          type: 'about:blank',
+          title: 'Too Many Requests',
+          status: 429,
+          detail: 'Rate limit exceeded',
+          instance: '/api/v1/chat/messages',
+          requestId: 'req-429',
+        }),
+      ).toContain('Terlalu banyak permintaan');
 
       expect(
         formatProblemMessageId({
