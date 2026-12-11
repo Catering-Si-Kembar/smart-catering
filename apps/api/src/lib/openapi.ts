@@ -31,6 +31,11 @@ export function generateOpenApiDocument(): OpenAPIObject {
           'Authentication, Bearer token session management, RBAC profile inspection, and internal user administration.',
       },
       {
+        name: 'Menus',
+        description:
+          'Authoritative catering menu catalog, standardized per-portion recipes, and exact ingredient aggregation/unit-conversion calculator (FS-04).',
+      },
+      {
         name: 'Orders',
         description:
           'Catering order lifecycle management, authoritative DB pricing, automatic invoice issuance, ingredient requirement calculation, and production schedule dashboard (FS-05).',
@@ -459,6 +464,320 @@ export function generateOpenApiDocument(): OpenAPIObject {
             '500': {
               $ref: '#/components/responses/InternalServerErrorProblem',
             },
+          },
+        },
+      },
+      '/api/v1/menus': {
+        get: {
+          operationId: 'listMenus',
+          summary: 'List catering menus with recipe details, filters, and pagination',
+          description:
+            'Returns paginated catering menu catalog entries with optional search, category, isActive, and hasRecipe filters. Accessible to ADMIN and STAFF.',
+          tags: ['Menus'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'page',
+              in: 'query',
+              required: false,
+              schema: {
+                type: 'integer',
+                minimum: 1,
+                maximum: MAX_SAFE_PAGINATION_INT,
+                default: DEFAULT_PAGE,
+              },
+            },
+            {
+              name: 'limit',
+              in: 'query',
+              required: false,
+              schema: {
+                type: 'integer',
+                minimum: 1,
+                maximum: MAX_LIMIT,
+                default: DEFAULT_LIMIT,
+              },
+            },
+            {
+              name: 'search',
+              in: 'query',
+              required: false,
+              description:
+                'Case-insensitive keyword search across menu name, category, and description.',
+              schema: { type: 'string', minLength: 1, maxLength: 120 },
+            },
+            {
+              name: 'category',
+              in: 'query',
+              required: false,
+              schema: { type: 'string', minLength: 1, maxLength: 64 },
+            },
+            {
+              name: 'isActive',
+              in: 'query',
+              required: false,
+              schema: { type: 'string', enum: ['true', 'false'] },
+            },
+            {
+              name: 'hasRecipe',
+              in: 'query',
+              required: false,
+              schema: { type: 'string', enum: ['true', 'false'] },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Paginated menu catalog response.',
+              headers: {
+                'X-Request-Id': { $ref: '#/components/headers/XRequestId' },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      data: { type: 'array', items: { $ref: '#/components/schemas/MenuDto' } },
+                      meta: { $ref: '#/components/schemas/PaginatedMeta' },
+                    },
+                    required: ['data', 'meta'],
+                  },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+        post: {
+          operationId: 'createMenu',
+          summary: 'Create a new catering menu item',
+          description:
+            'Creates a new official menu item and price in the catalog. Restricted to ADMIN.',
+          tags: ['Menus'],
+          security: [{ BearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/CreateMenuRequest' },
+              },
+            },
+          },
+          responses: {
+            '201': {
+              description: 'Menu created successfully.',
+              headers: {
+                'X-Request-Id': { $ref: '#/components/headers/XRequestId' },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      data: { $ref: '#/components/schemas/MenuDto' },
+                      meta: { $ref: '#/components/schemas/ApiMeta' },
+                    },
+                    required: ['data', 'meta'],
+                  },
+                },
+              },
+            },
+            '400': { $ref: '#/components/responses/BadRequestProblem' },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+      },
+      '/api/v1/menus/calculate-ingredients': {
+        post: {
+          operationId: 'calculateMenuIngredients',
+          summary: 'Calculate aggregated ingredient requirements across 1..N menus',
+          description:
+            'Aggregates exact ingredient requirements across one or more menus and portion counts, applies unit conversions (e.g. gram -> kg, ml -> liter), and emits explicit warnings for menus without recipes. Accessible to ADMIN and STAFF.',
+          tags: ['Menus'],
+          security: [{ BearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/CalculateIngredientsRequest' },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Aggregated ingredient requirements and recipe warnings.',
+              headers: {
+                'X-Request-Id': { $ref: '#/components/headers/XRequestId' },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      data: { $ref: '#/components/schemas/CalculateIngredientsResultDto' },
+                      meta: { $ref: '#/components/schemas/ApiMeta' },
+                    },
+                    required: ['data', 'meta'],
+                  },
+                },
+              },
+            },
+            '400': { $ref: '#/components/responses/BadRequestProblem' },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '404': { $ref: '#/components/responses/NotFoundProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+      },
+      '/api/v1/menus/{id}': {
+        get: {
+          operationId: 'getMenuById',
+          summary: 'Get a single catering menu with its standard recipe',
+          tags: ['Menus'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'id',
+              in: 'path',
+              required: true,
+              schema: { type: 'string', minLength: 1, maxLength: 64 },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Menu detail response.',
+              headers: {
+                'X-Request-Id': { $ref: '#/components/headers/XRequestId' },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      data: { $ref: '#/components/schemas/MenuDto' },
+                      meta: { $ref: '#/components/schemas/ApiMeta' },
+                    },
+                    required: ['data', 'meta'],
+                  },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '404': { $ref: '#/components/responses/NotFoundProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+        patch: {
+          operationId: 'updateMenu',
+          summary: 'Update menu metadata, official price, or active status',
+          description: 'Restricted to ADMIN.',
+          tags: ['Menus'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'id',
+              in: 'path',
+              required: true,
+              schema: { type: 'string', minLength: 1, maxLength: 64 },
+            },
+          ],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/UpdateMenuRequest' },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Updated menu detail.',
+              headers: {
+                'X-Request-Id': { $ref: '#/components/headers/XRequestId' },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      data: { $ref: '#/components/schemas/MenuDto' },
+                      meta: { $ref: '#/components/schemas/ApiMeta' },
+                    },
+                    required: ['data', 'meta'],
+                  },
+                },
+              },
+            },
+            '400': { $ref: '#/components/responses/BadRequestProblem' },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '404': { $ref: '#/components/responses/NotFoundProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+      },
+      '/api/v1/menus/{id}/recipe': {
+        put: {
+          operationId: 'replaceMenuRecipe',
+          summary: 'Set or replace standard per-portion recipe for a menu',
+          description:
+            'Atomically upserts referenced ingredients and replaces recipe items for the specified menu. Restricted to ADMIN.',
+          tags: ['Menus'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'id',
+              in: 'path',
+              required: true,
+              schema: { type: 'string', minLength: 1, maxLength: 64 },
+            },
+          ],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/UpsertMenuRecipeRequest' },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Updated menu with replaced recipe items.',
+              headers: {
+                'X-Request-Id': { $ref: '#/components/headers/XRequestId' },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      data: { $ref: '#/components/schemas/MenuDto' },
+                      meta: { $ref: '#/components/schemas/ApiMeta' },
+                    },
+                    required: ['data', 'meta'],
+                  },
+                },
+              },
+            },
+            '400': { $ref: '#/components/responses/BadRequestProblem' },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '404': { $ref: '#/components/responses/NotFoundProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
           },
         },
       },
@@ -1987,6 +2306,191 @@ export function generateOpenApiDocument(): OpenAPIObject {
         },
       },
       schemas: {
+        MenuRecipeItemDto: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            ingredientId: { type: 'string' },
+            name: { type: 'string', example: 'Beras Putih' },
+            quantityPerPortion: { type: 'number', example: 150 },
+            baseUnit: { type: 'string', example: 'gram' },
+            shoppingUnit: { type: ['string', 'null'], example: 'kg' },
+            conversionFactor: { type: ['integer', 'null'], example: 1000 },
+            notes: { type: ['string', 'null'] },
+          },
+          required: [
+            'id',
+            'ingredientId',
+            'name',
+            'quantityPerPortion',
+            'baseUnit',
+            'shoppingUnit',
+            'conversionFactor',
+            'notes',
+          ],
+          additionalProperties: false,
+        },
+        MenuDto: {
+          type: 'object',
+          properties: {
+            id: { type: 'string', example: 'menu-ayam-lengkuas' },
+            name: { type: 'string', example: 'Nasi Box Ayam Goreng Lengkuas' },
+            category: { type: 'string', example: 'Nasi Box' },
+            price: { type: 'integer', minimum: 1, example: 25000 },
+            description: { type: ['string', 'null'] },
+            isActive: { type: 'boolean', example: true },
+            hasRecipe: { type: 'boolean', example: true },
+            recipeCount: { type: 'integer', minimum: 0, example: 5 },
+            isConfirmedByPic: { type: 'boolean', example: true },
+            recipeItems: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/MenuRecipeItemDto' },
+            },
+            createdAt: { type: 'string', format: 'date-time' },
+            updatedAt: { type: 'string', format: 'date-time' },
+          },
+          required: [
+            'id',
+            'name',
+            'category',
+            'price',
+            'description',
+            'isActive',
+            'hasRecipe',
+            'recipeCount',
+            'isConfirmedByPic',
+            'recipeItems',
+            'createdAt',
+            'updatedAt',
+          ],
+          additionalProperties: false,
+        },
+        CreateMenuRequest: {
+          type: 'object',
+          properties: {
+            name: { type: 'string', minLength: 2, maxLength: 150 },
+            category: { type: 'string', minLength: 2, maxLength: 64 },
+            price: { type: 'integer', minimum: 1, maximum: 100000000 },
+            description: { type: ['string', 'null'], maxLength: 500 },
+            isActive: { type: 'boolean' },
+          },
+          required: ['name', 'category', 'price'],
+          additionalProperties: false,
+        },
+        UpdateMenuRequest: {
+          type: 'object',
+          minProperties: 1,
+          properties: {
+            name: { type: 'string', minLength: 2, maxLength: 150 },
+            category: { type: 'string', minLength: 2, maxLength: 64 },
+            price: { type: 'integer', minimum: 1, maximum: 100000000 },
+            description: { type: ['string', 'null'], maxLength: 500 },
+            isActive: { type: 'boolean' },
+          },
+          additionalProperties: false,
+        },
+        UpsertRecipeItemRequest: {
+          type: 'object',
+          properties: {
+            ingredientId: { type: 'string', minLength: 1, maxLength: 64 },
+            name: { type: 'string', minLength: 1, maxLength: 120 },
+            quantityPerPortion: { type: 'number', exclusiveMinimum: 0 },
+            baseUnit: { type: 'string', minLength: 1, maxLength: 32 },
+            shoppingUnit: { type: ['string', 'null'], maxLength: 32 },
+            conversionFactor: { type: ['integer', 'null'], minimum: 1 },
+            notes: { type: ['string', 'null'], maxLength: 300 },
+          },
+          required: ['name', 'quantityPerPortion', 'baseUnit'],
+          additionalProperties: false,
+        },
+        UpsertMenuRecipeRequest: {
+          type: 'object',
+          properties: {
+            items: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/UpsertRecipeItemRequest' },
+            },
+          },
+          required: ['items'],
+          additionalProperties: false,
+        },
+        CalculateIngredientItemRequest: {
+          type: 'object',
+          properties: {
+            menuId: { type: 'string', minLength: 1, maxLength: 64 },
+            portion: { type: 'integer', minimum: 1, maximum: 100000 },
+          },
+          required: ['menuId', 'portion'],
+          additionalProperties: false,
+        },
+        CalculateIngredientsRequest: {
+          type: 'object',
+          properties: {
+            items: {
+              type: 'array',
+              minItems: 1,
+              maxItems: 100,
+              items: { $ref: '#/components/schemas/CalculateIngredientItemRequest' },
+            },
+          },
+          required: ['items'],
+          additionalProperties: false,
+        },
+        CalculatedIngredientDto: {
+          type: 'object',
+          properties: {
+            ingredientId: { type: 'string' },
+            name: { type: 'string', example: 'Beras Putih' },
+            baseAmount: { type: 'number', example: 15000 },
+            baseUnit: { type: 'string', example: 'gram' },
+            displayAmount: { type: 'number', example: 15 },
+            displayUnit: { type: 'string', example: 'kg' },
+          },
+          required: [
+            'ingredientId',
+            'name',
+            'baseAmount',
+            'baseUnit',
+            'displayAmount',
+            'displayUnit',
+          ],
+          additionalProperties: false,
+        },
+        MenuCalculationWarningDto: {
+          type: 'object',
+          properties: {
+            menuId: { type: 'string' },
+            menuName: { type: 'string' },
+            message: { type: 'string' },
+          },
+          required: ['menuId', 'menuName', 'message'],
+          additionalProperties: false,
+        },
+        CalculateIngredientsSummaryDto: {
+          type: 'object',
+          properties: {
+            totalPortions: { type: 'integer', minimum: 0, example: 150 },
+            uniqueIngredientsCount: { type: 'integer', minimum: 0, example: 2 },
+          },
+          required: ['totalPortions', 'uniqueIngredientsCount'],
+          additionalProperties: false,
+        },
+        CalculateIngredientsResultDto: {
+          type: 'object',
+          properties: {
+            ingredients: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/CalculatedIngredientDto' },
+            },
+            warnings: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/MenuCalculationWarningDto' },
+            },
+            summary: { $ref: '#/components/schemas/CalculateIngredientsSummaryDto' },
+          },
+          required: ['ingredients', 'warnings', 'summary'],
+          additionalProperties: false,
+        },
         HealthData: {
           type: 'object',
           description: 'Liveness status payload for Smart Catering services.',
