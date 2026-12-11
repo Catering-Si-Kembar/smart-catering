@@ -322,6 +322,82 @@ export function validateAiDockerfile(dockerfileText) {
   return findings;
 }
 
+const OPS_SENSITIVE_ECHO_PATTERN =
+  /\b(?:echo|printf)\b[^\n]*\$\{?(?:POSTGRES_PASSWORD|VPS_DATABASE_URL|INTERNAL_SERVICE_SECRET|AUTH_TOKEN_SECRET|WAHA_API_KEY)\b/;
+
+const OPS_SCRIPT_RULES = Object.freeze({
+  'scripts/backup-db.sh': [
+    ['pg_dump', 'scripts/backup-db.sh must invoke pg_dump for non-locking MVCC snapshots.'],
+    ['gzip -t', 'scripts/backup-db.sh must verify gzip archive integrity.'],
+    ['RETENTION_DAYS', 'scripts/backup-db.sh must enforce configurable retention days.'],
+    [
+      '--confirm-restore',
+      'scripts/backup-db.sh must gate live DB restore behind --confirm-restore.',
+    ],
+  ],
+  'scripts/backup-chroma.sh': [
+    ['@sha256:', 'scripts/backup-chroma.sh must pin helper container image with @sha256 digest.'],
+    [':ro', 'scripts/backup-chroma.sh must mount the ChromaDB volume read-only during backup.'],
+    ['tar -tzf', 'scripts/backup-chroma.sh must verify tar.gz archive integrity.'],
+    [
+      '--confirm-restore',
+      'scripts/backup-chroma.sh must gate live volume restore behind --confirm-restore.',
+    ],
+  ],
+  'infra/docker/run-worker-reminders.sh': [
+    ['flock', 'infra/docker/run-worker-reminders.sh must guard cron runs with flock.'],
+    [
+      'apps/worker/dist/process-due.js',
+      'infra/docker/run-worker-reminders.sh must execute apps/worker/dist/process-due.js.',
+    ],
+  ],
+  'infra/docker/crontab.example': [
+    [
+      'run-worker-reminders.sh',
+      'infra/docker/crontab.example must schedule run-worker-reminders.sh.',
+    ],
+    ['backup-db.sh', 'infra/docker/crontab.example must schedule scripts/backup-db.sh.'],
+    ['backup-chroma.sh', 'infra/docker/crontab.example must schedule scripts/backup-chroma.sh.'],
+  ],
+});
+
+export function validateOpsScripts(scriptContents) {
+  const findings = [];
+
+  for (const [relPath, rules] of Object.entries(OPS_SCRIPT_RULES)) {
+    const content = scriptContents[relPath];
+    if (typeof content !== 'string' || content.length === 0) {
+      findings.push(`Missing required OPS-05 script/template: ${relPath}`);
+      continue;
+    }
+
+    if (content.includes('\r\n')) {
+      findings.push(`${relPath} must use LF line endings (found CRLF).`);
+    }
+
+    if (OPS_SENSITIVE_ECHO_PATTERN.test(content)) {
+      findings.push(`${relPath} must never print or echo sensitive environment secrets.`);
+    }
+
+    if (relPath.endsWith('.sh')) {
+      if (!content.startsWith('#!/usr/bin/env bash\n')) {
+        findings.push(`${relPath} must start with "#!/usr/bin/env bash".`);
+      }
+      if (!content.includes('set -euo pipefail')) {
+        findings.push(`${relPath} must enable "set -euo pipefail".`);
+      }
+    }
+
+    for (const [snippet, message] of rules) {
+      if (!content.includes(snippet)) {
+        findings.push(message);
+      }
+    }
+  }
+
+  return findings;
+}
+
 export function runVpsComposeCheck(rootDir = REPO_ROOT) {
   const composeText = readFileSync(resolve(rootDir, 'infra/docker/compose.vps.yaml'), 'utf8');
   const caddyfileText = readFileSync(resolve(rootDir, 'infra/docker/Caddyfile'), 'utf8');
@@ -329,11 +405,20 @@ export function runVpsComposeCheck(rootDir = REPO_ROOT) {
     resolve(rootDir, 'infra/docker/ai-service.Dockerfile'),
     'utf8',
   );
+  const opsScriptContents = {};
+  for (const relPath of Object.keys(OPS_SCRIPT_RULES)) {
+    try {
+      opsScriptContents[relPath] = readFileSync(resolve(rootDir, relPath), 'utf8');
+    } catch {
+      opsScriptContents[relPath] = '';
+    }
+  }
 
   return [
     ...validateComposeVps(composeText),
     ...validateCaddyfile(caddyfileText),
     ...validateAiDockerfile(aiDockerfileText),
+    ...validateOpsScripts(opsScriptContents),
   ];
 }
 
