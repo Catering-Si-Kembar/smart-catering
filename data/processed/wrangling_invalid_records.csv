@@ -1,7 +1,0 @@
-table,record_id,flag_type,action,detail
-orders_clean,ORD-20260102-002,cancelled_with_payment,retained_and_flagged,"Pesanan CANCELLED namun sudah menerima pembayaran Rp 726,000 dari tagihan Rp 1,210,000; dikecualikan dari KPI pesanan valid dan dicatat terpisah."
-orders_clean,ORD-20260306-030,cancelled_with_payment,retained_and_flagged,"Pesanan CANCELLED namun sudah menerima pembayaran Rp 3,336,000 dari tagihan Rp 5,560,000; dikecualikan dari KPI pesanan valid dan dicatat terpisah."
-orders_clean,ORD-20260319-044,cancelled_with_payment,retained_and_flagged,"Pesanan CANCELLED namun sudah menerima pembayaran Rp 1,950,000 dari tagihan Rp 3,250,000; dikecualikan dari KPI pesanan valid dan dicatat terpisah."
-orders_clean,ORD-20260502-072,cancelled_with_payment,retained_and_flagged,"Pesanan CANCELLED namun sudah menerima pembayaran Rp 720,000 dari tagihan Rp 1,200,000; dikecualikan dari KPI pesanan valid dan dicatat terpisah."
-orders_clean,ORD-20260619-086,cancelled_with_payment,retained_and_flagged,"Pesanan CANCELLED namun sudah menerima pembayaran Rp 1,170,000 dari tagihan Rp 1,950,000; dikecualikan dari KPI pesanan valid dan dicatat terpisah."
-orders_clean,ORD-20260810-100,cancelled_with_payment,retained_and_flagged,"Pesanan CANCELLED namun sudah menerima pembayaran Rp 600,000 dari tagihan Rp 1,000,000; dikecualikan dari KPI pesanan valid dan dicatat terpisah."
