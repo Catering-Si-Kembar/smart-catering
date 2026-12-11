@@ -1,4 +1,5 @@
 import { getDb, hashPassword } from '../src/index.js';
+import { seedCsvDataset } from '../src/seed-csv.js';
 
 export async function seed() {
   const db = getDb();
@@ -522,6 +523,12 @@ export async function seed() {
       isSynthetic: true,
     },
   });
+
+  // 8. Seed DS Synthetic CSV Dataset (Master -> Transactional, idempotent via upsert)
+  const csvSummary = await seedCsvDataset(db);
+  console.log(
+    `✓ Seeded DS CSV dataset: ${csvSummary.customers} customers, ${csvSummary.ingredients} ingredients, ${csvSummary.menus} menus, ${csvSummary.recipeItems} recipe items, ${csvSummary.orders} orders, ${csvSummary.orderItems} order items, ${csvSummary.invoices} invoices, ${csvSummary.payments} payments, ${csvSummary.feedbacks} feedbacks`,
+  );
 
   console.log('✓ Seeding complete: All entities populated cleanly with isSynthetic = true');
 }

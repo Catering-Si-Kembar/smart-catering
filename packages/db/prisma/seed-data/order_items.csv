@@ -1,0 +1,31 @@
+id,orderId,menuId,menuName,unitPrice,portion,subtotal,isSynthetic
+cmabdff6d65a57602e3ca3845,cm4871686caa7e942b94da530,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),13000,100,1300000,true
+cm296b12bffb72c48afe51ff5,cm12cc43d2867894adad4a397,cm6ea7acdf70e425c9526ac0c,Paket Nasi Boks B - Telur Semur & Tempe Kering (Rp. 13.000),13000,50,650000,true
+cmb4f5be6592ac43e67a69b81,cm11b5862345817c65228796a,cma1c31e3a13e97ce20f57f24,Paket Nasi Boks B - Nasi Uduk Ayam Crispy (Rp. 16.000),16000,80,1280000,true
+cmc23bde50c771341bb89829f,cm1eb307ee539a2fd1c626599,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),16000,100,1600000,true
+cmb6cd1ebead2d47d91fe18ab,cm1eb307ee539a2fd1c626599,cm91a2b0e7186a2c7a97497eb,Paket Nasi Boks F - Ayam Tongseng & Tempe Lombok Ijo (Rp. 16.000),16000,50,800000,true
+cme1ffcfbe5689f7862ed5ec1,cme1aa7d1afd2081661639688,cm8b463b1cc2aef8e1400f0d1,Paket Nasi Boks C - Nasi Kuning Ayam Bacem (Rp. 16.000),16000,200,3200000,true
+cmf65118fdd239708d29d5a10,cmb2f77ea2de0356a7fad4a31,cm8b463b1cc2aef8e1400f0d1,Paket Nasi Boks C - Nasi Kuning Ayam Bacem (Rp. 16.000),16000,300,4800000,true
+cmc7a7041ace4d6b542b005c5,cmb2f77ea2de0356a7fad4a31,cma1c31e3a13e97ce20f57f24,Paket Nasi Boks B - Nasi Uduk Ayam Crispy (Rp. 16.000),16000,100,1600000,true
+cme1040232e0af86cb069c384,cm23740f02cfde947bd3490e4,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),16000,250,4000000,true
+cmcffec24fa959c18aecda262,cm23740f02cfde947bd3490e4,cmf721d9fa302840c660906e8,Paket Nasi Boks D - Ayam Crispy/Semur & Sayur (Rp. 16.000),16000,150,2400000,true
+cm0bd18f35e2bdeafee5b7d79,cm641b9d586ea3e47dfed28c2,cmc4e026df5baf4e984748bfc,Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),16000,120,1920000,true
+cm88b3152911ea092316f9538,cm641b9d586ea3e47dfed28c2,cm91a2b0e7186a2c7a97497eb,Paket Nasi Boks F - Ayam Tongseng & Tempe Lombok Ijo (Rp. 16.000),16000,80,1280000,true
+cmcd55fb4f8f4ad17dc9dd89c,cm909c1debc25085c798fb406,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),13000,100,1300000,true
+cm5d42477d6ecf8c1c8ce111f,cm909c1debc25085c798fb406,cmd8b4c274ff6c02bfc89dbeb,Paket Nasi Boks C - Telur Balado & Orak-arik Tempe (Rp. 13.000),13000,50,650000,true
+cm99440a61f1826b1c16b7931,cmd81e763cc0dcb3a6227c3d4,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),10000,150,1500000,true
+cm007866bde28571c95aaced9,cmff4757d123f1fea938f17c0,cm6ea7acdf70e425c9526ac0c,Paket Nasi Boks B - Telur Semur & Tempe Kering (Rp. 13.000),13000,200,2600000,true
+cmf24ebff77cbfe88afef5d39,cmff4757d123f1fea938f17c0,cmd8b4c274ff6c02bfc89dbeb,Paket Nasi Boks C - Telur Balado & Orak-arik Tempe (Rp. 13.000),13000,100,1300000,true
+cm9c1ff277174310947fc11f0,cm1307db331319c3f4f79d99c,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),16000,180,2880000,true
+cm3895b81a112f1de669c2747,cm1307db331319c3f4f79d99c,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),13000,70,910000,true
+cm53f19780c5c87b04a6bdca3,cmf0b158e0165a9349aef2b35,cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),13000,200,2600000,true
+cmc75a3b544fbac117e9a1f09,cma25f457d78ae662fa763f5d,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),13000,80,1040000,true
+cmd78eb5cafad6ec5459b912c,cm4a2077b3690096d3267a2ba,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),10000,100,1000000,true
+cme23dedf61aa6b1d31e7b4e4,cmed4c90a46faae7168216ae7,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),13000,75,975000,true
+cmc5a108e0fce09731678b8fb,cm25af896487b01593ca239c3,cm59be7ea85c7ea6e7b2fa2c1,Paket Nasi Boks C - Ayam Rendang (Rp. 10.000),10000,200,2000000,true
+cm7c52f493751aa4a1c608725,cm25af896487b01593ca239c3,cm59af11045321ef838c7faa1,Paket Nasi Boks D - Ayam Semur (Rp. 10.000),10000,100,1000000,true
+cm0b2518e816e2b35c9bc580a,cm8df29c73a15a0224a1a3b33,cmf721d9fa302840c660906e8,Paket Nasi Boks D - Ayam Crispy/Semur & Sayur (Rp. 16.000),16000,90,1440000,true
+cmf9211f1d2a911b5c152b162,cm8df29c73a15a0224a1a3b33,cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),13000,60,780000,true
+cma4f55b7fb6a917873c251ea,cma0161f88ac8134b5510fc3c,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),13000,150,1950000,true
+cm58f900fb261fcbac317a148,cma0161f88ac8134b5510fc3c,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),10000,100,1000000,true
+cm188d12eea0c8cdfe2e4b91b,cm7f84936a52f6cad7dbda4cc,cmd8b4c274ff6c02bfc89dbeb,Paket Nasi Boks C - Telur Balado & Orak-arik Tempe (Rp. 13.000),13000,120,1560000,true
