@@ -1,6 +1,6 @@
 # Environment dan pengelolaan rahasia
 
-**Diperbarui:** 2026-11-05
+**Diperbarui:** 2026-12-12
 
 ## Dua sumber file environment dan mekanisme pemuatan
 
@@ -77,6 +77,7 @@ Setelah mengubah root `.env`, hentikan lalu jalankan kembali service yang terdam
 
 Catatan penting implementasi runtime:
 
+- **Aturan `BACKEND_API_KEY` (`X-API-Key`, `FS-13`)**: Pada `NODE_ENV=production` (VPS/CT 103 dan Vercel), `BACKEND_API_KEY` wajib disetel dengan nilai acak yang identik pada root `.env` VPS dan Environment Variables Vercel (`server-only`, dilarang memakai prefix `NEXT_PUBLIC_`). Jika kosong di produksi, Express gagal tertutup (`500`); jika header `X-API-Key` salah/hilang, Express menolak `401`. Lihat panduan lengkap dan langkah verifikasi di [deployment-vps.md](deployment-vps.md#kebijakan-autentikasi-server-to-server-backend_api_key--x-api-key) dan [deployment-vercel.md](deployment-vercel.md#environment-preview-dan-production).
 - **Pemetaan listener `api` (`API_HOST` & `API_PORT`)**: Saat menjalankan `dev:api`, launcher meneruskan `-H <API_HOST> -p <API_PORT>` ke Next CLI. Saat menjalankan `start:api` (server standalone `apps/api/.next/standalone/apps/api/server.js`), launcher memetakan `API_HOST` → `HOSTNAME` dan `API_PORT` → `PORT` secara internal serta mengabaikan `HOSTNAME`/`PORT` warisan shell agar listener tidak salah mengikat alamat mesin. Di container VPS, `HOSTNAME=0.0.0.0` dan `PORT=3001` ditetapkan secara tetap oleh Dockerfile/Compose.
 - **Pemetaan listener `ai-service` (`AI_HOST` & `AI_PORT`) dan isolasi Python**: Launcher Node membaca `AI_HOST` (default `127.0.0.1`) dan `AI_PORT` (default `8001`) untuk menyusun argumen CLI `uv run --frozen uvicorn app.main:app --host <AI_HOST> --port <AI_PORT> [--reload] --no-access-log`. Sementara itu, `apps/ai-service/app/config.py` mencari root `.env` melalui rantai `Path.parent` yang aman di dalam image Docker (tanpa fallback ke `apps/ai-service/.env`), hanya mengambil key milik `AppSettings` (`APP_ENV`, `CHROMA_URL`, `DOCS_ENABLED`, `DOCS_USERNAME`, `DOCS_PASSWORD`, `INTERNAL_SERVICE_SECRET`, `LLM_*`, `EMBEDDING_MODEL`, `MODAL_*`), menggunakan `interpolate=False`, menyensor rahasia pada `__repr__` / `__str__`, dan tidak memutasi `os.environ`.
 - **Isolasi ketat `worker`**: Launcher hanya meneruskan `NODE_ENV`, `WORKER_HOST`, `WORKER_PORT`, `INTERNAL_SERVICE_SECRET`, `API_BASE_URL`, dan `SMTP_*` ke proses worker. Kredensial `DATABASE_URL`, `WAHA_API_KEY`, `DOCS_PASSWORD`, `AI_SERVICE_URL`, `CHROMA_URL`, `LLM_API_KEY`, maupun `MODAL_API_KEY` di root `.env` tidak pernah diekspos ke environment worker.

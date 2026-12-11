@@ -1,6 +1,6 @@
 # Deployment VPS — Express API, AI Service, Worker, Caddy HTTPS & Infrastruktur Internal (`OPS-02`)
 
-**Diperbarui:** 2026-11-27 · **Acuan:** Issue [#24](https://github.com/Catering-Si-Kembar/smart-catering/issues/24) · **Status:** konfigurasi produksi, preflight guard, & skrip verifikasi siap di kode/CI; provisioning VPS live menunggu konfirmasi server & domain tim
+**Diperbarui:** 2026-12-12 · **Acuan:** Issue [#24](https://github.com/Catering-Si-Kembar/smart-catering/issues/24), [#50](https://github.com/Catering-Si-Kembar/smart-catering/issues/50), [#70](https://github.com/Catering-Si-Kembar/smart-catering/issues/70), [#74](https://github.com/Catering-Si-Kembar/smart-catering/issues/74) · **Status:** konfigurasi produksi, CD staging CT 103, backup/cron, `X-API-Key`, dan preflight guard terverifikasi di `dev`
 
 ## Layanan dan prasyarat
 
@@ -46,20 +46,84 @@ cp .env.example .env
 Jangan overwrite `.env` yang sudah ada dan **jangan pernah meng-commit `.env` ke Git**. Sebelum menjalankan Compose VPS, isi variabel wajib berikut dengan nilai acak kuat yang berbeda (mis. `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`):
 
 - `POSTGRES_PASSWORD` dan `VPS_DATABASE_URL` (host internal `postgres:5432` dengan kredensial ter-URL-encode).
-- `INTERNAL_SERVICE_SECRET` (wajib sama untuk `api`, `ai-service`, dan `worker`).
-- `API_DOMAIN` (mis. `api.<domain-anda>`) dan `TLS_EMAIL` (wajib saat mengaktifkan `--profile proxy`).
-- `WAHA_API_KEY` (wajib saat mengaktifkan `--profile waha`).
-- `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `MODAL_SLM_BASE_URL`, `MODAL_API_KEY`, dan `SMTP_*` sesuai layanan aktif.
+- `AUTH_TOKEN_SECRET` (kunci penandatanganan HS256 JWT untuk `/api/v1/auth/*`, wajib **>= 32 karakter** di produksi).
+- `BACKEND_API_KEY` (kunci rahasia server-to-server `X-API-Key` antara BFF Vercel ↔ Express API, disarankan 64 karakter hex; **wajib sama persis** dengan `BACKEND_API_KEY` di Vercel — fail-closed `500` bila kosong di produksi dan `401` bila header tidak cocok).
+- `INTERNAL_SERVICE_SECRET` (wajib sama untuk `api`, `ai-service`, dan `worker`; fail-closed `503` di `ai-service` produksi bila kosong).
+- `API_DOMAIN` (mis. `api.<domain-anda>`) dan `TLS_EMAIL` (wajib saat mengaktifkan `--profile proxy`, tetap isi placeholder aman saat Compose dievaluasi).
+- `WAHA_API_KEY` (wajib diisi untuk interpolasi Compose; ditambah `WAHA_WEBHOOK_SECRET` & `WAHA_WHITELIST_NUMBERS` saat mengaktifkan `--profile waha`).
+- `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `EMBEDDING_MODEL`, `MODAL_SLM_BASE_URL`, `MODAL_API_KEY`, dan `SMTP_*` sesuai layanan aktif.
 
-| Layanan Compose | Variabel runtime utama yang diteruskan                                                                                                                          | Batas memori default & isolasi                                                                                                       |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `caddy`         | `API_DOMAIN`, `TLS_EMAIL`                                                                                                                                       | `128m` (`CADDY_MEM_LIMIT`) · Profile `proxy`, publik `80`/`443` saja, meneruskan hanya allowlist rute ke `api:3001`                  |
-| `api`           | `DATABASE_URL` (`VPS_DATABASE_URL`), `AI_SERVICE_URL`, `WAHA_BASE_URL`, `WAHA_API_KEY`, `INTERNAL_SERVICE_SECRET`, `SMTP_*`, `DOCS_*`                           | `512m` (`API_MEM_LIMIT`) · Hanya loopback `127.0.0.1:${API_PORT:-3001}:3001` (tidak publik); terhubung ke `app` & `data`             |
-| `ai-service`    | `APP_ENV=production`, `BACKEND_API_URL`, `CHROMA_URL`, `CHROMA_COLLECTION_NAME`, `RAG_TIMEOUT_SECONDS`, `INTERNAL_SERVICE_SECRET`, `LLM_*`, `MODAL_*`, `DOCS_*` | `1024m` (`AI_SERVICE_MEM_LIMIT`) · **0 port host**; terhubung ke `app` & `data`. Tidak menerima `DATABASE_URL` maupun `WAHA_API_KEY` |
-| `worker`        | `NODE_ENV=production`, `WORKER_HOST`, `WORKER_PORT`, `API_BASE_URL`, `INTERNAL_SERVICE_SECRET`, `SMTP_*`                                                        | `256m` (`WORKER_MEM_LIMIT`) · **0 port host**; hanya `app`. Tidak menerima `DATABASE_URL`, `CHROMA_URL`, `WAHA_API_KEY`, `DOCS_*`    |
-| `postgres`      | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`                                                                                                             | `768m` (`POSTGRES_MEM_LIMIT`) · **0 port host**; eksklusif pada network `smart_catering_vps_data` (`internal: true`)                 |
-| `chroma`        | `IS_PERSISTENT=TRUE`, `ANONYMIZED_TELEMETRY=FALSE`                                                                                                              | `768m` (`CHROMA_MEM_LIMIT`) · **0 port host**; eksklusif pada network `smart_catering_vps_data` (`internal: true`)                   |
-| `waha`          | `WAHA_API_KEY`, `WHATSAPP_DEFAULT_ENGINE=NOWEB`, dashboard/swagger/QR print nonaktif                                                                            | `512m` (`WAHA_MEM_LIMIT`) · **0 port host**, profile opt-in `waha`                                                                   |
+| Layanan Compose | Variabel runtime utama yang diteruskan                                                                                                                                         | Batas memori default & isolasi                                                                                                       |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `caddy`         | `API_DOMAIN`, `TLS_EMAIL`                                                                                                                                                      | `128m` (`CADDY_MEM_LIMIT`) · Profile `proxy`, publik `80`/`443` saja, meneruskan hanya allowlist rute ke `api:3001`                  |
+| `api`           | `DATABASE_URL` (`VPS_DATABASE_URL`), `BACKEND_API_KEY`, `AUTH_TOKEN_SECRET`, `AI_SERVICE_URL`, `WAHA_*`, `INTERNAL_SERVICE_SECRET`, `CORS_ALLOWED_ORIGINS`, `SMTP_*`, `DOCS_*` | `512m` (`API_MEM_LIMIT`) · Hanya loopback `127.0.0.1:${API_PORT:-3001}:3001` (tidak publik); terhubung ke `app` & `data`             |
+| `ai-service`    | `APP_ENV=production`, `BACKEND_API_URL`, `CHROMA_URL`, `CHROMA_COLLECTION_NAME`, `RAG_TIMEOUT_SECONDS`, `INTERNAL_SERVICE_SECRET`, `LLM_*`, `MODAL_*`, `DOCS_*`                | `1024m` (`AI_SERVICE_MEM_LIMIT`) · **0 port host**; terhubung ke `app` & `data`. Tidak menerima `DATABASE_URL` maupun `WAHA_API_KEY` |
+| `worker`        | `NODE_ENV=production`, `WORKER_HOST`, `WORKER_PORT`, `API_BASE_URL`, `INTERNAL_SERVICE_SECRET`, `SMTP_*`                                                                       | `256m` (`WORKER_MEM_LIMIT`) · **0 port host**; hanya `app`. Tidak menerima `DATABASE_URL`, `CHROMA_URL`, `WAHA_API_KEY`, `DOCS_*`    |
+| `postgres`      | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`                                                                                                                            | `768m` (`POSTGRES_MEM_LIMIT`) · **0 port host**; eksklusif pada network `smart_catering_vps_data` (`internal: true`)                 |
+| `chroma`        | `IS_PERSISTENT=TRUE`, `ANONYMIZED_TELEMETRY=FALSE`                                                                                                                             | `768m` (`CHROMA_MEM_LIMIT`) · **0 port host**; eksklusif pada network `smart_catering_vps_data` (`internal: true`)                   |
+| `waha`          | `WAHA_API_KEY`, `WHATSAPP_DEFAULT_ENGINE=NOWEB`, dashboard/swagger/QR print nonaktif                                                                                           | `512m` (`WAHA_MEM_LIMIT`) · **0 port host**, profile opt-in `waha`                                                                   |
+
+### Kebijakan Autentikasi Server-to-Server (`BACKEND_API_KEY` / `X-API-Key`)
+
+Express API menerapkan middleware [`evaluateBackendApiKey`](../apps/api/src/lib/api-key-auth.ts) untuk memvalidasi trafik server-to-server dari BFF Vercel:
+
+1. **Sinkronisasi Wajib (VPS + Vercel):**
+   - Buat satu kunci acak kuat (tanpa spasi/karakter kontrol):
+     ```sh
+     openssl rand -hex 32
+     ```
+   - Pasang kunci yang **identik** sebagai `BACKEND_API_KEY` pada:
+     1. `/opt/smart-catering/smart-catering/.env` di VPS/CT 103 (lalu recreate container `api`: `docker compose --env-file .env -f infra/docker/compose.vps.yaml up -d --force-recreate api`), dan
+     2. **Vercel → Project Settings → Environment Variables** (`BACKEND_API_KEY`, server-only, **tanpa** prefix `NEXT_PUBLIC_`), lalu redeploy.
+2. **Perilaku Fail-Closed di Production (`NODE_ENV=production`):**
+   - Bila `BACKEND_API_KEY` kosong di `.env` VPS, seluruh rute `/api/v1/*` yang tidak dikecualikan mengembalikan **`500 Internal Server Error`** (fail-closed).
+   - Bila header `X-API-Key` tidak dikirim atau tidak cocok, Express menolak dengan **`401 Unauthorized`** RFC 9457.
+   - Rute yang dikecualikan dari `X-API-Key`: `GET`/`HEAD /health` (liveness container), `POST /api/v1/integrations/whatsapp/webhook` (memakai `X-WAHA-Token`), serta `/api/v1/internal/*` & `POST /api/v1/reminders/process-due` saat memakai `X-Internal-Token` valid.
+3. **Verifikasi Cepat di Loopback VPS:**
+   ```sh
+   curl -fsS http://127.0.0.1:3001/health
+   # Cek /api/v1/health wajib membawa X-API-Key:
+   KEY="$(grep -E '^BACKEND_API_KEY=' .env | tail -n 1 | cut -d '=' -f 2-)"
+   curl -fsS -H "X-API-Key: ${KEY}" http://127.0.0.1:3001/api/v1/health
+   unset KEY
+   ```
+
+### Migrasi Database & Seeder Data Uji (`db:seed`)
+
+Skrip seeder [`packages/db/prisma/seed.ts`](../packages/db/prisma/seed.ts) bersifat **idempoten** (menggunakan `upsert` sehingga aman dijalankan ulang tanpa menduplikasi baris).
+
+#### 1. Menjalankan Migrasi & Seeder di VPS / Proxmox CT 103
+
+```sh
+cd /opt/smart-catering/smart-catering
+docker build --target build -f infra/docker/api.Dockerfile -t smart-catering-db-tools .
+
+VPS_DB_URL="$(grep -E '^VPS_DATABASE_URL=' .env | tail -n 1 | cut -d '=' -f 2- | tr -d '\r' | sed -E "s/^['\"]|['\"]$//g")"
+
+# Migrasi skema (idempoten — juga otomatis dijalankan oleh deploy-staging.sh)
+docker run --rm --network smart-catering-vps_smart_catering_vps_data \
+  -w /app/packages/db -e DATABASE_URL="${VPS_DB_URL}" \
+  smart-catering-db-tools npx prisma migrate deploy
+
+# Seeder data awal staging (jalankan sekali saat bring-up atau reset data uji)
+docker run --rm --network smart-catering-vps_smart_catering_vps_data \
+  -e DATABASE_URL="${VPS_DB_URL}" \
+  smart-catering-db-tools npm run db:seed --workspace=@smart-catering/db
+
+unset VPS_DB_URL
+```
+
+#### 2. Entitas yang Dihasilkan oleh Seeder (`isSynthetic = true`)
+
+| Entitas                                         | Jumlah | Ringkasan Data Awal                                                                                                                                                                                                                                                                 |
+| ----------------------------------------------- | :----: | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Akun Internal (`User`)**                      |   2    | `admin_catering` (`ADMIN`, Pengelola Katering) dan `staf_dapur` (`STAFF`, Staf Operasional Dapur) — kredensial awal didefinisikan di [`packages/db/prisma/seed.ts`](../packages/db/prisma/seed.ts) khusus lingkungan lokal/staging (**wajib diganti sebelum produksi**)             |
+| **Bahan Baku (`Ingredient`)**                   |   11   | `Beras Putih`, `Ayam Potong`, `Daging Sapi`, `Lengkuas Parut`, `Minyak Goreng`, `Daun Salam`, `Tahu Putih`, `Santan Kelapa`, `Bumbu Rendang`, `Beras Kuning`, `Telur Ayam` (lengkap dengan faktor konversi `gram→kg`, `ml→liter`, `lembar→pack`, `butir→kg/pack`)                   |
+| **Katalog Menu & Resep (`Menu`, `RecipeItem`)** |   5    | 4 menu lengkap dengan resep standar per porsi (_Nasi Box Ayam Goreng Lengkuas_, _Nasi Box Rendang Daging Sapi_, _Nasi Kotak Kuning Komplit_, _Prasmanan Tradisional Nusantara_) + 1 menu (_Kerupuk Udang Kaleng_) sengaja **tanpa resep** untuk menguji peringatan menu tanpa resep |
+| **Pesanan, Invoice & Pembayaran**               |   3    | `ORD-20261125-001` (`CONFIRMED` / `PARTIALLY_PAID`), `ORD-20261125-002` (`IN_PREPARATION` / `PAID`), dan `ORD-20261125-003` (`DRAFT` / `UNPAID`), seluruhnya bertanda `isSynthetic = true`                                                                                          |
+| **Log Notifikasi & Feedback**                   |   3    | 2 `NotificationLog` (`H_MINUS_1` & `WEEKLY_FINANCE_SUMMARY`) + 1 `Feedback` sintetis                                                                                                                                                                                                |
+
+> **Catatan Tanggal Seed:** Pesanan sintetis default menggunakan tanggal acara `2026-11-25`. Pada halaman **Jadwal Hari Ini** (`/`), bila tanggal berjalan sudah melewati tanggal tersebut, tab default **7 Hari Ke Depan** akan tampak kosong — gunakan tab **Semua Aktif** atau buat pesanan baru dengan tanggal `H+1` s/d `H+7` saat demonstrasi.
 
 ### Kebijakan dokumentasi OpenAPI/Scalar di VPS (`DOCS_ENABLED`)
 
@@ -193,13 +257,21 @@ Untuk lingkungan staging di **Proxmox LXC (mis. CT 103)** yang terekspos melalui
 3. **Konfigurasi AI pada `.env` CT 103:**
    - **RAG (`AI-05`) & Embedding (`AI-04`):** isi `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `EMBEDDING_MODEL` (mis. `gemini-embedding-001` lewat endpoint OpenAI-compatible; `EMBEDDING_BASE_URL`/`EMBEDDING_API_KEY` otomatis mewarisi `LLM_*` bila dikosongkan), dan `CHROMA_MAX_DISTANCE=0.55`.
    - **Business Insight (`AI-06`) ke Jetson `llama.cpp`:** isi `MODAL_SLM_BASE_URL=http://<ip-jetson>:8081/v1`, `MODAL_SLM_MODEL=<id-model-dari-/v1/models>`, `MODAL_API_KEY=<secret-lan>` (disarankan memakai `--api-key` di `llama-server`), `MODAL_MAX_TOKENS=1024`, `MODAL_DISABLE_THINKING=true`, dan `MODAL_TIMEOUT_SECONDS=30`.
-4. **Migrasi DB, Seed & Verifikasi End-to-End Fitur AI:**
-   - Jalankan `prisma migrate deploy` dan `npm run db:seed` terhadap PostgreSQL staging.
+4. **Migrasi DB, Seed, Diagnostik Readiness & Verifikasi End-to-End Fitur AI:**
+   - Jalankan migrasi dan seeder mengikuti bagian [Migrasi Database & Seeder Data Uji (`db:seed`)](#migrasi-database--seeder-data-uji-dbseed), dan pastikan `BACKEND_API_KEY` sudah terpasang identik di `.env` CT 103 dan Vercel.
+   - Cek kesiapan non-secret AI service (`llm_configured`, `slm_configured`, `embedding_provider`, status model ML, & jumlah chunk ChromaDB) lewat endpoint diagnostik internal:
+     ```sh
+     docker exec smart-catering-vps-ai-service-1 python -c "import os, urllib.request; \
+     req = urllib.request.Request('http://127.0.0.1:8001/api/v1/readiness', \
+     headers={'X-Internal-Token': os.environ.get('INTERNAL_SERVICE_SECRET', '')}); \
+     print(urllib.request.urlopen(req, timeout=5).read().decode())"
+     ```
+   - Bila mengganti `EMBEDDING_MODEL` (berbeda dimensi vektor dari ingest sebelumnya), jalankan `POST /api/v1/chroma/ingest` dengan body `{"reset": true}` agar koleksi ChromaDB dibuat ulang dengan bersih.
    - Jalankan smoke test AI end-to-end (cek koneksi LAN Jetson, ChromaDB ingest/query, Relevance, Sentiment, RAG, dan Business Insight dengan verifikasi `is_fallback=false`):
      ```sh
      bash infra/docker/smoke-ai-staging.sh
      ```
-   - Set `API_BASE_URL=https://<domain-cloudflare-tunnel>` di Vercel Staging dan verifikasi login serta `POST /api/v1/chat/messages`.
+   - Set `API_BASE_URL=https://<domain-cloudflare-tunnel>` dan `BACKEND_API_KEY=<nilai-sama-ct103>` di Vercel Staging, lalu verifikasi login serta `POST /api/v1/chat/messages`.
 
 ## Auto-Deploy Staging Otomatis via Self-Hosted Runner (`OPS-07`)
 
