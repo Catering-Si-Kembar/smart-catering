@@ -381,7 +381,7 @@ def test_readiness_endpoint_reports_non_secret_status_and_is_in_openapi(tmp_path
     chroma_svc = ChromaKnowledgeService(adapter=adapter, default_knowledge_dir=tmp_path)
 
     internal_secret = "super-secret-internal-token-value-32ch"
-    llm_secret = "sk-live-secret-must-never-appear-12345"
+    llm_secret = "dummy-llm-credential-value-never-leaked"
     slm_secret = "modal-secret-must-never-appear-67890"
 
     app = create_app(
