@@ -68,6 +68,22 @@ export function normalizeApiError(error: unknown, fallbackInstance = '/api'): Pr
     }
   }
 
+  const isTimeout =
+    axios.isAxiosError(error) &&
+    !error.response &&
+    (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT');
+
+  if (isTimeout) {
+    return {
+      type: 'about:blank',
+      title: 'Gateway Timeout',
+      status: 504,
+      detail: error.message || 'Request timed out',
+      instance: fallbackInstance,
+      requestId: 'unknown',
+    };
+  }
+
   const message = error instanceof Error ? error.message : 'An unexpected error occurred';
   return {
     type: 'about:blank',
@@ -211,6 +227,8 @@ export function formatProblemMessageId(problem: ProblemDetails): string {
       }
       return 'Beberapa data yang Anda kirimkan belum memenuhi format yang diminta.';
     }
+    case 429:
+      return 'Terlalu banyak permintaan dalam waktu singkat. Mohon tunggu sebentar lalu coba lagi.';
     case 503:
     case 504:
       return 'Server sedang sibuk atau belum dapat dihubungi. Silakan coba lagi beberapa saat.';
