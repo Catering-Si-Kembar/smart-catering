@@ -3,7 +3,8 @@ from __future__ import annotations
 import json
 import logging
 import time
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Final
 
@@ -30,6 +31,7 @@ from app.errors import (
     create_problem_response,
     register_exception_handlers,
 )
+from app.http_pool import close_pooled_async_httpx_client
 from app.insight.service import BusinessInsightService, build_default_insight_service
 from app.ml.relevance.inference import RelevanceClassifierService
 from app.ml.sentiment.inference import SentimentClassifierService
@@ -160,6 +162,12 @@ class RequestContextAndSafetyMiddleware:
             reset_current_request_id(token)
 
 
+@asynccontextmanager
+async def _app_lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    yield
+    await close_pooled_async_httpx_client()
+
+
 def create_app(
     settings: AppSettings | None = None,
     *,
@@ -182,6 +190,7 @@ def create_app(
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
+        lifespan=_app_lifespan,
     )
     app.state.settings = resolved_settings
     app.state.relevance_service = (

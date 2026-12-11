@@ -71,6 +71,18 @@ class InMemoryVectorStoreAdapter:
     def count(self) -> int:
         return len(self._chunks)
 
+    def reset_collection(self) -> None:
+        self._chunks.clear()
+        self._embeddings.clear()
+        self._initialized = False
+
+    def prune_stale_ids(self, keep_ids: set[str]) -> int:
+        stale_ids = [cid for cid in self._chunks if cid not in keep_ids]
+        for cid in stale_ids:
+            self._chunks.pop(cid, None)
+            self._embeddings.pop(cid, None)
+        return len(stale_ids)
+
     def upsert_chunks(self, chunks: Sequence[KnowledgeChunkRecord]) -> int:
         self._initialized = True
         texts = [chunk.content for chunk in chunks]
@@ -252,6 +264,33 @@ class ChromaHttpVectorStoreAdapter:
             self._collection = None
             raise ChromaUnavailableError(f"Failed to count collection items: {exc}") from exc
 
+    def reset_collection(self) -> None:
+        client = self._get_client()
+        try:
+            client.delete_collection(name=self.collection_name)
+        except Exception as exc:
+            err_name = type(exc).__name__
+            if "InvalidCollection" not in err_name and "NotFoundError" not in err_name:
+                self._collection = None
+                raise ChromaUnavailableError(
+                    f"Failed to reset ChromaDB collection '{self.collection_name}': {exc}"
+                ) from exc
+        finally:
+            self._collection = None
+
+    def prune_stale_ids(self, keep_ids: set[str]) -> int:
+        col = self._get_collection(create_if_missing=False)
+        try:
+            existing = col.get(include=[])
+            existing_ids = existing.get("ids") if isinstance(existing, dict) else []
+            stale_ids = [str(cid) for cid in (existing_ids or []) if str(cid) not in keep_ids]
+            if stale_ids:
+                col.delete(ids=stale_ids)
+            return len(stale_ids)
+        except Exception as exc:
+            self._collection = None
+            raise ChromaUnavailableError(f"Failed to prune stale ChromaDB chunks: {exc}") from exc
+
     def upsert_chunks(self, chunks: Sequence[KnowledgeChunkRecord]) -> int:
         if not chunks:
             return 0
@@ -389,15 +428,32 @@ class ChromaKnowledgeService:
             raise ValueError("Requested knowledge directory escapes the allowed root.")
         return candidate
 
-    def ingest_directory(self, knowledge_dir: Path | None = None) -> ChromaIngestSummary:
+    def ingest_directory(
+        self,
+        knowledge_dir: Path | None = None,
+        *,
+        reset: bool = False,
+    ) -> ChromaIngestSummary:
         target_dir = knowledge_dir if knowledge_dir is not None else self.default_knowledge_dir
         if not target_dir.exists() or not target_dir.is_dir():
             raise FileNotFoundError(f"Knowledge directory not found: {target_dir}")
+
+        if reset:
+            reset_fn = getattr(self._adapter, "reset_collection", None)
+            if callable(reset_fn):
+                reset_fn()
 
         count_before = self._adapter.count() if self._adapter.collection_exists() else 0
         chunks = load_and_chunk_knowledge_dir(target_dir)
         files_processed = len({chunk.metadata.source for chunk in chunks})
         upserted = self._adapter.upsert_chunks(chunks)
+
+        is_full_root_ingest = target_dir.resolve() == self.default_knowledge_dir.resolve()
+        if is_full_root_ingest and chunks:
+            prune_fn = getattr(self._adapter, "prune_stale_ids", None)
+            if callable(prune_fn):
+                prune_fn({chunk.chunk_id for chunk in chunks})
+
         total = self._adapter.count()
         coll_name = getattr(self._adapter, "collection_name", "catering_knowledge")
         is_idempotent = (total == upserted) if count_before == 0 else (total == count_before)
@@ -409,6 +465,16 @@ class ChromaKnowledgeService:
             total_chunks=total,
             idempotent=is_idempotent,
         )
+
+    def check_readiness(self) -> tuple[bool, bool, int]:
+        """Return (chroma_reachable, collection_exists, chunk_count) without raising."""
+        try:
+            exists = self._adapter.collection_exists()
+            if not exists:
+                return True, False, 0
+            return True, True, max(0, int(self._adapter.count()))
+        except Exception:
+            return False, False, 0
 
     def query(
         self,

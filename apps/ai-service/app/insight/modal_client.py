@@ -11,6 +11,7 @@ import urllib.request
 from collections.abc import Mapping, Sequence
 from typing import Any, Final
 
+from app.http_pool import get_pooled_async_httpx_client
 from app.insight.ports import (
     InsightConfigurationError,
     InsightRateLimitError,
@@ -59,21 +60,18 @@ async def _post_json(
     timeout_seconds: float,
 ) -> tuple[int, Mapping[str, str], Any]:
     """Perform async JSON POST via httpx when optional insight extra is installed, else urllib."""
-    try:
+    client = get_pooled_async_httpx_client()
+    if client is not None:
         httpx = importlib.import_module("httpx")
-    except ImportError:
-        httpx = None
-
-    if httpx is not None:
         try:
-            async with httpx.AsyncClient(timeout=timeout_seconds) as client:
-                response = await client.post(
-                    url=url,
-                    headers=dict(headers),
-                    json=json_body,
-                )
-                body = response.json() if response.content else {}
-                return int(response.status_code), dict(response.headers), body
+            response = await client.post(
+                url=url,
+                headers=dict(headers),
+                json=json_body,
+                timeout=timeout_seconds,
+            )
+            body = response.json() if response.content else {}
+            return int(response.status_code), dict(response.headers), body
         except httpx.TimeoutException as exc:
             raise InsightTimeoutError("Modal vLLM inference request timed out.") from exc
         except httpx.HTTPError as exc:
