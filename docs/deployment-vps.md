@@ -132,8 +132,50 @@ Uvicorn di `ai-service` menjalankan `--no-access-log`, dan `Caddyfile` memakai `
 
 ## Pembaruan, backup, dan rollback
 
-- **Backup PostgreSQL:** `docker compose --env-file .env -f infra/docker/compose.vps.yaml exec -T postgres pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB" > backup_$(date +%F).sql` (simpan di luar repo Git).
+- **Backup PostgreSQL otomatis (`OPS-05`):** [`scripts/backup-db.sh`](../scripts/backup-db.sh) (detail & uji restore di bagian [Backup, Restore, Cron Worker & Uji Failover Pra-Demo](#backup-restore-cron-worker--uji-failover-pra-demo-ops-05)).
+- **Backup ChromaDB otomatis (`OPS-05`):** [`scripts/backup-chroma.sh`](../scripts/backup-chroma.sh).
 - **Deploy / Rollback:** Checkout commit yang ditinjau, jalankan `docker compose --env-file .env -f infra/docker/compose.vps.yaml --profile proxy up -d --build`, lalu jalankan `bash infra/docker/verify-vps.sh`. Jangan menghapus volume saat rollback.
+
+## Backup, Restore, Cron Worker & Uji Failover Pra-Demo (`OPS-05`)
+
+Skrip dan template konfigurasi operasional untuk **Issue [#27](https://github.com/Catering-Si-Kembar/smart-catering/issues/27)** siap dipakai pada host VPS/CT 103 tanpa Redis/BullMQ:
+
+### 1. Penjadwalan Cron Worker Reminder (`FS-09` & `OPS-05`)
+
+- Wrapper [`infra/docker/run-worker-reminders.sh`](../infra/docker/run-worker-reminders.sh) menggunakan `flock` untuk mencegah eksekusi cron menumpuk dan memanggil `node apps/worker/dist/process-due.js` di dalam container `worker` (mengirim `POST /api/v1/reminders/process-due` dengan `X-Internal-Token`).
+- Contoh crontab tersedia di [`infra/docker/crontab.example`](../infra/docker/crontab.example) (`CRON_TZ=Asia/Jakarta`, pengingat tiap 15 menit, backup PostgreSQL `02:00 WIB`, backup ChromaDB `02:15 WIB`):
+  ```sh
+  sudo install -d -m 750 -o gha-runner -g gha-runner /var/log/smart-catering /var/backups/smart-catering/postgres /var/backups/smart-catering/chroma
+  crontab -u gha-runner infra/docker/crontab.example
+  ```
+- **Prosedur pemulihan manual jika cron gagal:** akun `ADMIN` dapat memicu ulang pengiriman pengingat yang berstatus `FAILED` (tanpa mengulang yang sudah `DELIVERED`) via endpoint `POST /api/v1/reminders/process-due` (atau menjalankan langsung `bash infra/docker/run-worker-reminders.sh` di VPS).
+
+### 2. Backup & Uji Restorasi Non-Destruktif (`>= 7` Hari Retensi)
+
+- **Backup harian PostgreSQL (MVCC snapshot non-locking):**
+  ```sh
+  bash scripts/backup-db.sh
+  # Output: /var/backups/smart-catering/postgres/backup_smartcatering_YYYYMMDD_HHMMSS.sql.gz + .sha256
+  ```
+- **Uji restorasi aman ke database scratch (tidak menimpa DB aktif):**
+  ```sh
+  bash scripts/backup-db.sh --restore /var/backups/smart-catering/postgres/<file>.sql.gz \
+    --target-db smart_catering_restore_test --drop-target-after
+  ```
+- **Restorasi darurat ke database aktif** _(menimpa tabel yang ada)_: tambahkan `--confirm-restore`.
+- **Backup harian & uji restorasi volume ChromaDB (`smart_catering_vps_chroma_data`):**
+  ```sh
+  bash scripts/backup-chroma.sh
+  bash scripts/backup-chroma.sh --restore /var/backups/smart-catering/chroma/<file>.tar.gz \
+    --target-volume smart_catering_chroma_restore_test --drop-target-after
+  ```
+
+### 3. Ceklis Uji Failover Pra-Demo M4
+
+1. **Uji Cron Ganda (Anti-Duplikasi):** Jalankan `bash infra/docker/run-worker-reminders.sh --date YYYY-MM-DD` dua kali berturut-turut untuk pesanan H-1 & DP belum lunas → verifikasi `0` notifikasi duplikat pada `NotificationLog`.
+2. **Uji Kegagalan Kanal & Retry:** Matikan kanal WAHA/SMTP sementara → verifikasi status `FAILED` tercatat dan item gagal terkirim ulang via fallback manual tanpa mengulang item `DELIVERED`.
+3. **Uji Reboot & Restart Container:** Jalankan `docker compose --env-file .env -f infra/docker/compose.vps.yaml restart` lalu `bash infra/docker/verify-vps.sh` → pastikan seluruh layanan kembali `healthy` dan data DB + vektor ChromaDB utuh.
+4. **Uji Koneksi DB Terputus:** Hentikan container `postgres` sementara, uji respon error aplikasi (tidak bocor stacktrace), lalu hidupkan lagi dan pastikan layanan pulih otomatis.
 
 ## Topologi Staging Alternatif: Proxmox CT + Cloudflare Tunnel + Jetson `llama.cpp` (`OPS-06`)
 
