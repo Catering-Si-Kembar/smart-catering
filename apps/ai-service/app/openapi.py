@@ -23,6 +23,8 @@ from app.contracts import (
     RagChatRequest,
     RagChatResponse,
     RagSourceItem,
+    ReadinessData,
+    ReadinessResponse,
     RelevanceMetadataData,
     RelevanceMetadataResponse,
     RelevanceModelMetrics,
@@ -91,9 +93,29 @@ _SCHEMA_MODELS: Final[tuple[type[BaseModel], ...]] = (
     ChromaIngestRequest,
     ChromaIngestData,
     ChromaIngestResponse,
+    ReadinessData,
+    ReadinessResponse,
 )
 
 _V1_EXAMPLES: Final[dict[str, dict[str, Any]]] = {
+    "/api/v1/readiness": {
+        "data": {
+            "status": "ready",
+            "service": "ai-service",
+            "app_env": "production",
+            "llm_configured": True,
+            "llm_model": "gpt-4o-mini",
+            "slm_configured": True,
+            "slm_model": "Qwen3.5-9B",
+            "embedding_provider": "openai-compatible:text-embedding-3-small",
+            "relevance_model_loaded": True,
+            "sentiment_model_loaded": True,
+            "chroma_reachable": True,
+            "chroma_collection_ready": True,
+            "chroma_chunk_count": 20,
+        },
+        "meta": {"requestId": EXAMPLE_REQUEST_ID},
+    },
     "/api/v1/ml/predict-relevance": {
         "data": {
             "text": "Apakah ada paket nasi box ayam bakar untuk acara kantor 100 orang?",

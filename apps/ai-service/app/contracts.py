@@ -542,6 +542,13 @@ class ChromaIngestRequest(BaseModel):
         default=None,
         description="Optional directory path containing curated markdown files.",
     )
+    reset: bool = Field(
+        default=False,
+        description=(
+            "When true, delete and recreate the ChromaDB collection before ingesting "
+            "(required when switching embedding models with different vector dimensions)."
+        ),
+    )
 
     @field_validator("knowledge_dir")
     @classmethod
@@ -584,4 +591,60 @@ class ChromaIngestResponse(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     data: ChromaIngestData
+    meta: ApiMeta
+
+
+# Operational Readiness Diagnostic Contract (Internal)
+ReadinessStatus = Literal["ready", "degraded"]
+
+
+class ReadinessData(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    status: ReadinessStatus = Field(
+        description="Overall readiness state ('ready' or 'degraded').",
+    )
+    service: Literal["ai-service"] = "ai-service"
+    app_env: str = Field(
+        description="Active runtime environment name (development, test, or production).",
+    )
+    llm_configured: bool = Field(
+        description="Whether RAG LLM API key, base URL, and model are configured.",
+    )
+    llm_model: str | None = Field(
+        default=None,
+        description="Configured non-secret RAG LLM model identifier, if set.",
+    )
+    slm_configured: bool = Field(
+        description="Whether Business Insight SLM (Modal or LAN llama.cpp) is configured.",
+    )
+    slm_model: str | None = Field(
+        default=None,
+        description="Configured non-secret Business Insight SLM model identifier, if set.",
+    )
+    embedding_provider: str = Field(
+        description="Active non-secret embedding provider identifier.",
+    )
+    relevance_model_loaded: bool = Field(
+        description="Whether AI-02 relevance model artifacts are available.",
+    )
+    sentiment_model_loaded: bool = Field(
+        description="Whether AI-03 sentiment model artifacts are available.",
+    )
+    chroma_reachable: bool = Field(
+        description="Whether ChromaDB responded to a collection check.",
+    )
+    chroma_collection_ready: bool = Field(
+        description="Whether the configured knowledge base collection exists in ChromaDB.",
+    )
+    chroma_chunk_count: int = Field(
+        ge=0,
+        description="Number of indexed chunks currently stored in the knowledge base collection.",
+    )
+
+
+class ReadinessResponse(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    data: ReadinessData
     meta: ApiMeta

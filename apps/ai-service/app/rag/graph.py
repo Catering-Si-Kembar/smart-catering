@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import importlib
 import json
+import logging
+import time
 from typing import Any, TypedDict
 
 from app.contracts import RagChatData, RagSourceItem
@@ -26,6 +28,8 @@ from app.rag.prompts import (
 from app.rag.schemas import AgentContext, ToolCallRequest
 from app.rag.tools import ToolRegistry
 
+rag_logger = logging.getLogger("smart_catering.ai_service.rag")
+
 
 class AgentGraphState(TypedDict, total=False):
     """Typed state flowing through the LangGraph Agentic RAG StateGraph."""
@@ -44,6 +48,8 @@ class AgentGraphState(TypedDict, total=False):
     any_found: bool
     any_not_found: bool
     final_reply: str | None
+    started_at: float
+    deadline: float
 
 
 def uses_langgraph_runtime() -> bool:
@@ -113,6 +119,7 @@ class AgenticRagGraph:
 
     async def run(self, *, message: str, context: AgentContext) -> RagChatData:
         """Execute the Agentic RAG pipeline end-to-end and return a typed RagChatData contract."""
+        started_at = time.perf_counter()
         initial_state: AgentGraphState = {
             "message": message,
             "context": context,
@@ -128,6 +135,8 @@ class AgenticRagGraph:
             "any_found": False,
             "any_not_found": False,
             "final_reply": None,
+            "started_at": started_at,
+            "deadline": started_at + self._timeout_seconds,
         }
 
         if self._compiled_graph is not None:
@@ -138,8 +147,9 @@ class AgenticRagGraph:
         deduped_tools = list(dict.fromkeys(final_state.get("tools_called", [])))
         deduped_sources = self._dedupe_sources(final_state.get("sources", []))
         tokens_total = final_state.get("tokens_used", 0)
+        latency_ms = max(0, int(round((time.perf_counter() - started_at) * 1000.0)))
 
-        return RagChatData(
+        result = RagChatData(
             reply=final_state.get("final_reply") or NOT_FOUND_REPLY,
             is_relevant=bool(final_state.get("is_relevant", False)),
             tools_called=deduped_tools,
@@ -147,6 +157,49 @@ class AgenticRagGraph:
             tokens_used=tokens_total if tokens_total > 0 else None,
             is_fallback=bool(final_state.get("is_fallback", False)),
         )
+        rag_logger.info(
+            json.dumps(
+                {
+                    "event": "rag_chat_completed",
+                    "requestId": context.request_id,
+                    "userRole": context.user_role,
+                    "isRelevant": result.is_relevant,
+                    "isFallback": result.is_fallback,
+                    "toolsCalledCount": len(result.tools_called),
+                    "sourcesCount": len(result.sources),
+                    "tokensUsed": result.tokens_used,
+                    "latencyMs": latency_ms,
+                },
+                separators=(",", ":"),
+            )
+        )
+        return result
+
+    def _log_fallback(
+        self,
+        *,
+        state: AgentGraphState,
+        stage: str,
+        error_type: str,
+        reason: str,
+        tool_name: str | None = None,
+    ) -> None:
+        ctx = state["context"]
+        started_at = state.get("started_at", time.perf_counter())
+        latency_ms = max(0, int(round((time.perf_counter() - started_at) * 1000.0)))
+        payload: dict[str, Any] = {
+            "event": "rag_fallback_triggered",
+            "requestId": ctx.request_id,
+            "conversationId": ctx.conversation_id,
+            "userRole": ctx.user_role,
+            "stage": stage,
+            "errorType": error_type,
+            "reason": reason[:200],
+            "latencyMs": latency_ms,
+        }
+        if tool_name is not None:
+            payload["toolName"] = tool_name
+        rag_logger.warning(json.dumps(payload, separators=(",", ":")))
 
     async def _run_fallback_state_machine(self, state: AgentGraphState) -> AgentGraphState:
         """Deterministic state machine mirroring the exact LangGraph topology."""
@@ -220,19 +273,50 @@ class AgenticRagGraph:
             else []
         )
 
+        deadline = state.get("deadline")
+        if deadline is not None:
+            remaining = deadline - time.perf_counter()
+            if iterations > 0 and remaining < 0.5:
+                self._log_fallback(
+                    state=state,
+                    stage="agent_reason",
+                    error_type="DeadlineBudgetExhausted",
+                    reason="Overall RAG timeout budget exhausted before next LLM iteration.",
+                )
+                return {
+                    "pending_tool_calls": [],
+                    "is_fallback": True,
+                    "final_reply": FALLBACK_UNAVAILABLE_REPLY,
+                }
+            attempt_timeout = max(0.5, min(self._timeout_seconds, remaining))
+        else:
+            attempt_timeout = self._timeout_seconds
+
         try:
             llm_response = await self._llm_client.generate_with_tools(
                 messages=state["messages"],
                 tools=tool_schemas,
-                timeout_seconds=self._timeout_seconds,
+                timeout_seconds=attempt_timeout,
             )
-        except RagRateLimitError:
+        except RagRateLimitError as exc:
+            self._log_fallback(
+                state=state,
+                stage="agent_reason",
+                error_type=type(exc).__name__,
+                reason=str(exc) or "LLM provider rate limit exceeded.",
+            )
             return {
                 "pending_tool_calls": [],
                 "is_fallback": True,
                 "final_reply": FALLBACK_RATE_LIMIT_REPLY,
             }
-        except (RagTimeoutError, RagConfigurationError, RagUpstreamError):
+        except (RagTimeoutError, RagConfigurationError, RagUpstreamError) as exc:
+            self._log_fallback(
+                state=state,
+                stage="agent_reason",
+                error_type=type(exc).__name__,
+                reason=str(exc) or "LLM provider unavailable or misconfigured.",
+            )
             return {
                 "pending_tool_calls": [],
                 "is_fallback": True,
@@ -290,7 +374,14 @@ class AgenticRagGraph:
         for call in state.get("pending_tool_calls", []):
             try:
                 outcome = await self._tool_registry.execute(call.name, call.arguments, ctx)
-            except (RagTimeoutError, RagUpstreamError):
+            except (RagTimeoutError, RagUpstreamError) as exc:
+                self._log_fallback(
+                    state=state,
+                    stage="execute_tools",
+                    error_type=type(exc).__name__,
+                    reason=str(exc) or "Tool execution failed.",
+                    tool_name=call.name,
+                )
                 return {
                     "pending_tool_calls": [],
                     "tools_called": [*tools_called, call.name],
