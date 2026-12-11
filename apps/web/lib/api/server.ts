@@ -1,5 +1,7 @@
 import axios, { type AxiosInstance } from 'axios';
 
+export const BACKEND_API_KEY_HEADER = 'X-API-Key';
+
 const FORBIDDEN_VERCEL_HOSTS = new Set([
   'localhost',
   '127.0.0.1',
@@ -15,6 +17,16 @@ const FORBIDDEN_VERCEL_HOSTS = new Set([
 ]);
 
 const IPV4_HOST_REGEX = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+
+function hasControlCharacters(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
 
 export function isVercelDeploymentEnv(
   env: Record<string, string | undefined> = process.env,
@@ -79,6 +91,33 @@ export function resolveServerApiBaseUrl(
   return rawUrl.replace(/\/+$/, '');
 }
 
+export function resolveServerBackendApiKey(
+  env: Record<string, string | undefined> = process.env,
+): string | undefined {
+  if (typeof window !== 'undefined') {
+    throw new Error('resolveServerBackendApiKey must only be called on the server');
+  }
+
+  const rawKey = env.BACKEND_API_KEY;
+  if (rawKey !== undefined && hasControlCharacters(rawKey)) {
+    throw new Error('BACKEND_API_KEY must not contain control characters or line breaks.');
+  }
+
+  const trimmedKey = rawKey?.trim() ?? '';
+  if (trimmedKey.length === 0) {
+    if (isVercelDeploymentEnv(env)) {
+      throw new Error('BACKEND_API_KEY must be explicitly configured on Vercel deployments.');
+    }
+    return undefined;
+  }
+
+  if (/\s/.test(trimmedKey)) {
+    throw new Error('BACKEND_API_KEY must not contain whitespace.');
+  }
+
+  return trimmedKey;
+}
+
 export function createServerApiClient(
   requestId?: string | null,
   env: Record<string, string | undefined> = process.env,
@@ -90,6 +129,11 @@ export function createServerApiClient(
   const trimmedRequestId = requestId?.trim();
   if (trimmedRequestId) {
     headers['X-Request-Id'] = trimmedRequestId;
+  }
+
+  const backendApiKey = resolveServerBackendApiKey(env);
+  if (backendApiKey) {
+    headers[BACKEND_API_KEY_HEADER] = backendApiKey;
   }
 
   return axios.create({

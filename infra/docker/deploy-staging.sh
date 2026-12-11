@@ -168,8 +168,17 @@ done
 
 API_PORT="$(read_env_value API_PORT)"
 API_PORT="${API_PORT:-3001}"
-curl --fail --silent --show-error "http://127.0.0.1:${API_PORT}/api/v1/health" >/dev/null
-echo "  OK: Loopback API http://127.0.0.1:${API_PORT}/api/v1/health returned 200."
+curl --fail --silent --show-error "http://127.0.0.1:${API_PORT}/health" >/dev/null
+echo "  OK: Loopback API http://127.0.0.1:${API_PORT}/health returned 200."
+BACKEND_API_KEY_VAL="$(read_env_value BACKEND_API_KEY)"
+if [[ -n "${BACKEND_API_KEY_VAL}" ]]; then
+  curl --fail --silent --show-error -H "X-API-Key: ${BACKEND_API_KEY_VAL}" "http://127.0.0.1:${API_PORT}/api/v1/health" >/dev/null
+  unset BACKEND_API_KEY_VAL
+  echo "  OK: Loopback API http://127.0.0.1:${API_PORT}/api/v1/health returned 200 (X-API-Key verified)."
+else
+  unset BACKEND_API_KEY_VAL
+  echo "  WARN: BACKEND_API_KEY is empty in ${ENV_FILE}; skipping /api/v1/health X-API-Key probe."
+fi
 
 echo "[7/7] Cleaning up old Docker build artifacts safely (preserving all data volumes)..."
 docker container prune -f --filter "until=24h" >/dev/null || true

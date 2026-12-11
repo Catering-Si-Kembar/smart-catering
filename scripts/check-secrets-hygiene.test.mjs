@@ -51,14 +51,15 @@ describe('secrets hygiene guard (OPS-01)', () => {
 
   test('ensures sensitive values in .env.example templates stay empty', () => {
     const safeTemplate =
-      'DATABASE_URL=\nINTERNAL_SERVICE_SECRET=\nAUTH_TOKEN_SECRET=\nLLM_API_KEY=\nMODAL_API_KEY=\nAI_PORT=8001\n';
+      'DATABASE_URL=\nINTERNAL_SERVICE_SECRET=\nBACKEND_API_KEY=\nAUTH_TOKEN_SECRET=\nLLM_API_KEY=\nMODAL_API_KEY=\nAI_PORT=8001\n';
     expect(validateEnvTemplateEmptySecrets('.env.example', safeTemplate)).toEqual([]);
 
     const leakedTemplate =
-      'DATABASE_URL=postgresql://user:pass@host:5432/db\nAUTH_TOKEN_SECRET=super-secret\nLLM_API_KEY=abc\n';
+      'DATABASE_URL=postgresql://user:pass@host:5432/db\nBACKEND_API_KEY=leaked-bff-key\nAUTH_TOKEN_SECRET=super-secret\nLLM_API_KEY=abc\n';
     const findings = validateEnvTemplateEmptySecrets('.env.example', leakedTemplate);
-    expect(findings).toHaveLength(3);
+    expect(findings).toHaveLength(4);
     expect(findings.map((item) => item.rule)).toEqual([
+      'non-empty-env-template-secret',
       'non-empty-env-template-secret',
       'non-empty-env-template-secret',
       'non-empty-env-template-secret',

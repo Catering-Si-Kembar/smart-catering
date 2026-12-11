@@ -20,7 +20,7 @@ const REQUIRED_VOLUMES = [
 const DIGEST_REGEX = /@sha256:[0-9a-f]{64}$/;
 const ALLOWED_CADDY_PORTS = new Set(['80:80', '443:443', '443:443/udp']);
 const REQUIRED_ENV_KEYS = {
-  api: ['DATABASE_URL', 'AI_SERVICE_URL', 'INTERNAL_SERVICE_SECRET'],
+  api: ['DATABASE_URL', 'AI_SERVICE_URL', 'INTERNAL_SERVICE_SECRET', 'BACKEND_API_KEY'],
   'ai-service': [
     'BACKEND_API_URL',
     'CHROMA_URL',
@@ -281,6 +281,7 @@ export function validateCaddyfile(caddyfileText) {
       'request>headers>X-Internal-Token delete',
       'Caddyfile must redact X-Internal-Token header in logs.',
     ],
+    ['request>headers>X-Api-Key delete', 'Caddyfile must redact X-Api-Key header in logs.'],
     ['respond "Not Found" 404', 'Caddyfile must return 404 for non-allowlisted paths.'],
   ];
 
