@@ -38,6 +38,7 @@ export interface IngredientSeedRecord {
   baseUnit: string;
   shoppingUnit: string | null;
   conversionFactor: number | null;
+  isSynthetic: boolean;
   createdAt: Date;
 }
 
@@ -47,6 +48,7 @@ export interface MenuSeedRecord {
   category: string;
   price: number;
   isActive: boolean;
+  isSynthetic: boolean;
   createdAt: Date;
 }
 
@@ -55,6 +57,7 @@ export interface RecipeItemSeedRecord {
   menuId: string;
   ingredientId: string;
   quantityPerPortion: number;
+  isSynthetic: boolean;
   createdAt: Date;
 }
 
@@ -80,6 +83,7 @@ export interface OrderItemSeedRecord {
   unitPrice: number;
   portion: number;
   subtotal: number;
+  isSynthetic: boolean;
 }
 
 export interface InvoiceSeedRecord {
@@ -91,6 +95,9 @@ export interface InvoiceSeedRecord {
   paidAmount: number;
   paymentStatus: PaymentStatus;
   issuedAt: Date;
+  dpPaidAt: Date | null;
+  paidOffAt: Date | null;
+  isSynthetic: boolean;
   createdAt: Date;
 }
 
@@ -101,6 +108,7 @@ export interface PaymentSeedRecord {
   amount: number;
   method: string;
   paidAt: Date;
+  isSynthetic: boolean;
 }
 
 export interface FeedbackSeedRecord {
@@ -320,6 +328,14 @@ function parseDate(row: CsvRow, column: string, context: string): Date {
   return parsed;
 }
 
+function parseOptionalDate(row: CsvRow, column: string, context: string): Date | null {
+  const raw = row[column]?.trim();
+  if (!raw) {
+    return null;
+  }
+  return parseDate(row, column, context);
+}
+
 function parseEnum<T extends Record<string, string>>(
   row: CsvRow,
   column: string,
@@ -348,38 +364,38 @@ export function mapCustomerRow(row: CsvRow): CustomerSeedRecord {
 
 export function mapIngredientRow(row: CsvRow): IngredientSeedRecord {
   const context = `ingredients.csv (${row.id || 'unknown'})`;
-  // Extra column ignored: isSynthetic (not present on Ingredient model)
   return {
     id: parseRequiredString(row, 'id', context),
     name: parseRequiredString(row, 'name', context),
     baseUnit: parseRequiredString(row, 'baseUnit', context),
     shoppingUnit: parseOptionalString(row, 'shoppingUnit'),
     conversionFactor: parseOptionalInteger(row, 'conversionFactor', context),
+    isSynthetic: parseBoolean(row, 'isSynthetic', context),
     createdAt: parseDate(row, 'createdAt', context),
   };
 }
 
 export function mapMenuRow(row: CsvRow): MenuSeedRecord {
   const context = `menus.csv (${row.id || 'unknown'})`;
-  // Extra column ignored: isSynthetic (not present on Menu model)
   return {
     id: parseRequiredString(row, 'id', context),
     name: parseRequiredString(row, 'name', context),
     category: parseRequiredString(row, 'category', context),
     price: parseInteger(row, 'price', context),
     isActive: parseBoolean(row, 'isActive', context),
+    isSynthetic: parseBoolean(row, 'isSynthetic', context),
     createdAt: parseDate(row, 'createdAt', context),
   };
 }
 
 export function mapRecipeItemRow(row: CsvRow): RecipeItemSeedRecord {
   const context = `recipe_items.csv (${row.id || 'unknown'})`;
-  // Extra column ignored: isSynthetic (not present on RecipeItem model)
   return {
     id: parseRequiredString(row, 'id', context),
     menuId: parseRequiredString(row, 'menuId', context),
     ingredientId: parseRequiredString(row, 'ingredientId', context),
     quantityPerPortion: parseDecimalNumber(row, 'quantityPerPortion', context),
+    isSynthetic: parseBoolean(row, 'isSynthetic', context),
     createdAt: parseDate(row, 'createdAt', context),
   };
 }
@@ -403,7 +419,6 @@ export function mapOrderRow(row: CsvRow): OrderSeedRecord {
 
 export function mapOrderItemRow(row: CsvRow): OrderItemSeedRecord {
   const context = `order_items.csv (${row.id || 'unknown'})`;
-  // Extra column ignored: isSynthetic (not present on OrderItem model)
   return {
     id: parseRequiredString(row, 'id', context),
     orderId: parseRequiredString(row, 'orderId', context),
@@ -412,12 +427,12 @@ export function mapOrderItemRow(row: CsvRow): OrderItemSeedRecord {
     unitPrice: parseInteger(row, 'unitPrice', context),
     portion: parseInteger(row, 'portion', context),
     subtotal: parseInteger(row, 'subtotal', context),
+    isSynthetic: parseBoolean(row, 'isSynthetic', context),
   };
 }
 
 export function mapInvoiceRow(row: CsvRow): InvoiceSeedRecord {
   const context = `invoices.csv (${row.id || 'unknown'})`;
-  // Extra columns ignored: dpPaidAt, paidOffAt, isSynthetic (not present on Invoice model)
   const createdAt = parseDate(row, 'createdAt', context);
   return {
     id: parseRequiredString(row, 'id', context),
@@ -428,13 +443,15 @@ export function mapInvoiceRow(row: CsvRow): InvoiceSeedRecord {
     paidAmount: parseInteger(row, 'paidAmount', context),
     paymentStatus: parseEnum(row, 'paymentStatus', PaymentStatus, context),
     issuedAt: createdAt,
+    dpPaidAt: parseOptionalDate(row, 'dpPaidAt', context),
+    paidOffAt: parseOptionalDate(row, 'paidOffAt', context),
+    isSynthetic: parseBoolean(row, 'isSynthetic', context),
     createdAt,
   };
 }
 
 export function mapPaymentRow(row: CsvRow): PaymentSeedRecord {
   const context = `payments.csv (${row.id || 'unknown'})`;
-  // Extra column ignored: isSynthetic (not present on Payment model)
   return {
     id: parseRequiredString(row, 'id', context),
     invoiceId: parseRequiredString(row, 'invoiceId', context),
@@ -442,6 +459,7 @@ export function mapPaymentRow(row: CsvRow): PaymentSeedRecord {
     amount: parseInteger(row, 'amount', context),
     method: parseRequiredString(row, 'method', context),
     paidAt: parseDate(row, 'paidAt', context),
+    isSynthetic: parseBoolean(row, 'isSynthetic', context),
   };
 }
 
@@ -493,6 +511,7 @@ async function seedIngredients(
         baseUnit: record.baseUnit,
         shoppingUnit: record.shoppingUnit,
         conversionFactor: record.conversionFactor,
+        isSynthetic: record.isSynthetic,
       },
       create: record,
     });
@@ -515,6 +534,7 @@ async function seedMenus(
         category: record.category,
         price: record.price,
         isActive: record.isActive,
+        isSynthetic: record.isSynthetic,
       },
       create: record,
     });
@@ -542,12 +562,14 @@ async function seedRecipeItems(
       },
       update: {
         quantityPerPortion: record.quantityPerPortion,
+        isSynthetic: record.isSynthetic,
       },
       create: {
         id: record.id,
         menuId,
         ingredientId,
         quantityPerPortion: record.quantityPerPortion,
+        isSynthetic: record.isSynthetic,
         createdAt: record.createdAt,
       },
     });
@@ -607,6 +629,7 @@ async function seedOrderItems(
         unitPrice: record.unitPrice,
         portion: record.portion,
         subtotal: record.subtotal,
+        isSynthetic: record.isSynthetic,
       },
       create: {
         ...record,
@@ -636,6 +659,9 @@ async function seedInvoices(
         paidAmount: record.paidAmount,
         paymentStatus: record.paymentStatus,
         issuedAt: record.issuedAt,
+        dpPaidAt: record.dpPaidAt,
+        paidOffAt: record.paidOffAt,
+        isSynthetic: record.isSynthetic,
       },
       create: {
         ...record,
@@ -663,6 +689,7 @@ async function seedPayments(
         amount: record.amount,
         method: record.method,
         paidAt: record.paidAt,
+        isSynthetic: record.isSynthetic,
       },
       create: {
         ...record,

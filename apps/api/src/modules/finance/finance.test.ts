@@ -173,6 +173,8 @@ class InMemoryFinanceRepository implements FinanceRepository {
       paymentStatus: 'UNPAID',
       issuedAt: now,
       dueDate: input.dueDate,
+      dpPaidAt: null,
+      paidOffAt: null,
       createdAt: now,
       updatedAt: now,
       order,
@@ -219,6 +221,8 @@ class InMemoryFinanceRepository implements FinanceRepository {
       ...current,
       paidAmount: input.nextPaidAmount,
       paymentStatus: input.nextPaymentStatus,
+      dpPaidAt: current.dpPaidAt ?? input.nextDpPaidAt,
+      paidOffAt: current.paidOffAt ?? input.nextPaidOffAt,
       updatedAt: now,
       order: updatedOrder,
       payments: Object.freeze([...current.payments, payment]),
@@ -275,6 +279,8 @@ function makeInvoice(overrides: Partial<InvoiceRecord> = {}): InvoiceRecord {
     paymentStatus: 'UNPAID',
     issuedAt,
     dueDate: new Date('2026-12-10T00:00:00.000Z'),
+    dpPaidAt: null,
+    paidOffAt: null,
     createdAt: issuedAt,
     updatedAt: issuedAt,
     order,
@@ -496,6 +502,8 @@ describe('End-to-end Finance flow: Invoice -> DP 60% -> Pelunasan -> PDF', () =>
     expect(createdBody.data.totalAmount).toBe(2_500_000);
     expect(createdBody.data.minDpAmount).toBe(1_500_000);
     expect(createdBody.data.remainingBalance).toBe(2_500_000);
+    expect(createdBody.data.dpPaidAt).toBeNull();
+    expect(createdBody.data.paidOffAt).toBeNull();
 
     // 2. Idempotent re-issue returns 200 OK with the same invoice
     const idempotentRes = await fetch(`${origin}/api/v1/finance/invoices`, {
@@ -530,9 +538,12 @@ describe('End-to-end Finance flow: Invoice -> DP 60% -> Pelunasan -> PDF', () =>
       totalPaid: 1_500_000,
       remainingBalance: 1_000_000,
       invoiceStatus: 'PARTIALLY_PAID',
+      dpPaidAt: '2026-12-03T10:00:00.000Z',
+      paidOffAt: null,
     });
 
     // 4. Record final payment (1,000,000) -> Invoice PAID
+    const finalPaidAt = '2026-12-14T08:30:00.000Z';
     const finalRes = await fetch(`${origin}/api/v1/finance/payments`, {
       method: 'POST',
       headers: authHeaders,
@@ -541,6 +552,7 @@ describe('End-to-end Finance flow: Invoice -> DP 60% -> Pelunasan -> PDF', () =>
         paymentType: 'FINAL_PAYMENT',
         amount: 1_000_000,
         method: 'CASH',
+        paidAt: finalPaidAt,
         notes: 'Pelunasan saat pengantaran',
       }),
     });
@@ -555,6 +567,8 @@ describe('End-to-end Finance flow: Invoice -> DP 60% -> Pelunasan -> PDF', () =>
       totalPaid: 2_500_000,
       remainingBalance: 0,
       invoiceStatus: 'PAID',
+      dpPaidAt: '2026-12-03T10:00:00.000Z',
+      paidOffAt: finalPaidAt,
     });
 
     // 5. Inspect invoice detail
@@ -566,6 +580,8 @@ describe('End-to-end Finance flow: Invoice -> DP 60% -> Pelunasan -> PDF', () =>
     expect(detailBody.data.paymentStatus).toBe('PAID');
     expect(detailBody.data.totalDpPaid).toBe(1_500_000);
     expect(detailBody.data.remainingBalance).toBe(0);
+    expect(detailBody.data.dpPaidAt).toBe('2026-12-03T10:00:00.000Z');
+    expect(detailBody.data.paidOffAt).toBe(finalPaidAt);
     expect(detailBody.data.payments).toHaveLength(2);
     expect(detailBody.data.items).toHaveLength(1);
 
@@ -591,6 +607,107 @@ describe('End-to-end Finance flow: Invoice -> DP 60% -> Pelunasan -> PDF', () =>
     expect(headPdfRes.status).toBe(200);
     expect(headPdfRes.headers.get('content-type')).toBe('application/pdf');
     expect(await headPdfRes.text()).toBe('');
+  });
+
+  it('preserves the first DOWN_PAYMENT timestamp across subsequent DPs and sets paidOffAt on direct or 100% payments', async () => {
+    const multiDpInvoice = makeInvoice({ id: 'inv_multi_dp', orderId: 'ord_multi_dp' });
+    const directFullInvoice = makeInvoice({
+      id: 'inv_direct_full',
+      invoiceNumber: 'INV-202612-0009',
+      orderId: 'ord_direct_full',
+      order: makeOrder({ id: 'ord_direct_full', orderNumber: 'ORD-202612-0009' }),
+    });
+    const fullDpInvoice = makeInvoice({
+      id: 'inv_full_dp',
+      invoiceNumber: 'INV-202612-0010',
+      orderId: 'ord_full_dp',
+      order: makeOrder({ id: 'ord_full_dp', orderNumber: 'ORD-202612-0010' }),
+    });
+
+    const { origin, adminToken } = await startFinanceTestApp({
+      invoices: [multiDpInvoice, directFullInvoice, fullDpInvoice],
+      financeConfig: { allowAdminDpOverride: true },
+    });
+    const headers = {
+      Authorization: `Bearer ${adminToken}`,
+      'Content-Type': 'application/json',
+    };
+
+    // 1. Multiple DOWN_PAYMENTs: dpPaidAt captures FIRST DP and is not overwritten by second DP
+    const firstDpAt = '2026-12-02T09:00:00.000Z';
+    const secondDpAt = '2026-12-04T15:30:00.000Z';
+    const dp1Res = await fetch(`${origin}/api/v1/finance/payments`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        invoiceId: multiDpInvoice.id,
+        paymentType: 'DOWN_PAYMENT',
+        amount: 1_000_000,
+        method: 'TRANSFER_BCA',
+        paidAt: firstDpAt,
+        allowBelowMinDp: true,
+        overrideReason: 'Cicilan DP tahap 1 disetujui admin',
+      }),
+    });
+    expect(dp1Res.status).toBe(201);
+    const dp1Body = (await dp1Res.json()) as ApiSuccess<RecordPaymentResultDto>;
+    expect(dp1Body.data.dpPaidAt).toBe(firstDpAt);
+    expect(dp1Body.data.paidOffAt).toBeNull();
+
+    const dp2Res = await fetch(`${origin}/api/v1/finance/payments`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        invoiceId: multiDpInvoice.id,
+        paymentType: 'DOWN_PAYMENT',
+        amount: 500_000,
+        method: 'TRANSFER_BCA',
+        paidAt: secondDpAt,
+      }),
+    });
+    expect(dp2Res.status).toBe(201);
+    const dp2Body = (await dp2Res.json()) as ApiSuccess<RecordPaymentResultDto>;
+    expect(dp2Body.data.invoiceStatus).toBe('PARTIALLY_PAID');
+    expect(dp2Body.data.dpPaidAt).toBe(firstDpAt);
+    expect(dp2Body.data.paidOffAt).toBeNull();
+
+    // 2. Direct 100% FINAL_PAYMENT (no prior DP): dpPaidAt remains null, paidOffAt is populated
+    const directPaidAt = '2026-12-05T12:00:00.000Z';
+    const directRes = await fetch(`${origin}/api/v1/finance/payments`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        invoiceId: directFullInvoice.id,
+        paymentType: 'FINAL_PAYMENT',
+        amount: 2_500_000,
+        method: 'TRANSFER_BRI',
+        paidAt: directPaidAt,
+      }),
+    });
+    expect(directRes.status).toBe(201);
+    const directBody = (await directRes.json()) as ApiSuccess<RecordPaymentResultDto>;
+    expect(directBody.data.invoiceStatus).toBe('PAID');
+    expect(directBody.data.dpPaidAt).toBeNull();
+    expect(directBody.data.paidOffAt).toBe(directPaidAt);
+
+    // 3. Single 100% DOWN_PAYMENT: sets both dpPaidAt and paidOffAt to paidAt
+    const fullDpAt = '2026-12-06T14:00:00.000Z';
+    const fullDpRes = await fetch(`${origin}/api/v1/finance/payments`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        invoiceId: fullDpInvoice.id,
+        paymentType: 'DOWN_PAYMENT',
+        amount: 2_500_000,
+        method: 'QRIS',
+        paidAt: fullDpAt,
+      }),
+    });
+    expect(fullDpRes.status).toBe(201);
+    const fullDpBody = (await fullDpRes.json()) as ApiSuccess<RecordPaymentResultDto>;
+    expect(fullDpBody.data.invoiceStatus).toBe('PAID');
+    expect(fullDpBody.data.dpPaidAt).toBe(fullDpAt);
+    expect(fullDpBody.data.paidOffAt).toBe(fullDpAt);
   });
 });
 
@@ -878,18 +995,19 @@ describe('PrismaFinanceRepository', () => {
     expect(idempotent.created).toBe(false);
     expect(idempotent.invoice.id).toBe('inv_01');
 
-    // recordPaymentTransaction
+    // recordPaymentTransaction: first DOWN_PAYMENT sets dpPaidAt and keeps paidOffAt null
+    const dpTimestamp = new Date('2026-12-03T10:00:00.000Z');
     const txPayment = {
       id: 'pay_tx_1',
       invoiceId: 'inv_01',
       paymentType: 'DOWN_PAYMENT',
       amount: 1_500_000,
       method: 'TRANSFER_BCA',
-      paidAt: new Date('2026-12-03T10:00:00.000Z'),
+      paidAt: dpTimestamp,
       notes: null,
       receiptUrl: null,
-      createdAt: new Date('2026-12-03T10:00:00.000Z'),
-      updatedAt: new Date('2026-12-03T10:00:00.000Z'),
+      createdAt: dpTimestamp,
+      updatedAt: dpTimestamp,
     };
     const txClient = {
       invoice: {
@@ -898,6 +1016,8 @@ describe('PrismaFinanceRepository', () => {
           ...prismaInvoiceRow,
           paidAmount: 1_500_000,
           paymentStatus: 'PARTIALLY_PAID',
+          dpPaidAt: dpTimestamp,
+          paidOffAt: null,
           order: { ...order, status: 'CONFIRMED' },
           payments: [txPayment],
         }),
@@ -918,15 +1038,96 @@ describe('PrismaFinanceRepository', () => {
       paymentType: 'DOWN_PAYMENT',
       amount: 1_500_000,
       method: 'TRANSFER_BCA',
-      paidAt: new Date('2026-12-03T10:00:00.000Z'),
+      paidAt: dpTimestamp,
       notes: null,
       receiptUrl: null,
       nextPaidAmount: 1_500_000,
       nextPaymentStatus: 'PARTIALLY_PAID',
+      nextDpPaidAt: dpTimestamp,
+      nextPaidOffAt: null,
       shouldConfirmOrder: true,
     });
+    expect(txClient.invoice.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          paidAmount: 1_500_000,
+          paymentStatus: 'PARTIALLY_PAID',
+          dpPaidAt: dpTimestamp,
+          paidOffAt: null,
+        },
+      }),
+    );
     expect(txOut.orderStatus).toBe('CONFIRMED');
     expect(txOut.invoice.paymentStatus).toBe('PARTIALLY_PAID');
+    expect(txOut.invoice.dpPaidAt).toEqual(dpTimestamp);
+    expect(txOut.invoice.paidOffAt).toBeNull();
     expect(txOut.payment.id).toBe('pay_tx_1');
+
+    // recordPaymentTransaction: FINAL_PAYMENT preserves existing dpPaidAt and sets paidOffAt
+    const finalTimestamp = new Date('2026-12-10T12:00:00.000Z');
+    const finalPayment = {
+      ...txPayment,
+      id: 'pay_tx_2',
+      paymentType: 'FINAL_PAYMENT',
+      amount: 1_000_000,
+      paidAt: finalTimestamp,
+    };
+    const txFinalClient = {
+      invoice: {
+        findUnique: vi.fn().mockResolvedValueOnce({
+          ...prismaInvoiceRow,
+          paidAmount: 1_500_000,
+          paymentStatus: 'PARTIALLY_PAID',
+          dpPaidAt: dpTimestamp,
+          paidOffAt: null,
+          order: { ...order, status: 'CONFIRMED' },
+        }),
+        update: vi.fn().mockResolvedValueOnce({
+          ...prismaInvoiceRow,
+          paidAmount: 2_500_000,
+          paymentStatus: 'PAID',
+          dpPaidAt: dpTimestamp,
+          paidOffAt: finalTimestamp,
+          order: { ...order, status: 'CONFIRMED' },
+          payments: [txPayment, finalPayment],
+        }),
+      },
+      payment: {
+        create: vi.fn().mockResolvedValueOnce(finalPayment),
+      },
+      order: {
+        update: vi.fn(),
+      },
+    };
+    mockPrismaTransaction.mockImplementationOnce(
+      async (callback: (tx: typeof txFinalClient) => Promise<unknown>) => callback(txFinalClient),
+    );
+
+    const txFinalOut = await repo.recordPaymentTransaction({
+      invoiceId: 'inv_01',
+      paymentType: 'FINAL_PAYMENT',
+      amount: 1_000_000,
+      method: 'CASH',
+      paidAt: finalTimestamp,
+      notes: null,
+      receiptUrl: null,
+      nextPaidAmount: 2_500_000,
+      nextPaymentStatus: 'PAID',
+      nextDpPaidAt: dpTimestamp,
+      nextPaidOffAt: finalTimestamp,
+      shouldConfirmOrder: false,
+    });
+    expect(txFinalClient.invoice.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          paidAmount: 2_500_000,
+          paymentStatus: 'PAID',
+          dpPaidAt: dpTimestamp,
+          paidOffAt: finalTimestamp,
+        },
+      }),
+    );
+    expect(txFinalOut.invoice.dpPaidAt).toEqual(dpTimestamp);
+    expect(txFinalOut.invoice.paidOffAt).toEqual(finalTimestamp);
   });
 });

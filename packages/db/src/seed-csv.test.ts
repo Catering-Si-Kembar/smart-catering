@@ -263,8 +263,8 @@ describe('packages/db: CSV parser (parseCsv)', () => {
   });
 });
 
-describe('packages/db: CSV row mappers and extra column filtering', () => {
-  it('ignores extra columns not present in schema.prisma across all 6 tables', () => {
+describe('packages/db: CSV row mappers and schema column preservation', () => {
+  it('preserves isSynthetic across all 6 newly flagged tables and parses Invoice dpPaidAt/paidOffAt', () => {
     const ingredient = mapIngredientRow({
       id: 'ing-1',
       name: 'Beras Putih',
@@ -274,7 +274,7 @@ describe('packages/db: CSV row mappers and extra column filtering', () => {
       createdAt: '2026-12-09T09:00:00.000Z',
       isSynthetic: 'true',
     });
-    expect(ingredient).not.toHaveProperty('isSynthetic');
+    expect(ingredient.isSynthetic).toBe(true);
     expect(ingredient.shoppingUnit).toBeNull();
     expect(ingredient.conversionFactor).toBeNull();
 
@@ -287,7 +287,7 @@ describe('packages/db: CSV row mappers and extra column filtering', () => {
       createdAt: '2026-12-09T09:00:00.000Z',
       isSynthetic: 'true',
     });
-    expect(menu).not.toHaveProperty('isSynthetic');
+    expect(menu.isSynthetic).toBe(true);
     expect(menu.isActive).toBe(false);
 
     const recipeItem = mapRecipeItemRow({
@@ -298,7 +298,7 @@ describe('packages/db: CSV row mappers and extra column filtering', () => {
       createdAt: '2026-12-09T09:00:00.000Z',
       isSynthetic: 'true',
     });
-    expect(recipeItem).not.toHaveProperty('isSynthetic');
+    expect(recipeItem.isSynthetic).toBe(true);
     expect(recipeItem.quantityPerPortion).toBe(12.5);
 
     const orderItem = mapOrderItemRow({
@@ -311,7 +311,7 @@ describe('packages/db: CSV row mappers and extra column filtering', () => {
       subtotal: '500000',
       isSynthetic: 'true',
     });
-    expect(orderItem).not.toHaveProperty('isSynthetic');
+    expect(orderItem.isSynthetic).toBe(true);
 
     const invoice = mapInvoiceRow({
       id: 'inv-1',
@@ -326,10 +326,27 @@ describe('packages/db: CSV row mappers and extra column filtering', () => {
       createdAt: '2026-01-08T09:00:00.000Z',
       isSynthetic: 'true',
     });
-    expect(invoice).not.toHaveProperty('isSynthetic');
-    expect(invoice).not.toHaveProperty('dpPaidAt');
-    expect(invoice).not.toHaveProperty('paidOffAt');
+    expect(invoice.isSynthetic).toBe(true);
+    expect(invoice.dpPaidAt).toEqual(new Date('2026-01-10T10:00:00.000Z'));
+    expect(invoice.paidOffAt).toEqual(new Date('2026-01-20T10:00:00.000Z'));
     expect(invoice.issuedAt).toEqual(invoice.createdAt);
+
+    const unpaidInvoice = mapInvoiceRow({
+      id: 'inv-2',
+      orderId: 'ord-2',
+      invoiceNumber: 'INV-202601-0002',
+      totalAmount: '500000',
+      minDpAmount: '300000',
+      paidAmount: '0',
+      paymentStatus: 'UNPAID',
+      dpPaidAt: '',
+      paidOffAt: '',
+      createdAt: '2026-01-08T09:00:00.000Z',
+      isSynthetic: 'false',
+    });
+    expect(unpaidInvoice.isSynthetic).toBe(false);
+    expect(unpaidInvoice.dpPaidAt).toBeNull();
+    expect(unpaidInvoice.paidOffAt).toBeNull();
 
     const payment = mapPaymentRow({
       id: 'pay-1',
@@ -340,7 +357,7 @@ describe('packages/db: CSV row mappers and extra column filtering', () => {
       paidAt: '2026-01-10T10:00:00.000Z',
       isSynthetic: 'true',
     });
-    expect(payment).not.toHaveProperty('isSynthetic');
+    expect(payment.isSynthetic).toBe(true);
   });
 
   it('preserves isSynthetic on Customer, Order, and Feedback and handles nullable fields', () => {
@@ -405,6 +422,7 @@ describe('packages/db: CSV row mappers and extra column filtering', () => {
         category: 'Cat',
         price: '12.5',
         isActive: 'true',
+        isSynthetic: 'true',
         createdAt: '2026-12-09T09:00:00.000Z',
       }),
     ).toThrowError(/invalid integer in column "price"/);
@@ -416,6 +434,7 @@ describe('packages/db: CSV row mappers and extra column filtering', () => {
         category: 'Cat',
         price: '999999999999999999999',
         isActive: 'true',
+        isSynthetic: 'true',
         createdAt: '2026-12-09T09:00:00.000Z',
       }),
     ).toThrowError(/integer out of safe range/);
@@ -426,6 +445,7 @@ describe('packages/db: CSV row mappers and extra column filtering', () => {
         menuId: 'm1',
         ingredientId: 'i1',
         quantityPerPortion: 'abc',
+        isSynthetic: 'true',
         createdAt: '2026-12-09T09:00:00.000Z',
       }),
     ).toThrowError(/invalid decimal number/);
@@ -436,6 +456,7 @@ describe('packages/db: CSV row mappers and extra column filtering', () => {
         menuId: 'm1',
         ingredientId: 'i1',
         quantityPerPortion: '9'.repeat(310),
+        isSynthetic: 'true',
         createdAt: '2026-12-09T09:00:00.000Z',
       }),
     ).toThrowError(/non-finite number/);
@@ -447,6 +468,7 @@ describe('packages/db: CSV row mappers and extra column filtering', () => {
         category: 'Cat',
         price: '10000',
         isActive: 'yes',
+        isSynthetic: 'true',
         createdAt: '2026-12-09T09:00:00.000Z',
       }),
     ).toThrowError(/invalid boolean/);
@@ -461,6 +483,22 @@ describe('packages/db: CSV row mappers and extra column filtering', () => {
         createdAt: 'not-a-date',
       }),
     ).toThrowError(/invalid date/);
+
+    expect(() =>
+      mapInvoiceRow({
+        id: 'inv-bad',
+        orderId: 'ord-1',
+        invoiceNumber: 'INV-BAD',
+        totalAmount: '100000',
+        minDpAmount: '60000',
+        paidAmount: '60000',
+        paymentStatus: 'PARTIALLY_PAID',
+        dpPaidAt: 'invalid-date',
+        paidOffAt: '',
+        createdAt: '2026-01-08T09:00:00.000Z',
+        isSynthetic: 'true',
+      }),
+    ).toThrowError(/invalid date in column "dpPaidAt"/);
 
     expect(() =>
       mapOrderRow({
@@ -489,7 +527,7 @@ describe('packages/db: DS CSV seed dataset loader (seedCsvDataset)', () => {
     }
   });
 
-  it('loads all 9 CSVs in master -> transactional order, strips extra columns, resolves existing ingredient IDs, and is idempotent', async () => {
+  it('loads all 9 CSVs in master -> transactional order, persists isSynthetic and Invoice timestamps, resolves existing ingredient IDs, and is idempotent', async () => {
     // Simulate existing standard ingredients already seeded by prisma/seed.ts with different IDs
     const mock = createInMemorySeedDb([
       { id: 'existing-beras-id', name: 'Beras Putih' },
@@ -535,27 +573,44 @@ describe('packages/db: DS CSV seed dataset loader (seedCsvDataset)', () => {
     expect(recipeIngredientIds.has('cm6d8be2798f52f4bb37e86a3')).toBe(false);
     expect(recipeIngredientIds.has('cmb150274188b462b5631b241')).toBe(false);
 
-    // Extra columns never leak into Prisma payloads
-    const tablesWithoutSyntheticFlag: SeedTableKey[] = [
+    // All 9 DS tables persist isSynthetic = true on both create and update
+    const allSeedTables: SeedTableKey[] = [
+      'customer',
       'ingredient',
       'menu',
       'recipeItem',
+      'order',
       'orderItem',
       'invoice',
       'payment',
+      'feedback',
     ];
-    for (const table of tablesWithoutSyntheticFlag) {
+    for (const table of allSeedTables) {
       for (const payload of mock.seenPayloads[table]) {
-        expect(payload.create).not.toHaveProperty('isSynthetic');
-        expect(payload.update).not.toHaveProperty('isSynthetic');
+        expect(payload.create).toHaveProperty('isSynthetic', true);
+        expect(payload.update).toHaveProperty('isSynthetic', true);
       }
     }
+
+    // Invoices persist dpPaidAt and paidOffAt (Date or null matching CSV)
     for (const payload of mock.seenPayloads.invoice) {
-      expect(payload.create).not.toHaveProperty('dpPaidAt');
-      expect(payload.create).not.toHaveProperty('paidOffAt');
-      expect(payload.update).not.toHaveProperty('dpPaidAt');
-      expect(payload.update).not.toHaveProperty('paidOffAt');
+      expect(payload.create).toHaveProperty('dpPaidAt');
+      expect(payload.create).toHaveProperty('paidOffAt');
+      expect(payload.update).toHaveProperty('dpPaidAt');
+      expect(payload.update).toHaveProperty('paidOffAt');
     }
+    const storedInvoices = [...mock.stores.invoicesByOrderId.values()];
+    const paidWithDp = storedInvoices.find((inv) => inv.invoiceNumber === 'INV-202601-BFDD');
+    expect(paidWithDp?.dpPaidAt).toEqual(new Date('2026-01-10T14:39:32.000Z'));
+    expect(paidWithDp?.paidOffAt).toEqual(new Date('2026-01-25T11:29:27.000Z'));
+
+    const unpaid = storedInvoices.find((inv) => inv.invoiceNumber === 'INV-202601-A05E');
+    expect(unpaid?.dpPaidAt).toBeNull();
+    expect(unpaid?.paidOffAt).toBeNull();
+
+    const paidDirect = storedInvoices.find((inv) => inv.invoiceNumber === 'INV-202602-5867');
+    expect(paidDirect?.dpPaidAt).toBeNull();
+    expect(paidDirect?.paidOffAt).toEqual(new Date('2026-02-08T14:28:14.000Z'));
 
     // Running seedCsvDataset a second time is fully idempotent
     const secondRun = await seedCsvDataset(mock.db);
@@ -632,6 +687,9 @@ describe('packages/db: DS CSV seed dataset loader (seedCsvDataset)', () => {
       });
       expect(mock.stores.ordersByNumber.get('ORD-EXT-1')?.customerId).toBeNull();
       expect(mock.stores.feedbacks.get('fb-x')?.orderId).toBeNull();
+      expect(mock.stores.invoicesByOrderId.get('ord-ext')?.dpPaidAt).toBeNull();
+      expect(mock.stores.invoicesByOrderId.get('ord-ext')?.paidOffAt).toBeNull();
+      expect(mock.stores.invoicesByOrderId.get('ord-ext')?.isSynthetic).toBe(true);
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
     }

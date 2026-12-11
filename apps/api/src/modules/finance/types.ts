@@ -66,6 +66,8 @@ export interface InvoiceRecord {
   readonly paymentStatus: PaymentStatus;
   readonly issuedAt: Date;
   readonly dueDate: Date | null;
+  readonly dpPaidAt: Date | null;
+  readonly paidOffAt: Date | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
   readonly order: InvoiceOrderRecord;
@@ -113,6 +115,8 @@ export interface InvoiceSummaryDto {
   readonly paymentStatus: PaymentStatus;
   readonly issuedAt: string;
   readonly dueDate: string | null;
+  readonly dpPaidAt: string | null;
+  readonly paidOffAt: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -157,6 +161,8 @@ export interface RecordPaymentResultDto {
   readonly totalPaid: number;
   readonly remainingBalance: number;
   readonly invoiceStatus: PaymentStatus;
+  readonly dpPaidAt: string | null;
+  readonly paidOffAt: string | null;
   readonly dpOverrideApplied?: boolean | undefined;
   readonly warning?: string | undefined;
 }
@@ -196,6 +202,8 @@ export interface RecordPaymentTransactionInput {
   readonly receiptUrl: string | null;
   readonly nextPaidAmount: number;
   readonly nextPaymentStatus: PaymentStatus;
+  readonly nextDpPaidAt: Date | null;
+  readonly nextPaidOffAt: Date | null;
   readonly shouldConfirmOrder: boolean;
 }
 
