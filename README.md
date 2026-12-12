@@ -415,25 +415,41 @@ Reverse proxy, TLS, DNS, backup, rahasia, dan akses server dikelola operator. Sc
 | [Rencana implementasi](docs/superpowers/plans/2026-11-04-fase-0-setup-monorepo.md) | Rencana Fase 0 yang diterima                                                                        |
 | [Changelog](CHANGELOG.md)                                                          | Riwayat perubahan                                                                                   |
 
-### Ringkasan kualitas dataset & EDA (`DS-01` / `DS-02`)
+### Evaluasi Data Science & Validasi Data Akhir M4 (`DS-01`–`DS-06`)
 
-Pipeline wrangling ([`notebooks/01_data_wrangling.ipynb`](notebooks/01_data_wrangling.ipynb)) memproses ekspor basis data lokal `data/raw/` (9 tabel CSV bergaya Prisma/`FS-02`, diabaikan Git) menjadi 8 tabel bersih di `data/processed/`, lalu dianalisis pada [`notebooks/02_eda_business_questions.ipynb`](notebooks/02_eda_business_questions.ipynb) (visualisasi di `reports/figures/`).
+Pipeline wrangling ([`notebooks/01_data_wrangling.ipynb`](notebooks/01_data_wrangling.ipynb)), EDA ([`notebooks/02_eda_business_questions.ipynb`](notebooks/02_eda_business_questions.ipynb)), dan *demand forecasting* ([`notebooks/03_demand_forecasting.ipynb`](notebooks/03_demand_forecasting.ipynb)) memproses ekspor basis data lokal `data/raw/` (diabaikan Git) menjadi 8 tabel bersih di `data/processed/`, artefak inferensi di `apps/ai-service/app/ml/forecasting/artifacts/`, serta skrip verifikasi silang independen [`scripts/verify_m4_audit.py`](scripts/verify_m4_audit.py).
 
-> **Status data & batas klaim (Demo Produk):** Seluruh baris saat ini berpenanda **`is_synthetic = True`** — data dummy simulasi untuk demonstrasi produk, bukan transaksi riil Catering Si Kembar. Data primer riil dari ekspor Google Spreadsheet masih `[Menunggu Konfirmasi PIC]` dan belum tersedia di `data/raw/`. Temuan tidak boleh diklaim sebagai performa operasional nyata.
+> **Status Data & Batas Klaim:** Seluruh baris pada `data/processed/`, `data/synthetic/`, dan `packages/db/prisma/seed.ts` saat ini berpenanda **`is_synthetic = true`** (data simulasi untuk pengembangan & demonstrasi sistem, bukan transaksi atau ulasan pelanggan riil Catering Si Kembar). Seluruh model ML dan proyeksi permintaan berfungsi sebagai **alat bantu kuantitatif pendukung keputusan berdasarkan data terbatas**, bukan klaim dampak bisnis komersial dan bukan jaminan akurasi operasional penuh.
 
-- **Audit Kualitas & Privasi (`DS-01`):** `0` temuan PII (nama, telepon, email, alamat jalan) maupun gaji/rekening di seluruh 8 dataset bersih; `0` duplikat; `0` _orphan payments_; `0` _invalid records_; 100% patuh enum `OrderStatus` (`DELIVERED`/`CANCELLED`), `PaymentStatus` (`UNPAID`/`PARTIALLY_PAID`/`PAID`), & `PaymentType` (`DOWN_PAYMENT`/`FINAL_PAYMENT`).
-- **Ringkasan Dataset Bersih (`DS-01`, data dummy untuk demo):**
-  - `customers_clean`: 10 pelanggan teranonimisasi (`CUST_001`–`CUST_010`), hanya level kota/kabupaten, `is_synthetic = True`
-  - `menus_clean`: 14 menu baku (10K/13K/16K), `is_synthetic = True`
-  - `ingredients_clean`: 18 bahan baku dengan satuan baku & faktor konversi, `is_synthetic = True`
-  - `recipe_items_clean`: 102 baris resep per porsi, `is_synthetic = True`
-  - `orders_clean`: 20 pesanan (format tanggal `YYYY-MM-DD`, 0 nilai kosong pada kolom kritis), `is_synthetic = True`
-  - `order_items_clean`: 30 item pesanan, `is_synthetic = True`
-  - `payments_clean`: 38 transaksi pembayaran, `is_synthetic = True`
-  - `feedbacks_clean`: 18 ulasan (tanpa `customerName`), `is_synthetic = True`
-  - Total tagihan: **Rp 51.315.000**; total kas masuk: **Rp 50.178.000**; rentang `order_date`: `2026-01-08` s.d. `2026-08-31`
-  - 1 pesanan `CANCELLED` dengan pembayaran (flag `cancelled_with_payment`, retained untuk transparansi audit)
-- **Ringkasan 5 Pertanyaan Bisnis (`DS-02`):** dilanjutkan pada [`notebooks/02_eda_business_questions.ipynb`](notebooks/02_eda_business_questions.ipynb) setelah data primer riil tersedia atau data simulasi diperluas.
+#### 1. Ringkasan Kualitas Dataset & Distribusi Kelas
+
+- **Data Transaksi (`DS-01`, `is_synthetic = true`):** `20` pesanan (`18` valid `DELIVERED`, `2` `CANCELLED`; total `3.580` box pada pesanan valid; omzet `Rp 49.690.000`; kas masuk valid `Rp 49.690.000`; `18` ulasan dengan rata-rata rating `4,39/5,00`), `30` item pesanan, `38` pembayaran, `10` pelanggan teranonimisasi (`CUST_001`–`CUST_010`), `14` menu, `18` bahan baku, dan `102` baris resep.
+- **Dataset Klasifikasi Teks AI (`data/synthetic/`, `is_synthetic = true`):**
+  - `relevance_dataset.csv` (`AI-02`): `481` baris (`305` `relevant`, `176` `out_of_domain`; split 80:20 `384` train / `97` test, `0` overlap) → LogisticRegression tuned `F1 = 1,00`, `Accuracy = 1,00`.
+  - `sentiment_dataset.csv` (`AI-03`): `420` baris (`260` `positive`, `160` `negative`; split 80:20 `336` train / `84` test, `0` overlap) → LogisticRegression tuned `F1 = 0,9677`, `Accuracy = 0,9762`.
+
+#### 2. Evaluasi Komparatif Model Forecasting (`DS-04` / `DS-05`)
+
+Evaluasi *walk-forward* kronologis (`28` minggu latih / `7` minggu uji dari `35` minggu `W-MON`, `12` minggu aktif, horizon 1–4 minggu, sparsity per menu `94,5%` minggu bernilai nol):
+
+| Model & Skenario Uji | Strategi | MAE | RMSE | WAPE |
+| --- | --- | --- | --- | --- |
+| Nol (referensi pembanding) | – | 3,99 | 22,44 | **1,000** |
+| **MA-4 (model terpilih)** | `direct_weekly` | 6,83 | 24,93 | **1,711** |
+| MA-4 top-down | `top_down_hierarchical` | 6,83 | 24,43 | 1,711 |
+| Random Forest tanpa lag/rolling (ablasi) | `direct_weekly` | 9,96 | 27,78 | 2,494 |
+| Random Forest dengan lag/rolling | `direct_weekly` | 10,65 | 28,03 | 2,667 |
+| Random Forest tuned (`TimeSeriesSplit`) | `direct_weekly` | 11,72 | 25,64 | 2,935 |
+| Random Forest top-down | `top_down_hierarchical` | 13,46 | 37,26 | 3,371 |
+
+- **Analisis:** Pada riwayat 35 minggu simulasi yang sangat *intermittent*, Moving Average (MA-4) lebih stabil daripada Random Forest, dan penambahan fitur lag/rolling maupun *hyperparameter tuning* belum meningkatkan akurasi dibanding MA-4; seluruh model juga masih kalah dari referensi nol (`WAPE 1,000`), sehingga artefak disiapkan sebagai fondasi integrasi `DS-05` dan wajib dilatih ulang setelah data historis riil PIC mencukupi.
+
+#### 3. Ringkasan Audit Integritas & Privasi M4 (`DS-06`)
+
+- **Audit Privasi & Kebersihan Repo:** `0` kebocoran PII (nama asli, telepon, email, alamat jalan), `0` data gaji/payroll, `0` berkas `data/raw/*.csv` terlacak di Git, `0` direktori `.ipynb_checkpoints`, dan `100%` data demo/seed bertanda `is_synthetic = true`.
+- **Audit Kalkulator Bahan (`FS-04`) & `DS-05` × `FS-04`:** Skala linear `10`, `50`, dan `100` porsi terverifikasi eksak (`0%` selisih); integrasi `POST /api/v1/ml/forecast/demand` (`horizonWeeks = 2`, total `68` porsi) ke resep standar menghasilkan proyeksi `7` bahan baku tanpa `NaN`/negatif.
+- **Audit `AI-03` & `AI-06`:** `POST /api/v1/insight/generate` lulus *numeric guardrail* (`unexpected_tokens = 0`, `0` halusinasi angka).
+- **Temuan Lintas Track (`FS-08`):** Modul analitik `GET /api/v1/analytics/overview` (`FS-08`) belum diimplementasikan di `apps/api/src/modules/`, sehingga perbandingan langsung ke respons JSON `FS-08` ditandai sebagai item terbuka pra-demo PIC.
 
 ### Keputusan desain responsif ramah staf senior (`FS-01`)
 
