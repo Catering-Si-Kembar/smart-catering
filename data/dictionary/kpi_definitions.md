@@ -1,6 +1,6 @@
 # Spesifikasi & Kontrak Formula KPI Dasbor — Catering Si Kembar (A26-CS105)
 
-**Status:** `[DRAFT - MENUNGGU PERSETUJUAN TIM]` _(Ubah ke `LOCKED` setelah disepakati bersama `DS-02`, `FS-08`, `AI-06`, dan PIC sebelum implementasi M3)_  
+**Status:** `[LOCKED]` _(Disetujui setelah verifikasi `DS-02` untuk implementasi `FS-08`, `AI-06`, dan audit `DS-06`)_  
 **Target Kontrak:** `DS-02` (EDA & Kunci KPI M2), `FS-08` (Dasbor Analitik M3), `AI-06` (AI Business Insight M3), `DS-06` (Verifikasi & Audit Akhir M4)  
 **Referensi Skema:** `DS-01` (`data/processed/*`, selaras 100% dengan `packages/db/prisma/schema.prisma`), `PRD §4.3`, `FS-02` (PostgreSQL 17 + Prisma 7), dan `data/knowledge/payment_policy.md`  
 **Terakhir Diperbarui:** Desember 2026
