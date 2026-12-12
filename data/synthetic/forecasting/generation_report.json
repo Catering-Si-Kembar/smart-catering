@@ -1,0 +1,62 @@
+{
+  "generation_metadata": {
+    "script_version": "1.0.0",
+    "generation_date": "2026-12-12T17:23:10.849261",
+    "random_seed": 42,
+    "disclaimer": "This is synthetic data for DS-04 forecasting training augmentation. It does NOT represent real transactions and should NOT be used as operational performance claims."
+  },
+  "generation_parameters": {
+    "block_size": 3,
+    "lambda_noise": 0.03,
+    "occurrence_rate": 0.03,
+    "augmentation_ratio": 1.0,
+    "max_demand_factor": 1.5,
+    "weekly_frequency": "W-MON",
+    "train_ratio": 0.8
+  },
+  "data_summary": {
+    "source_date_range": {
+      "start": "2026-01-19T00:00:00",
+      "end": "2026-09-07T00:00:00"
+    },
+    "total_weeks": 34,
+    "train_weeks": 27,
+    "test_weeks": 7,
+    "num_menus": 14,
+    "original_observations": 378,
+    "synthetic_observations": 238
+  },
+  "anomaly_treatment": {
+    "known_anomalies": [
+      "ORD-087",
+      "ORD-207",
+      "ORD-342",
+      "ORD-743",
+      "ORD-801"
+    ],
+    "anomalies_found": [],
+    "anomalies_excluded": 0,
+    "note": "According to DS-02 audit, current dataset has 0 typo-10x anomalies"
+  },
+  "demand_statistics": {
+    "original": {
+      "zero_demand_ratio": 1.0,
+      "total_portions": 0,
+      "mean_demand": 0.0,
+      "median_demand": 0.0,
+      "max_demand": 0
+    },
+    "synthetic": {
+      "zero_demand_ratio": 1.0,
+      "total_portions": 0,
+      "mean_demand": 0.0,
+      "median_demand": 0.0,
+      "max_demand": 0
+    }
+  },
+  "generation_process": {
+    "occurrence_changes": 0,
+    "clipped_values": 0,
+    "occurrence_adjusted_zero_ratio": 1.0
+  }
+}
