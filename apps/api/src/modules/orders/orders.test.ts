@@ -654,14 +654,15 @@ describe('orders config & calculation helpers', () => {
       minDpPercentage: DEFAULT_MIN_DP_PERCENTAGE,
       allowAdminConfirmWithoutDp: false,
     });
+    expect(DEFAULT_MIN_DP_PERCENTAGE).toBe(0.5);
 
     expect(
       resolveOrdersConfig({
-        FINANCE_MIN_DP_PERCENTAGE: '0.5',
+        FINANCE_MIN_DP_PERCENTAGE: '0.6',
         ORDERS_ALLOW_ADMIN_CONFIRM_WITHOUT_DP: 'true',
       }),
     ).toEqual({
-      minDpPercentage: 0.5,
+      minDpPercentage: 0.6,
       allowAdminConfirmWithoutDp: true,
     });
 
@@ -698,11 +699,14 @@ describe('orders config & calculation helpers', () => {
   });
 
   it('calculates min DP using integer basis points with ceiling rounding', () => {
+    expect(calculateMinDpAmount(2_500_000)).toBe(1_250_000);
+    expect(calculateMinDpAmount(2_500_000, 0.5)).toBe(1_250_000);
+    expect(calculateMinDpAmount(33_333, 0.5)).toBe(16_667);
     expect(calculateMinDpAmount(2_500_000, 0.6)).toBe(1_500_000);
     expect(calculateMinDpAmount(33_333, 0.6)).toBe(20_000);
     expect(calculateMinDpAmount(100_000, 0.5555)).toBe(55_550);
-    expect(calculateMinDpAmount(0, 0.6)).toBe(0);
-    expect(calculateMinDpAmount(-100, 0.6)).toBe(0);
+    expect(calculateMinDpAmount(0, 0.5)).toBe(0);
+    expect(calculateMinDpAmount(-100, 0.5)).toBe(0);
   });
 
   it('derives WIB (Asia/Jakarta) eventTime and YYYYMM correctly', () => {
@@ -999,8 +1003,8 @@ describe('orders creation, pricing protection, and validation', () => {
 
     expect(order.invoice).toMatchObject({
       totalAmount: 2_500_000,
-      minDpPercentage: 0.6,
-      minDpAmount: 1_500_000,
+      minDpPercentage: 0.5,
+      minDpAmount: 1_250_000,
       paidAmount: 0,
       remainingBalance: 2_500_000,
       paymentStatus: 'UNPAID',
@@ -1063,7 +1067,7 @@ describe('orders creation, pricing protection, and validation', () => {
     expect(payload.data.totalAmount).toBe(2_700_000);
     expect(payload.data.totalPortions).toBe(160);
     expect(payload.data.eventTime).toBe('09:30');
-    expect(payload.data.invoice?.minDpAmount).toBe(1_620_000);
+    expect(payload.data.invoice?.minDpAmount).toBe(1_350_000);
     expect(payload.data.recipeWarnings).toEqual([
       {
         menuId: 'menu-kerupuk-udang',
@@ -1462,7 +1466,7 @@ describe('orders list, production schedule, and RBAC projection', () => {
     expect(adminDetail.data.totalAmount).toBe(1_000_000);
     expect(adminDetail.data.items[0]?.unitPrice).toBe(25_000);
     expect(adminDetail.data.items[0]?.subtotal).toBe(1_000_000);
-    expect(adminDetail.data.invoice?.minDpAmount).toBe(600_000);
+    expect(adminDetail.data.invoice?.minDpAmount).toBe(500_000);
     expect(adminDetail.data.invoice?.remainingBalance).toBe(1_000_000);
   });
 });
@@ -1491,7 +1495,7 @@ describe('orders DRAFT editing and state machine transitions', () => {
     const created = (await createRes.json()) as ApiSuccess<OrderAdminDetailDto>;
     const orderId = created.data.id;
     expect(created.data.totalAmount).toBe(1_250_000);
-    expect(created.data.invoice?.minDpAmount).toBe(750_000);
+    expect(created.data.invoice?.minDpAmount).toBe(625_000);
 
     // Empty PATCH body -> 422
     const emptyPatch = await fetch(`${origin}/api/v1/orders/${orderId}`, {
@@ -1528,7 +1532,7 @@ describe('orders DRAFT editing and state machine transitions', () => {
     expect(patched.data.eventTime).toBe('09:00');
     expect(patched.data.totalAmount).toBe(3_500_000);
     expect(patched.data.invoice?.totalAmount).toBe(3_500_000);
-    expect(patched.data.invoice?.minDpAmount).toBe(2_100_000);
+    expect(patched.data.invoice?.minDpAmount).toBe(1_750_000);
     expect(patched.data.invoice?.dueDate).toBe('2026-12-22T02:00:00.000Z');
 
     // Valid DRAFT edit updating only eventDate -> syncs invoice.dueDate without touching totals
@@ -1693,8 +1697,8 @@ describe('orders DRAFT editing and state machine transitions', () => {
       409,
     );
 
-    // Record DP >= 60% (1_500_000) -> DRAFT -> CONFIRMED succeeds!
-    ordersRepo.setPaymentState(order1.id, 1_500_000, 'PARTIALLY_PAID');
+    // Record DP >= 50% (1_250_000) -> DRAFT -> CONFIRMED succeeds!
+    ordersRepo.setPaymentState(order1.id, 1_250_000, 'PARTIALLY_PAID');
     const confirmRes = await patchStatus(order1.id, staffToken, { status: 'CONFIRMED' });
     expect(confirmRes.status).toBe(200);
 
@@ -1854,8 +1858,8 @@ describe('PrismaOrdersRepository', () => {
       ],
       invoice: {
         totalAmount: 250_000,
-        minDpPercentage: 0.6,
-        minDpAmount: 150_000,
+        minDpPercentage: 0.5,
+        minDpAmount: 125_000,
         issuedAt: FIXED_NOW,
         dueDate: new Date('2026-12-20T05:00:00.000Z'),
       },
@@ -1954,8 +1958,8 @@ describe('PrismaOrdersRepository', () => {
       ],
       invoiceSync: {
         totalAmount: 300_000,
-        minDpPercentage: 0.6,
-        minDpAmount: 180_000,
+        minDpPercentage: 0.5,
+        minDpAmount: 150_000,
         dueDate: newEventDate,
       },
     });
@@ -1967,8 +1971,8 @@ describe('PrismaOrdersRepository', () => {
       where: { orderId: 'ord_prisma_01', paidAmount: 0 },
       data: {
         totalAmount: 300_000,
-        minDpPercentage: 0.6,
-        minDpAmount: 180_000,
+        minDpPercentage: 0.5,
+        minDpAmount: 150_000,
         dueDate: newEventDate,
       },
     });

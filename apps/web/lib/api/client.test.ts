@@ -245,11 +245,11 @@ describe('client api utilities', () => {
           type: 'about:blank',
           title: 'Unprocessable Content',
           status: 422,
-          detail: 'DP amount below minimum 60%',
+          detail: 'DP amount below minimum 50%',
           instance: '/api/v1/finance/payments',
           requestId: 'req-10',
         }),
-      ).toContain('batas minimal 60%');
+      ).toContain('batas minimal 50%');
 
       expect(
         formatProblemMessageId({

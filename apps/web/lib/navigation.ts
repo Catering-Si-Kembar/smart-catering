@@ -49,7 +49,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     href: '/tagihan',
     label: 'Tagihan',
     shortLabel: 'Tagihan',
-    description: 'Invoice digital, pencatatan DP 60%, dan pelunasan pesanan.',
+    description: 'Invoice digital, pencatatan DP 50%, dan pelunasan pesanan.',
     icon: 'receipt',
     roles: ['ADMIN'],
     section: 'utama',

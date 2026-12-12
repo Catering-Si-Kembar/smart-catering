@@ -273,8 +273,8 @@ function makeInvoice(overrides: Partial<InvoiceRecord> = {}): InvoiceRecord {
     invoiceNumber: 'INV-202612-0001',
     orderId: order.id,
     totalAmount: order.totalAmount,
-    minDpPercentage: 0.6,
-    minDpAmount: calculateMinDpAmount(order.totalAmount, 0.6),
+    minDpPercentage: 0.5,
+    minDpAmount: calculateMinDpAmount(order.totalAmount, 0.5),
     paidAmount: 0,
     paymentStatus: 'UNPAID',
     issuedAt,
@@ -371,16 +371,16 @@ async function startFinanceTestApp(options: {
 describe('finance config & helpers', () => {
   it('resolves defaults and env overrides safely', () => {
     const defaults = resolveFinanceConfig({});
-    expect(defaults.defaultMinDpPercentage).toBe(0.6);
+    expect(defaults.defaultMinDpPercentage).toBe(0.5);
     expect(defaults.allowAdminDpOverride).toBe(false);
     expect(defaults.businessName).toBe('Catering Si Kembar');
 
     const custom = resolveFinanceConfig({
-      FINANCE_MIN_DP_PERCENTAGE: '0.5',
+      FINANCE_MIN_DP_PERCENTAGE: '0.6',
       FINANCE_ALLOW_ADMIN_DP_OVERRIDE: 'true',
       FINANCE_BUSINESS_NAME: 'Catering Si Kembar Jogja',
     });
-    expect(custom.defaultMinDpPercentage).toBe(0.5);
+    expect(custom.defaultMinDpPercentage).toBe(0.6);
     expect(custom.allowAdminDpOverride).toBe(true);
     expect(custom.businessName).toBe('Catering Si Kembar Jogja');
 
@@ -388,14 +388,16 @@ describe('finance config & helpers', () => {
       FINANCE_MIN_DP_PERCENTAGE: '1.5',
       FINANCE_ALLOW_ADMIN_DP_OVERRIDE: 'not-a-bool',
     });
-    expect(invalid.defaultMinDpPercentage).toBe(0.6);
+    expect(invalid.defaultMinDpPercentage).toBe(0.5);
     expect(invalid.allowAdminDpOverride).toBe(false);
   });
 
   it('computes exact integer minDpAmount without floating-point drift', () => {
+    expect(calculateMinDpAmount(2_500_000, 0.5)).toBe(1_250_000);
+    expect(calculateMinDpAmount(333_333, 0.5)).toBe(166_667);
+    expect(calculateMinDpAmount(100_000, 0.5)).toBe(50_000);
     expect(calculateMinDpAmount(2_500_000, 0.6)).toBe(1_500_000);
     expect(calculateMinDpAmount(333_333, 0.6)).toBe(200_000);
-    expect(calculateMinDpAmount(100_000, 0.6)).toBe(60_000);
   });
 
   it('formats Rupiah and sanitizes PDF filenames', () => {
@@ -474,8 +476,8 @@ describe('Finance RBAC & HTTP methods', () => {
   });
 });
 
-describe('End-to-end Finance flow: Invoice -> DP 60% -> Pelunasan -> PDF', () => {
-  it('completes DRAFT -> UNPAID -> DP 60% (PARTIALLY_PAID & CONFIRMED) -> Final Payment (PAID) -> PDF', async () => {
+describe('End-to-end Finance flow: Invoice -> DP 50% -> Pelunasan -> PDF', () => {
+  it('completes DRAFT -> UNPAID -> DP 50% (PARTIALLY_PAID & CONFIRMED) -> Final Payment (PAID) -> PDF', async () => {
     const draftOrder = makeOrder();
     const { origin, adminToken } = await startFinanceTestApp({ orders: [draftOrder] });
     const authHeaders = {
@@ -500,7 +502,8 @@ describe('End-to-end Finance flow: Invoice -> DP 60% -> Pelunasan -> PDF', () =>
     expect(createdBody.data.paymentStatus).toBe('UNPAID');
     expect(createdBody.data.orderStatus).toBe('DRAFT');
     expect(createdBody.data.totalAmount).toBe(2_500_000);
-    expect(createdBody.data.minDpAmount).toBe(1_500_000);
+    expect(createdBody.data.minDpPercentage).toBe(0.5);
+    expect(createdBody.data.minDpAmount).toBe(1_250_000);
     expect(createdBody.data.remainingBalance).toBe(2_500_000);
     expect(createdBody.data.dpPaidAt).toBeNull();
     expect(createdBody.data.paidOffAt).toBeNull();
@@ -515,16 +518,16 @@ describe('End-to-end Finance flow: Invoice -> DP 60% -> Pelunasan -> PDF', () =>
     const idempotentBody = (await idempotentRes.json()) as ApiSuccess<InvoiceDetailDto>;
     expect(idempotentBody.data.id).toBe(createdBody.data.id);
 
-    // 3. Record 60% DP (1,500,000) -> Invoice PARTIALLY_PAID & Order CONFIRMED
+    // 3. Record 50% DP (1,250,000) -> Invoice PARTIALLY_PAID & Order CONFIRMED
     const dpRes = await fetch(`${origin}/api/v1/finance/payments`, {
       method: 'POST',
       headers: authHeaders,
       body: JSON.stringify({
         invoiceId: createdBody.data.id,
         paymentType: 'DOWN_PAYMENT',
-        amount: 1_500_000,
+        amount: 1_250_000,
         method: 'TRANSFER_BCA',
-        notes: 'Transfer DP 60% via m-BCA',
+        notes: 'Transfer DP 50% via m-BCA',
       }),
     });
     expect(dpRes.status).toBe(201);
@@ -534,15 +537,15 @@ describe('End-to-end Finance flow: Invoice -> DP 60% -> Pelunasan -> PDF', () =>
       orderId: draftOrder.id,
       orderStatus: 'CONFIRMED',
       paymentType: 'DOWN_PAYMENT',
-      amountPaid: 1_500_000,
-      totalPaid: 1_500_000,
-      remainingBalance: 1_000_000,
+      amountPaid: 1_250_000,
+      totalPaid: 1_250_000,
+      remainingBalance: 1_250_000,
       invoiceStatus: 'PARTIALLY_PAID',
       dpPaidAt: '2026-12-03T10:00:00.000Z',
       paidOffAt: null,
     });
 
-    // 4. Record final payment (1,000,000) -> Invoice PAID
+    // 4. Record final payment (1,250,000) -> Invoice PAID
     const finalPaidAt = '2026-12-14T08:30:00.000Z';
     const finalRes = await fetch(`${origin}/api/v1/finance/payments`, {
       method: 'POST',
@@ -550,7 +553,7 @@ describe('End-to-end Finance flow: Invoice -> DP 60% -> Pelunasan -> PDF', () =>
       body: JSON.stringify({
         invoiceId: createdBody.data.id,
         paymentType: 'FINAL_PAYMENT',
-        amount: 1_000_000,
+        amount: 1_250_000,
         method: 'CASH',
         paidAt: finalPaidAt,
         notes: 'Pelunasan saat pengantaran',
@@ -563,7 +566,7 @@ describe('End-to-end Finance flow: Invoice -> DP 60% -> Pelunasan -> PDF', () =>
       orderId: draftOrder.id,
       orderStatus: 'CONFIRMED',
       paymentType: 'FINAL_PAYMENT',
-      amountPaid: 1_000_000,
+      amountPaid: 1_250_000,
       totalPaid: 2_500_000,
       remainingBalance: 0,
       invoiceStatus: 'PAID',
@@ -578,7 +581,7 @@ describe('End-to-end Finance flow: Invoice -> DP 60% -> Pelunasan -> PDF', () =>
     expect(detailRes.status).toBe(200);
     const detailBody = (await detailRes.json()) as ApiSuccess<InvoiceDetailDto>;
     expect(detailBody.data.paymentStatus).toBe('PAID');
-    expect(detailBody.data.totalDpPaid).toBe(1_500_000);
+    expect(detailBody.data.totalDpPaid).toBe(1_250_000);
     expect(detailBody.data.remainingBalance).toBe(0);
     expect(detailBody.data.dpPaidAt).toBe('2026-12-03T10:00:00.000Z');
     expect(detailBody.data.paidOffAt).toBe(finalPaidAt);
@@ -712,7 +715,7 @@ describe('End-to-end Finance flow: Invoice -> DP 60% -> Pelunasan -> PDF', () =>
 });
 
 describe('Finance validation & business rule edge cases', () => {
-  it('rejects DP < 60%, zero/negative amount, empty amount, overpayment (422), and double-pay on PAID (409)', async () => {
+  it('rejects DP < 50%, zero/negative amount, empty amount, overpayment (422), and double-pay on PAID (409)', async () => {
     const invoice = makeInvoice();
     const paidInvoice = makeInvoice({
       id: 'inv_paid',
@@ -730,7 +733,7 @@ describe('Finance validation & business rule edge cases', () => {
       'Content-Type': 'application/json',
     };
 
-    // DP < 60% (1,000,000 < 1,500,000) -> 422
+    // DP < 50% (1,000,000 < 1,250,000) -> 422
     const lowDpRes = await fetch(`${origin}/api/v1/finance/payments`, {
       method: 'POST',
       headers,
@@ -953,7 +956,7 @@ describe('PrismaFinanceRepository', () => {
 
     const prismaInvoiceRow = {
       ...invoice,
-      minDpPercentage: { toString: () => '0.60', valueOf: () => 0.6 },
+      minDpPercentage: { toString: () => '0.50', valueOf: () => 0.5 },
     };
 
     mockPrismaInvoice.findMany.mockResolvedValueOnce([prismaInvoiceRow]);
@@ -988,8 +991,8 @@ describe('PrismaFinanceRepository', () => {
       orderId: 'ord_01',
       invoiceNumber: 'INV-202612-0001',
       totalAmount: 2_500_000,
-      minDpPercentage: 0.6,
-      minDpAmount: 1_500_000,
+      minDpPercentage: 0.5,
+      minDpAmount: 1_250_000,
       dueDate: null,
     });
     expect(idempotent.created).toBe(false);
@@ -1001,7 +1004,7 @@ describe('PrismaFinanceRepository', () => {
       id: 'pay_tx_1',
       invoiceId: 'inv_01',
       paymentType: 'DOWN_PAYMENT',
-      amount: 1_500_000,
+      amount: 1_250_000,
       method: 'TRANSFER_BCA',
       paidAt: dpTimestamp,
       notes: null,
@@ -1014,7 +1017,7 @@ describe('PrismaFinanceRepository', () => {
         findUnique: vi.fn().mockResolvedValueOnce({ ...prismaInvoiceRow, order }),
         update: vi.fn().mockResolvedValueOnce({
           ...prismaInvoiceRow,
-          paidAmount: 1_500_000,
+          paidAmount: 1_250_000,
           paymentStatus: 'PARTIALLY_PAID',
           dpPaidAt: dpTimestamp,
           paidOffAt: null,
@@ -1036,12 +1039,12 @@ describe('PrismaFinanceRepository', () => {
     const txOut = await repo.recordPaymentTransaction({
       invoiceId: 'inv_01',
       paymentType: 'DOWN_PAYMENT',
-      amount: 1_500_000,
+      amount: 1_250_000,
       method: 'TRANSFER_BCA',
       paidAt: dpTimestamp,
       notes: null,
       receiptUrl: null,
-      nextPaidAmount: 1_500_000,
+      nextPaidAmount: 1_250_000,
       nextPaymentStatus: 'PARTIALLY_PAID',
       nextDpPaidAt: dpTimestamp,
       nextPaidOffAt: null,
@@ -1050,7 +1053,7 @@ describe('PrismaFinanceRepository', () => {
     expect(txClient.invoice.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: {
-          paidAmount: 1_500_000,
+          paidAmount: 1_250_000,
           paymentStatus: 'PARTIALLY_PAID',
           dpPaidAt: dpTimestamp,
           paidOffAt: null,
@@ -1069,14 +1072,14 @@ describe('PrismaFinanceRepository', () => {
       ...txPayment,
       id: 'pay_tx_2',
       paymentType: 'FINAL_PAYMENT',
-      amount: 1_000_000,
+      amount: 1_250_000,
       paidAt: finalTimestamp,
     };
     const txFinalClient = {
       invoice: {
         findUnique: vi.fn().mockResolvedValueOnce({
           ...prismaInvoiceRow,
-          paidAmount: 1_500_000,
+          paidAmount: 1_250_000,
           paymentStatus: 'PARTIALLY_PAID',
           dpPaidAt: dpTimestamp,
           paidOffAt: null,
@@ -1106,7 +1109,7 @@ describe('PrismaFinanceRepository', () => {
     const txFinalOut = await repo.recordPaymentTransaction({
       invoiceId: 'inv_01',
       paymentType: 'FINAL_PAYMENT',
-      amount: 1_000_000,
+      amount: 1_250_000,
       method: 'CASH',
       paidAt: finalTimestamp,
       notes: null,

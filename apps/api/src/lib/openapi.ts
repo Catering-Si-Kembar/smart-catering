@@ -38,7 +38,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
       {
         name: 'Finance',
         description:
-          'ADMIN-only financial management: digital invoices, 60% DP validation, final payments, transactional order confirmation, and server-side PDF invoice generation (FS-06).',
+          'ADMIN-only financial management: digital invoices, 50% DP validation, final payments, transactional order confirmation, and server-side PDF invoice generation (FS-06).',
       },
       {
         name: 'Chat',
@@ -1912,7 +1912,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
           operationId: 'recordFinancePayment',
           summary: 'Record DP or final payment and synchronize Invoice & Order status (ADMIN only)',
           description:
-            'Records a manual DP (default min 60% configurable) or final payment, atomically updates Invoice (UNPAID -> PARTIALLY_PAID -> PAID), and confirms DRAFT orders when DP is satisfied.',
+            'Records a manual DP (default min 50% configurable) or final payment, atomically updates Invoice (UNPAID -> PARTIALLY_PAID -> PAID), and confirms DRAFT orders when DP is satisfied.',
           tags: ['Finance'],
           security: [{ BearerAuth: [] }],
           requestBody: {
@@ -2532,8 +2532,8 @@ export function generateOpenApiDocument(): OpenAPIObject {
             id: { type: 'string', example: 'inv_01' },
             invoiceNumber: { type: 'string', example: 'INV-202612-A1B2' },
             totalAmount: { type: 'integer', minimum: 0, example: 2500000 },
-            minDpPercentage: { type: 'number', example: 0.6 },
-            minDpAmount: { type: 'integer', minimum: 0, example: 1500000 },
+            minDpPercentage: { type: 'number', example: 0.5 },
+            minDpAmount: { type: 'integer', minimum: 0, example: 1250000 },
             paidAmount: { type: 'integer', minimum: 0, example: 0 },
             remainingBalance: { type: 'integer', minimum: 0, example: 2500000 },
             paymentStatus: { $ref: '#/components/schemas/PaymentStatus' },
@@ -3647,7 +3647,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
             eventDate: { type: 'string', format: 'date-time' },
             eventTime: { type: 'string' },
             totalAmount: { type: 'integer' },
-            minDpPercentage: { type: 'number', example: 0.6 },
+            minDpPercentage: { type: 'number', example: 0.5 },
             minDpAmount: { type: 'integer' },
             paidAmount: { type: 'integer' },
             totalDpPaid: { type: 'integer' },
@@ -3732,7 +3732,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
           type: 'object',
           properties: {
             orderId: { type: 'string', minLength: 1, maxLength: 128 },
-            minDpPercentage: { type: 'number', exclusiveMinimum: 0, maximum: 1, example: 0.6 },
+            minDpPercentage: { type: 'number', exclusiveMinimum: 0, maximum: 1, example: 0.5 },
             dueDate: { type: ['string', 'null'], format: 'date-time' },
           },
           required: ['orderId'],
@@ -3743,7 +3743,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
           properties: {
             invoiceId: { type: 'string', minLength: 1, maxLength: 128 },
             paymentType: { $ref: '#/components/schemas/PaymentType' },
-            amount: { type: 'integer', minimum: 1, example: 1500000 },
+            amount: { type: 'integer', minimum: 1, example: 1250000 },
             method: { type: 'string', minLength: 1, maxLength: 64, example: 'TRANSFER_BCA' },
             paidAt: { type: 'string', format: 'date-time' },
             notes: { type: ['string', 'null'], maxLength: 500 },

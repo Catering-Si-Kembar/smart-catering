@@ -179,7 +179,7 @@ function translateDomainDetailId(status: number, detail: string): string | null 
       return 'Nominal pembayaran melebihi sisa tagihan yang harus dibayar.';
     }
     if (lower.includes('dp') || lower.includes('minimum')) {
-      return 'Nominal DP di bawah batas minimal 60%. Gunakan nominal minimal atau sertakan alasan pengecualian Pengelola.';
+      return 'Nominal DP di bawah batas minimal 50%. Gunakan nominal minimal atau sertakan alasan pengecualian Pengelola.';
     }
     if (lower.includes('past') || lower.includes('masa lalu')) {
       return 'Tanggal dan jam acara tidak boleh berada di masa lalu.';

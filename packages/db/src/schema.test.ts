@@ -164,14 +164,14 @@ describe('packages/db: Schema Model & Enum Validation (FS-02)', () => {
     expect(schemaContent).toContain('readAt         DateTime?');
   });
 
-  it('verifies Invoice has minDpPercentage, default 60% ratio, and optional dpPaidAt/paidOffAt timestamps', () => {
+  it('verifies Invoice has minDpPercentage, default 50% ratio, and optional dpPaidAt/paidOffAt timestamps', () => {
     expect(Prisma.InvoiceScalarFieldEnum.minDpPercentage).toBe('minDpPercentage');
     expect(Prisma.InvoiceScalarFieldEnum.dpPaidAt).toBe('dpPaidAt');
     expect(Prisma.InvoiceScalarFieldEnum.paidOffAt).toBe('paidOffAt');
 
     const schemaPath = resolve(import.meta.dirname, '../prisma/schema.prisma');
     const schemaContent = readFileSync(schemaPath, 'utf8');
-    expect(schemaContent).toContain('minDpPercentage Decimal       @default(0.60)');
+    expect(schemaContent).toContain('minDpPercentage Decimal       @default(0.50)');
     expect(schemaContent).toContain('dpPaidAt        DateTime?');
     expect(schemaContent).toContain('paidOffAt       DateTime?');
   });

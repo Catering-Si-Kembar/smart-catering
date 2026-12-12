@@ -207,7 +207,7 @@ model Invoice {
   invoiceNumber   String        @unique
   orderId         String        @unique
   totalAmount     Int
-  minDpPercentage Decimal       @default(0.60) @db.Decimal(5, 2)
+  minDpPercentage Decimal       @default(0.50) @db.Decimal(5, 2)
   minDpAmount     Int
   paidAmount      Int           @default(0)
   paymentStatus   PaymentStatus @default(UNPAID)
