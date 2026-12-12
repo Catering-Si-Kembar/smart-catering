@@ -1,0 +1,2 @@
+table,record_id,flag_type,action,detail
+orders_clean,ORD-202605-7CC5,cancelled_with_payment,retained_and_flagged,"Pesanan CANCELLED namun sudah menerima pembayaran Rp 488,000 dari tagihan Rp 975,000; dikecualikan dari KPI pesanan valid dan dicatat terpisah."
