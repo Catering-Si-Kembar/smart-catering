@@ -419,15 +419,21 @@ Reverse proxy, TLS, DNS, backup, rahasia, dan akses server dikelola operator. Sc
 
 Pipeline wrangling ([`notebooks/01_data_wrangling.ipynb`](notebooks/01_data_wrangling.ipynb)) memproses ekspor basis data lokal `data/raw/` (9 tabel CSV bergaya Prisma/`FS-02`, diabaikan Git) menjadi 8 tabel bersih di `data/processed/`, lalu dianalisis pada [`notebooks/02_eda_business_questions.ipynb`](notebooks/02_eda_business_questions.ipynb) (visualisasi di `reports/figures/`).
 
-> **Status data & batas klaim:** Seluruh baris ekspor saat ini berpenanda **`is_synthetic = True`** (dibangkitkan secara deterministik melalui [`data/synthetic/generate_synthetic_orders.py`](data/synthetic/generate_synthetic_orders.py): `125` pesanan periode Jan–Nov 2026 — `116` `DELIVERED`, `9` `CANCELLED`; `188` item; `233` pembayaran; `104` ulasan; `25` pelanggan fiktif; `14` menu `10K`/`13K`/`16K`; `18` bahan; `102` resep). Data ini adalah **data simulasi**, bukan transaksi riil Catering Si Kembar (ekspor data primer riil `[Menunggu Konfirmasi PIC]`), dan temuan tidak boleh diklaim sebagai performa operasional nyata.
+> **Status data & batas klaim (Demo Produk):** Seluruh baris saat ini berpenanda **`is_synthetic = True`** — data dummy simulasi untuk demonstrasi produk, bukan transaksi riil Catering Si Kembar. Data primer riil dari ekspor Google Spreadsheet masih `[Menunggu Konfirmasi PIC]` dan belum tersedia di `data/raw/`. Temuan tidak boleh diklaim sebagai performa operasional nyata.
 
 - **Audit Kualitas & Privasi (`DS-01`):** `0` temuan PII (nama, telepon, email, alamat jalan) maupun gaji/rekening di seluruh 8 dataset bersih; `0` duplikat; `0` _orphan payments_; `0` _invalid records_; 100% patuh enum `OrderStatus` (`DELIVERED`/`CANCELLED`), `PaymentStatus` (`UNPAID`/`PARTIALLY_PAID`/`PAID`), & `PaymentType` (`DOWN_PAYMENT`/`FINAL_PAYMENT`).
-- **Ringkasan 5 Pertanyaan Bisnis (`DS-02`, `116` pesanan valid, `20.410` box, omzet `Rp 274.060.000`):**
-  1. **Menu favorit:** Frekuensi, volume, & omzet tertinggi `Paket Nasi Boks A - Ayam Crispy & Oseng Tempe` (`28` order, `4.165` box / `20,41%`, `Rp 54.145.000`), diikuti `Paket Nasi Boks C - Ayam Rendang` (`2.205` box) dan `Paket Nasi Boks C - Telur Balado & Orak-arik Tempe` (`2.155` box; `23` order).
-  2. **Jumlah porsi:** Rata-rata `175,95` box, median `150` box (rentang `50`–`500` box, `4` outlier IQR > `350,0`, termasuk `3` acara skala besar `500` box); `50,9%` pesanan memuat lebih dari 1 jenis menu.
-  3. **Waktu ramai & _lead time_:** Puncak hari acara Jumat–Sabtu (`51/116` order; terbanyak Sabtu `30` order) dan lonjakan puncak musim Syawal 1447 H (mulai seminggu setelah Idul Fitri, `27 Mar – 19 Apr 2026`: `37/125` pesanan; puncak bulanan April 2026 `7.590` box); median _lead time_ `13` hari.
-  4. **Pembayaran:** `113/116` (`97,41%`) pesanan valid berstatus `PAID` dan `3` (`2,59%`) `PARTIALLY_PAID` (piutang berjalan `Rp 1.824.000`); `60,18%` (`68/113`) pelunasan diterima `<= event_date` (`52,21%` memenuhi batas H-1). Rasio DP sumber `50%` (`min_dp_amount`), berbeda dari kebijakan `60%` pada dokumen proyek — `[Menunggu Konfirmasi PIC]`, bersama perlakuan `3` pesanan `CANCELLED` ber-DP (`Rp 2.270.000`) dan pemetaan `CICILAN`.
-  5. **Bahan baku (dipisah per dimensi satuan, resep simulasi):** Massa terbesar `Beras Putih` (`2.274,2 kg`), `Daging Ayam Potong` (`1.666,8 kg`), dan `Tempe` (`499,65 kg` = `1.998,6` papan); cairan terbesar `Minyak Goreng` (`181,00 liter`); satuan hitung terbesar `Kotak Nasi Boks + Sendok` (`20.410 pcs` = `408,2` pack) dan `Buah (Pisang/Jeruk)` (`12.990 pcs` = `1.299,0 kg`).
+- **Ringkasan Dataset Bersih (`DS-01`, data dummy untuk demo):**
+  - `customers_clean`: 10 pelanggan teranonimisasi (`CUST_001`–`CUST_010`), hanya level kota/kabupaten, `is_synthetic = True`
+  - `menus_clean`: 14 menu baku (10K/13K/16K), `is_synthetic = True`
+  - `ingredients_clean`: 18 bahan baku dengan satuan baku & faktor konversi, `is_synthetic = True`
+  - `recipe_items_clean`: 102 baris resep per porsi, `is_synthetic = True`
+  - `orders_clean`: 20 pesanan (format tanggal `YYYY-MM-DD`, 0 nilai kosong pada kolom kritis), `is_synthetic = True`
+  - `order_items_clean`: 30 item pesanan, `is_synthetic = True`
+  - `payments_clean`: 38 transaksi pembayaran, `is_synthetic = True`
+  - `feedbacks_clean`: 18 ulasan (tanpa `customerName`), `is_synthetic = True`
+  - Total tagihan: **Rp 51.315.000**; total kas masuk: **Rp 50.178.000**; rentang `order_date`: `2026-01-08` s.d. `2026-08-31`
+  - 1 pesanan `CANCELLED` dengan pembayaran (flag `cancelled_with_payment`, retained untuk transparansi audit)
+- **Ringkasan 5 Pertanyaan Bisnis (`DS-02`):** dilanjutkan pada [`notebooks/02_eda_business_questions.ipynb`](notebooks/02_eda_business_questions.ipynb) setelah data primer riil tersedia atau data simulasi diperluas.
 
 ### Keputusan desain responsif ramah staf senior (`FS-01`)
 
