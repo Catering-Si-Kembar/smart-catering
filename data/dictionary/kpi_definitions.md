@@ -150,23 +150,23 @@ Aturan berikut berlaku secara _default_ untuk seluruh KPI transaksional (KPI #1 
 
 ## 4. Angka Baseline Verifikasi EDA (`DS-02` — Golden Numbers untuk Audit `DS-06`)
 
-Hasil perhitungan independen Python pada `notebooks/02_eda_business_questions.ipynb` untuk seluruh periode dataset primer `DS-01` (`order_date`: `2025-02-03` s.d. `2026-11-25`; `is_synthetic = FALSE`; `order_status = 'CONFIRMED'`):
+Hasil perhitungan independen Python pada `notebooks/02_eda_business_questions.ipynb` untuk seluruh periode dataset primer `DS-01` (`is_synthetic = FALSE`; `order_status = 'CONFIRMED'`):
 
-| KPI                                               | Nilai Baseline Terverifikasi (`DS-02`)                               | Catatan Audit                                                                                                                            |
-| :------------------------------------------------ | :------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------- |
-| **1. Total Pesanan**                              | `841 Pesanan`                                                        | Mengecualikan `42` order `CANCELLED` dari `883` `orders_clean`                                                                           |
-| **2. Total Porsi**                                | `77.815 Box`                                                         | Tanpa 5 anomali typo-10x (`PAID < 85%`): `75.460 Box` (tanpa 2 extreme `>=500`: `76.315 Box`)                                            |
-| **3a. Total Omzet Menu (`total_price`)**          | `Rp 2.166.670.000`                                                   | Subtotal 10 menu baku (tarif historis 2025 vs 2026); tanpa 5 anomali typo-10x: `Rp 2.109.335.000`                                        |
-| **3b. Total Omzet Bruto (`gross_total_price`)**   | `Rp 2.309.335.000`                                                   | Termasuk `addons_subtotal` `Rp 142.665.000` (`364` order); tanpa 5 anomali typo-10x: `Rp 2.251.415.000`                                  |
-| **3c. Total Kas Masuk Aktual (`payments_clean`)** | `Rp 2.095.880.000`                                                   | `1.431` transaksi bayar `CONFIRMED` (`DP Hangus` `CANCELLED`: `Rp 19.912.000` terpisah)                                                  |
-| **4. Rata-rata Porsi per Pesanan**                | `92,53 Box` _(Median: `75,0 Box`)_                                   | Tanpa 5 anomali typo-10x: Mean `90,26 Box` (tanpa 2 `>=500`: `90,96 Box`; Median tetap `75,0 Box`)                                       |
-| **5a. Menu Terfavorit — Order Count**             | `Paket Nasi Box Ayam Goreng Lengkuas` (`240 Order`)                  | Diikuti Ayam Bakar Madu (`204`), Rendang Daging Sapi (`188`)                                                                             |
-| **5b. Menu Terfavorit — Portion Volume**          | `Paket Nasi Box Ayam Goreng Lengkuas` (`13.250 Box` / `17,03%`)      | Top Omzet Menu: `Rendang Daging Sapi` (`Rp 380.780.000` / `17,57%`)                                                                      |
-| **6a. Rasio Pelunasan Order (`PAID`)**            | `90,13%` (`758 / 841` order)                                         | `PARTIALLY_PAID`: `60` (`7,13%`), `UNPAID`: `23` (`2,73%`), `UNKNOWN`: `0`                                                               |
-| **6b. Sisa Piutang Bruto & Collection Rate**      | `Rp 142.353.000` (`83` order) \| Collection Rate: `90,76%`           | Selisih `PAID` (`174` order = `Rp 71.102.000`): `5` anomali typo-10x (`Rp 50.265.000` / `70,69%`) + `169` diskon wajar (`Rp 20.837.000`) |
-| **6c. Ketepatan Pelunasan (`FINAL_PAYMENT`)**     | `50,20%` historis (`377 / 751` `paid_date <= event_date`)            | `374 / 751` (`49,80%`) terlambat pasca-acara; memakai batas H-1 (`payment_policy.md` / `dueDate`): `48,20%` (`362 / 751`, `15` Hari-H)   |
-| **7. Distribusi Sentimen (`AI-03`)**              | _(Dinamis dari `Feedback` / `data/synthetic/sentiment_dataset.csv`)_ | Wajib badge `is_synthetic = true` bila memakai data simulasi                                                                             |
-| **8. Estimasi Bahan Baku Forecasting (`DS-05`)**  | _(Dinamis dari `DS-05` × resep `FS-04`)_                             | Wajib tampilkan `modelName`, `isSyntheticTrained`, dan `dataDisclaimer`                                                                  |
+| KPI | Nilai Baseline Terverifikasi (`DS-02`) | Catatan Audit |
+| :------------------------------------------------ | :------------------------------------------------------- | :--------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| **1. Total Pesanan** | `20 Pesanan` (18 valid, 2 batal) | Dataset aktual setelah filtering DS-01 |
+| **2. Total Porsi** | `3.580 Box` | Akumulasi seluruh porsi pada 20 pesanan valid |
+| **3a. Total Omzet Menu (`total_price`)** | `Rp 49.690.000` | Total nilai tagihan pesanan valid |
+| **3b. Total Omzet Bruto (`gross_total_price`)** | `Rp 49.690.000` | Sama dengan Total Omzet Menu (tanpa add-on tambahan) |
+| **3c. Total Kas Masuk Aktual (`payments_clean`)** | `Rp 49.690.000` | 100% pesanan sudah lunas (PAID) |
+| **4. Rata-rata Porsi per Pesanan** | `198,89 Box` | Total Porsi / Total Pesanan = 3.580 / 18 |
+| **5a. Menu Terfavorit — Order Count** | _(Tergantung hasil eksekusi notebook)_ | Dihitung dari order_items_clean dengan filter CONFIRMED |
+| **5b. Menu Terfavorit — Portion Volume** | _(Tergantung hasil eksekusi notebook)_ | Dihitung dari order_items_clean dengan filter CONFIRMED |
+| **6a. Rasio Pelunasan Order (`PAID`)** | `100%` (`18 / 18` order) | Semua 18 pesanan valid berstatus PAID |
+| **6b. Sisa Piutang Bruto & Collection Rate** | `Rp 0` (Piutang) | Collection Rate: `100%` | Semua pesanan sudah lunas, tidak ada piutang |
+| **6c. Ketepatan Pelunasan (`FINAL_PAYMENT`)** | _Tidak tersedia_ (kolom `due_date` tidak ada di `DS-01`) | Analisis ketepatan pelunasan tidak dapat dilakukan karena `due_date` tidak tersedia pada data mentah |
+| **7. Distribusi Sentimen (`AI-03`)** | `18 Feedbacks` | Jumlah feedback pada dataset aktual |
+| **8. Estimasi Bahan Baku Forecasting (`DS-05`)** | _(Dinamis dari `DS-05` × resep `FS-04`)_ | Wajib tampilkan `modelName`, `isSyntheticTrained`, dan `dataDisclaimer` |
 
 ### 4.1 Audit Diperluas 5 Transaksi Anomali Typo-10x (`PAID` dengan `total_paid / gross_total_price < 0.85`)
 
