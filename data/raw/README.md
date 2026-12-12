@@ -1,5 +1,7 @@
-# Data Mentah UMKM (`data/raw`)
+# Data Mentah (`data/raw`)
 
-Tempat menyimpan data primer Catering Si Kembar yang sudah dianonimkan (tanpa data gaji karyawan atau identitas pribadi pelanggan).
+Tempat menyimpan 9 tabel CSV mentah lokal yang mematuhi 100% skema Prisma 7 / PostgreSQL 17 (`packages/db/prisma/schema.prisma`: `customers.csv`, `menus.csv`, `ingredients.csv`, `recipe_items.csv`, `orders.csv`, `order_items.csv`, `invoices.csv`, `payments.csv`, `feedbacks.csv`) sebelum divalidasi dan dianonimkan oleh [`notebooks/01_data_wrangling.ipynb`](../../notebooks/01_data_wrangling.ipynb).
 
-**Aturan Git:** Seluruh berkas data di dalam direktori ini diabaikan oleh `.gitignore` kecuali `README.md`, sehingga data mentah UMKM tidak masuk ke repositori publik.
+- **Konvensi skema mentah:** PK `id` berupa CUID 25 karakter (`cm4a1...`), timestamp ISO-8601 UTC (`createdAt` & `updatedAt` di seluruh tabel kecuali `feedbacks` yang hanya memiliki `createdAt`), uang Rupiah integer, telepon `^+?[0-9]{8,20}$`, `eventTime` `"HH:mm"`, `invoices.minDpPercentage = 0.60` & `dueDate` H-1, serta `payments.invoiceId -> invoices.id`.
+- **Status data saat ini:** Dibangkitkan secara deterministik oleh [`data/synthetic/generate_synthetic_orders.py`](../synthetic/generate_synthetic_orders.py) dengan `isSynthetic = true` (125 pesanan simulasi Jan–Nov 2026, puncak Syawal 1447 H; bukan transaksi riil UMKM). Data primer riil Catering Si Kembar tetap `[Menunggu Konfirmasi PIC]`.
+- **Aturan Git & Privasi:** Seluruh berkas CSV di dalam direktori ini diabaikan oleh `.gitignore` kecuali `README.md`, sehingga data mentah maupun kolom PII (`name`, `phone`, `address`, `customerName`, `customerPhone`, `deliveryAddress`) dan data sensitif lain tidak pernah masuk ke repositori Git.

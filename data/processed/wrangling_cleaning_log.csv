@@ -1,11 +1,10 @@
-tahap,aturan,baris_terdampak,catatan_rasional
-Standarisasi Tanggal,Parse multi-format ID & koreksi typo tahun 2062,931,Seluruh 931 baris diparse ke YYYY-MM-DD; 2 typo tahun 2062 pada tgl_acara dikoreksi sesuai tahun order.
-Anonimisasi PII,Normalisasi nama_pemesan -> CUST_xxx & ekstrak customer_category,931,Seluruh variasi penulisan pelanggan disamarkan ke format baku CUST_001..CUST_330 atau CUST_UNKNOWN.
-Anonimisasi PII,"Hapus alamat jalan/nomor rumah (Jl./No.), batasi hingga Kelurahan/Kecamatan/Kota",554,554 alamat tingkat jalan dipangkas menjadi kelurahan & kecamatan di Kota Yogyakarta.
-Deduplikasi,Hapus exact duplicates,16,Menghapus 16 baris duplikat persis dari 931 baris mentah.
-Deduplikasi,Hapus near-duplicates (kapitalisasi/spasi berbeda),15,Menghapus 15 baris near-duplicate (perbedaan huruf besar/kecil atau spasi); tersisa 900 transaksi unik.
-Standarisasi Status (PRD §4.3 / FS-02),"Selaraskan payment_status -> {UNPAID, PARTIALLY_PAID, PAID} & order_status -> {CONFIRMED, CANCELLED}",900,Status batal (42 order) dipisahkan ke order_status=CANCELLED; 31 status kosong/-/? dan status batal direkonsiliasi via payments.csv (73 baris) agar payment_status 100% patuh enum FS-02.
-Penanganan Missing Value,Pertahankan event_date NaN dengan flag is_event_date_missing,7,7 baris tanpa tgl_acara tidak diimputasi paksa agar tidak memalsukan jadwal acara.
-Pemetaan Menu & Invalid Records,Standarisasi 45 variasi menu ke 10 menu baku & isolasi record invalid (menu/jumlah kosong atau <=0) tanpa menggeser order_ref_id,17,17 transaksi dicatat ke invalid_records_df; 883 pesanan valid (1438 baris item) mempertahankan ID sumber ORD-001..ORD-900.
-Deteksi Outlier Porsi,Pelabelan outlier statistik (IQR upper=212.5) & pesanan besar (>=500 porsi) tanpa penghapusan,42,"Ditemukan 42 pesanan > IQR upper (212.5), termasuk 2 pesanan besar (>=500 porsi, maks 1000 porsi). Tidak dihapus; diberi catatan untuk konfirmasi PIC."
-Integritas Referensial Pembayaran,Saring pembayaran milik order invalid dari payments_clean agar 0 orphan payments,32,Menyaring 32 baris pembayaran milik 17 order invalid yang terisolasi; tersisa 1445 pembayaran valid yang 100% terhubung ke orders_clean.
+step,table,rows_in,rows_out,note
+1_inventory,all_9_raw_tables,270,270,Validasi 9 tabel Prisma 7 & aturan .gitignore data/raw/*
+2_schema_validation,all_9_raw_tables,20,20,"CUID 25-char, ISO-8601 UTC, telepon +62, eventTime HH:mm, enum resmi, FK & aritmetika lulus 0 error"
+3_anonymize_customers,customers_clean,10,10,"CUID -> CUST_001..CUST_NNN; hapus name, phone, address; simpan city"
+4_clean_orders_invoices,orders_clean,20,20,"Gabung orders + invoices (1:1); hapus customerName, deliveryAddress; tambah delivery_city"
+5_clean_order_items,order_items_clean,30,30,Verifikasi snapshot menuName & unitPrice serta subtotal == unitPrice * portion
+6_clean_payments,payments_clean,38,38,"Join payments.invoiceId -> invoices.id -> orders.orderNumber; 0 orphan, 0 overpaid"
+7_clean_catalog_recipes,menus/ingredients/recipe_items,134,134,"Validasi baseUnit {gram,ml,butir,lembar}, shoppingUnit {kg,liter,pack}, unik (menuId, ingredientId)"
+8_clean_feedbacks,feedbacks_clean,18,18,"Hapus customerName; simpan rating, comment, created_at"
+9_privacy_audit,all_8_clean_tables,0,0,0 PII hits (nama/telepon/email/alamat jalan); seluruh tabel berpenanda is_synthetic=True
