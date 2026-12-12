@@ -14,9 +14,9 @@ describe('mock-data helpers', () => {
     expect(formatRupiah(-500)).toBe('Rp 0');
   });
 
-  it('calculates minimum 60% DP and handles zero or negative inputs', () => {
-    expect(calculateMinimumDp(2_500_000)).toBe(1_500_000);
-    expect(calculateMinimumDp(1_000_000, 0.5)).toBe(500_000);
+  it('calculates minimum 50% DP and handles zero or negative inputs', () => {
+    expect(calculateMinimumDp(2_500_000)).toBe(1_250_000);
+    expect(calculateMinimumDp(1_000_000, 0.6)).toBe(600_000);
     expect(calculateMinimumDp(0)).toBe(0);
     expect(calculateMinimumDp(100_000, 0)).toBe(0);
   });

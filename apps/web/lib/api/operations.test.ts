@@ -429,7 +429,7 @@ describe('operational API service modules', () => {
       });
       const issued = await createInvoice({
         orderId: 'ord-1',
-        minDpPercentage: 0.6,
+        minDpPercentage: 0.5,
         dueDate: '2026-12-14',
       });
       expect(issued.invoiceNumber).toBe('INV-202612-0001');
@@ -442,9 +442,9 @@ describe('operational API service modules', () => {
             orderId: 'ord-1',
             orderStatus: 'CONFIRMED',
             paymentType: 'DOWN_PAYMENT',
-            amountPaid: 1_500_000,
-            totalPaid: 1_500_000,
-            remainingBalance: 1_000_000,
+            amountPaid: 1_250_000,
+            totalPaid: 1_250_000,
+            remainingBalance: 1_250_000,
             invoiceStatus: 'PARTIALLY_PAID',
           },
           meta: { requestId: 'req-4' },
@@ -453,16 +453,16 @@ describe('operational API service modules', () => {
       const dpResult = await recordPayment({
         invoiceId: 'inv-1',
         paymentType: 'DOWN_PAYMENT',
-        amount: 1_500_000,
+        amount: 1_250_000,
         method: 'TRANSFER_BCA',
         paidAt: '2026-12-08T10:00:00+07:00',
-        notes: 'DP 60%',
+        notes: 'DP 50%',
         receiptUrl: null,
         allowBelowMinDp: true,
         overrideReason: 'Test override',
       });
       expect(dpResult.orderStatus).toBe('CONFIRMED');
-      expect(dpResult.remainingBalance).toBe(1_000_000);
+      expect(dpResult.remainingBalance).toBe(1_250_000);
 
       const pdfBlob = new Blob(['%PDF-1.4'], { type: 'application/pdf' });
       getSpy.mockResolvedValueOnce({

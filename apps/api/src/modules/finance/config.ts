@@ -1,7 +1,7 @@
 import type { RuntimeEnvironment } from '../../lib/docs-security.js';
 import type { FinanceConfig } from './types.js';
 
-export const DEFAULT_MIN_DP_PERCENTAGE = 0.6;
+export const DEFAULT_MIN_DP_PERCENTAGE = 0.5;
 export const DEFAULT_BUSINESS_NAME = 'Catering Si Kembar';
 export const DEFAULT_BUSINESS_ADDRESS = 'Yogyakarta, Indonesia';
 export const DEFAULT_BUSINESS_PHONE = '[Menunggu Konfirmasi PIC]';
@@ -74,7 +74,7 @@ export function resolveFinanceConfig(
 
 /**
  * Exact integer Rupiah minimum DP calculation using basis points to eliminate
- * IEEE 754 floating-point rounding drift (e.g. 0.60 * totalAmount).
+ * IEEE 754 floating-point rounding drift (e.g. 0.50 * totalAmount).
  */
 export function calculateMinDpAmount(totalAmount: number, minDpPercentage: number): number {
   const basisPoints = Math.round(minDpPercentage * 10_000);

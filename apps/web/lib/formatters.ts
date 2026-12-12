@@ -5,7 +5,7 @@ export type PaymentStatus = 'UNPAID' | 'PARTIALLY_PAID' | 'PAID';
 
 export type PaymentType = 'DOWN_PAYMENT' | 'FINAL_PAYMENT';
 
-export const MIN_DP_RATIO = 0.6;
+export const MIN_DP_RATIO = 0.5;
 
 export const MENU_CATEGORIES = ['Nasi Box', 'Prasmanan', 'Snack Box'] as const;
 

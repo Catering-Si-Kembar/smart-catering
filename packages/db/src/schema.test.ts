@@ -141,11 +141,17 @@ describe('packages/db: Schema Model & Enum Validation (FS-02)', () => {
     });
   });
 
-  it('verifies Order, Customer, and Feedback contain customerPhone and isSynthetic guardrail flags', () => {
+  it('verifies all 9 DS-seeded models contain isSynthetic guardrail flags and Order has customerPhone', () => {
     expect(Prisma.OrderScalarFieldEnum.customerPhone).toBe('customerPhone');
     expect(Prisma.OrderScalarFieldEnum.isSynthetic).toBe('isSynthetic');
     expect(Prisma.CustomerScalarFieldEnum.isSynthetic).toBe('isSynthetic');
     expect(Prisma.FeedbackScalarFieldEnum.isSynthetic).toBe('isSynthetic');
+    expect(Prisma.MenuScalarFieldEnum.isSynthetic).toBe('isSynthetic');
+    expect(Prisma.IngredientScalarFieldEnum.isSynthetic).toBe('isSynthetic');
+    expect(Prisma.RecipeItemScalarFieldEnum.isSynthetic).toBe('isSynthetic');
+    expect(Prisma.OrderItemScalarFieldEnum.isSynthetic).toBe('isSynthetic');
+    expect(Prisma.InvoiceScalarFieldEnum.isSynthetic).toBe('isSynthetic');
+    expect(Prisma.PaymentScalarFieldEnum.isSynthetic).toBe('isSynthetic');
   });
 
   it('verifies NotificationLog has unique idempotencyKey and optional readAt timestamp', () => {
@@ -158,12 +164,16 @@ describe('packages/db: Schema Model & Enum Validation (FS-02)', () => {
     expect(schemaContent).toContain('readAt         DateTime?');
   });
 
-  it('verifies Invoice has minDpPercentage and default 60% ratio', () => {
+  it('verifies Invoice has minDpPercentage, default 50% ratio, and optional dpPaidAt/paidOffAt timestamps', () => {
     expect(Prisma.InvoiceScalarFieldEnum.minDpPercentage).toBe('minDpPercentage');
+    expect(Prisma.InvoiceScalarFieldEnum.dpPaidAt).toBe('dpPaidAt');
+    expect(Prisma.InvoiceScalarFieldEnum.paidOffAt).toBe('paidOffAt');
 
     const schemaPath = resolve(import.meta.dirname, '../prisma/schema.prisma');
     const schemaContent = readFileSync(schemaPath, 'utf8');
-    expect(schemaContent).toContain('minDpPercentage Decimal       @default(0.60)');
+    expect(schemaContent).toContain('minDpPercentage Decimal       @default(0.50)');
+    expect(schemaContent).toContain('dpPaidAt        DateTime?');
+    expect(schemaContent).toContain('paidOffAt       DateTime?');
   });
 });
 

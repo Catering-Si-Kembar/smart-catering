@@ -1,4 +1,5 @@
 import { getDb, hashPassword } from '../src/index.js';
+import { seedCsvDataset } from '../src/seed-csv.js';
 
 export async function seed() {
   const db = getDb();
@@ -289,7 +290,7 @@ export async function seed() {
 
   // 5. Seed Synthetic Orders with Invoices & Payments (All marked isSynthetic = true)
   const order1Total = 25_000 * 100; // 2.500.000
-  const order1Dp = Math.ceil(order1Total * 0.6); // 1.500.000
+  const order1Dp = Math.ceil(order1Total * 0.5); // 1.250.000
 
   const order1 = await db.order.upsert({
     where: { orderNumber: 'ORD-20261125-001' },
@@ -329,7 +330,7 @@ export async function seed() {
         create: {
           invoiceNumber: 'INV-20261125-001',
           totalAmount: order1Total,
-          minDpPercentage: 0.6,
+          minDpPercentage: 0.5,
           minDpAmount: order1Dp,
           paidAmount: order1Dp,
           paymentStatus: 'PARTIALLY_PAID',
@@ -339,7 +340,7 @@ export async function seed() {
                 paymentType: 'DOWN_PAYMENT',
                 amount: order1Dp,
                 method: 'TRANSFER_BCA',
-                notes: 'Uang muka 60% terverifikasi',
+                notes: 'Uang muka 50% terverifikasi',
               },
             ],
           },
@@ -349,8 +350,8 @@ export async function seed() {
   });
 
   const order2Total = 35_000 * 50; // 1.750.000
-  const order2Dp = Math.ceil(order2Total * 0.6); // 1.050.000
-  const order2Pelunasan = order2Total - order2Dp; // 700.000
+  const order2Dp = Math.ceil(order2Total * 0.5); // 875.000
+  const order2Pelunasan = order2Total - order2Dp; // 875.000
 
   const order2 = await db.order.upsert({
     where: { orderNumber: 'ORD-20261125-002' },
@@ -390,7 +391,7 @@ export async function seed() {
         create: {
           invoiceNumber: 'INV-20261125-002',
           totalAmount: order2Total,
-          minDpPercentage: 0.6,
+          minDpPercentage: 0.5,
           minDpAmount: order2Dp,
           paidAmount: order2Total,
           paymentStatus: 'PAID',
@@ -400,13 +401,13 @@ export async function seed() {
                 paymentType: 'DOWN_PAYMENT',
                 amount: order2Dp,
                 method: 'TRANSFER_BCA',
-                notes: 'DP 60% diawal',
+                notes: 'DP 50% diawal',
               },
               {
                 paymentType: 'FINAL_PAYMENT',
                 amount: order2Pelunasan,
                 method: 'TRANSFER_BCA',
-                notes: 'Pelunasan 40% sebelum pengiriman',
+                notes: 'Pelunasan 50% sebelum pengiriman',
               },
             ],
           },
@@ -417,7 +418,7 @@ export async function seed() {
 
   // Order 3: DRAFT order with UNPAID invoice (readies DP recording test flow for FS-06)
   const order3Total = 28_000 * 30; // 840.000
-  const order3MinDp = Math.ceil(order3Total * 0.6); // 504.000
+  const order3MinDp = Math.ceil(order3Total * 0.5); // 420.000
 
   const order3 = await db.order.upsert({
     where: { orderNumber: 'ORD-20261125-003' },
@@ -438,7 +439,7 @@ export async function seed() {
       eventDate: new Date('2026-11-28T10:00:00Z'),
       eventTime: '10:00',
       deliveryAddress: customerSiti.address ?? 'Kota Yogyakarta',
-      notes: 'Pesanan baru menunggu verifikasi uang muka (DP 60%).',
+      notes: 'Pesanan baru menunggu verifikasi uang muka (DP 50%).',
       status: 'DRAFT',
       totalAmount: order3Total,
       isSynthetic: true,
@@ -457,7 +458,7 @@ export async function seed() {
         create: {
           invoiceNumber: 'INV-20261125-003',
           totalAmount: order3Total,
-          minDpPercentage: 0.6,
+          minDpPercentage: 0.5,
           minDpAmount: order3MinDp,
           paidAmount: 0,
           paymentStatus: 'UNPAID',
@@ -522,6 +523,12 @@ export async function seed() {
       isSynthetic: true,
     },
   });
+
+  // 8. Seed DS Synthetic CSV Dataset (Master -> Transactional, idempotent via upsert)
+  const csvSummary = await seedCsvDataset(db);
+  console.log(
+    `✓ Seeded DS CSV dataset: ${csvSummary.customers} customers, ${csvSummary.ingredients} ingredients, ${csvSummary.menus} menus, ${csvSummary.recipeItems} recipe items, ${csvSummary.orders} orders, ${csvSummary.orderItems} order items, ${csvSummary.invoices} invoices, ${csvSummary.payments} payments, ${csvSummary.feedbacks} feedbacks`,
+  );
 
   console.log('✓ Seeding complete: All entities populated cleanly with isSynthetic = true');
 }

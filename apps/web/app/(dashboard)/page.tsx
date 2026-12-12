@@ -406,7 +406,7 @@ export default function DashboardPage() {
                 </div>
                 <p className="mt-1.5 text-xs text-[#63635e]">
                   {pendingDpCount > 0
-                    ? `${pendingDpCount} pesanan menunggu pembayaran DP minimal 60%`
+                    ? `${pendingDpCount} pesanan menunggu pembayaran DP minimal 50%`
                     : 'Semua pesanan pada rentang ini sudah dikonfirmasi'}
                 </p>
               </CardContent>

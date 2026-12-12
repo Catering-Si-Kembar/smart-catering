@@ -1,7 +1,7 @@
 import type { RuntimeEnvironment } from '../../lib/docs-security.js';
 import { createInternalServerError } from '../../lib/errors.js';
 
-export const DEFAULT_MIN_DP_PERCENTAGE = 0.6;
+export const DEFAULT_MIN_DP_PERCENTAGE = 0.5;
 export const DEFAULT_ALLOW_ADMIN_CONFIRM_WITHOUT_DP = false;
 
 const BASIS_POINTS_SCALE = 10_000;

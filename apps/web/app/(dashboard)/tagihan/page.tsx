@@ -433,10 +433,10 @@ function BillingPageContent() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-[#21201c] sm:text-2xl">
-            Tagihan, DP 60% & Invoice Digital
+            Tagihan, DP 50% & Invoice Digital
           </h1>
           <p className="mt-0.5 text-xs text-[#63635e] sm:text-sm">
-            Khusus Pengelola (ADMIN). Catat uang muka minimal 60%, pelunasan, pantau sisa tagihan,
+            Khusus Pengelola (ADMIN). Catat uang muka minimal 50%, pelunasan, pantau sisa tagihan,
             dan unduh PDF Invoice resmi.
           </p>
         </div>
@@ -969,7 +969,7 @@ function BillingPageContent() {
         </Card>
       </div>
 
-      {/* Modal: Record Payment (DP 60% / Pelunasan) */}
+      {/* Modal: Record Payment (DP 50% / Pelunasan) */}
       {paymentTarget ? (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"

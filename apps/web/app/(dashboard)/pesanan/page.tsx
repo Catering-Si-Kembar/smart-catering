@@ -602,7 +602,7 @@ function OrdersPageContent() {
                 )}
               >
                 <Receipt className="h-4 w-4" aria-hidden="true" />
-                <span>Buka Tagihan & Catat DP 60%</span>
+                <span>Buka Tagihan & Catat DP 50%</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </div>
@@ -1722,7 +1722,7 @@ function OrdersPageContent() {
                 Konfirmasi Pesanan {overrideConfirmOrder.orderNumber} Tanpa DP
               </h2>
               <p className="mt-1 text-xs text-[#63635e]">
-                DP minimal 60% belum tercatat untuk pesanan ini. Anda dapat mencatat DP di halaman
+                DP minimal 50% belum tercatat untuk pesanan ini. Anda dapat mencatat DP di halaman
                 Tagihan atau melanjutkan konfirmasi khusus Pengelola dengan menyertakan alasan.
               </p>
             </div>

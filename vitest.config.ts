@@ -19,6 +19,7 @@ export default defineConfig({
         'apps/web/lib/**/*.ts',
         'packages/db/src/client.ts',
         'packages/db/src/password.ts',
+        'packages/db/src/seed-csv.ts',
         'scripts/service-environment.mjs',
         'scripts/check-secrets-hygiene.mjs',
         'scripts/check-vps-compose.mjs',
