@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import importlib
 import json
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -10,6 +11,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any, Final
 
 from app.contracts import RagUserRole
+from app.http_pool import get_pooled_async_httpx_client
 from app.rag.ports import (
     RagConfigurationError,
     RagRateLimitError,
@@ -24,6 +26,21 @@ from app.rag.schemas import (
 )
 
 _DEFAULT_CHROMA_DISTANCE_THRESHOLD: Final[float] = 0.65
+_THINK_BLOCK_RE: Final[re.Pattern[str]] = re.compile(
+    r"<think\b[^>]*>.*?</think>",
+    re.DOTALL | re.IGNORECASE,
+)
+_UNCLOSED_THINK_RE: Final[re.Pattern[str]] = re.compile(
+    r"<think\b[^>]*>.*$",
+    re.DOTALL | re.IGNORECASE,
+)
+
+
+def _strip_think_blocks(text: str) -> str:
+    """Remove reasoning <think> blocks from OpenAI-compatible reasoning model replies."""
+    cleaned = _THINK_BLOCK_RE.sub("", text)
+    cleaned = _UNCLOSED_THINK_RE.sub("", cleaned)
+    return cleaned.strip()
 
 
 async def _http_request_json(
@@ -36,23 +53,20 @@ async def _http_request_json(
     timeout_seconds: float = 15.0,
 ) -> tuple[int, Any]:
     """Perform async JSON HTTP request via httpx when installed, else stdlib urllib."""
-    try:
+    client = get_pooled_async_httpx_client()
+    if client is not None:
         httpx = importlib.import_module("httpx")
-    except ImportError:
-        httpx = None
-
-    if httpx is not None:
         try:
-            async with httpx.AsyncClient(timeout=timeout_seconds) as client:
-                response = await client.request(
-                    method=method,
-                    url=url,
-                    headers=dict(headers),
-                    params=dict(params) if params else None,
-                    json=json_body,
-                )
-                body = response.json() if response.content else {}
-                return int(response.status_code), body
+            response = await client.request(
+                method=method,
+                url=url,
+                headers=dict(headers),
+                params=dict(params) if params else None,
+                json=json_body,
+                timeout=timeout_seconds,
+            )
+            body = response.json() if response.content else {}
+            return int(response.status_code), body
         except httpx.TimeoutException as exc:
             raise RagTimeoutError("Upstream HTTP request timed out.") from exc
         except httpx.HTTPError as exc:
@@ -118,7 +132,11 @@ def _urllib_request_json_sync(
 
 
 class ChromaKnowledgeBaseAdapter:
-    """ChromaDB retrieval adapter enforcing PIC-verified metadata (AI-04)."""
+    """Legacy direct ChromaDB retrieval adapter (kept for backward compatibility in tests).
+
+    Production runtime uses ``ChromaKnowledgeService`` via ``build_default_chroma_service``
+    so configured semantic ``EMBEDDING_MODEL`` providers are applied consistently.
+    """
 
     def __init__(
         self,
@@ -567,7 +585,7 @@ class OpenAICompatibleLLMClient:
             raise RagUpstreamError("LLM provider returned empty choices.")
 
         message = choices[0].get("message", {}) if isinstance(choices[0], Mapping) else {}
-        content = str(message.get("content") or "").strip()
+        content = _strip_think_blocks(str(message.get("content") or ""))
 
         raw_calls = message.get("tool_calls") or []
         parsed_calls: list[ToolCallRequest] = []

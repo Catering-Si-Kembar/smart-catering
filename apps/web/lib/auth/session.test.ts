@@ -176,4 +176,51 @@ describe('verifySessionTokenWithApi', () => {
     });
     expect(networkErr.status).toBe('api_unavailable');
   });
+
+  it('injects X-API-Key from BACKEND_API_KEY on /api/v1/auth/me and fails closed when missing on Vercel', async () => {
+    const serverKey = 'ssr-verify-backend-api-key';
+    const mockUser = {
+      id: 'usr_staff',
+      username: 'staff_dapur',
+      name: 'Staff Dapur',
+      role: 'STAFF' as const,
+      whatsappNumber: null,
+      isActive: true,
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    };
+
+    const result = await verifySessionTokenWithApi('staff-jwt-token', {
+      env: {
+        VERCEL: '1',
+        API_BASE_URL: 'https://api.example.com/',
+        BACKEND_API_KEY: serverKey,
+      },
+      fetchImpl: async (input, init) => {
+        expect(String(input)).toBe('https://api.example.com/api/v1/auth/me');
+        const reqHeaders = new Headers(init?.headers);
+        expect(reqHeaders.get('authorization')).toBe('Bearer staff-jwt-token');
+        expect(reqHeaders.get('x-api-key')).toBe(serverKey);
+        return new Response(JSON.stringify({ data: mockUser, meta: { requestId: 'req-2' } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      },
+    });
+    expect(result).toEqual({ status: 'authenticated', user: mockUser });
+
+    let fetchCalled = false;
+    const missingKeyResult = await verifySessionTokenWithApi('staff-jwt-token', {
+      env: {
+        VERCEL: '1',
+        API_BASE_URL: 'https://api.example.com',
+      },
+      fetchImpl: async () => {
+        fetchCalled = true;
+        return new Response('{}', { status: 200 });
+      },
+    });
+    expect(fetchCalled).toBe(false);
+    expect(missingKeyResult.status).toBe('api_unavailable');
+  });
 });

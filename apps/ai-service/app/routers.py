@@ -7,6 +7,7 @@ import logging
 from fastapi import APIRouter, Depends, Request, Response
 
 from app.chroma.client import ChromaKnowledgeService, build_default_chroma_service
+from app.chroma.embedding import describe_embedding_provider
 from app.chroma.schemas import (
     ChromaCollectionNotFoundError,
     ChromaUnavailableError,
@@ -25,6 +26,9 @@ from app.contracts import (
     InsightGenerateResponse,
     RagChatRequest,
     RagChatResponse,
+    ReadinessData,
+    ReadinessResponse,
+    ReadinessStatus,
     RelevanceMetadataResponse,
     RelevancePredictRequest,
     RelevancePredictResponse,
@@ -34,6 +38,7 @@ from app.contracts import (
     SentimentPredictResponse,
 )
 from app.errors import AppProblemError
+from app.insight.modal_client import _is_private_lan_url
 from app.insight.service import BusinessInsightService, build_default_insight_service
 from app.ml.relevance.inference import (
     ModelArtifactMissingError,
@@ -51,12 +56,17 @@ logger = logging.getLogger(__name__)
 
 
 def verify_internal_token(request: Request) -> None:
-    """Validate X-Internal-Token header when INTERNAL_SERVICE_SECRET is configured."""
+    """Validate X-Internal-Token header; fail-closed in production when secret is missing."""
     settings = getattr(request.app.state, "settings", None)
     if settings is None:
         return
     secret = getattr(settings, "internal_service_secret", None)
     if not secret:
+        if getattr(settings, "app_env", "development") == "production":
+            raise AppProblemError(
+                status_code=503,
+                detail="Internal service authentication is not configured.",
+            )
         return
     token = request.headers.get("x-internal-token")
     if not token or not hmac.compare_digest(token, secret):
@@ -160,6 +170,88 @@ async def head_v1_health(request: Request) -> Response:
     )
 
 
+@v1_router.get(
+    "/readiness",
+    response_model=ReadinessResponse,
+    tags=["System"],
+    summary="Inspect non-secret AI service operational readiness",
+    dependencies=[Depends(verify_internal_token)],
+)
+async def get_v1_readiness(request: Request) -> Response:
+    settings = getattr(request.app.state, "settings", None)
+    app_env = getattr(settings, "app_env", "development") if settings is not None else "development"
+
+    llm_base = getattr(settings, "llm_base_url", "").strip() if settings else ""
+    llm_model = getattr(settings, "llm_model", "").strip() if settings else ""
+    llm_key = getattr(settings, "llm_api_key", "").strip() if settings else ""
+    llm_configured = bool(llm_base and llm_model and llm_key)
+
+    slm_base = getattr(settings, "modal_slm_base_url", "").strip() if settings else ""
+    slm_model = getattr(settings, "modal_slm_model", "").strip() if settings else ""
+    slm_key = getattr(settings, "modal_api_key", "").strip() if settings else ""
+    slm_requires_key = not _is_private_lan_url(slm_base)
+    slm_configured = bool(slm_base and slm_model and (not slm_requires_key or slm_key))
+
+    relevance_loaded = False
+    try:
+        rel_service = get_relevance_service(request)
+        await asyncio.to_thread(rel_service.get_metadata)
+        relevance_loaded = True
+    except Exception:
+        relevance_loaded = False
+
+    sentiment_loaded = False
+    try:
+        sent_service = get_sentiment_service(request)
+        await asyncio.to_thread(sent_service.predict, "Makanan enak dan tepat waktu.")
+        sentiment_loaded = True
+    except Exception:
+        sentiment_loaded = False
+
+    chroma_reachable = False
+    chroma_collection_ready = False
+    chroma_chunk_count = 0
+    embedding_provider = "unknown"
+    try:
+        chroma_service = get_chroma_service(request)
+        adapter_emb = getattr(chroma_service.adapter, "embedding_function", None)
+        if adapter_emb is not None:
+            embedding_provider = describe_embedding_provider(adapter_emb)
+        chroma_reachable, chroma_collection_ready, chroma_chunk_count = await asyncio.to_thread(
+            chroma_service.check_readiness
+        )
+    except Exception:
+        chroma_reachable = False
+
+    is_ready = (
+        relevance_loaded
+        and sentiment_loaded
+        and chroma_reachable
+        and chroma_collection_ready
+        and llm_configured
+    )
+    overall_status: ReadinessStatus = "ready" if is_ready else "degraded"
+
+    return create_success_response(
+        request,
+        ReadinessData(
+            status=overall_status,
+            service="ai-service",
+            app_env=app_env,
+            llm_configured=llm_configured,
+            llm_model=llm_model or None,
+            slm_configured=slm_configured,
+            slm_model=slm_model or None,
+            embedding_provider=embedding_provider,
+            relevance_model_loaded=relevance_loaded,
+            sentiment_model_loaded=sentiment_loaded,
+            chroma_reachable=chroma_reachable,
+            chroma_collection_ready=chroma_collection_ready,
+            chroma_chunk_count=chroma_chunk_count,
+        ),
+    )
+
+
 @v1_router.post(
     "/ml/predict-relevance",
     response_model=RelevancePredictResponse,
@@ -173,7 +265,7 @@ async def predict_relevance(
     relevance_service: RelevanceClassifierService = Depends(get_relevance_service),  # noqa: B008
 ) -> Response:
     try:
-        result = relevance_service.predict(payload.text)
+        result = await asyncio.to_thread(relevance_service.predict, payload.text)
     except ModelArtifactMissingError as exc:
         raise AppProblemError(
             status_code=503,
@@ -194,7 +286,7 @@ async def get_relevance_metadata(
     relevance_service: RelevanceClassifierService = Depends(get_relevance_service),  # noqa: B008
 ) -> Response:
     try:
-        metadata = relevance_service.get_metadata()
+        metadata = await asyncio.to_thread(relevance_service.get_metadata)
     except ModelArtifactMissingError as exc:
         raise AppProblemError(
             status_code=503,
@@ -216,7 +308,7 @@ async def predict_sentiment(
     sentiment_service: SentimentClassifierService = Depends(get_sentiment_service),  # noqa: B008
 ) -> Response:
     try:
-        result = sentiment_service.predict(payload.text)
+        result = await asyncio.to_thread(sentiment_service.predict, payload.text)
     except SentimentArtifactMissingError as exc:
         raise AppProblemError(
             status_code=503,
@@ -238,7 +330,7 @@ async def predict_sentiment_batch(
     sentiment_service: SentimentClassifierService = Depends(get_sentiment_service),  # noqa: B008
 ) -> Response:
     try:
-        results = sentiment_service.predict_batch(payload.items)
+        results = await asyncio.to_thread(sentiment_service.predict_batch, payload.items)
     except SentimentArtifactMissingError as exc:
         raise AppProblemError(
             status_code=503,
@@ -388,7 +480,11 @@ async def post_chroma_ingest(
 ) -> Response:
     try:
         target_dir = service.resolve_knowledge_dir(payload.knowledge_dir)
-        summary = await asyncio.to_thread(service.ingest_directory, target_dir)
+        summary = await asyncio.to_thread(
+            service.ingest_directory,
+            target_dir,
+            reset=payload.reset,
+        )
     except (ValueError, FileNotFoundError) as exc:
         logger.warning("chroma_ingest_invalid_dir request_id=%s", get_request_id(request))
         raise AppProblemError(

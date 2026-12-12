@@ -7,6 +7,7 @@ import {
   validateAiDockerfile,
   validateCaddyfile,
   validateComposeVps,
+  validateOpsScripts,
 } from './check-vps-compose.mjs';
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -85,6 +86,7 @@ volumes: {}
     expect(findings.some((f) => f.includes('admin off'))).toBe(true);
     expect(findings.some((f) => f.includes('Strict-Transport-Security'))).toBe(true);
     expect(findings.some((f) => f.includes('Authorization'))).toBe(true);
+    expect(findings.some((f) => f.includes('X-Api-Key'))).toBe(true);
     expect(findings.some((f) => f.includes('never proxy public traffic to internal service'))).toBe(
       true,
     );
@@ -98,5 +100,24 @@ volumes: {}
     expect(findings.some((f) => f.includes('/app/data/knowledge'))).toBe(true);
     expect(findings.some((f) => f.includes('non-root USER'))).toBe(true);
     expect(findings.some((f) => f.includes('HEALTHCHECK'))).toBe(true);
+  });
+
+  it('flags missing, CRLF, or unsafe OPS-05 backup and cron scripts', () => {
+    const findings = validateOpsScripts({
+      'scripts/backup-db.sh': '#!/bin/sh\r\necho "${POSTGRES_PASSWORD}"\n',
+      'scripts/backup-chroma.sh': '#!/usr/bin/env bash\nset -euo pipefail\ntar -czf out.tar.gz .\n',
+      'infra/docker/run-worker-reminders.sh': '#!/usr/bin/env bash\nnode dist/process-due.js\n',
+      'infra/docker/crontab.example': '* * * * * true\n',
+    });
+
+    expect(findings.some((f) => f.includes('scripts/backup-db.sh must use LF'))).toBe(true);
+    expect(
+      findings.some((f) => f.includes('must never print or echo sensitive environment secrets')),
+    ).toBe(true);
+    expect(findings.some((f) => f.includes('must enable "set -euo pipefail"'))).toBe(true);
+    expect(findings.some((f) => f.includes('must invoke pg_dump'))).toBe(true);
+    expect(findings.some((f) => f.includes('must pin helper container image'))).toBe(true);
+    expect(findings.some((f) => f.includes('must guard cron runs with flock'))).toBe(true);
+    expect(findings.some((f) => f.includes('must schedule run-worker-reminders.sh'))).toBe(true);
   });
 });

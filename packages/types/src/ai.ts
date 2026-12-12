@@ -111,6 +111,7 @@ export type ChromaQueryResponse = ApiSuccess<ChromaQueryData>;
 
 export type ChromaIngestRequest = Readonly<{
   knowledge_dir?: string | null;
+  reset?: boolean;
 }>;
 
 export type ChromaIngestData = Readonly<{

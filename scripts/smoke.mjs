@@ -13,6 +13,7 @@ const HOST = '127.0.0.1';
 const STARTUP_TIMEOUT_MS = 45_000;
 const SHUTDOWN_TIMEOUT_MS = 5_000;
 const REQUEST_ID = 'b4b3cfc5-5a7e-4d0a-9c6f-740078c5158b';
+const SMOKE_BACKEND_API_KEY = randomUUID().replaceAll('-', '') + randomUUID().replaceAll('-', '');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const aiPython = resolve(
   ROOT,
@@ -27,7 +28,7 @@ const targets = [
     command: process.execPath,
     args: ['scripts/run-service.mjs', 'web', 'start'],
     cwd: ROOT,
-    env: { API_BASE_URL: `http://${HOST}:3001` },
+    env: { API_BASE_URL: `http://${HOST}:3001`, BACKEND_API_KEY: SMOKE_BACKEND_API_KEY },
   },
   {
     name: 'api',
@@ -37,7 +38,7 @@ const targets = [
     command: process.execPath,
     args: ['scripts/run-service.mjs', 'api', 'start'],
     cwd: ROOT,
-    env: { API_PORT: '3001', API_HOST: HOST },
+    env: { API_PORT: '3001', API_HOST: HOST, BACKEND_API_KEY: SMOKE_BACKEND_API_KEY },
   },
   {
     name: 'worker',
@@ -210,8 +211,14 @@ async function verifyHealth(target) {
   assert.match(wrongMethod.headers.get('allow') ?? '', /GET/);
   await assertProblem(wrongMethod, 405, '/health');
   if (target.name === 'api') {
-    const v1Response = await request(target, '/api/v1/health', {
+    const v1Unauthorized = await request(target, '/api/v1/health', {
       headers: { 'X-Request-Id': REQUEST_ID },
+    });
+    const v1UnauthBody = await assertProblem(v1Unauthorized, 401, '/api/v1/health', REQUEST_ID);
+    assert(!JSON.stringify(v1UnauthBody).includes(SMOKE_BACKEND_API_KEY));
+
+    const v1Response = await request(target, '/api/v1/health', {
+      headers: { 'X-Request-Id': REQUEST_ID, 'X-API-Key': SMOKE_BACKEND_API_KEY },
     });
     assert.equal(v1Response.status, 200);
     assert.match(v1Response.headers.get('content-type') ?? '', /application\/json/);
@@ -222,14 +229,20 @@ async function verifyHealth(target) {
     });
     assert.equal(v1Response.headers.get('x-request-id'), REQUEST_ID);
 
-    const v1Head = await request(target, '/api/v1/health', { method: 'HEAD' });
+    const v1Head = await request(target, '/api/v1/health', {
+      method: 'HEAD',
+      headers: { 'X-API-Key': SMOKE_BACKEND_API_KEY },
+    });
     assert.equal(v1Head.status, 200);
     assert.equal(await v1Head.text(), '');
 
-    const v1WrongMethod = await request(target, '/api/v1/health', { method: 'POST' });
+    const v1WrongMethod = await request(target, '/api/v1/health', {
+      method: 'POST',
+      headers: { 'X-API-Key': SMOKE_BACKEND_API_KEY },
+    });
     assert.match(v1WrongMethod.headers.get('allow') ?? '', /GET/);
     await assertProblem(v1WrongMethod, 405, '/api/v1/health');
-    console.log('PASS api: /api/v1/health');
+    console.log('PASS api: /api/v1/health (X-API-Key protected)');
   }
   console.log(`PASS ${target.name}: envelope, requestId, HEAD, RFC9457 404/405, query redaction`);
 }

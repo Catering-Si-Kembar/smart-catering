@@ -5,7 +5,7 @@ import { parseEnv } from 'node:util';
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
-const ALLOWED_WEB_ENV_KEYS = new Set(['NEXT_PUBLIC_APP_NAME', 'API_BASE_URL']);
+const ALLOWED_WEB_ENV_KEYS = new Set(['NEXT_PUBLIC_APP_NAME', 'API_BASE_URL', 'BACKEND_API_KEY']);
 const FORBIDDEN_NEXT_PUBLIC_REGEX = /\bNEXT_PUBLIC_(?!APP_NAME\b)[A-Z0-9_]+\b/g;
 const FORBIDDEN_DIRECT_PORT_REGEX = /\bhttps?:\/\/[^\s'"`]+:(?:5432|8000|8001)\b/g;
 const FORBIDDEN_IMPORT_PATTERNS = [

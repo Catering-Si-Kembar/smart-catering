@@ -6,7 +6,13 @@ import {
   handleUnauthorizedRedirect,
   normalizeApiError,
 } from './client';
-import { createServerApiClient, isVercelDeploymentEnv, resolveServerApiBaseUrl } from './server';
+import {
+  BACKEND_API_KEY_HEADER,
+  createServerApiClient,
+  isVercelDeploymentEnv,
+  resolveServerApiBaseUrl,
+  resolveServerBackendApiKey,
+} from './server';
 
 describe('client api utilities', () => {
   it('configures apiClient with /api baseURL, credentials, and JSON accept header', () => {
@@ -82,6 +88,19 @@ describe('client api utilities', () => {
       expect(normalized.requestId).toBe('header-req-id');
     });
 
+    it('normalizes Axios timeout errors without response as 504 Gateway Timeout', () => {
+      const timeoutError = new AxiosError('timeout of 20000ms exceeded', 'ECONNABORTED');
+      const normalized = normalizeApiError(timeoutError, '/api/v1/chat/messages');
+      expect(normalized).toEqual({
+        type: 'about:blank',
+        title: 'Gateway Timeout',
+        status: 504,
+        detail: 'timeout of 20000ms exceeded',
+        instance: '/api/v1/chat/messages',
+        requestId: 'unknown',
+      });
+    });
+
     it('normalizes standard Error objects', () => {
       const error = new Error('Network timeout');
       const normalized = normalizeApiError(error, '/custom/path');
@@ -154,6 +173,17 @@ describe('client api utilities', () => {
           errors: [{ path: 'body.username', code: 'invalid_value', message: 'Invalid value' }],
         }),
       ).toContain('Nama pengguna');
+
+      expect(
+        formatProblemMessageId({
+          type: 'about:blank',
+          title: 'Too Many Requests',
+          status: 429,
+          detail: 'Rate limit exceeded',
+          instance: '/api/v1/chat/messages',
+          requestId: 'req-429',
+        }),
+      ).toContain('Terlalu banyak permintaan');
 
       expect(
         formatProblemMessageId({
@@ -329,27 +359,78 @@ describe('client api utilities', () => {
       ).toBe('https://api.cateringsikembar.id');
     });
 
-    it('throws error when resolveServerApiBaseUrl is called in browser environment', () => {
+    it('throws error when resolveServerApiBaseUrl or resolveServerBackendApiKey is called in browser environment', () => {
       (globalThis as unknown as { window: unknown }).window = {};
       expect(() => resolveServerApiBaseUrl({})).toThrow(
         'resolveServerApiBaseUrl must only be called on the server',
       );
+      expect(() => resolveServerBackendApiKey({})).toThrow(
+        'resolveServerBackendApiKey must only be called on the server',
+      );
     });
 
-    it('creates server api client with requestId and env override', () => {
-      const clientWithId = createServerApiClient('custom-request-id', {});
+    it('resolves BACKEND_API_KEY optionally in local dev/test and enforces it on Vercel without leaking secrets', () => {
+      expect(resolveServerBackendApiKey({})).toBeUndefined();
+      expect(resolveServerBackendApiKey({ BACKEND_API_KEY: '   ' })).toBeUndefined();
+      expect(
+        resolveServerBackendApiKey({ VERCEL: '1', VERCEL_ENV: 'development', BACKEND_API_KEY: '' }),
+      ).toBeUndefined();
+      expect(resolveServerBackendApiKey({ BACKEND_API_KEY: '  local-secret-key  ' })).toBe(
+        'local-secret-key',
+      );
+
+      expect(() => resolveServerBackendApiKey({ VERCEL: '1' })).toThrow(
+        'BACKEND_API_KEY must be explicitly configured on Vercel deployments.',
+      );
+      expect(() =>
+        resolveServerBackendApiKey({ VERCEL_ENV: 'preview', BACKEND_API_KEY: '' }),
+      ).toThrow('BACKEND_API_KEY must be explicitly configured on Vercel deployments.');
+      expect(() =>
+        resolveServerBackendApiKey({ VERCEL_ENV: 'production', BACKEND_API_KEY: '   ' }),
+      ).toThrow('BACKEND_API_KEY must be explicitly configured on Vercel deployments.');
+
+      const crlfKey = 'secret-with-crlf\r\n';
+      let caughtMessage = '';
+      try {
+        resolveServerBackendApiKey({ BACKEND_API_KEY: crlfKey });
+      } catch (error) {
+        caughtMessage = error instanceof Error ? error.message : '';
+      }
+      expect(caughtMessage).toMatch(/control characters/);
+      expect(caughtMessage).not.toContain('secret-with-crlf');
+
+      expect(() => resolveServerBackendApiKey({ BACKEND_API_KEY: 'secret with space' })).toThrow(
+        'BACKEND_API_KEY must not contain whitespace.',
+      );
+    });
+
+    it('creates server api client with requestId, X-API-Key, and env override', () => {
+      const clientWithId = createServerApiClient('custom-request-id', {
+        BACKEND_API_KEY: 'local-api-key',
+      });
       expect(clientWithId.defaults.baseURL).toBe('http://127.0.0.1:3001');
       expect(clientWithId.defaults.timeout).toBe(10_000);
       expect(clientWithId.defaults.headers['X-Request-Id']).toBe('custom-request-id');
+      expect(clientWithId.defaults.headers[BACKEND_API_KEY_HEADER]).toBe('local-api-key');
 
       const vercelClient = createServerApiClient('req-vercel', {
         VERCEL: '1',
         API_BASE_URL: 'https://api.example.com/',
+        BACKEND_API_KEY: 'vercel-server-api-key',
       });
       expect(vercelClient.defaults.baseURL).toBe('https://api.example.com');
+      expect(vercelClient.defaults.headers[BACKEND_API_KEY_HEADER]).toBe('vercel-server-api-key');
+
+      expect(() =>
+        createServerApiClient('req-vercel-missing-key', {
+          VERCEL: '1',
+          API_BASE_URL: 'https://api.example.com/',
+        }),
+      ).toThrow('BACKEND_API_KEY must be explicitly configured on Vercel deployments.');
 
       const clientWithoutId = createServerApiClient(undefined, {});
       expect(clientWithoutId.defaults.headers['X-Request-Id']).toBeUndefined();
+      expect(clientWithoutId.defaults.headers[BACKEND_API_KEY_HEADER]).toBeUndefined();
 
       const clientWithEmptyId = createServerApiClient('   ', {});
       expect(clientWithEmptyId.defaults.headers['X-Request-Id']).toBeUndefined();

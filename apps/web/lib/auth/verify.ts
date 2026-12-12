@@ -1,5 +1,9 @@
 import type { ApiSuccess, PublicUser } from '@smart-catering/types';
-import { resolveServerApiBaseUrl } from '../api/server';
+import {
+  BACKEND_API_KEY_HEADER,
+  resolveServerApiBaseUrl,
+  resolveServerBackendApiKey,
+} from '../api/server';
 
 export type ServerSessionResult =
   | Readonly<{ status: 'authenticated'; user: PublicUser }>
@@ -10,6 +14,7 @@ export type VerifySessionTokenOptions = Readonly<{
   baseUrl?: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  env?: Record<string, string | undefined>;
 }>;
 
 const DEFAULT_ME_TIMEOUT_MS = 5_000;
@@ -37,20 +42,38 @@ export async function verifySessionTokenWithApi(
     return { status: 'unauthenticated' };
   }
 
-  const baseUrl = options.fetchImpl
-    ? (options.baseUrl ?? 'http://127.0.0.1:3001').replace(/\/+$/, '')
-    : (options.baseUrl ?? resolveServerApiBaseUrl()).replace(/\/+$/, '');
+  const env = options.env ?? process.env;
+  let baseUrl: string;
+  let backendApiKey: string | undefined;
+  try {
+    baseUrl = options.fetchImpl
+      ? (
+          options.baseUrl ?? (options.env ? resolveServerApiBaseUrl(env) : 'http://127.0.0.1:3001')
+        ).replace(/\/+$/, '')
+      : (options.baseUrl ?? resolveServerApiBaseUrl(env)).replace(/\/+$/, '');
+    backendApiKey = resolveServerBackendApiKey(env);
+  } catch {
+    return {
+      status: 'api_unavailable',
+      detail: 'Konfigurasi koneksi server backend belum tersedia untuk memverifikasi sesi Anda.',
+    };
+  }
   const fetchFn = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_ME_TIMEOUT_MS;
+
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    Authorization: `Bearer ${trimmedToken}`,
+    'X-Request-Id': crypto.randomUUID(),
+  };
+  if (backendApiKey) {
+    headers[BACKEND_API_KEY_HEADER] = backendApiKey;
+  }
 
   try {
     const response = await fetchFn(`${baseUrl}/api/v1/auth/me`, {
       method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${trimmedToken}`,
-        'X-Request-Id': crypto.randomUUID(),
-      },
+      headers,
       cache: 'no-store',
       signal: AbortSignal.timeout(timeoutMs),
     });

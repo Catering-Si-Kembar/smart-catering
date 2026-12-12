@@ -142,20 +142,71 @@ describe('bff-health handler', () => {
     expect(await headRes.text()).toBe('');
   });
 
-  it('returns sanitized 503 when Vercel API_BASE_URL configuration is missing or invalid', async () => {
+  it('returns sanitized 503 when Vercel API_BASE_URL or BACKEND_API_KEY configuration is missing or invalid', async () => {
     const request = new Request('https://smart-catering.vercel.app/api/health', {
       method: 'GET',
       headers: { 'X-Request-Id': SAMPLE_UUID },
     });
 
-    const response = await handleBffHealthRequest(request, {
-      env: { VERCEL: '1', API_BASE_URL: 'http://127.0.0.1:3001' },
+    const invalidUrlRes = await handleBffHealthRequest(request, {
+      env: { VERCEL: '1', API_BASE_URL: 'http://127.0.0.1:3001', BACKEND_API_KEY: 'valid-key' },
     });
 
-    expect(response.status).toBe(503);
-    const body = await response.json();
-    expect(body.status).toBe(503);
-    expect(body.detail).toBe(BFF_UNAVAILABLE_DETAIL);
-    expect(JSON.stringify(body)).not.toContain('127.0.0.1');
+    expect(invalidUrlRes.status).toBe(503);
+    const invalidUrlBody = await invalidUrlRes.json();
+    expect(invalidUrlBody.status).toBe(503);
+    expect(invalidUrlBody.detail).toBe(BFF_UNAVAILABLE_DETAIL);
+    expect(JSON.stringify(invalidUrlBody)).not.toContain('127.0.0.1');
+
+    const missingKeyRes = await handleBffHealthRequest(request, {
+      env: { VERCEL: '1', API_BASE_URL: 'https://api.example.com' },
+    });
+    expect(missingKeyRes.status).toBe(503);
+    const missingKeyBody = await missingKeyRes.json();
+    expect(missingKeyBody.status).toBe(503);
+    expect(missingKeyBody.detail).toBe(BFF_UNAVAILABLE_DETAIL);
+  });
+
+  it('injects X-API-Key header through default createServerApiClient when BACKEND_API_KEY is configured', async () => {
+    const { createServerApiClient } = await import('./server');
+    const serverKey = 'bff-health-server-key';
+    let capturedApiKey: string | undefined;
+
+    const response = await handleBffHealthRequest(
+      new Request('https://smart-catering.vercel.app/api/v1/health', {
+        method: 'GET',
+        headers: {
+          'X-Request-Id': SAMPLE_UUID,
+          'X-API-Key': 'spoofed-browser-key',
+        },
+      }),
+      {
+        instancePath: '/api/v1/health',
+        env: {
+          VERCEL: '1',
+          API_BASE_URL: 'https://api.example.com',
+          BACKEND_API_KEY: serverKey,
+        },
+        clientFactory: (reqId, env) => {
+          const realClient = createServerApiClient(reqId, env);
+          capturedApiKey = realClient.defaults.headers['X-API-Key'] as string | undefined;
+          realClient.defaults.adapter = async (config) => ({
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            config,
+            data: {
+              data: { status: 'ok', service: 'api' },
+              meta: { requestId: SAMPLE_UUID },
+            },
+          });
+          return realClient;
+        },
+      },
+    );
+
+    expect(capturedApiKey).toBe(serverKey);
+    expect(response.status).toBe(200);
+    expect(await response.text()).not.toContain(serverKey);
   });
 });

@@ -211,4 +211,84 @@ describe('BFF proxy handler', () => {
     expect(unreachableResponse.status).toBe(503);
     expect(unreachableResponse.headers.get('content-type')).toContain('application/problem+json');
   });
+
+  it('strips spoofed client X-API-Key/X-Internal-Token and injects server BACKEND_API_KEY', async () => {
+    const serverKey = 'official-vercel-server-api-key';
+    const response = await handleBffProxyRequest(
+      new Request('http://127.0.0.1:3000/api/v1/orders', {
+        method: 'GET',
+        headers: {
+          'x-api-key': 'spoofed-browser-api-key',
+          'x-internal-token': 'spoofed-internal-token',
+          cookie: `${AUTH_SESSION_COOKIE_NAME}=staff-jwt`,
+        },
+      }),
+      ['orders'],
+      {
+        env: {
+          VERCEL: '1',
+          API_BASE_URL: 'https://api.example.com',
+          BACKEND_API_KEY: serverKey,
+        },
+        fetchImpl: async (input, init) => {
+          expect(String(input)).toBe('https://api.example.com/api/v1/orders');
+          const reqHeaders = new Headers(init?.headers);
+          expect(reqHeaders.get('x-api-key')).toBe(serverKey);
+          expect(reqHeaders.get('x-internal-token')).toBeNull();
+          expect(reqHeaders.get('authorization')).toBe('Bearer staff-jwt');
+          return new Response(JSON.stringify({ data: [], meta: { requestId: SAMPLE_UUID } }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        },
+      },
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-api-key')).toBeNull();
+    expect(await response.text()).not.toContain(serverKey);
+  });
+
+  it('strips spoofed client X-API-Key even when local BACKEND_API_KEY is unset and returns 503 if missing on Vercel', async () => {
+    const localResponse = await handleBffProxyRequest(
+      new Request('http://127.0.0.1:3000/api/v1/orders', {
+        method: 'GET',
+        headers: { 'X-API-Key': 'spoofed-local-key' },
+      }),
+      ['orders'],
+      {
+        env: {},
+        fetchImpl: async (_input, init) => {
+          const reqHeaders = new Headers(init?.headers);
+          expect(reqHeaders.get('x-api-key')).toBeNull();
+          return new Response(JSON.stringify({ data: [] }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        },
+      },
+    );
+    expect(localResponse.status).toBe(200);
+
+    let fetchCalled = false;
+    const missingVercelKeyResponse = await handleBffProxyRequest(
+      new Request('http://127.0.0.1:3000/api/v1/orders'),
+      ['orders'],
+      {
+        env: {
+          VERCEL: '1',
+          API_BASE_URL: 'https://api.example.com',
+        },
+        fetchImpl: async () => {
+          fetchCalled = true;
+          return new Response('{}', { status: 200 });
+        },
+      },
+    );
+    expect(fetchCalled).toBe(false);
+    expect(missingVercelKeyResponse.status).toBe(503);
+    expect(missingVercelKeyResponse.headers.get('content-type')).toContain(
+      'application/problem+json',
+    );
+  });
 });

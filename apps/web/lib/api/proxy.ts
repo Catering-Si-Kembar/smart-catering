@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import type { ApiSuccess, BffAuthSession, ProblemDetails, PublicUser } from '@smart-catering/types';
-import { resolveServerApiBaseUrl } from './server';
+import {
+  BACKEND_API_KEY_HEADER,
+  resolveServerApiBaseUrl,
+  resolveServerBackendApiKey,
+} from './server';
 import {
   createClearedSessionCookieOptions,
   createSessionCookieOptions,
@@ -25,6 +29,8 @@ const STRIPPED_REQUEST_HEADERS = new Set([
   'trailer',
   'transfer-encoding',
   'upgrade',
+  'x-api-key',
+  'x-internal-token',
 ]);
 
 const FORWARDED_RESPONSE_HEADERS = [
@@ -111,6 +117,7 @@ function buildForwardedHeaders(
   request: Request,
   requestId: string,
   sessionToken: string | null,
+  backendApiKey?: string,
 ): Headers {
   const headers = new Headers();
 
@@ -128,6 +135,9 @@ function buildForwardedHeaders(
   }
   if (sessionToken) {
     headers.set('authorization', `Bearer ${sessionToken}`);
+  }
+  if (backendApiKey) {
+    headers.set(BACKEND_API_KEY_HEADER, backendApiKey);
   }
 
   return headers;
@@ -185,8 +195,10 @@ export async function handleBffProxyRequest(
   const secureCookie = isSecureCookieRequest(request, env);
 
   let baseUrl: string;
+  let backendApiKey: string | undefined;
   try {
     baseUrl = (options.baseUrl ?? resolveServerApiBaseUrl(env)).replace(/\/+$/, '');
+    backendApiKey = resolveServerBackendApiKey(env);
   } catch {
     return buildProblemResponse(
       503,
@@ -201,7 +213,7 @@ export async function handleBffProxyRequest(
   const upstreamUrl = `${baseUrl}${instancePath}${incomingUrl.search}`;
   const method = request.method.toUpperCase();
   const sessionToken = readSessionTokenFromRequest(request);
-  const headers = buildForwardedHeaders(request, requestId, sessionToken);
+  const headers = buildForwardedHeaders(request, requestId, sessionToken, backendApiKey);
   const fetchFn = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_PROXY_TIMEOUT_MS;
 

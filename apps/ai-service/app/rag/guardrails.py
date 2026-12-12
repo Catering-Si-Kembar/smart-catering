@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -249,7 +250,7 @@ class DomainRelevanceClassifier:
                 model_version="fallback_rule_relevance_v0",
             )
         try:
-            res = self._relevance_service.predict(text)
+            res = await asyncio.to_thread(self._relevance_service.predict, text)
         except ModelArtifactMissingError:
             return self._classify_with_fallback_rules(text)
 
