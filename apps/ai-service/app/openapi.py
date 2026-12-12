@@ -13,6 +13,15 @@ from app.contracts import (
     ChromaQueryRequest,
     ChromaQueryResponse,
     ChromaQueryResultItem,
+    ForecastDemandData,
+    ForecastDemandRequest,
+    ForecastDemandResponse,
+    ForecastMenuTotal,
+    ForecastMetadataData,
+    ForecastMetadataResponse,
+    ForecastModelEvaluationItem,
+    ForecastOrderItemRequest,
+    ForecastWeeklyItem,
     InsightGenerateData,
     InsightGenerateRequest,
     InsightGenerateResponse,
@@ -95,6 +104,15 @@ _SCHEMA_MODELS: Final[tuple[type[BaseModel], ...]] = (
     ChromaIngestResponse,
     ReadinessData,
     ReadinessResponse,
+    ForecastOrderItemRequest,
+    ForecastDemandRequest,
+    ForecastMenuTotal,
+    ForecastWeeklyItem,
+    ForecastDemandData,
+    ForecastDemandResponse,
+    ForecastModelEvaluationItem,
+    ForecastMetadataData,
+    ForecastMetadataResponse,
 )
 
 _V1_EXAMPLES: Final[dict[str, dict[str, Any]]] = {
@@ -476,6 +494,10 @@ def build_openapi_schema(document: dict[str, Any]) -> dict[str, Any]:
             {
                 "name": "Knowledge",
                 "description": "ChromaDB vector store and PIC-validated knowledge retrieval.",
+            },
+            {
+                "name": "Forecasting",
+                "description": "Weekly menu demand forecasting and DS-04 evaluation metadata.",
             },
         ],
         "paths": _add_protocol_responses(document.get("paths", {})),

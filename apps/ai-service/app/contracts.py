@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from datetime import date as _date
 from typing import Annotated, Literal
 
 from pydantic import (
@@ -647,4 +648,161 @@ class ReadinessResponse(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     data: ReadinessData
+    meta: ApiMeta
+
+
+# DS-05: Weekly Demand Forecasting
+ForecastStrategy = Literal["top_down", "direct_weekly"]
+
+
+class ForecastOrderItemRequest(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    date: NonEmptyShortText = Field(
+        description="ISO-8601 calendar date (YYYY-MM-DD) of the historical order.",
+    )
+    menuId: NonEmptyShortText = Field(
+        description="Menu identifier from the catering catalog.",
+    )
+    portions: int = Field(
+        ge=0,
+        description="Non-negative portion count ordered for the menu on that date.",
+    )
+
+    @field_validator("date")
+    @classmethod
+    def _validate_iso_date(cls, value: str) -> str:
+        try:
+            _date.fromisoformat(value)
+        except ValueError as exc:
+            raise ValueError("date must be a valid YYYY-MM-DD ISO calendar date.") from exc
+        if len(value) != 10:
+            raise ValueError("date must follow strict YYYY-MM-DD format.")
+        return value
+
+
+class ForecastDemandRequest(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    horizonDays: int = Field(
+        default=7,
+        ge=1,
+        le=30,
+        description="Forecast horizon in calendar days (1..30), mapped to 1..4 weekly buckets.",
+    )
+    recentMenuOrders: list[ForecastOrderItemRequest] = Field(
+        min_length=1,
+        description="Recent historical menu order items covering at least 4 unique weeks.",
+    )
+
+
+class ForecastMenuTotal(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    menuId: str = Field(description="Menu identifier.")
+    totalPredictedPortions: int = Field(
+        ge=0,
+        description="Total integer portions predicted across the requested horizonWeeks.",
+    )
+
+
+class ForecastWeeklyItem(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    weekStart: str = Field(description="Monday start date (YYYY-MM-DD) of the W-MON bucket.")
+    weekEnd: str = Field(description="Sunday end date (YYYY-MM-DD) of the W-MON bucket.")
+    menuId: str = Field(description="Menu identifier.")
+    predictedPortions: int = Field(
+        ge=0,
+        description="Predicted integer portions for the menu in this weekly bucket.",
+    )
+
+
+class ForecastDemandData(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    modelName: str = Field(description="Selected DS-04 forecasting model name.")
+    modelVersion: str = Field(description="Semantic version of the forecasting artifact.")
+    granularity: Literal["weekly"] = Field(
+        default="weekly",
+        description="Forecasting time-series aggregation granularity.",
+    )
+    strategy: ForecastStrategy = Field(
+        description="Granularity strategy used ('top_down' or 'direct_weekly').",
+    )
+    horizonDays: int = Field(ge=1, le=30, description="Requested horizon in days.")
+    horizonWeeks: int = Field(ge=1, le=4, description="Mapped weekly forecast horizon (1..4).")
+    isSyntheticTrained: bool = Field(
+        description="Whether the underlying DS-04 model was trained on synthetic data.",
+    )
+    dataDisclaimer: str = Field(
+        description="Explicit planning disclaimer and data coverage warning.",
+    )
+    menuTotals: list[ForecastMenuTotal] = Field(
+        description="Aggregated predicted portions per menu across all horizonWeeks.",
+    )
+    weeklyForecast: list[ForecastWeeklyItem] = Field(
+        description="Weekly breakdown per W-MON bucket and menuId.",
+    )
+
+
+class ForecastDemandResponse(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    data: ForecastDemandData
+    meta: ApiMeta
+
+
+class ForecastModelEvaluationItem(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    model: str = Field(description="Evaluated model label.")
+    strategy: str = Field(description="Evaluation granularity strategy.")
+    artifactCandidate: bool = Field(
+        description="Whether model was eligible for artifact selection.",
+    )
+    mae: float = Field(ge=0.0, description="Walk-forward Mean Absolute Error.")
+    rmse: float = Field(ge=0.0, description="Walk-forward Root Mean Squared Error.")
+    wape: float = Field(ge=0.0, description="Walk-forward Weighted Absolute Percentage Error.")
+    wapeByHorizon: dict[str, float] = Field(
+        default_factory=dict,
+        description="WAPE broken down by weekly horizon step (1..4).",
+    )
+
+
+class ForecastMetadataData(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    modelName: str = Field(description="Selected DS-04 forecasting model name.")
+    modelVersion: str = Field(description="Semantic version of the forecasting artifact.")
+    granularity: Literal["weekly"] = Field(
+        default="weekly",
+        description="Forecasting granularity ('weekly').",
+    )
+    strategy: ForecastStrategy = Field(
+        description="Selected granularity strategy ('top_down' or 'direct_weekly').",
+    )
+    metrics: list[ForecastModelEvaluationItem] = Field(
+        description="Comparative walk-forward evaluation metrics across DS-04 scenarios.",
+    )
+    isSyntheticTrained: bool = Field(
+        description="Whether the model was trained on synthetic data.",
+    )
+    mitigatedAnomalies: list[str] = Field(
+        default_factory=list,
+        description="Order reference IDs mitigated during DS-04 training preprocessing.",
+    )
+    dataLimitations: list[str] = Field(
+        default_factory=list,
+        description="Documented dataset limitations from DS-04 evaluation.",
+    )
+    dataDisclaimer: str = Field(
+        description="Explicit planning disclaimer.",
+    )
+
+
+class ForecastMetadataResponse(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    data: ForecastMetadataData
     meta: ApiMeta

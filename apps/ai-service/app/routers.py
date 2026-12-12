@@ -22,6 +22,9 @@ from app.contracts import (
     ChromaQueryRequest,
     ChromaQueryResponse,
     ChromaQueryResultItem,
+    ForecastDemandRequest,
+    ForecastDemandResponse,
+    ForecastMetadataResponse,
     InsightGenerateRequest,
     InsightGenerateResponse,
     RagChatRequest,
@@ -40,6 +43,11 @@ from app.contracts import (
 from app.errors import AppProblemError
 from app.insight.modal_client import _is_private_lan_url
 from app.insight.service import BusinessInsightService, build_default_insight_service
+from app.ml.forecasting.inference import (
+    DemandForecastingService,
+    ForecastArtifactMissingError,
+    InsufficientForecastHistoryError,
+)
 from app.ml.relevance.inference import (
     ModelArtifactMissingError,
     RelevanceClassifierService,
@@ -50,7 +58,7 @@ from app.ml.sentiment.inference import (
 )
 from app.rag.service import AgenticRagService, build_default_rag_service
 from app.responses import create_success_response
-from app.schemas import HealthData, HealthResponse
+from app.schemas import HealthData, HealthResponse, ValidationIssue
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +101,16 @@ def get_sentiment_service(request: Request) -> SentimentClassifierService:
         return service
     service = SentimentClassifierService()
     request.app.state.sentiment_service = service
+    return service
+
+
+def get_forecasting_service(request: Request) -> DemandForecastingService:
+    """Dependency provider returning singleton DemandForecastingService from app state."""
+    service = getattr(request.app.state, "forecasting_service", None)
+    if isinstance(service, DemandForecastingService):
+        return service
+    service = DemandForecastingService()
+    request.app.state.forecasting_service = service
     return service
 
 
@@ -337,6 +355,59 @@ async def predict_sentiment_batch(
             detail="Sentiment analysis model artifacts are unavailable.",
         ) from exc
     return create_success_response(request, results)
+
+
+@v1_router.post(
+    "/ml/forecast/demand",
+    response_model=ForecastDemandResponse,
+    tags=["Forecasting"],
+    summary="Forecast weekly menu demand over a 1-4 week horizon",
+    dependencies=[Depends(verify_internal_token)],
+)
+async def predict_forecast_demand(
+    request: Request,
+    payload: ForecastDemandRequest,
+    forecasting_service: DemandForecastingService = Depends(get_forecasting_service),  # noqa: B008
+) -> Response:
+    try:
+        result = await asyncio.to_thread(
+            forecasting_service.predict,
+            horizon_days=payload.horizonDays,
+            recent_orders=payload.recentMenuOrders,
+        )
+    except ForecastArtifactMissingError as exc:
+        raise AppProblemError(
+            status_code=404,
+            detail="Weekly demand forecasting model artifacts are not available.",
+        ) from exc
+    except InsufficientForecastHistoryError as exc:
+        raise AppProblemError(
+            status_code=422,
+            detail=str(exc),
+            errors=[ValidationIssue(path="recentMenuOrders")],
+        ) from exc
+    return create_success_response(request, result)
+
+
+@v1_router.get(
+    "/ml/forecast/metadata",
+    response_model=ForecastMetadataResponse,
+    tags=["Forecasting"],
+    summary="Get weekly demand forecasting model metadata and evaluation metrics",
+    dependencies=[Depends(verify_internal_token)],
+)
+async def get_forecast_metadata(
+    request: Request,
+    forecasting_service: DemandForecastingService = Depends(get_forecasting_service),  # noqa: B008
+) -> Response:
+    try:
+        metadata = await asyncio.to_thread(forecasting_service.get_metadata)
+    except ForecastArtifactMissingError as exc:
+        raise AppProblemError(
+            status_code=404,
+            detail="Weekly demand forecasting metadata artifact is not available.",
+        ) from exc
+    return create_success_response(request, metadata)
 
 
 def get_rag_service(request: Request) -> AgenticRagService:
