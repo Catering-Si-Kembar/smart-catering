@@ -14,7 +14,7 @@ Dokumen ini mencatat hasil uji lokal modul pengingat otomatis (`apps/api/src/mod
 | `STAFF` tidak bisa memicu pengingat                                                 | ✅ `403`; tanpa token `401`                                                      |
 | Uji yang sama di CT 103                                                             | ⏳ Menunggu sesi bersama tim DevOps (#78)                                        |
 
-Satu temuan perlu ditindaklanjuti: [dua worker yang berjalan bersamaan bisa mengirim ulang notifikasi yang masih `PENDING`](#temuan-worker-bersamaan-dapat-mengirim-ulang-notifikasi-pending).
+Satu temuan: [dua worker yang berjalan bersamaan bisa mengirim ulang notifikasi yang masih `PENDING`](#3-temuan-worker-bersamaan-dapat-mengirim-ulang-notifikasi-pending). Perbaikannya ada di PR #93.
 
 ## 1. Lingkungan uji lokal
 
@@ -98,7 +98,12 @@ Tidak ada baris ganda: 16 baris = 16 `idempotencyKey` unik, karena constraint un
 - Duplikat WhatsApp bisa terjadi kalau dua run berjalan bersamaan **dan** API di-restart di antara keduanya (cache hilang), ada lebih dari satu instance API, atau keduanya mengirim di milidetik yang sama sebelum cache terisi.
 - Retry manual `ADMIN` lewat endpoint tidak melewati `flock`, jadi bisa bertabrakan dengan cron yang sedang berjalan.
 
-**Usulan perbaikan** (belum dikerjakan): jangan kirim ulang log `PENDING` yang masih baru. Misalnya, hanya ambil alih `PENDING` yang `updatedAt`-nya lebih lama dari batas waktu tertentu (untuk memulihkan run yang crash), atau klaim log secara atomik dengan `UPDATE ... WHERE status IN ('FAILED') OR (status = 'PENDING' AND "updatedAt" < now() - interval)`.
+**Perbaikan (PR #93):** sebelum mengirim ulang, log diklaim secara atomik dengan compare-and-set pada `(id, status, updatedAt)`. Log `PENDING` yang lebih muda dari 10 menit dilewati, sedangkan yang lebih tua bisa diambil alih untuk memulihkan run yang crash. Diuji ulang di PostgreSQL dengan WAHA tiruan berjeda 300 ms:
+
+| Skenario                              | Sebelum                   | Sesudah                                      |
+| ------------------------------------- | ------------------------- | -------------------------------------------- |
+| 2 worker bersamaan, tanggal baru      | Worker B `retriedSent: 1` | `retriedSent: 0` di kedua worker             |
+| 2 retry bersamaan atas 6 log `FAILED` | Keduanya bisa mengirim    | Dibagi 3:3, tiap pesan terkirim tepat sekali |
 
 ## 4. Mengulang uji di CT 103 (#78)
 
