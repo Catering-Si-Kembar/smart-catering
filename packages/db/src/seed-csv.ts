@@ -22,6 +22,16 @@ export const CSV_SEED_ORDER = [
 ] as const;
 
 export const DEFAULT_SEED_DATA_DIR = resolve(import.meta.dirname, '../prisma/seed-data');
+export const DEFAULT_MIN_DP_PERCENTAGE = 0.6;
+
+/**
+ * Exact integer Rupiah minimum DP calculation using basis points to avoid
+ * IEEE 754 floating-point drift (aligned with apps/api finance config).
+ */
+export function calculateMinDpAmount(totalAmount: number, minDpPercentage: number): number {
+  const basisPoints = Math.round(minDpPercentage * 10_000);
+  return Math.ceil((totalAmount * basisPoints) / 10_000);
+}
 
 export interface CustomerSeedRecord {
   id: string;
@@ -91,6 +101,7 @@ export interface InvoiceSeedRecord {
   orderId: string;
   invoiceNumber: string;
   totalAmount: number;
+  minDpPercentage: number;
   minDpAmount: number;
   paidAmount: number;
   paymentStatus: PaymentStatus;
@@ -312,6 +323,19 @@ function parseDecimalNumber(row: CsvRow, column: string, context: string): numbe
   return value;
 }
 
+function parseOptionalDecimalNumber(
+  row: CsvRow,
+  column: string,
+  context: string,
+  defaultValue: number,
+): number {
+  const raw = row[column]?.trim();
+  if (!raw) {
+    return defaultValue;
+  }
+  return parseDecimalNumber(row, column, context);
+}
+
 function parseBoolean(row: CsvRow, column: string, context: string): boolean {
   const raw = parseRequiredString(row, column, context).toLowerCase();
   if (raw === 'true') return true;
@@ -439,6 +463,12 @@ export function mapInvoiceRow(row: CsvRow): InvoiceSeedRecord {
     orderId: parseRequiredString(row, 'orderId', context),
     invoiceNumber: parseRequiredString(row, 'invoiceNumber', context),
     totalAmount: parseInteger(row, 'totalAmount', context),
+    minDpPercentage: parseOptionalDecimalNumber(
+      row,
+      'minDpPercentage',
+      context,
+      DEFAULT_MIN_DP_PERCENTAGE,
+    ),
     minDpAmount: parseInteger(row, 'minDpAmount', context),
     paidAmount: parseInteger(row, 'paidAmount', context),
     paymentStatus: parseEnum(row, 'paymentStatus', PaymentStatus, context),
@@ -655,6 +685,7 @@ async function seedInvoices(
       update: {
         invoiceNumber: record.invoiceNumber,
         totalAmount: record.totalAmount,
+        minDpPercentage: record.minDpPercentage,
         minDpAmount: record.minDpAmount,
         paidAmount: record.paidAmount,
         paymentStatus: record.paymentStatus,

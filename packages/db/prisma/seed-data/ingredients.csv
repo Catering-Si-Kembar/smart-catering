@@ -1,7 +1,7 @@
 id,name,baseUnit,shoppingUnit,conversionFactor,createdAt,isSynthetic
 cmbc887b59fbd547066fda5b9,Beras Putih,gram,kg,1000,2026-12-09T09:00:00.000Z,true
 cmb3ee36e2fb0e2182aa38179,Daging Ayam Potong,gram,kg,1000,2026-12-09T09:00:00.000Z,true
-cm6d8be2798f52f4bb37e86a3,Telur Ayam,pcs,kg,16,2026-12-09T09:00:00.000Z,true
+cm6d8be2798f52f4bb37e86a3,Telur Ayam,butir,kg,16,2026-12-09T09:00:00.000Z,true
 cm59d12d00fc6404cde2e5b03,Tempe,gram,papan,250,2026-12-09T09:00:00.000Z,true
 cma5841b9578b41d53e1b0fcb,Mie Kuning Kering,gram,pack,200,2026-12-09T09:00:00.000Z,true
 cm2f19abcba52dbcbeda123c8,Mie Bihun Kering,gram,pack,200,2026-12-09T09:00:00.000Z,true

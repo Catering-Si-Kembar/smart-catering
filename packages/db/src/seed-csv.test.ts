@@ -4,7 +4,9 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { PrismaClient } from './generated/prisma/client.js';
 import {
+  calculateMinDpAmount,
   CSV_SEED_ORDER,
+  DEFAULT_MIN_DP_PERCENTAGE,
   DEFAULT_SEED_DATA_DIR,
   loadCsvFile,
   mapCustomerRow,
@@ -318,6 +320,7 @@ describe('packages/db: CSV row mappers and schema column preservation', () => {
       orderId: 'ord-1',
       invoiceNumber: 'INV-202601-0001',
       totalAmount: '500000',
+      minDpPercentage: '0.60',
       minDpAmount: '300000',
       paidAmount: '500000',
       paymentStatus: 'PAID',
@@ -327,6 +330,7 @@ describe('packages/db: CSV row mappers and schema column preservation', () => {
       isSynthetic: 'true',
     });
     expect(invoice.isSynthetic).toBe(true);
+    expect(invoice.minDpPercentage).toBe(0.6);
     expect(invoice.dpPaidAt).toEqual(new Date('2026-01-10T10:00:00.000Z'));
     expect(invoice.paidOffAt).toEqual(new Date('2026-01-20T10:00:00.000Z'));
     expect(invoice.issuedAt).toEqual(invoice.createdAt);
@@ -345,6 +349,7 @@ describe('packages/db: CSV row mappers and schema column preservation', () => {
       isSynthetic: 'false',
     });
     expect(unpaidInvoice.isSynthetic).toBe(false);
+    expect(unpaidInvoice.minDpPercentage).toBe(DEFAULT_MIN_DP_PERCENTAGE);
     expect(unpaidInvoice.dpPaidAt).toBeNull();
     expect(unpaidInvoice.paidOffAt).toBeNull();
 
@@ -486,6 +491,23 @@ describe('packages/db: CSV row mappers and schema column preservation', () => {
 
     expect(() =>
       mapInvoiceRow({
+        id: 'inv-bad-dp',
+        orderId: 'ord-1',
+        invoiceNumber: 'INV-BAD-DP',
+        totalAmount: '100000',
+        minDpPercentage: 'sixty',
+        minDpAmount: '60000',
+        paidAmount: '0',
+        paymentStatus: 'UNPAID',
+        dpPaidAt: '',
+        paidOffAt: '',
+        createdAt: '2026-01-08T09:00:00.000Z',
+        isSynthetic: 'true',
+      }),
+    ).toThrowError(/invalid decimal number in column "minDpPercentage"/);
+
+    expect(() =>
+      mapInvoiceRow({
         id: 'inv-bad',
         orderId: 'ord-1',
         invoiceNumber: 'INV-BAD',
@@ -524,6 +546,31 @@ describe('packages/db: DS CSV seed dataset loader (seedCsvDataset)', () => {
       const fullPath = resolve(DEFAULT_SEED_DATA_DIR, fileName);
       expect(existsSync(fullPath)).toBe(true);
       expect(loadCsvFile(fullPath).length).toBeGreaterThan(0);
+    }
+  });
+
+  it('keeps Telur Ayam baseUnit aligned to DS-03 standard (butir, 16 per kg) in ingredients.csv', () => {
+    const ingredients = loadCsvFile(resolve(DEFAULT_SEED_DATA_DIR, 'ingredients.csv')).map(
+      mapIngredientRow,
+    );
+    const telurAyam = ingredients.find((item) => item.name === 'Telur Ayam');
+    expect(telurAyam).toBeDefined();
+    expect(telurAyam?.baseUnit).toBe('butir');
+    expect(telurAyam?.shoppingUnit).toBe('kg');
+    expect(telurAyam?.conversionFactor).toBe(16);
+  });
+
+  it('ensures every row in invoices.csv has explicit 60% minDpPercentage and minDpAmount === calculateMinDpAmount(totalAmount, minDpPercentage)', () => {
+    const rawRows = loadCsvFile(resolve(DEFAULT_SEED_DATA_DIR, 'invoices.csv'));
+    expect(rawRows.length).toBe(20);
+
+    for (const rawRow of rawRows) {
+      expect(rawRow.minDpPercentage?.trim()).toBe('0.60');
+      const invoice = mapInvoiceRow(rawRow);
+      expect(invoice.minDpPercentage).toBe(DEFAULT_MIN_DP_PERCENTAGE);
+      expect(invoice.minDpAmount).toBe(
+        calculateMinDpAmount(invoice.totalAmount, invoice.minDpPercentage),
+      );
     }
   });
 
@@ -592,10 +639,12 @@ describe('packages/db: DS CSV seed dataset loader (seedCsvDataset)', () => {
       }
     }
 
-    // Invoices persist dpPaidAt and paidOffAt (Date or null matching CSV)
+    // Invoices persist minDpPercentage (0.60), dpPaidAt, and paidOffAt (Date or null matching CSV)
     for (const payload of mock.seenPayloads.invoice) {
+      expect(payload.create).toHaveProperty('minDpPercentage', 0.6);
       expect(payload.create).toHaveProperty('dpPaidAt');
       expect(payload.create).toHaveProperty('paidOffAt');
+      expect(payload.update).toHaveProperty('minDpPercentage', 0.6);
       expect(payload.update).toHaveProperty('dpPaidAt');
       expect(payload.update).toHaveProperty('paidOffAt');
     }

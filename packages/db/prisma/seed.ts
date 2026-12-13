@@ -68,8 +68,12 @@ export async function seed() {
         baseUnit: ing.baseUnit,
         shoppingUnit: ing.shoppingUnit,
         conversionFactor: ing.conversionFactor,
+        isSynthetic: true,
       },
-      create: ing,
+      create: {
+        ...ing,
+        isSynthetic: true,
+      },
     });
     ingredientMap.set(ing.name, item.id);
   }
@@ -83,6 +87,7 @@ export async function seed() {
       category: 'Nasi Box',
       price: 25_000,
       description: 'Nasi putih, ayam goreng lengkuas, tahu bacem, lalapan, sambal terasi.',
+      isSynthetic: true,
     },
     create: {
       id: 'menu-ayam-lengkuas',
@@ -90,6 +95,7 @@ export async function seed() {
       category: 'Nasi Box',
       price: 25_000,
       description: 'Nasi putih, ayam goreng lengkuas, tahu bacem, lalapan, sambal terasi.',
+      isSynthetic: true,
     },
   });
 
@@ -100,6 +106,7 @@ export async function seed() {
       category: 'Nasi Box',
       price: 35_000,
       description: 'Nasi putih, rendang daging empuk, daun singkong rebus, sambal ijo Padang.',
+      isSynthetic: true,
     },
     create: {
       id: 'menu-rendang',
@@ -107,6 +114,7 @@ export async function seed() {
       category: 'Nasi Box',
       price: 35_000,
       description: 'Nasi putih, rendang daging empuk, daun singkong rebus, sambal ijo Padang.',
+      isSynthetic: true,
     },
   });
 
@@ -117,6 +125,7 @@ export async function seed() {
       category: 'Nasi Box',
       price: 28_000,
       description: 'Nasi kuning wangi kelapa, ayam suwir pedas, telur balado, perkedel kentang.',
+      isSynthetic: true,
     },
     create: {
       id: 'menu-nasi-kuning',
@@ -124,6 +133,7 @@ export async function seed() {
       category: 'Nasi Box',
       price: 28_000,
       description: 'Nasi kuning wangi kelapa, ayam suwir pedas, telur balado, perkedel kentang.',
+      isSynthetic: true,
     },
   });
 
@@ -135,6 +145,7 @@ export async function seed() {
       price: 65_000,
       description:
         'Paket prasmanan lengkap aneka lauk daging, ayam, sayur, sop, dan hidangan penutup.',
+      isSynthetic: true,
     },
     create: {
       id: 'menu-prasmanan-nusantara',
@@ -143,6 +154,7 @@ export async function seed() {
       price: 65_000,
       description:
         'Paket prasmanan lengkap aneka lauk daging, ayam, sayur, sop, dan hidangan penutup.',
+      isSynthetic: true,
     },
   });
 
@@ -156,6 +168,7 @@ export async function seed() {
       description:
         'Pelengkap renyah kerupuk udang premium (menu pelengkap tanpa resep olahan dapur).',
       isActive: true,
+      isSynthetic: true,
     },
     create: {
       id: 'menu-kerupuk-udang',
@@ -165,6 +178,7 @@ export async function seed() {
       description:
         'Pelengkap renyah kerupuk udang premium (menu pelengkap tanpa resep olahan dapur).',
       isActive: true,
+      isSynthetic: true,
     },
   });
 
@@ -182,11 +196,12 @@ export async function seed() {
             ingredientId,
           },
         },
-        update: { quantityPerPortion: r.qty },
+        update: { quantityPerPortion: r.qty, isSynthetic: true },
         create: {
           menuId,
           ingredientId,
           quantityPerPortion: r.qty,
+          isSynthetic: true,
         },
       });
     }
@@ -291,6 +306,7 @@ export async function seed() {
   // 5. Seed Synthetic Orders with Invoices & Payments (All marked isSynthetic = true)
   const order1Total = 25_000 * 100; // 2.500.000
   const order1Dp = Math.ceil(order1Total * 0.6); // 1.500.000
+  const order1DpPaidAt = new Date('2026-11-18T10:00:00Z');
 
   const order1 = await db.order.upsert({
     where: { orderNumber: 'ORD-20261125-001' },
@@ -301,6 +317,30 @@ export async function seed() {
       deliveryAddress: customerRina.address ?? 'Kota Yogyakarta',
       totalAmount: order1Total,
       isSynthetic: true,
+      items: {
+        updateMany: {
+          where: {},
+          data: { isSynthetic: true },
+        },
+      },
+      invoice: {
+        update: {
+          totalAmount: order1Total,
+          minDpPercentage: 0.6,
+          minDpAmount: order1Dp,
+          paidAmount: order1Dp,
+          paymentStatus: 'PARTIALLY_PAID',
+          dpPaidAt: order1DpPaidAt,
+          paidOffAt: null,
+          isSynthetic: true,
+          payments: {
+            updateMany: {
+              where: {},
+              data: { isSynthetic: true },
+            },
+          },
+        },
+      },
     },
     create: {
       id: 'order-sample-01',
@@ -323,6 +363,7 @@ export async function seed() {
             unitPrice: menuAyamLengkuas.price,
             portion: 100,
             subtotal: order1Total,
+            isSynthetic: true,
           },
         ],
       },
@@ -334,13 +375,18 @@ export async function seed() {
           minDpAmount: order1Dp,
           paidAmount: order1Dp,
           paymentStatus: 'PARTIALLY_PAID',
+          dpPaidAt: order1DpPaidAt,
+          paidOffAt: null,
+          isSynthetic: true,
           payments: {
             create: [
               {
                 paymentType: 'DOWN_PAYMENT',
                 amount: order1Dp,
                 method: 'TRANSFER_BCA',
+                paidAt: order1DpPaidAt,
                 notes: 'Uang muka 60% terverifikasi',
+                isSynthetic: true,
               },
             ],
           },
@@ -352,6 +398,8 @@ export async function seed() {
   const order2Total = 35_000 * 50; // 1.750.000
   const order2Dp = Math.ceil(order2Total * 0.6); // 1.050.000
   const order2Pelunasan = order2Total - order2Dp; // 700.000
+  const order2DpPaidAt = new Date('2026-11-17T09:00:00Z');
+  const order2PaidOffAt = new Date('2026-11-23T14:00:00Z');
 
   const order2 = await db.order.upsert({
     where: { orderNumber: 'ORD-20261125-002' },
@@ -362,6 +410,30 @@ export async function seed() {
       deliveryAddress: customerBambang.address ?? 'Kota Yogyakarta',
       totalAmount: order2Total,
       isSynthetic: true,
+      items: {
+        updateMany: {
+          where: {},
+          data: { isSynthetic: true },
+        },
+      },
+      invoice: {
+        update: {
+          totalAmount: order2Total,
+          minDpPercentage: 0.6,
+          minDpAmount: order2Dp,
+          paidAmount: order2Total,
+          paymentStatus: 'PAID',
+          dpPaidAt: order2DpPaidAt,
+          paidOffAt: order2PaidOffAt,
+          isSynthetic: true,
+          payments: {
+            updateMany: {
+              where: {},
+              data: { isSynthetic: true },
+            },
+          },
+        },
+      },
     },
     create: {
       id: 'order-sample-02',
@@ -384,6 +456,7 @@ export async function seed() {
             unitPrice: menuRendang.price,
             portion: 50,
             subtotal: order2Total,
+            isSynthetic: true,
           },
         ],
       },
@@ -395,19 +468,26 @@ export async function seed() {
           minDpAmount: order2Dp,
           paidAmount: order2Total,
           paymentStatus: 'PAID',
+          dpPaidAt: order2DpPaidAt,
+          paidOffAt: order2PaidOffAt,
+          isSynthetic: true,
           payments: {
             create: [
               {
                 paymentType: 'DOWN_PAYMENT',
                 amount: order2Dp,
                 method: 'TRANSFER_BCA',
+                paidAt: order2DpPaidAt,
                 notes: 'DP 60% diawal',
+                isSynthetic: true,
               },
               {
                 paymentType: 'FINAL_PAYMENT',
                 amount: order2Pelunasan,
                 method: 'TRANSFER_BCA',
+                paidAt: order2PaidOffAt,
                 notes: 'Pelunasan 40% sebelum pengiriman',
+                isSynthetic: true,
               },
             ],
           },
@@ -429,6 +509,24 @@ export async function seed() {
       deliveryAddress: customerSiti.address ?? 'Kota Yogyakarta',
       totalAmount: order3Total,
       isSynthetic: true,
+      items: {
+        updateMany: {
+          where: {},
+          data: { isSynthetic: true },
+        },
+      },
+      invoice: {
+        update: {
+          totalAmount: order3Total,
+          minDpPercentage: 0.6,
+          minDpAmount: order3MinDp,
+          paidAmount: 0,
+          paymentStatus: 'UNPAID',
+          dpPaidAt: null,
+          paidOffAt: null,
+          isSynthetic: true,
+        },
+      },
     },
     create: {
       id: 'order-sample-03',
@@ -451,6 +549,7 @@ export async function seed() {
             unitPrice: menuNasiKuning.price,
             portion: 30,
             subtotal: order3Total,
+            isSynthetic: true,
           },
         ],
       },
@@ -462,6 +561,9 @@ export async function seed() {
           minDpAmount: order3MinDp,
           paidAmount: 0,
           paymentStatus: 'UNPAID',
+          dpPaidAt: null,
+          paidOffAt: null,
+          isSynthetic: true,
         },
       },
     },
