@@ -2,7 +2,8 @@
 # Smart Catering — System Cron Wrapper for Node.js Reminder Worker (OPS-05 / Issue #27 & FS-09 / Issue #9)
 # Runs inside the VPS host via cron/systemd timer without Redis/BullMQ.
 # Uses flock to prevent overlapping runs and invokes apps/worker/dist/process-due.js inside the worker container.
-# Any extra CLI flags (e.g. --date YYYY-MM-DD --type H_MINUS_1 --dry-run) are forwarded to process-due.js.
+# Any extra CLI flags (e.g. --reference-date YYYY-MM-DD --types H_MINUS_1 --dry-run) are forwarded to process-due.js.
+# Valid flags: --reference-date, --types, --channels, --retry-failed-only, --dry-run.
 
 set -euo pipefail
 

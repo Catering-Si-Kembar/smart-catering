@@ -148,7 +148,7 @@ Skrip dan template konfigurasi operasional untuk **Issue [#27](https://github.co
   sudo install -d -m 750 -o gha-runner -g gha-runner /var/log/smart-catering /var/backups/smart-catering/postgres /var/backups/smart-catering/chroma
   crontab -u gha-runner infra/docker/crontab.example
   ```
-- **Prosedur pemulihan manual jika cron gagal:** akun `ADMIN` dapat memicu ulang pengiriman pengingat yang berstatus `FAILED` (tanpa mengulang yang sudah `DELIVERED`) via endpoint `POST /api/v1/reminders/process-due` (atau menjalankan langsung `bash infra/docker/run-worker-reminders.sh` di VPS).
+- **Prosedur pemulihan manual jika cron gagal:** akun `ADMIN` dapat memicu ulang pengiriman pengingat yang berstatus `FAILED` (tanpa mengulang yang sudah `DELIVERED`) via endpoint `POST /api/v1/reminders/process-due` dengan body `{"retryFailedOnly": true}` (atau menjalankan langsung `bash infra/docker/run-worker-reminders.sh --retry-failed-only` di VPS). Status berhasil di `NotificationLog` adalah `SENT`.
 
 ### 2. Backup & Uji Restorasi Non-Destruktif (`>= 7` Hari Retensi)
 
@@ -172,8 +172,10 @@ Skrip dan template konfigurasi operasional untuk **Issue [#27](https://github.co
 
 ### 3. Ceklis Uji Failover Pra-Demo M4
 
-1. **Uji Cron Ganda (Anti-Duplikasi):** Jalankan `bash infra/docker/run-worker-reminders.sh --date YYYY-MM-DD` dua kali berturut-turut untuk pesanan H-1 & DP belum lunas → verifikasi `0` notifikasi duplikat pada `NotificationLog`.
-2. **Uji Kegagalan Kanal & Retry:** Matikan kanal WAHA/SMTP sementara → verifikasi status `FAILED` tercatat dan item gagal terkirim ulang via fallback manual tanpa mengulang item `DELIVERED`.
+> Opsi CLI worker yang valid: `--reference-date YYYY-MM-DD`, `--types H_MINUS_1,DP_REMINDER,SHOPPING_LIST,WEEKLY_FINANCE_SUMMARY`, `--channels IN_APP,WHATSAPP,EMAIL`, `--retry-failed-only`, dan `--dry-run`. Opsi lain (misalnya `--date` atau `--type`) ditolak dengan `Unknown CLI option` dan exit code `1`. Pengingat H-1 dan saran belanja hanya dibuat untuk pesanan berstatus `CONFIRMED`, `IN_PREPARATION`, atau `READY`. Pesanan yang masih menunggu DP tidak diingatkan. Hasil uji lokal dan langkah verifikasi `NotificationLog` ada di [Uji Pengingat Otomatis](uji-pengingat-otomatis.md).
+
+1. **Uji Cron Ganda (Anti-Duplikasi):** Jalankan `bash infra/docker/run-worker-reminders.sh --reference-date YYYY-MM-DD` dua kali berturut-turut untuk pesanan H-1 (sudah DP) dan invoice belum lunas → verifikasi `0` notifikasi duplikat pada `NotificationLog` dan run kedua melaporkan `sent: 0`.
+2. **Uji Kegagalan Kanal & Retry:** Matikan kanal WAHA/SMTP sementara → verifikasi status `FAILED` tercatat dan item gagal terkirim ulang lewat retry manual `ADMIN` tanpa mengulang item yang sudah `SENT`.
 3. **Uji Reboot & Restart Container:** Jalankan `docker compose --env-file .env -f infra/docker/compose.vps.yaml restart` lalu `bash infra/docker/verify-vps.sh` → pastikan seluruh layanan kembali `healthy` dan data DB + vektor ChromaDB utuh.
 4. **Uji Koneksi DB Terputus:** Hentikan container `postgres` sementara, uji respon error aplikasi (tidak bocor stacktrace), lalu hidupkan lagi dan pastikan layanan pulih otomatis.
 
