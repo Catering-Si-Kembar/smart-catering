@@ -16,36 +16,25 @@ export function RestrictedNotice({ featureName }: RestrictedNoticeProps) {
 
   return (
     <div className="mx-auto max-w-xl py-10">
-      <Card className="border-amber-300 bg-amber-50/50">
+      <Card>
         <CardHeader className="text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-amber-800">
-            <Lock className="h-7 w-7" aria-hidden="true" />
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-muted text-foreground">
+            <Lock className="h-8 w-8" aria-hidden="true" />
           </div>
-          <CardTitle className="mt-4 text-2xl font-bold text-slate-950">
-            Akses Terbatas: Khusus Pengelola (ADMIN)
+          <CardTitle className="mt-4 text-2xl font-extrabold text-foreground">
+            Halaman Khusus Pengelola
           </CardTitle>
-          <CardDescription className="text-base text-slate-700">
-            Halaman <span className="font-semibold text-slate-900">{featureName}</span> dikhususkan
-            untuk pemilik dan pengelola katering. Akun Anda (
-            <span className="font-semibold text-slate-900">@{user.username}</span>) memiliki peran
-            Staf Dapur (STAFF).
+          <CardDescription className="text-base text-muted-foreground">
+            Halaman <strong className="text-foreground">{featureName}</strong> hanya dapat dibuka
+            oleh Pengelola (ADMIN). Akun Anda (
+            <strong className="text-foreground">@{user.username}</strong>) adalah Staf Dapur.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="rounded-md border border-amber-300 bg-white p-4 text-sm text-slate-800">
-            <p className="font-semibold text-slate-900">Butuh akses Pengelola?</p>
-            <p className="mt-1 leading-relaxed text-slate-700">
-              Silakan kembali ke halaman operasional dapur atau keluar untuk masuk menggunakan akun
-              Pengelola (ADMIN).
-            </p>
-          </div>
+        <CardContent className="space-y-5">
           <div className="flex flex-col gap-3 sm:flex-row">
             <Link
               href="/"
-              className={cn(
-                buttonVariants({ variant: 'default' }),
-                'flex-1 min-h-[44px] text-center',
-              )}
+              className={cn(buttonVariants({ variant: 'default', size: 'lg' }), 'flex-1')}
             >
               <ArrowLeft className="h-5 w-5" aria-hidden="true" />
               Kembali ke Jadwal
@@ -53,12 +42,13 @@ export function RestrictedNotice({ featureName }: RestrictedNoticeProps) {
             <Button
               type="button"
               variant="outline"
-              className="flex-1 min-h-[44px]"
+              size="lg"
+              className="flex-1"
               disabled={isLoggingOut}
               onClick={() => void logout()}
             >
               <LogOut className="h-5 w-5" aria-hidden="true" />
-              {isLoggingOut ? 'Sedang Keluar...' : 'Masuk dengan Akun Lain'}
+              {isLoggingOut ? 'Sedang Keluar...' : 'Ganti Akun'}
             </Button>
           </div>
         </CardContent>

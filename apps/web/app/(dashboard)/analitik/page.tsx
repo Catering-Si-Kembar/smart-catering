@@ -46,24 +46,23 @@ export default function AnalyticsPage() {
   const [downloadNotice, setDownloadNotice] = useState(false);
 
   if (role !== 'ADMIN') {
-    return <RestrictedNotice featureName="Dasbor Analitik Bisnis" />;
+    return <RestrictedNotice featureName="Laporan & Analitik Bisnis" />;
   }
 
   const metrics = PERIOD_DATA[period];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-950">
-            Dasbor Analitik & Prediksi Permintaan
+    <div className="space-y-8">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
+            Laporan & Ringkasan Usaha
           </h1>
-          <p className="text-base text-slate-700">
-            Khusus Pengelola (ADMIN). Pantau ringkasan KPI, proyeksi permintaan menu, dan tren
-            kepuasan pelanggan secara berkala.
+          <p className="text-base text-muted-foreground">
+            Pantau omzet, jumlah porsi terjual, dan perkiraan pesanan minggu depan.
           </p>
         </div>
-        <Button type="button" size="lg" onClick={() => setDownloadNotice(true)} className="gap-2">
+        <Button type="button" size="lg" onClick={() => setDownloadNotice(true)}>
           <Download className="h-5 w-5" aria-hidden="true" />
           Unduh Laporan PDF
         </Button>
@@ -72,14 +71,14 @@ export default function AnalyticsPage() {
       {downloadNotice ? (
         <StatusBanner
           tone="success"
-          title={`Laporan Analitik ${metrics.label} Siap Diunduh`}
-          detail={`Ringkasan performa penjualan dan proyeksi pesanan untuk ${metrics.label} siap diekspor ke format PDF.`}
+          title={`Laporan ${metrics.label} Siap Diunduh`}
+          detail={`Ringkasan penjualan dan perkiraan pesanan untuk ${metrics.label} siap disimpan dalam format PDF.`}
           actionLabel="Tutup"
           onAction={() => setDownloadNotice(false)}
         />
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter periode">
+      <div className="flex flex-wrap items-center gap-3" role="group" aria-label="Pilih periode">
         <Button
           type="button"
           variant={period === '7d' ? 'default' : 'outline'}
@@ -96,104 +95,93 @@ export default function AnalyticsPage() {
         </Button>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="border-[#dad9d6] bg-white shadow-xs">
-          <CardContent className="p-5">
+      <div className="grid gap-5 sm:grid-cols-2">
+        <Card>
+          <CardContent className="p-6">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#82827c]">
-                Estimasi Omzet
-              </span>
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#fbcc04]/20 text-[#21201c]">
+              <span className="text-base font-semibold text-muted-foreground">Estimasi Omzet</span>
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-muted text-foreground">
                 <BarChart3 className="h-5 w-5" aria-hidden="true" />
               </div>
             </div>
-            <div className="mt-3">
-              <span className="text-2xl font-extrabold tabular-nums tracking-tight text-[#21201c]">
-                {formatRupiah(metrics.revenue)}
-              </span>
-            </div>
-            <p className="mt-2 text-xs text-[#82827c]">{metrics.label}</p>
+            <p className="mt-3 text-3xl font-extrabold tabular-nums text-foreground">
+              {formatRupiah(metrics.revenue)}
+            </p>
+            <p className="mt-1.5 text-sm font-medium text-muted-foreground">{metrics.label}</p>
           </CardContent>
         </Card>
 
-        <Card className="border-[#dad9d6] bg-white shadow-xs">
-          <CardContent className="p-5">
+        <Card>
+          <CardContent className="p-6">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#82827c]">
-                Porsi Terjual
-              </span>
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#ecfdf5] text-[#166534]">
+              <span className="text-base font-semibold text-muted-foreground">Porsi Terjual</span>
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#ecfdf5] text-[#15803d]">
                 <UtensilsCrossed className="h-5 w-5" aria-hidden="true" />
               </div>
             </div>
-            <div className="mt-3 flex items-baseline gap-1.5">
-              <span className="text-2xl font-extrabold tabular-nums tracking-tight text-[#21201c]">
-                {metrics.portions.toLocaleString('id-ID')}
-              </span>
-              <span className="text-sm font-semibold text-[#63635e]">Box</span>
-            </div>
-            <p className="mt-2 text-xs text-[#82827c]">Dominan Ayam Lengkuas</p>
+            <p className="mt-3 text-3xl font-extrabold tabular-nums text-foreground">
+              {metrics.portions.toLocaleString('id-ID')}{' '}
+              <span className="text-lg font-semibold text-muted-foreground">Box</span>
+            </p>
+            <p className="mt-1.5 text-sm font-medium text-muted-foreground">
+              Terlaris: Ayam Goreng Lengkuas
+            </p>
           </CardContent>
         </Card>
 
-        <Card className="border-[#dad9d6] bg-white shadow-xs">
-          <CardContent className="p-5">
+        <Card>
+          <CardContent className="p-6">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#82827c]">
-                Prediksi Depan
+              <span className="text-base font-semibold text-muted-foreground">
+                Perkiraan Minggu Depan
               </span>
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#fdf2f4] text-[#9e1b32]">
-                <TrendingUp className="h-5 w-5 text-[#9e1b32]" aria-hidden="true" />
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#fef2f2] text-primary">
+                <TrendingUp className="h-5 w-5" aria-hidden="true" />
               </div>
             </div>
-            <div className="mt-3 flex items-baseline gap-1.5">
-              <span className="text-2xl font-extrabold tabular-nums tracking-tight text-[#9e1b32]">
-                {metrics.forecastNextWeek}
-              </span>
-              <span className="text-sm font-semibold text-[#63635e]">Box</span>
-            </div>
-            <p className="mt-2 text-xs text-[#82827c]">Proyeksi pesanan minggu depan</p>
+            <p className="mt-3 text-3xl font-extrabold tabular-nums text-primary">
+              {metrics.forecastNextWeek}{' '}
+              <span className="text-lg font-semibold text-muted-foreground">Box</span>
+            </p>
+            <p className="mt-1.5 text-sm font-medium text-muted-foreground">
+              Estimasi total pesanan minggu depan
+            </p>
           </CardContent>
         </Card>
 
-        <Card className="border-[#dad9d6] bg-white shadow-xs">
-          <CardContent className="p-5">
+        <Card>
+          <CardContent className="p-6">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#82827c]">
-                Sentimen Positif
+              <span className="text-base font-semibold text-muted-foreground">
+                Kepuasan Pelanggan
               </span>
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#f5eff8] text-[#5c3271]">
+              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-muted text-foreground">
                 <BarChart3 className="h-5 w-5" aria-hidden="true" />
               </div>
             </div>
-            <div className="mt-3">
-              <span className="text-2xl font-extrabold tabular-nums tracking-tight text-[#21201c]">
-                {metrics.positiveSentimentPct}%
-              </span>
-            </div>
-            <p className="mt-2 text-xs text-[#82827c]">Berdasarkan survei pelanggan</p>
+            <p className="mt-3 text-3xl font-extrabold tabular-nums text-foreground">
+              {metrics.positiveSentimentPct}%
+            </p>
+            <p className="mt-1.5 text-sm font-medium text-muted-foreground">
+              Ulasan positif pelanggan
+            </p>
           </CardContent>
         </Card>
       </div>
 
-      <Card className="border-[#dad9d6]">
+      <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-lg text-slate-950">
-            <BarChart3 className="h-5 w-5 text-[#5c3271]" aria-hidden="true" />
-            Ringkasan Analisis & Rekomendasi Operasional
-          </CardTitle>
-          <CardDescription className="text-sm text-slate-700">
-            Rangkuman operasional mingguan untuk panduan belanja bahan baku dan efisiensi dapur.
-          </CardDescription>
+          <CardTitle className="text-xl">Saran Persiapan Minggu Depan</CardTitle>
+          <CardDescription>Panduan singkat untuk belanja bahan baku dapur.</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-2 text-base leading-relaxed text-slate-800">
+        <CardContent className="space-y-3 text-base leading-relaxed text-foreground">
           <p>
-            • Permintaan tertinggi diproyeksikan pada hari Jumat - Sabtu untuk paket Nasi Box Ayam
-            Goreng Lengkuas (estimasi 220 box).
+            • Pesanan paling ramai diperkirakan pada <strong>hari Jumat – Sabtu</strong> untuk paket
+            Nasi Box Ayam Goreng Lengkuas (sekitar 220 box).
           </p>
           <p>
-            • Saran persiapan bahan utama minggu depan: Beras Putih ±52,5 kg dan Ayam Potong ±27,5
-            kg.
+            • Perkiraan bahan utama yang perlu disiapkan: <strong>Beras Putih ±52,5 kg</strong> dan{' '}
+            <strong>Ayam Potong ±27,5 kg</strong>.
           </p>
         </CardContent>
       </Card>

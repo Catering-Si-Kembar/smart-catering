@@ -34,38 +34,38 @@ const TONE_CONFIG: Record<
 > = {
   info: {
     icon: Info,
-    containerClass: 'bg-blue-50 border-blue-300 text-blue-950',
-    iconClass: 'text-blue-700',
-    titleClass: 'text-blue-950',
-    textClass: 'text-blue-900',
+    containerClass: 'bg-[#f8fafc] border-[#cbd5e1] text-[#0f172a]',
+    iconClass: 'text-[#1e3a8a]',
+    titleClass: 'text-[#0f172a]',
+    textClass: 'text-[#334155]',
   },
   loading: {
     icon: Loader2,
-    containerClass: 'bg-slate-50 border-slate-300 text-slate-950',
-    iconClass: 'text-[#21201c] animate-spin',
-    titleClass: 'text-slate-950',
-    textClass: 'text-slate-800',
+    containerClass: 'bg-muted border-border text-foreground',
+    iconClass: 'text-primary animate-spin',
+    titleClass: 'text-foreground',
+    textClass: 'text-muted-foreground',
   },
   success: {
     icon: CheckCircle2,
-    containerClass: 'bg-[#ecfdf5] border-[#166534]/30 text-[#166534]',
-    iconClass: 'text-[#166534]',
-    titleClass: 'text-[#166534]',
-    textClass: 'text-[#14532d]',
+    containerClass: 'bg-[#ecfdf5] border-[#166534]/30 text-[#14532d]',
+    iconClass: 'text-[#15803d]',
+    titleClass: 'text-[#14532d]',
+    textClass: 'text-[#166534]',
   },
   warning: {
     icon: AlertTriangle,
-    containerClass: 'bg-amber-50 border-amber-300 text-amber-950',
-    iconClass: 'text-amber-700',
-    titleClass: 'text-amber-950',
-    textClass: 'text-amber-900',
+    containerClass: 'bg-[#fef3c7] border-[#f59e0b]/60 text-[#78350f]',
+    iconClass: 'text-[#b45309]',
+    titleClass: 'text-[#78350f]',
+    textClass: 'text-[#92400e]',
   },
   error: {
     icon: AlertCircle,
-    containerClass: 'bg-rose-50 border-rose-300 text-rose-950',
-    iconClass: 'text-rose-700',
-    titleClass: 'text-rose-950',
-    textClass: 'text-rose-900',
+    containerClass: 'bg-[#fef2f2] border-[#991b1b]/35 text-[#7f1d1d]',
+    iconClass: 'text-[#991b1b]',
+    titleClass: 'text-[#7f1d1d]',
+    textClass: 'text-[#991b1b]',
   },
 };
 
@@ -85,25 +85,26 @@ export function StatusBanner({
       role={tone === 'error' ? 'alert' : 'status'}
       aria-live="polite"
       className={cn(
-        'flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between',
+        'flex flex-col gap-3 rounded-xl border p-5 sm:flex-row sm:items-center sm:justify-between',
         config.containerClass,
         className,
       )}
     >
-      <div className="flex items-start gap-3">
-        <Icon className={cn('h-5 w-5 mt-0.5 shrink-0', config.iconClass)} aria-hidden="true" />
-        <div className="space-y-0.5">
-          <p className={cn('text-sm font-bold leading-snug', config.titleClass)}>{title}</p>
+      <div className="flex items-start gap-3.5">
+        <Icon className={cn('mt-0.5 h-6 w-6 shrink-0', config.iconClass)} aria-hidden="true" />
+        <div className="space-y-1">
+          <p className={cn('text-base font-bold leading-snug', config.titleClass)}>{title}</p>
           {detail ? (
-            <p className={cn('text-sm leading-relaxed', config.textClass)}>{detail}</p>
+            <p className={cn('text-[15px] leading-relaxed', config.textClass)}>{detail}</p>
           ) : null}
         </div>
       </div>
+
       {actionLabel && onAction ? (
         <button
           type="button"
           onClick={onAction}
-          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-current px-3 py-2 text-sm font-semibold transition hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+          className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl border border-current/25 bg-white px-4 py-2 text-[15px] font-semibold text-foreground shadow-2xs transition hover:bg-muted"
         >
           {actionLabel}
         </button>
