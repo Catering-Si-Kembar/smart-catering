@@ -1,5 +1,10 @@
 import { getDb, type Prisma } from '@smart-catering/db';
-import { createConflictError, getPrismaErrorCode } from '../../lib/errors.js';
+import type { ValidationIssue } from '@smart-catering/types';
+import {
+  createConflictError,
+  createValidationError,
+  getPrismaErrorCode,
+} from '../../lib/errors.js';
 import type {
   CreateMenuInput,
   ListMenusRepoQuery,
@@ -18,6 +23,20 @@ const MENU_WITH_RECIPE_INCLUDE = {
     orderBy: { createdAt: 'asc' as const },
   },
 } as const;
+
+const INGREDIENT_MASTER_SELECT = {
+  id: true,
+  baseUnit: true,
+  shoppingUnit: true,
+} as const;
+
+function sameUnit(left: string, right: string): boolean {
+  return left.trim().toLowerCase() === right.trim().toLowerCase();
+}
+
+function invalidValue(path: string): ValidationIssue {
+  return { path, code: 'invalid_value', message: 'Invalid value' };
+}
 
 function normalizeOptionalText(value: string | null | undefined): string | null | undefined {
   if (value === undefined) {
@@ -113,14 +132,6 @@ export class PrismaMenusRepository implements MenusRepository {
 
   public async updateMenu(menuId: string, input: UpdateMenuInput): Promise<MenuRecord | null> {
     const db = getDb();
-    const existing = await db.menu.findUnique({
-      where: { id: menuId },
-      select: { id: true },
-    });
-    if (!existing) {
-      return null;
-    }
-
     const data: Prisma.MenuUpdateInput = {};
     if (input.name !== undefined) {
       data.name = input.name.trim();
@@ -137,111 +148,155 @@ export class PrismaMenusRepository implements MenusRepository {
     if (input.isActive !== undefined) {
       data.isActive = input.isActive;
     }
+    if (input.isConfirmedByPic !== undefined) {
+      data.recipeConfirmedByPic = input.isConfirmedByPic;
+    }
 
-    return db.menu.update({
-      where: { id: menuId },
-      data,
-      include: MENU_WITH_RECIPE_INCLUDE,
-    });
+    try {
+      return await db.menu.update({
+        where: { id: menuId },
+        data,
+        include: MENU_WITH_RECIPE_INCLUDE,
+      });
+    } catch (error) {
+      if (getPrismaErrorCode(error) === 'P2025') {
+        return null;
+      }
+      throw error;
+    }
   }
 
+  /**
+   * Replaces a menu's recipe without mutating shared ingredient master data.
+   *
+   * Ingredients are shared by every menu, so a recipe edit for one menu must
+   * never change another menu's units. Existing ingredients are resolved by id
+   * or by case-insensitive name and are only reused; a base unit that differs
+   * from the master record is rejected with 422. The only master write allowed
+   * is filling in a shopping unit that was never set. New names create a new
+   * ingredient. Any change to the recipe resets the PIC confirmation flag.
+   */
   public async replaceMenuRecipe(
     menuId: string,
     items: readonly UpsertRecipeItemInput[],
   ): Promise<MenuRecord | null> {
     const db = getDb();
 
-    return db.$transaction(async (tx) => {
-      const existingMenu = await tx.menu.findUnique({
-        where: { id: menuId },
-        select: { id: true },
-      });
-      if (!existingMenu) {
-        return null;
-      }
+    try {
+      return await db.$transaction(async (tx) => {
+        const existingMenu = await tx.menu.findUnique({
+          where: { id: menuId },
+          select: { id: true },
+        });
+        if (!existingMenu) {
+          return null;
+        }
 
-      const resolvedItems: Array<{
-        ingredientId: string;
-        quantityPerPortion: number;
-        notes: string | null;
-      }> = [];
+        const issues: ValidationIssue[] = [];
+        const seenIngredientIds = new Set<string>();
+        const resolvedItems: Array<{
+          ingredientId: string;
+          quantityPerPortion: number;
+          notes: string | null;
+        }> = [];
 
-      for (const item of items) {
-        const trimmedName = item.name.trim();
-        const trimmedBaseUnit = item.baseUnit.trim();
-        const shoppingUnit = normalizeOptionalText(item.shoppingUnit) ?? null;
-        const conversionFactor = shoppingUnit !== null ? (item.conversionFactor ?? null) : null;
-        const notes = normalizeOptionalText(item.notes) ?? null;
+        for (const [index, item] of items.entries()) {
+          const trimmedName = item.name.trim();
+          const trimmedBaseUnit = item.baseUnit.trim();
+          const shoppingUnit = normalizeOptionalText(item.shoppingUnit) ?? null;
+          const conversionFactor = shoppingUnit !== null ? (item.conversionFactor ?? null) : null;
+          const notes = normalizeOptionalText(item.notes) ?? null;
 
-        let resolvedIngredientId: string | null = null;
-        if (item.ingredientId) {
-          const byId = await tx.ingredient.findUnique({
-            where: { id: item.ingredientId },
-            select: { id: true, name: true },
-          });
-          if (byId) {
-            const nameOwner = await tx.ingredient.findUnique({
-              where: { name: trimmedName },
+          const existingIngredient = item.ingredientId
+            ? await tx.ingredient.findUnique({
+                where: { id: item.ingredientId },
+                select: INGREDIENT_MASTER_SELECT,
+              })
+            : await tx.ingredient.findFirst({
+                where: { name: { equals: trimmedName, mode: 'insensitive' } },
+                select: INGREDIENT_MASTER_SELECT,
+              });
+
+          let ingredientId: string;
+          if (existingIngredient) {
+            if (!sameUnit(existingIngredient.baseUnit, trimmedBaseUnit)) {
+              issues.push(invalidValue(`items[${index}].baseUnit`));
+              continue;
+            }
+            if (existingIngredient.shoppingUnit === null && shoppingUnit !== null) {
+              await tx.ingredient.update({
+                where: { id: existingIngredient.id },
+                data: { shoppingUnit, conversionFactor },
+              });
+            }
+            ingredientId = existingIngredient.id;
+          } else if (item.ingredientId) {
+            issues.push(invalidValue(`items[${index}].ingredientId`));
+            continue;
+          } else {
+            const created = await tx.ingredient.create({
+              data: {
+                name: trimmedName,
+                baseUnit: trimmedBaseUnit,
+                shoppingUnit,
+                conversionFactor,
+              },
               select: { id: true },
             });
-            if (!nameOwner || nameOwner.id === byId.id) {
-              await tx.ingredient.update({
-                where: { id: byId.id },
-                data: {
-                  name: trimmedName,
-                  baseUnit: trimmedBaseUnit,
-                  shoppingUnit,
-                  conversionFactor,
-                },
-              });
-              resolvedIngredientId = byId.id;
-            }
+            ingredientId = created.id;
           }
-        }
 
-        if (resolvedIngredientId === null) {
-          const upsertedIngredient = await tx.ingredient.upsert({
-            where: { name: trimmedName },
-            update: {
-              baseUnit: trimmedBaseUnit,
-              shoppingUnit,
-              conversionFactor,
-            },
-            create: {
-              name: trimmedName,
-              baseUnit: trimmedBaseUnit,
-              shoppingUnit,
-              conversionFactor,
-            },
-            select: { id: true },
+          if (seenIngredientIds.has(ingredientId)) {
+            issues.push(invalidValue(`items[${index}].name`));
+            continue;
+          }
+          seenIngredientIds.add(ingredientId);
+
+          resolvedItems.push({
+            ingredientId,
+            quantityPerPortion: item.quantityPerPortion,
+            notes,
           });
-          resolvedIngredientId = upsertedIngredient.id;
         }
 
-        resolvedItems.push({
-          ingredientId: resolvedIngredientId,
-          quantityPerPortion: item.quantityPerPortion,
-          notes,
+        if (issues.length > 0) {
+          // Throwing rolls back any ingredient created earlier in this transaction.
+          throw createValidationError(
+            issues,
+            'Recipe items conflict with existing ingredient master data or with each other.',
+          );
+        }
+
+        await tx.recipeItem.deleteMany({ where: { menuId } });
+
+        if (resolvedItems.length > 0) {
+          await tx.recipeItem.createMany({
+            data: resolvedItems.map((entry) => ({
+              menuId,
+              ingredientId: entry.ingredientId,
+              quantityPerPortion: entry.quantityPerPortion,
+              notes: entry.notes,
+            })),
+          });
+        }
+
+        return tx.menu.update({
+          where: { id: menuId },
+          data: { recipeConfirmedByPic: false },
+          include: MENU_WITH_RECIPE_INCLUDE,
         });
-      }
-
-      await tx.recipeItem.deleteMany({ where: { menuId } });
-
-      if (resolvedItems.length > 0) {
-        await tx.recipeItem.createMany({
-          data: resolvedItems.map((entry) => ({
-            menuId,
-            ingredientId: entry.ingredientId,
-            quantityPerPortion: entry.quantityPerPortion,
-            notes: entry.notes,
-          })),
-        });
-      }
-
-      return tx.menu.findUnique({
-        where: { id: menuId },
-        include: MENU_WITH_RECIPE_INCLUDE,
       });
-    });
+    } catch (error) {
+      const code = getPrismaErrorCode(error);
+      if (code === 'P2002') {
+        throw createConflictError(
+          'The recipe was changed concurrently. Reload the menu and try again.',
+        );
+      }
+      if (code === 'P2025') {
+        return null;
+      }
+      throw error;
+    }
   }
 }

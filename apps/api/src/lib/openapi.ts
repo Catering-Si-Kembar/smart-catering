@@ -545,6 +545,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
               },
             },
             '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
             '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
             '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
             '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
@@ -630,6 +631,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
             },
             '400': { $ref: '#/components/responses/BadRequestProblem' },
             '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
             '404': { $ref: '#/components/responses/NotFoundProblem' },
             '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
             '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
@@ -671,6 +673,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
               },
             },
             '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
             '404': { $ref: '#/components/responses/NotFoundProblem' },
             '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
             '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
@@ -733,7 +736,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
           operationId: 'replaceMenuRecipe',
           summary: 'Set or replace standard per-portion recipe for a menu',
           description:
-            'Atomically upserts referenced ingredients and replaces recipe items for the specified menu. Restricted to ADMIN.',
+            'Atomically replaces recipe items for the specified menu. Existing ingredients (matched by ingredientId or case-insensitive name) are reused without changing their shared master data; a baseUnit that differs from the master record, an unknown ingredientId, or two items resolving to the same ingredient returns 422. Unknown names create a new ingredient. Replacing the recipe resets isConfirmedByPic to false. Restricted to ADMIN.',
           tags: ['Menus'],
           security: [{ BearerAuth: [] }],
           parameters: [
@@ -2341,7 +2344,12 @@ export function generateOpenApiDocument(): OpenAPIObject {
             isActive: { type: 'boolean', example: true },
             hasRecipe: { type: 'boolean', example: true },
             recipeCount: { type: 'integer', minimum: 0, example: 5 },
-            isConfirmedByPic: { type: 'boolean', example: true },
+            isConfirmedByPic: {
+              type: 'boolean',
+              example: true,
+              description:
+                'True only when the menu has a recipe and an ADMIN has marked it as verified by the PIC. Resets to false whenever the recipe is replaced.',
+            },
             recipeItems: {
               type: 'array',
               items: { $ref: '#/components/schemas/MenuRecipeItemDto' },
@@ -2386,6 +2394,11 @@ export function generateOpenApiDocument(): OpenAPIObject {
             price: { type: 'integer', minimum: 1, maximum: 100000000 },
             description: { type: ['string', 'null'], maxLength: 500 },
             isActive: { type: 'boolean' },
+            isConfirmedByPic: {
+              type: 'boolean',
+              description:
+                'Marks the current recipe as verified by the PIC. Setting true on a menu without a recipe returns 422.',
+            },
           },
           additionalProperties: false,
         },

@@ -30,11 +30,13 @@ import {
 const mockPrismaTx = {
   menu: {
     findUnique: vi.fn(),
+    update: vi.fn(),
   },
   ingredient: {
     findUnique: vi.fn(),
+    findFirst: vi.fn(),
+    create: vi.fn(),
     update: vi.fn(),
-    upsert: vi.fn(),
   },
   recipeItem: {
     deleteMany: vi.fn(),
@@ -161,6 +163,7 @@ function makeSeedMenus(): MenuRecord[] {
       price: 25_000,
       description: 'Nasi putih, ayam goreng lengkuas, tahu bacem, lalapan, sambal terasi.',
       isActive: true,
+      recipeConfirmedByPic: true,
       createdAt: FIXED_NOW,
       updatedAt: FIXED_NOW,
       recipeItems: [
@@ -205,6 +208,7 @@ function makeSeedMenus(): MenuRecord[] {
       price: 35_000,
       description: 'Nasi putih, rendang daging empuk, daun singkong, sambal ijo.',
       isActive: true,
+      recipeConfirmedByPic: false,
       createdAt: FIXED_NOW,
       updatedAt: FIXED_NOW,
       recipeItems: [
@@ -233,6 +237,7 @@ function makeSeedMenus(): MenuRecord[] {
       price: 15_000,
       description: 'Menu pelengkap tanpa formulasi resep bahan baku.',
       isActive: true,
+      recipeConfirmedByPic: false,
       createdAt: FIXED_NOW,
       updatedAt: FIXED_NOW,
       recipeItems: [],
@@ -244,6 +249,7 @@ function makeSeedMenus(): MenuRecord[] {
       price: 50_000,
       description: null,
       isActive: false,
+      recipeConfirmedByPic: false,
       createdAt: FIXED_NOW,
       updatedAt: FIXED_NOW,
       recipeItems: [],
@@ -313,6 +319,7 @@ class InMemoryMenusRepository implements MenusRepository {
       price: input.price,
       description: input.description?.trim() ? input.description.trim() : null,
       isActive: input.isActive ?? true,
+      recipeConfirmedByPic: false,
       createdAt: FIXED_NOW,
       updatedAt: FIXED_NOW,
       recipeItems: [],
@@ -338,6 +345,10 @@ class InMemoryMenusRepository implements MenusRepository {
             : null
           : existing.description,
       isActive: input.isActive !== undefined ? input.isActive : existing.isActive,
+      recipeConfirmedByPic:
+        input.isConfirmedByPic !== undefined
+          ? input.isConfirmedByPic
+          : existing.recipeConfirmedByPic,
       updatedAt: new Date(FIXED_NOW.getTime() + 1000),
     };
     this.menus.set(menuId, updated);
@@ -368,15 +379,8 @@ class InMemoryMenusRepository implements MenusRepository {
           shoppingUnit,
           conversionFactor,
         };
-      } else {
-        ingredient = {
-          ...ingredient,
-          baseUnit: item.baseUnit.trim(),
-          shoppingUnit,
-          conversionFactor,
-        };
+        this.ingredientsByName.set(key, ingredient);
       }
-      this.ingredientsByName.set(key, ingredient);
 
       return {
         id: `rec-new-${menuId}-${idx + 1}`,
@@ -391,6 +395,7 @@ class InMemoryMenusRepository implements MenusRepository {
     const updated: MenuRecord = {
       ...existing,
       recipeItems,
+      recipeConfirmedByPic: false,
       updatedAt: new Date(FIXED_NOW.getTime() + 2000),
     };
     this.menus.set(menuId, updated);
@@ -776,6 +781,53 @@ describe('FS-04 /api/v1/menus HTTP routes, RBAC, and Joi validation', () => {
     expect(dupProblem.errors?.[0]?.path).toBe('items[1].name');
   });
 
+  it('tracks PIC recipe confirmation explicitly and resets it when the recipe changes', async () => {
+    const { origin, adminToken, staffToken } = await startMenusApi();
+    const adminJson = { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' };
+
+    const listRes = await fetch(`${origin}/api/v1/menus?limit=50`, {
+      headers: { Authorization: `Bearer ${staffToken}` },
+    });
+    const listBody = (await listRes.json()) as ApiSuccess<readonly MenuDto[]>;
+    const byId = new Map(listBody.data.map((menu) => [menu.id, menu]));
+    // Having a recipe is not the same as being confirmed by the PIC.
+    expect(byId.get('menu-ayam-lengkuas')?.isConfirmedByPic).toBe(true);
+    expect(byId.get('menu-rendang')?.hasRecipe).toBe(true);
+    expect(byId.get('menu-rendang')?.isConfirmedByPic).toBe(false);
+
+    const staffConfirm = await fetch(`${origin}/api/v1/menus/menu-rendang`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${staffToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isConfirmedByPic: true }),
+    });
+    expect(staffConfirm.status).toBe(403);
+
+    const noRecipeConfirm = await fetch(`${origin}/api/v1/menus/menu-kerupuk-kaleng`, {
+      method: 'PATCH',
+      headers: adminJson,
+      body: JSON.stringify({ isConfirmedByPic: true }),
+    });
+    expect(noRecipeConfirm.status).toBe(422);
+
+    const confirmRes = await fetch(`${origin}/api/v1/menus/menu-rendang`, {
+      method: 'PATCH',
+      headers: adminJson,
+      body: JSON.stringify({ isConfirmedByPic: true }),
+    });
+    expect(confirmRes.status).toBe(200);
+    expect(((await confirmRes.json()) as ApiSuccess<MenuDto>).data.isConfirmedByPic).toBe(true);
+
+    const recipeRes = await fetch(`${origin}/api/v1/menus/menu-rendang/recipe`, {
+      method: 'PUT',
+      headers: adminJson,
+      body: JSON.stringify({
+        items: [{ name: 'Daging Sapi', quantityPerPortion: 110, baseUnit: 'gram' }],
+      }),
+    });
+    expect(recipeRes.status).toBe(200);
+    expect(((await recipeRes.json()) as ApiSuccess<MenuDto>).data.isConfirmedByPic).toBe(false);
+  });
+
   it('validates calculate-ingredients strictly (rejects 0, negative, string, decimal with 422) and returns 404 for unknown menuId', async () => {
     const { origin, staffToken } = await startMenusApi();
 
@@ -877,10 +929,13 @@ describe('PrismaMenusRepository persistence delegation', () => {
     await repo.updateMenu('menu-ayam-lengkuas', { price: 27000 });
     expect(mockPrismaDb.menu.update).toHaveBeenCalledTimes(1);
 
-    mockPrismaTx.menu.findUnique
-      .mockResolvedValueOnce({ id: 'menu-ayam-lengkuas' })
-      .mockResolvedValueOnce(seed[0]);
-    mockPrismaTx.ingredient.upsert.mockResolvedValue({ id: 'ing-beras' });
+    mockPrismaTx.menu.findUnique.mockResolvedValueOnce({ id: 'menu-ayam-lengkuas' });
+    mockPrismaTx.menu.update.mockResolvedValueOnce(seed[0]);
+    mockPrismaTx.ingredient.findFirst.mockResolvedValueOnce({
+      id: 'ing-beras',
+      baseUnit: 'gram',
+      shoppingUnit: 'kg',
+    });
     mockPrismaTx.recipeItem.deleteMany.mockResolvedValue({ count: 1 });
     mockPrismaTx.recipeItem.createMany.mockResolvedValue({ count: 1 });
 
@@ -898,5 +953,159 @@ describe('PrismaMenusRepository persistence delegation', () => {
       where: { menuId: 'menu-ayam-lengkuas' },
     });
     expect(mockPrismaTx.recipeItem.createMany).toHaveBeenCalledTimes(1);
+    expect(mockPrismaTx.ingredient.update).not.toHaveBeenCalled();
+    expect(mockPrismaTx.menu.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { recipeConfirmedByPic: false } }),
+    );
+  });
+
+  it('never rewrites shared ingredient units when another menu saves its recipe', async () => {
+    mockPrismaTx.menu.findUnique.mockResolvedValueOnce({ id: 'menu-rendang' });
+    // "beras putih" matches the shared "Beras Putih" (gram) case-insensitively.
+    mockPrismaTx.ingredient.findFirst.mockResolvedValueOnce({
+      id: 'ing-beras',
+      baseUnit: 'gram',
+      shoppingUnit: 'kg',
+    });
+
+    const repo = new PrismaMenusRepository();
+    await expect(
+      repo.replaceMenuRecipe('menu-rendang', [
+        { name: 'beras putih', quantityPerPortion: 0.15, baseUnit: 'kg' },
+      ]),
+    ).rejects.toMatchObject({
+      status: 422,
+      errors: [expect.objectContaining({ path: 'items[0].baseUnit' })],
+    });
+
+    expect(mockPrismaTx.ingredient.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { name: { equals: 'beras putih', mode: 'insensitive' } },
+      }),
+    );
+    expect(mockPrismaTx.ingredient.update).not.toHaveBeenCalled();
+    expect(mockPrismaTx.ingredient.create).not.toHaveBeenCalled();
+    expect(mockPrismaTx.recipeItem.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('reuses an existing ingredient by case-insensitive name instead of creating a duplicate', async () => {
+    mockPrismaTx.menu.findUnique.mockResolvedValueOnce({ id: 'menu-rendang' });
+    mockPrismaTx.menu.update.mockResolvedValueOnce(makeSeedMenus()[1]);
+    mockPrismaTx.ingredient.findFirst.mockResolvedValueOnce({
+      id: 'ing-beras',
+      baseUnit: 'gram',
+      shoppingUnit: 'kg',
+    });
+
+    const repo = new PrismaMenusRepository();
+    await repo.replaceMenuRecipe('menu-rendang', [
+      { name: 'beras putih', quantityPerPortion: 150, baseUnit: 'Gram' },
+    ]);
+
+    expect(mockPrismaTx.ingredient.create).not.toHaveBeenCalled();
+    expect(mockPrismaTx.recipeItem.createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          menuId: 'menu-rendang',
+          ingredientId: 'ing-beras',
+          quantityPerPortion: 150,
+          notes: null,
+        },
+      ],
+    });
+  });
+
+  it('only fills in a missing shopping unit and leaves configured ones untouched', async () => {
+    mockPrismaTx.menu.findUnique.mockResolvedValueOnce({ id: 'menu-rendang' });
+    mockPrismaTx.menu.update.mockResolvedValueOnce(makeSeedMenus()[1]);
+    mockPrismaTx.ingredient.findFirst
+      .mockResolvedValueOnce({ id: 'ing-garam', baseUnit: 'gram', shoppingUnit: null })
+      .mockResolvedValueOnce({ id: 'ing-beras', baseUnit: 'gram', shoppingUnit: 'kg' });
+
+    const repo = new PrismaMenusRepository();
+    await repo.replaceMenuRecipe('menu-rendang', [
+      {
+        name: 'Garam',
+        quantityPerPortion: 2,
+        baseUnit: 'gram',
+        shoppingUnit: 'kg',
+        conversionFactor: 1000,
+      },
+      {
+        name: 'Beras Putih',
+        quantityPerPortion: 150,
+        baseUnit: 'gram',
+        shoppingUnit: 'karung',
+        conversionFactor: 25000,
+      },
+    ]);
+
+    expect(mockPrismaTx.ingredient.update).toHaveBeenCalledTimes(1);
+    expect(mockPrismaTx.ingredient.update).toHaveBeenCalledWith({
+      where: { id: 'ing-garam' },
+      data: { shoppingUnit: 'kg', conversionFactor: 1000 },
+    });
+  });
+
+  it('returns 422 instead of a database error when two items resolve to the same ingredient', async () => {
+    mockPrismaTx.menu.findUnique.mockResolvedValueOnce({ id: 'menu-rendang' });
+    mockPrismaTx.ingredient.findUnique.mockResolvedValueOnce({
+      id: 'ing-beras',
+      baseUnit: 'gram',
+      shoppingUnit: 'kg',
+    });
+    mockPrismaTx.ingredient.findFirst.mockResolvedValueOnce({
+      id: 'ing-beras',
+      baseUnit: 'gram',
+      shoppingUnit: 'kg',
+    });
+
+    const repo = new PrismaMenusRepository();
+    await expect(
+      repo.replaceMenuRecipe('menu-rendang', [
+        { ingredientId: 'ing-beras', name: 'Beras', quantityPerPortion: 100, baseUnit: 'gram' },
+        { name: 'Beras Putih', quantityPerPortion: 50, baseUnit: 'gram' },
+      ]),
+    ).rejects.toMatchObject({
+      status: 422,
+      errors: [expect.objectContaining({ path: 'items[1].name' })],
+    });
+    expect(mockPrismaTx.recipeItem.createMany).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unknown ingredientId with 422 instead of silently creating a new ingredient', async () => {
+    mockPrismaTx.menu.findUnique.mockResolvedValueOnce({ id: 'menu-rendang' });
+    mockPrismaTx.ingredient.findUnique.mockResolvedValueOnce(null);
+
+    const repo = new PrismaMenusRepository();
+    await expect(
+      repo.replaceMenuRecipe('menu-rendang', [
+        { ingredientId: 'ing-missing', name: 'Kunyit', quantityPerPortion: 1, baseUnit: 'gram' },
+      ]),
+    ).rejects.toMatchObject({
+      status: 422,
+      errors: [expect.objectContaining({ path: 'items[0].ingredientId' })],
+    });
+    expect(mockPrismaTx.ingredient.create).not.toHaveBeenCalled();
+  });
+
+  it('maps a concurrent unique-constraint race to 409 and a vanished menu to null', async () => {
+    const repo = new PrismaMenusRepository();
+
+    mockPrismaTx.menu.findUnique.mockResolvedValueOnce({ id: 'menu-rendang' });
+    mockPrismaTx.ingredient.findFirst.mockResolvedValueOnce(null);
+    mockPrismaTx.ingredient.create.mockRejectedValueOnce(
+      Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }),
+    );
+    await expect(
+      repo.replaceMenuRecipe('menu-rendang', [
+        { name: 'Kunyit', quantityPerPortion: 1, baseUnit: 'gram' },
+      ]),
+    ).rejects.toMatchObject({ status: 409 });
+
+    mockPrismaDb.menu.update.mockRejectedValueOnce(
+      Object.assign(new Error('Record not found'), { code: 'P2025' }),
+    );
+    await expect(repo.updateMenu('menu-gone', { price: 1000 })).resolves.toBeNull();
   });
 });

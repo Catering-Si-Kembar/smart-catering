@@ -25,6 +25,7 @@ export interface MenuRecord {
   readonly price: number;
   readonly description: string | null;
   readonly isActive: boolean;
+  readonly recipeConfirmedByPic: boolean;
   readonly createdAt: Date;
   readonly updatedAt: Date;
   readonly recipeItems: readonly MenuRecipeItemRecord[];
@@ -118,6 +119,7 @@ export interface UpdateMenuInput {
   readonly price?: number | undefined;
   readonly description?: string | null | undefined;
   readonly isActive?: boolean | undefined;
+  readonly isConfirmedByPic?: boolean | undefined;
 }
 
 export interface UpsertRecipeItemInput {

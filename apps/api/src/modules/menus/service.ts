@@ -48,7 +48,7 @@ export function toMenuDto(record: MenuRecord): MenuDto {
     isActive: record.isActive,
     hasRecipe,
     recipeCount,
-    isConfirmedByPic: hasRecipe,
+    isConfirmedByPic: hasRecipe && record.recipeConfirmedByPic,
     recipeItems,
     createdAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),
@@ -99,6 +99,19 @@ export class MenusService {
   }
 
   public async updateMenu(menuId: string, input: UpdateMenuInput): Promise<MenuDto> {
+    if (input.isConfirmedByPic === true) {
+      const current = await this.repository.findMenuById(menuId);
+      if (!current) {
+        throw createNotFoundError('Menu was not found.');
+      }
+      if (current.recipeItems.length === 0) {
+        throw createValidationError(
+          [{ path: 'isConfirmedByPic', code: 'invalid_value', message: 'Invalid value' }],
+          'A menu without a recipe cannot be marked as confirmed by the PIC.',
+        );
+      }
+    }
+
     const updated = await this.repository.updateMenu(menuId, input);
     if (!updated) {
       throw createNotFoundError('Menu was not found.');

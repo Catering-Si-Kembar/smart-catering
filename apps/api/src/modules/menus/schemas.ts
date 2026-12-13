@@ -82,6 +82,7 @@ export const updateMenuBodySchema: Joi.ObjectSchema<UpdateMenuInput> = Joi.objec
   price: Joi.number().strict().integer().min(1).max(MAX_MENU_PRICE).optional(),
   description: Joi.string().trim().max(500).allow(null, '').optional(),
   isActive: Joi.boolean().strict().optional(),
+  isConfirmedByPic: Joi.boolean().strict().optional(),
 }).min(1);
 
 const upsertRecipeItemSchema: Joi.ObjectSchema<UpsertRecipeItemInput> = Joi.object({
