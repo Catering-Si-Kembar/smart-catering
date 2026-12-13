@@ -3,13 +3,12 @@ import { apiClient } from './client';
 import { extractFilenameFromContentDisposition } from './finance';
 
 /**
- * Client for the ADMIN analytics endpoints planned in FS-08 (#8) and used by
- * /analitik (FS-12, #52).
+ * Client for the ADMIN analytics endpoints of FS-08 (#8) used by /analitik
+ * (FS-12, #52): KPI overview, AI Business Insight, PDF report, forecast
+ * status, and the (not yet implemented server-side) data upload.
  *
- * Only the parts whose wire format is fixed by the #8 contract live here:
- * the multipart upload (`POST /api/v1/analytics/upload`) and the PDF report
- * download (`GET /api/v1/analytics/report/pdf`). Overview, forecast and
- * insight DTOs are added once #8 defines their response shapes.
+ * DTOs mirror apps/api/src/modules/analytics/types.ts, which follows the
+ * locked KPI contract in data/dictionary/kpi_definitions.md.
  */
 
 /** Multipart field name for the uploaded file. Keep in sync with the FS-08 upload handler. */
@@ -80,9 +79,33 @@ export async function uploadAnalyticsData(file: File): Promise<unknown> {
   return response.data.data;
 }
 
-export interface AnalyticsReportQuery {
+export type AnalyticsOrderStatusFilter = 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED';
+export type AnalyticsPaymentStatusFilter = 'UNPAID' | 'PARTIALLY_PAID' | 'PAID';
+
+export interface AnalyticsQuery {
   readonly dateFrom?: string | undefined;
   readonly dateTo?: string | undefined;
+  readonly includeSynthetic?: boolean | undefined;
+  readonly status?: AnalyticsOrderStatusFilter | undefined;
+  readonly paymentStatus?: AnalyticsPaymentStatusFilter | undefined;
+}
+
+export interface AnalyticsReportQuery extends AnalyticsQuery {
+  readonly includeInsight?: boolean | undefined;
+}
+
+/** Query-string params with only the keys that are set. */
+export function buildAnalyticsQueryParams(
+  query: AnalyticsReportQuery = {},
+): Record<string, string> {
+  const params: Record<string, string> = {};
+  if (query.dateFrom) params.dateFrom = query.dateFrom;
+  if (query.dateTo) params.dateTo = query.dateTo;
+  if (query.includeSynthetic) params.includeSynthetic = 'true';
+  if (query.status) params.status = query.status;
+  if (query.paymentStatus) params.paymentStatus = query.paymentStatus;
+  if (query.includeInsight === false) params.includeInsight = 'false';
+  return params;
 }
 
 export interface AnalyticsReportPdfResult {
@@ -99,12 +122,8 @@ export function buildAnalyticsReportFallbackFilename(query: AnalyticsReportQuery
 export async function fetchAnalyticsReportPdf(
   query: AnalyticsReportQuery = {},
 ): Promise<AnalyticsReportPdfResult> {
-  const params: Record<string, string> = {};
-  if (query.dateFrom) params.dateFrom = query.dateFrom;
-  if (query.dateTo) params.dateTo = query.dateTo;
-
   const response = await apiClient.get<Blob>('/v1/analytics/report/pdf', {
-    params,
+    params: buildAnalyticsQueryParams(query),
     responseType: 'blob',
     timeout: ANALYTICS_LONG_REQUEST_TIMEOUT_MS,
     headers: {
@@ -124,4 +143,154 @@ export async function fetchAnalyticsReportPdf(
       buildAnalyticsReportFallbackFilename(query),
     ),
   };
+}
+
+export interface AnalyticsTopMenuDto {
+  readonly menuId: string;
+  readonly menuName: string;
+  readonly orderCount: number;
+  readonly portions: number;
+  readonly revenue: number;
+}
+
+export interface AnalyticsSentimentGroupDto {
+  readonly total: number;
+  readonly positive: number;
+  readonly negative: number;
+  readonly positiveRate: number | null;
+  readonly negativeRate: number | null;
+}
+
+export interface AnalyticsOverviewDto {
+  readonly filter: {
+    readonly dateFrom: string | null;
+    readonly dateTo: string | null;
+    readonly includeSynthetic: boolean;
+    readonly status: AnalyticsOrderStatusFilter | null;
+    readonly paymentStatus: AnalyticsPaymentStatusFilter | null;
+  };
+  readonly dataNotice: {
+    readonly includesSyntheticData: boolean;
+    readonly syntheticOrdersInPeriod: number;
+    readonly ordersWithoutInvoice: number;
+    readonly message: string;
+  };
+  readonly kpis: {
+    readonly totalOrders: number;
+    readonly totalPortions: number;
+    readonly revenue: { readonly orderBased: number; readonly cashCollected: number };
+    readonly averagePortionsPerOrder: { readonly mean: number; readonly median: number };
+    readonly topMenus: {
+      readonly byOrderCount: readonly AnalyticsTopMenuDto[];
+      readonly byPortionVolume: readonly AnalyticsTopMenuDto[];
+    };
+    readonly payment: {
+      readonly paidOrders: number;
+      readonly partiallyPaidOrders: number;
+      readonly unpaidOrders: number;
+      readonly paidOrderRate: number;
+      readonly receivableOrderRate: number;
+      readonly outstandingReceivables: number;
+      readonly collectionRate: number;
+      readonly onTimeFinalPayment: {
+        readonly onTime: number;
+        readonly withDueDate: number;
+        readonly rate: number | null;
+      };
+    };
+    readonly completedOrders: number;
+    readonly cancelledWithPayment: { readonly orders: number; readonly amount: number };
+  };
+  readonly trend: readonly {
+    readonly period: string;
+    readonly orders: number;
+    readonly portions: number;
+    readonly revenue: number;
+  }[];
+  readonly sentiment: {
+    readonly primary: AnalyticsSentimentGroupDto;
+    readonly synthetic: AnalyticsSentimentGroupDto;
+  };
+}
+
+export interface AnalyticsInsightDto {
+  readonly period: string;
+  readonly executive_summary: string;
+  readonly key_highlights: readonly string[];
+  readonly operational_recommendations: readonly string[];
+  readonly model_used: string;
+  readonly latency_ms: number;
+  readonly is_fallback: boolean;
+}
+
+export interface AnalyticsInsightResultDto {
+  readonly request: unknown;
+  readonly insight: AnalyticsInsightDto;
+}
+
+export async function fetchAnalyticsOverview(
+  query: AnalyticsQuery = {},
+): Promise<AnalyticsOverviewDto> {
+  const response = await apiClient.get<ApiSuccess<AnalyticsOverviewDto>>('/v1/analytics/overview', {
+    params: buildAnalyticsQueryParams(query),
+  });
+  return response.data.data;
+}
+
+/** The AI narrative can take up to ~25 s upstream; use the long timeout. */
+export async function generateAnalyticsInsight(
+  query: AnalyticsQuery = {},
+): Promise<AnalyticsInsightResultDto> {
+  const body: Record<string, unknown> = {};
+  if (query.dateFrom) body.dateFrom = query.dateFrom;
+  if (query.dateTo) body.dateTo = query.dateTo;
+  if (query.includeSynthetic) body.includeSynthetic = true;
+  if (query.status) body.status = query.status;
+  if (query.paymentStatus) body.paymentStatus = query.paymentStatus;
+  const response = await apiClient.post<ApiSuccess<AnalyticsInsightResultDto>>(
+    '/v1/analytics/insights',
+    body,
+    { timeout: ANALYTICS_LONG_REQUEST_TIMEOUT_MS },
+  );
+  return response.data.data;
+}
+
+export type AnalyticsPeriodPreset = 'this-month' | 'last-month' | 'last-3-months' | 'all';
+
+export const ANALYTICS_PERIOD_PRESETS: readonly {
+  readonly key: AnalyticsPeriodPreset;
+  readonly label: string;
+}[] = [
+  { key: 'this-month', label: 'Bulan Ini' },
+  { key: 'last-month', label: 'Bulan Lalu' },
+  { key: 'last-3-months', label: '3 Bulan Terakhir' },
+  { key: 'all', label: 'Semua Periode' },
+];
+
+function monthBounds(year: number, monthIndex: number): { from: string; to: string } {
+  const first = new Date(Date.UTC(year, monthIndex, 1));
+  const last = new Date(Date.UTC(year, monthIndex + 1, 0));
+  return { from: first.toISOString().slice(0, 10), to: last.toISOString().slice(0, 10) };
+}
+
+/**
+ * Event-date range for a preset, relative to `todayWib` (YYYY-MM-DD). Whole
+ * calendar months are used so upcoming events in the current month count too.
+ */
+export function resolveAnalyticsPeriod(
+  preset: AnalyticsPeriodPreset,
+  todayWib: string,
+): { readonly dateFrom?: string; readonly dateTo?: string } {
+  if (preset === 'all') return {};
+  const year = Number(todayWib.slice(0, 4));
+  const month = Number(todayWib.slice(5, 7)) - 1;
+  if (preset === 'this-month') {
+    const { from, to } = monthBounds(year, month);
+    return { dateFrom: from, dateTo: to };
+  }
+  if (preset === 'last-month') {
+    const { from, to } = monthBounds(year, month - 1);
+    return { dateFrom: from, dateTo: to };
+  }
+  return { dateFrom: monthBounds(year, month - 2).from, dateTo: monthBounds(year, month).to };
 }

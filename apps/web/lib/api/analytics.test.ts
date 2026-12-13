@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  buildAnalyticsQueryParams,
+  fetchAnalyticsOverview,
+  generateAnalyticsInsight,
+  resolveAnalyticsPeriod,
   ANALYTICS_LONG_REQUEST_TIMEOUT_MS,
   ANALYTICS_UPLOAD_FIELD,
   MAX_ANALYTICS_UPLOAD_BYTES,
@@ -81,5 +85,72 @@ describe('analytics API client (FS-12)', () => {
     });
     expect(fallback.filename).toBe('laporan-analitik-2026-12-01_sd_2026-12-13.pdf');
     expect(buildAnalyticsReportFallbackFilename()).toBe('laporan-analitik.pdf');
+  });
+});
+
+describe('analytics overview & insight client (FS-12)', () => {
+  it('resolves period presets to whole calendar months, across year boundaries', () => {
+    expect(resolveAnalyticsPeriod('this-month', '2026-12-13')).toEqual({
+      dateFrom: '2026-12-01',
+      dateTo: '2026-12-31',
+    });
+    expect(resolveAnalyticsPeriod('last-month', '2027-01-05')).toEqual({
+      dateFrom: '2026-12-01',
+      dateTo: '2026-12-31',
+    });
+    expect(resolveAnalyticsPeriod('last-3-months', '2027-02-10')).toEqual({
+      dateFrom: '2026-12-01',
+      dateTo: '2027-02-28',
+    });
+    expect(resolveAnalyticsPeriod('all', '2026-12-13')).toEqual({});
+  });
+
+  it('sends only the filters that are set', () => {
+    expect(buildAnalyticsQueryParams()).toEqual({});
+    expect(
+      buildAnalyticsQueryParams({
+        dateFrom: '2026-12-01',
+        dateTo: '2026-12-31',
+        includeSynthetic: false,
+        paymentStatus: 'PAID',
+        status: 'DELIVERED',
+        includeInsight: false,
+      }),
+    ).toEqual({
+      dateFrom: '2026-12-01',
+      dateTo: '2026-12-31',
+      paymentStatus: 'PAID',
+      status: 'DELIVERED',
+      includeInsight: 'false',
+    });
+    expect(buildAnalyticsQueryParams({ includeSynthetic: true })).toEqual({
+      includeSynthetic: 'true',
+    });
+  });
+
+  it('fetches the overview and requests the insight with the long timeout', async () => {
+    const overview = { kpis: { totalOrders: 3 } };
+    const getSpy = vi
+      .spyOn(apiClient, 'get')
+      .mockResolvedValueOnce({ data: { data: overview, meta: { requestId: 'r1' } } });
+    await expect(
+      fetchAnalyticsOverview({ dateFrom: '2026-12-01', dateTo: '2026-12-31' }),
+    ).resolves.toBe(overview);
+    expect(getSpy).toHaveBeenCalledWith('/v1/analytics/overview', {
+      params: { dateFrom: '2026-12-01', dateTo: '2026-12-31' },
+    });
+
+    const result = { request: {}, insight: { executive_summary: 'Ringkas', is_fallback: true } };
+    const postSpy = vi
+      .spyOn(apiClient, 'post')
+      .mockResolvedValueOnce({ data: { data: result, meta: { requestId: 'r2' } } });
+    await expect(
+      generateAnalyticsInsight({ dateFrom: '2026-12-01', includeSynthetic: true }),
+    ).resolves.toBe(result);
+    expect(postSpy).toHaveBeenCalledWith(
+      '/v1/analytics/insights',
+      { dateFrom: '2026-12-01', includeSynthetic: true },
+      { timeout: ANALYTICS_LONG_REQUEST_TIMEOUT_MS },
+    );
   });
 });
