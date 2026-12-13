@@ -330,7 +330,11 @@ def _add_protocol_responses(paths: dict[str, Any]) -> dict[str, Any]:
                 responses["504"] = {"$ref": "#/components/responses/GatewayTimeoutProblem"}
             if path == "/api/v1/insight/generate":
                 responses["403"] = {"$ref": "#/components/responses/ForbiddenProblem"}
-            if path == "/api/v1/chroma/query":
+            if path in {
+                "/api/v1/chroma/query",
+                "/api/v1/ml/forecast/demand",
+                "/api/v1/ml/forecast/metadata",
+            }:
                 responses["404"] = {"$ref": "#/components/responses/NotFoundProblem"}
 
             success = responses.get("200", {})

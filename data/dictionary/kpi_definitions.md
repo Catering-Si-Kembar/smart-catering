@@ -57,7 +57,7 @@ Aturan berikut berlaku secara _default_ untuk seluruh KPI transaksional (KPI #1 
 - **Deskripsi:** Total nilai pendapatan katering pada periode terpilih. Karena terdapat perbedaan akuntansi antara nilai tagihan pesanan (_accrual_) dan kas yang benar-benar diterima (_cash basis_), kontrak ini memisahkan definisi utama dan metrik pendamping:
   - **Definisi Utama (Rekomendasi Default — _Order-Based Revenue_):** Total nilai tagihan pesanan valid (`Order.totalAmount` pada DB `FS-02`).
     $$\text{Total Omzet (Order)} = \sum_{o \in \mathcal{O}_{\text{valid}}} \text{totalAmount}_o$$
-    _Catatan Pemetaan Dataset `DS-01`:_ Pada `orders_clean`, `total_price` adalah subtotal item menu dan identik dengan `Order.totalAmount` (`Rp 277.560.000` untuk `116` pesanan valid). Kolom `addons_total` bernilai `0` dan `gross_total_price = total_price` karena skema Prisma tidak memiliki tabel add-on terpisah.
+    _Catatan Pemetaan Dataset `DS-01`:_ Pada `orders_clean`, `total_price` adalah subtotal item menu dan identik dengan `orders.totalAmount` (`Rp 49.690.000` untuk `18` pesanan valid aktif). Kolom `addons_total` bernilai `0` dan `gross_total_price = total_price` karena ekspor `data/raw/` tidak memiliki tabel add-on terpisah.
   - **Metrik Pendamping (_Cash Collected_ / Kas Masuk Aktual):** Akumulasi pembayaran aktual yang tercatat pada pesanan valid:
     $$\text{Total Kas Masuk} = \sum_{p \in \mathcal{P}_{\text{valid}}} \text{amount}_p$$
     _(DB `FS-02`: `SUM(payments.amount)` bergabung via `payments.invoiceId -> invoices.id` dan `invoices.orderId -> orders.id` untuk order valid; DP pada pesanan `CANCELLED` dicatat terpisah dan tidak dicampur ke omzet pesanan aktif)._
@@ -120,10 +120,10 @@ Aturan berikut berlaku secara _default_ untuk seluruh KPI transaksional (KPI #1 
 - **Formula Matematis:**
   $$\text{Kebutuhan Dasar}(i, H) = \sum_{m \in \mathcal{M}} \left(\hat{P}_{m, H} \times q_{m, i}\right), \quad \text{dengan } \hat{P}_{m, H} = \sum_{t=1}^{H} \max(0, \hat{y}_{m,t})$$
   di mana $\hat{P}_{m,H}$ adalah `totalPredictedPortions` untuk menu $m$ pada horizon $H$, dan $q_{m,i}$ adalah `RecipeItem.quantityPerPortion` bahan $i$ pada menu $m$.
-- **Aturan Konversi Satuan Baku (`FS-02` / `FS-04` / `DS-03`):**
-  - `gram` → `kg` (bagi `1000`) atau `pack` sesuai `Ingredient.conversionFactor` (`200`/`250` untuk mie/tempe)
+- **Aturan Konversi Satuan Baku (`data/raw/ingredients.csv` / `FS-04` / `DS-03`):**
+  - `gram` → `kg` (bagi `1000`), `papan` (bagi `250` untuk tempe), atau `pack` (bagi `200`/`250` untuk mie)
   - `ml` → `liter` (bagi `1000`)
-  - `butir`, `lembar`: dikonversi ke `shoppingUnit` (`kg` / `pack`) sesuai `Ingredient.conversionFactor` (mis. `16` butir telur/kg, `10` butir buah/kg, `50` lembar dus/pack)
+  - `pcs`: dikonversi ke `shoppingUnit` (`kg` / `pack`) sesuai `conversionFactor` (`16` pcs telur/kg, `10` pcs buah/kg, `50` pcs kotak nasi boks/pack)
 - **Filter & Guardrail Khusus:**
   - Wajib meneruskan `warnings` untuk setiap menu yang terprediksi $\hat{P}_{m,H} > 0$ namun belum memiliki resep di `RecipeItem` (tidak boleh gagal diam-diam atau dianggap 0).
   - Wajib menampilkan `modelName`, `isSyntheticTrained`, dan `dataDisclaimer` bahwa angka adalah **estimasi pendukung perencanaan, bukan jaminan akurasi operasional**.
@@ -131,48 +131,48 @@ Aturan berikut berlaku secara _default_ untuk seluruh KPI transaksional (KPI #1 
 
 ---
 
-## 3. Pemetaan Skema `DS-01` (`data/processed/`) ↔ Database `FS-02` ↔ API `FS-08`
+## 3. Pemetaan `data/raw/` → `DS-01` (`data/processed/`) ↔ API `FS-08`
 
-| Konsep KPI                     | Dataset Bersih `DS-01` (`data/processed/`)                                                      | Database PostgreSQL `FS-02` (`schema.prisma`)     | Catatan Penyelarasan                                                                               |
-| :----------------------------- | :---------------------------------------------------------------------------------------------- | :------------------------------------------------ | :------------------------------------------------------------------------------------------------- |
-| ID Pesanan                     | `orders_clean.order_ref_id` (`ORD-YYYYMMDD-NNN`) & `order_cuid` (CUID 25-char)                  | `Order.orderNumber` & `Order.id`                  | 1-to-1 dengan `order_items_clean.order_ref_id`, `payments_clean.order_ref_id`, & `feedbacks_clean` |
-| Tanggal Acara (Default Filter) | `orders_clean.event_date` (`YYYY-MM-DD`)                                                        | `Order.eventDate` (`DateTime`)                    | `0` baris `is_missing_event_date = TRUE` pada dataset saat ini                                     |
-| Tanggal Pesan                  | `orders_clean.order_date` (`YYYY-MM-DD`) & `created_at` (ISO-8601 UTC)                          | `Order.createdAt` (`DateTime`)                    | Selalu non-null                                                                                    |
-| Tenggat Pelunasan              | `orders_clean.due_date` (`YYYY-MM-DD`, H-1)                                                     | `Invoice.dueDate` (`DateTime?`, H-1 `eventDate`)  | Selaras penuh antara `DS-01` dan operasional `FS-06`/`FS-08` (`paid_date <= due_date`)             |
-| Status Pesanan                 | `orders_clean.order_status` (`DELIVERED`, `CONFIRMED`, `CANCELLED`)                             | `Order.status` (`OrderStatus`)                    | Valid di DB & `DS-01`: `CONFIRMED`, `IN_PREPARATION`, `READY`, `DELIVERED`                         |
-| Status Pembayaran              | `orders_clean.payment_status` (`UNPAID`, `PARTIALLY_PAID`, `PAID`)                              | `Invoice.paymentStatus` (`PaymentStatus`)         | 100% enum Prisma resmi (`0` status tidak dikenal)                                                  |
-| DP Minimal                     | `orders_clean.min_dp_percentage` (`0.60`) & `min_dp_amount` (`ceil(total_price * 0.60)`)        | `Invoice.minDpPercentage` & `Invoice.minDpAmount` | Selaras 100% dengan `schema.prisma` (`@default(0.60)`) & `payment_policy.md`                       |
-| Porsi                          | `orders_clean.portions` / `order_items_clean.portions`                                          | `OrderItem.portion`                               | Satuan baku `box`, selalu `> 0`                                                                    |
-| Nilai Tagihan                  | `total_price` (= `gross_total_price`; `addons_total = 0`)                                       | `Order.totalAmount` / `Invoice.totalAmount`       | Terverifikasi: `total_price = SUM(order_items.subtotal) = Invoice.totalAmount`                     |
-| Pembayaran Aktual              | `payments_clean.amount` (`payment_type`: `DOWN_PAYMENT`/`FINAL_PAYMENT`, join via `invoice_id`) | `Payment.amount` (`Payment.paymentType`)          | Relasi `Payment.invoiceId -> Invoice.id -> Order.id`; `0` _orphan payments_ (`222` baris)          |
-| Sentimen Pelanggan             | `feedbacks_clean.sentiment` (`positive`/`negative`) & `rating` (`1`–`5`)                        | `Feedback.sentiment` & `Feedback.rating`          | `feedbacks` hanya memiliki `created_at` (`createdAt`, tanpa `updatedAt` sesuai `schema.prisma`)    |
-| Penanda Data Sintetis          | `is_synthetic` (`True` pada 100% `data/processed/` saat ini)                                    | `Customer/Order/Feedback.isSynthetic`             | Default filter produksi: `false`; dataset saat ini wajib berbadge simulasi                         |
+| Konsep KPI | Sumber `data/raw/` (*Source of Truth*) | Dataset Bersih `DS-01` (`data/processed/`) | Catatan Penyelarasan |
+| :--- | :--- | :--- | :--- |
+| ID Pesanan | `orders.orderNumber` (`ORD-YYYYMM-XXXX`) & `orders.id` | `orders_clean.order_ref_id` & `order_cuid` (CUID 25-char) | 1-to-1 dengan `order_items_clean`, `payments_clean`, & `feedbacks_clean` |
+| Tanggal Acara (Default Filter) | `orders.eventDate` (ISO UTC) | `orders_clean.event_date` (`YYYY-MM-DD`) | `0` baris `is_missing_event_date = TRUE` pada snapshot aktif |
+| Tanggal Pesan | `orders.createdAt` (ISO UTC) | `orders_clean.order_date` (`YYYY-MM-DD`) & `created_at` | Selalu non-null |
+| Pelunasan & Tenggat | `invoices.dpPaidAt`, `invoices.paidOffAt` (`dueDate` tidak tersedia di raw) | `orders_clean.due_date` (kosong), `payments_clean.paid_date` | Bila `due_date` null, KPI #6c memakai fallback historis `paid_date <= event_date` |
+| Status Pesanan | `orders.status` (`DELIVERED`, `CANCELLED`) | `orders_clean.order_status` | Valid KPI: `CONFIRMED`, `IN_PREPARATION`, `READY`, `DELIVERED` |
+| Status Pembayaran | `invoices.paymentStatus` (`UNPAID`, `PARTIALLY_PAID`, `PAID`) | `orders_clean.payment_status` | Ketat 3 nilai (`0` status tidak dikenal) |
+| DP Minimal | `invoices.minDpAmount` (`60% × totalAmount`) | `orders_clean.min_dp_amount` | `minDpPercentage` tidak ada di `data/raw/invoices.csv`, namun `minDpAmount / totalAmount = 0.60` |
+| Porsi | `order_items.portion` | `orders_clean.portions` / `order_items_clean.portions` | Satuan baku `box`, selalu `> 0` |
+| Nilai Tagihan | `orders.totalAmount` & `invoices.totalAmount` | `total_price` (`= gross_total_price`, `addons_total = 0`) | Terverifikasi: `total_price = SUM(order_items.subtotal) = invoices.totalAmount` |
+| Pembayaran Aktual | `payments.amount` (`DOWN_PAYMENT`/`FINAL_PAYMENT`, join `payments.invoiceId -> invoices.id`) | `payments_clean.amount` (`38` baris) | `0` _orphan payments_ |
+| Sentimen Pelanggan | `feedbacks.rating` & `feedbacks.comment` (`sentiment` belum ada di raw) | `feedbacks_clean.rating`, `sentiment` (kosong; diisi `AI-03`) | `feedbacks` hanya memiliki `createdAt` |
+| Penanda Data Sintetis | `*.isSynthetic` (`True` pada seluruh 9 tabel `data/raw/`) | `is_synthetic` (`True` pada 100% `data/processed/`) | Default filter produksi: `false`; dataset saat ini wajib berbadge simulasi |
 
 ---
 
 ## 4. Angka Baseline Verifikasi EDA (`DS-02` — Golden Numbers untuk Audit `DS-06`)
 
-Hasil perhitungan independen Python pada `notebooks/02_eda_business_questions.ipynb` untuk seluruh periode dataset simulasi `DS-01` yang selaras skema Prisma 7 (`order_date`: `2026-01-02` s.d. `2026-11-19`, `event_date`: `2026-01-11` s.d. `2026-11-26`; **`is_synthetic = TRUE` pada 100% baris — angka di bawah adalah baseline data simulasi dari `generate_synthetic_orders.py`, bukan performa operasional nyata**; `order_status` valid = `DELIVERED` [`113`] + `CONFIRMED` [`3`], `n = 116` dari `125` pesanan):
+Hasil perhitungan independen Python pada `notebooks/02_eda_business_questions.ipynb` (dan diverifikasi ulang di `notebooks/06_m4_validation_audit.ipynb`) untuk snapshot dataset simulasi aktif (`order_date`: `2026-01-08` s.d. `2026-08-31`, `event_date`: `2026-01-17` s.d. `2026-09-12`; **`is_synthetic = TRUE` pada 100% baris — angka di bawah adalah baseline data simulasi aktif, bukan performa operasional nyata**; `order_status` valid = `DELIVERED` [`18`], mengecualikan `2` `CANCELLED` dari total `20` `orders_clean`):
 
-| KPI                                               | Nilai Baseline Terverifikasi (`DS-02`)                                                  | Catatan Audit                                                                                                                         |
+| KPI                                               | Nilai Baseline Terverifikasi (`notebooks/02_eda_business_questions.ipynb`)              | Catatan Audit                                                                                                                         |
 | :------------------------------------------------ | :-------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------ |
-| **1. Total Pesanan**                              | `116 Pesanan`                                                                           | `113 DELIVERED` + `3 CONFIRMED`; mengecualikan `9` order `CANCELLED` dari `125` `orders_clean`                                        |
-| **2. Total Porsi**                                | `20.100 Box`                                                                            | Rentang `55`–`400` box; puncak Syawal `2026-04` (`6.710` box, `31` order); periode Syawal 27 Mar–19 Apr: `34/116` order (`8.210` box) |
-| **3a. Total Omzet Menu (`total_price`)**          | `Rp 277.560.000`                                                                        | Sama dengan `Order.totalAmount` pesanan valid                                                                                         |
-| **3b. Total Omzet Bruto (`gross_total_price`)**   | `Rp 277.560.000`                                                                        | `addons_total = 0` (tidak ada tabel add-on terpisah pada `schema.prisma`)                                                             |
-| **3c. Total Kas Masuk Aktual (`payments_clean`)** | `Rp 273.398.000`                                                                        | DP pesanan `CANCELLED` (`Rp 8.502.000`, `6` order) dicatat terpisah pada `wrangling_invalid_records.csv`                              |
-| **4. Rata-rata Porsi per Pesanan**                | `173,28 Box` _(Median: `150,0 Box`)_                                                    | SD `90,22`; `5` pesanan di atas batas IQR (`381,2`), `0` pesanan `>= 500` box                                                         |
-| **5a. Menu Terfavorit — Order Count**             | `Paket Nasi Box Spesial B - Nasi Uduk Ayam Crispy` (`21 Order`)                         | Sekaligus omzet menu terbesar (`Rp 41.200.000` / `14,84%`)                                                                            |
-| **5b. Menu Terfavorit — Portion Volume**          | `Paket Nasi Box Standar C - Telur Balado & Orak-arik Tempe` (`2.835 Box` / `14,10%`)    | Diikuti `Spesial B` (`2.575` box / `12,81%`); tier harga terbesar `Paket 16K` (`8.720` box)                                           |
-| **6a. Rasio Pelunasan Order (`PAID`)**            | `96,55%` (`112 / 116` order)                                                            | `PARTIALLY_PAID`: `4` (`3,45%`), `UNPAID`: `0` (pesanan valid)                                                                        |
-| **6b. Sisa Piutang Bruto**                        | `Rp 4.162.000` (`4` order `PARTIALLY_PAID`)                                             | Collection Rate `98,50%`; pesanan batal ber-DP (`6` order) tidak dihitung sebagai piutang                                             |
-| **6c. Ketepatan Pelunasan (`FINAL_PAYMENT`)**     | `60,71%` (`68 / 112` `paid_date <= due_date` H-1)                                       | `4` order Hari-H (`<= event_date`: `64,29%` / `72 / 112`), `40 / 112` (`35,71%`) dilunasi setelah acara                               |
-| **7. Distribusi Sentimen (`Feedback.sentiment`)** | `88,1% Positif` (`89/101`) & `11,9% Negatif` (`12/101`), rata-rata rating `4,37 / 5,00` | Wajib badge `is_synthetic = true`; konsisten dengan 2 kelas model `AI-03`                                                             |
+| **1. Total Pesanan**                              | `18 Pesanan`                                                                            | `18 DELIVERED`; mengecualikan `2` order `CANCELLED` dari `20` `orders_clean`                                                          |
+| **2. Total Porsi**                                | `3.580 Box`                                                                             | Rentang `80`–`400` box per pesanan valid (`0` pesanan `>= 500` box); terverifikasi eksak `orders_clean == order_items_clean`          |
+| **3a. Total Omzet Menu (`total_price`)**          | `Rp 49.690.000`                                                                         | Sama dengan `Order.totalAmount` pesanan valid                                                                                         |
+| **3b. Total Omzet Bruto (`gross_total_price`)**   | `Rp 49.690.000`                                                                         | `addons_total = 0` (tidak ada tabel add-on terpisah pada `data/raw/`)                                                                |
+| **3c. Total Kas Masuk Aktual (`payments_clean`)** | `Rp 49.690.000`                                                                         | DP pesanan `CANCELLED` (`Rp 488.000`, `1` order) dicatat terpisah pada `wrangling_invalid_records.csv`                                |
+| **4. Rata-rata Porsi per Pesanan**                | `198,89 Box` _(Median: `175,0 Box`)_                                                    | SD `100,05`; `0` pesanan `>= 500` box                                                                                                 |
+| **5a. Menu Terfavorit — Order Count**             | `Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000)` (`5 Order`)                | `500` box (`Rp 6.500.000`)                                                                                                            |
+| **5b. Menu Terfavorit — Portion Volume**          | `Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000)` (`530 Box`)                | `3` order; omzet terbesar (`Rp 8.480.000`), diikuti `Paket Nasi Boks A - Ayam Crispy & Oseng Tempe` (`500` box)                       |
+| **6a. Rasio Pelunasan Order (`PAID`)**            | `100,00%` (`18 / 18` order)                                                             | `PARTIALLY_PAID`: `0`, `UNPAID`: `0` (pesanan valid)                                                                                  |
+| **6b. Sisa Piutang Bruto**                        | `Rp 0` (`0` order belum lunas)                                                          | Collection Rate `100,00%`; pesanan batal ber-DP (`1` order) tidak dihitung sebagai piutang                                            |
+| **6c. Ketepatan Pelunasan (`FINAL_PAYMENT`)**     | `38,89%` (`7 / 18` `paid_date <= event_date`)                                           | Pada snapshot aktif `due_date` kosong (`0` terisi) sehingga otomatis memakai fallback historis `paid_date <= event_date`              |
+| **7. Distribusi Sentimen (`Feedback.sentiment`)** | `n = 18` ulasan, rata-rata rating `4,39 / 5,00`                                         | Kolom `sentiment` di `feedbacks_clean.csv` diisi saat inferensi `AI-03` (`F1 = 0,9677` pada `sentiment_dataset.csv`, `is_synthetic`)  |
 | **8. Estimasi Bahan Baku Forecasting (`DS-05`)**  | _(Dinamis dari `DS-05` × resep `FS-04`)_                                                | Wajib tampilkan `modelName`, `isSyntheticTrained`, dan `dataDisclaimer`                                                               |
 
-> **Kepatuhan DP Minimal 60%:** Pada `104` pesanan valid yang menyertakan `DOWN_PAYMENT`, **`90 / 104` (`86,5%`)** memenuhi `Invoice.minDpAmount` (`minDpPercentage = 0.60`, selaras `schema.prisma` & `payment_policy.md`) dengan median rasio DP **`60,0%`**.
+> **Catatan Riwayat Snapshot:** Dokumentasi awal `DS-02` sempat menggunakan snapshot generator `generate_synthetic_orders.py` (`125` pesanan / `116` valid / `20.100` box / omzet `Rp 277.560.000`). Angka pada tabel di atas telah disinkronkan 100% dengan output `notebooks/02_eda_business_questions.ipynb` (diverifikasi ulang di `notebooks/06_m4_validation_audit.ipynb`) dan dicantumkan di `README.md`.
 >
-> **Audit Nominal:** `0` selisih antara `total_price` vs `total_paid` pada seluruh `112` pesanan valid `PAID` (0 kandidat anomali _typo-10x_).
+> **Audit Nominal:** `0` selisih antara `total_price` vs `total_paid` pada seluruh `18` pesanan valid `PAID` (`0` kandidat anomali _typo-10x_).
 
 ---
 

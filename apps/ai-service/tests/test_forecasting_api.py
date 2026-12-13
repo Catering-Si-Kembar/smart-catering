@@ -305,6 +305,8 @@ def test_forecast_metadata_endpoint_and_openapi_registration(
     paths = openapi_res.json()["paths"]
     assert "/api/v1/ml/forecast/demand" in paths
     assert "/api/v1/ml/forecast/metadata" in paths
+    assert "404" in paths["/api/v1/ml/forecast/demand"]["post"]["responses"]
+    assert "404" in paths["/api/v1/ml/forecast/metadata"]["get"]["responses"]
 
 
 def test_forecast_endpoints_enforce_internal_token_and_rfc9457_errors(

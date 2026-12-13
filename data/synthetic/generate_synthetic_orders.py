@@ -41,7 +41,7 @@ ALPHANUM = "0123456789abcdefghijklmnopqrstuvwxyz"
 def make_cuid(prefix: str, key: str) -> str:
     """Return a deterministic 25-char CUID-like string (starts with 'cm4a1' + prefix)."""
     base = f"cm4a1{prefix}"
-    digest = hashlib.sha256(f"{RANDOM_SEED}:{prefix}:{key}".encode("utf-8")).digest()
+    digest = hashlib.sha256(f"{RANDOM_SEED}:{prefix}:{key}".encode()).digest()
     chars = []
     val = int.from_bytes(digest[:16], "big")
     needed = 25 - len(base)
@@ -470,7 +470,7 @@ def main() -> None:
             order_status = "DELIVERED"
 
         # Invoice DP = 60% matching schema.prisma default(0.60) & minDpAmount = ceil(totalAmount * 0.60)
-        min_dp_amount = int(math.ceil(total_amount * MIN_DP_PCT))
+        min_dp_amount = math.ceil(total_amount * MIN_DP_PCT)
 
         paid_amount = 0
         last_activity_dt = ord_dt
@@ -565,7 +565,7 @@ def main() -> None:
                 else:
                     # DOWN_PAYMENT (>=60% usually, ~18% special 50% repeat customer approval) + FINAL_PAYMENT
                     dp_ratio = rng.choices([0.60, 0.70, 0.50], weights=[0.74, 0.08, 0.18], k=1)[0]
-                    dp_amt = int(math.ceil(total_amount * dp_ratio))
+                    dp_amt = math.ceil(total_amount * dp_ratio)
                     dp_amt = max(1000, min(dp_amt, total_amount - 1000))
                     dp_delay = rng.randint(0, min(3, max(0, (ev_date - ord_date).days - 1)))
                     dp_dt = ord_dt + dt.timedelta(days=dp_delay, hours=rng.randint(1, 5))
