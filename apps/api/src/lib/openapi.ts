@@ -41,6 +41,11 @@ export function generateOpenApiDocument(): OpenAPIObject {
           'ADMIN-only financial management: digital invoices, 60% DP validation, final payments, transactional order confirmation, and server-side PDF invoice generation (FS-06).',
       },
       {
+        name: 'Analytics',
+        description:
+          'ADMIN-only business analytics dashboard (FS-08): KPI overview following the locked DS-02 contract (data/dictionary/kpi_definitions.md), AI Business Insight narrative (AI-06), and the PDF analytics report.',
+      },
+      {
         name: 'Chat',
         description:
           'Authenticated web AI chat proxy to FastAPI Agentic RAG (AI-05) with PostgreSQL ChatSession/ChatLog history and per-user rate limiting.',
@@ -1907,6 +1912,216 @@ export function generateOpenApiDocument(): OpenAPIObject {
           },
         },
       },
+      '/api/v1/analytics/overview': {
+        get: {
+          operationId: 'getAnalyticsOverview',
+          summary: 'KPI overview for the analytics dashboard (ADMIN only)',
+          description:
+            'Computes KPI #1-#7 exactly as defined in data/dictionary/kpi_definitions.md (DS-02, LOCKED): total orders, total portions, order-based revenue and cash collected, mean/median portions, top menus by order count and by portion volume, payment compliance and receivables, monthly trend, and 2-class sentiment kept separate for primary and synthetic feedback. Valid orders are CONFIRMED, IN_PREPARATION, READY, DELIVERED; synthetic orders are excluded by default.',
+          tags: ['Analytics'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'dateFrom',
+              in: 'query',
+              required: false,
+              description: 'Inclusive start of Order.eventDate (YYYY-MM-DD).',
+              schema: { type: 'string', format: 'date' },
+            },
+            {
+              name: 'dateTo',
+              in: 'query',
+              required: false,
+              description:
+                'Inclusive end of Order.eventDate (YYYY-MM-DD). Must be on or after dateFrom.',
+              schema: { type: 'string', format: 'date' },
+            },
+            {
+              name: 'includeSynthetic',
+              in: 'query',
+              required: false,
+              description: 'Include is_synthetic = true orders. Default false (KPI contract §1.1).',
+              schema: { type: 'string', enum: ['true', 'false'] },
+            },
+            {
+              name: 'status',
+              in: 'query',
+              required: false,
+              description:
+                'Narrow valid orders to one status. DRAFT and CANCELLED are never counted.',
+              schema: {
+                type: 'string',
+                enum: ['CONFIRMED', 'IN_PREPARATION', 'READY', 'DELIVERED'],
+              },
+            },
+            {
+              name: 'paymentStatus',
+              in: 'query',
+              required: false,
+              description:
+                'Narrow valid orders by invoice payment status (orders without invoice count as UNPAID).',
+              schema: { type: 'string', enum: ['UNPAID', 'PARTIALLY_PAID', 'PAID'] },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'KPI overview.',
+              headers: { 'X-Request-Id': { $ref: '#/components/headers/XRequestId' } },
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      data: { $ref: '#/components/schemas/AnalyticsOverviewDto' },
+                      meta: { $ref: '#/components/schemas/ApiMeta' },
+                    },
+                    required: ['data', 'meta'],
+                  },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+      },
+      '/api/v1/analytics/insights': {
+        post: {
+          operationId: 'generateAnalyticsInsight',
+          summary: 'Generate the AI Business Insight narrative (ADMIN only)',
+          description:
+            'Computes the KPI overview for the filter, maps it to the AI-06 InsightMetricsInput contract, and calls FastAPI POST /api/v1/insight/generate. When the model times out or fails its numeric guardrail, AI-06 returns a deterministic narrative with is_fallback = true. An unreachable AI service yields 503/504 without affecting /analytics/overview.',
+          tags: ['Analytics'],
+          security: [{ BearerAuth: [] }],
+          requestBody: {
+            required: false,
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/AnalyticsInsightRequest' },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Metrics sent to AI-06 and the generated insight.',
+              headers: { 'X-Request-Id': { $ref: '#/components/headers/XRequestId' } },
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      data: { $ref: '#/components/schemas/AnalyticsInsightResultDto' },
+                      meta: { $ref: '#/components/schemas/ApiMeta' },
+                    },
+                    required: ['data', 'meta'],
+                  },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+            '502': { $ref: '#/components/responses/BadGatewayProblem' },
+            '503': { $ref: '#/components/responses/ServiceUnavailableProblem' },
+            '504': { $ref: '#/components/responses/GatewayTimeoutProblem' },
+          },
+        },
+      },
+      '/api/v1/analytics/report/pdf': {
+        get: {
+          operationId: 'getAnalyticsReportPdf',
+          summary: 'Download the analytics + AI Business Insight PDF report (ADMIN only)',
+          description:
+            'Renders the KPI overview, top menus, payment and receivables, monthly trend, sentiment, and the AI Business Insight narrative as application/pdf. If the AI service is unavailable the report is still produced with a notice instead of the narrative. Set includeInsight=false to skip the AI call.',
+          tags: ['Analytics'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'dateFrom',
+              in: 'query',
+              required: false,
+              description: 'Inclusive start of Order.eventDate (YYYY-MM-DD).',
+              schema: { type: 'string', format: 'date' },
+            },
+            {
+              name: 'dateTo',
+              in: 'query',
+              required: false,
+              description:
+                'Inclusive end of Order.eventDate (YYYY-MM-DD). Must be on or after dateFrom.',
+              schema: { type: 'string', format: 'date' },
+            },
+            {
+              name: 'includeSynthetic',
+              in: 'query',
+              required: false,
+              description: 'Include is_synthetic = true orders. Default false (KPI contract §1.1).',
+              schema: { type: 'string', enum: ['true', 'false'] },
+            },
+            {
+              name: 'status',
+              in: 'query',
+              required: false,
+              description:
+                'Narrow valid orders to one status. DRAFT and CANCELLED are never counted.',
+              schema: {
+                type: 'string',
+                enum: ['CONFIRMED', 'IN_PREPARATION', 'READY', 'DELIVERED'],
+              },
+            },
+            {
+              name: 'paymentStatus',
+              in: 'query',
+              required: false,
+              description:
+                'Narrow valid orders by invoice payment status (orders without invoice count as UNPAID).',
+              schema: { type: 'string', enum: ['UNPAID', 'PARTIALLY_PAID', 'PAID'] },
+            },
+            {
+              name: 'includeInsight',
+              in: 'query',
+              required: false,
+              description: 'Default true.',
+              schema: { type: 'string', enum: ['true', 'false'] },
+            },
+          ],
+          responses: {
+            '200': {
+              description:
+                'Generated PDF report (Content-Disposition: attachment; filename="laporan-analitik-<dateFrom>_sd_<dateTo>.pdf").',
+              headers: { 'X-Request-Id': { $ref: '#/components/headers/XRequestId' } },
+              content: { 'application/pdf': { schema: { type: 'string', format: 'binary' } } },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+      },
+      '/api/v1/analytics/forecast-ingredients': {
+        get: {
+          operationId: 'getAnalyticsForecastIngredients',
+          summary: 'Ingredient estimate from demand forecasting (ADMIN only, not yet available)',
+          description:
+            'KPI #8: combines DS-05 POST /api/v1/ml/forecast/demand with FS-04 standard recipes. Returns 503 until the forecasting service (DS-05) and the ingredient calculator (FS-04) are available.',
+          tags: ['Analytics'],
+          security: [{ BearerAuth: [] }],
+          responses: {
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+            '503': { $ref: '#/components/responses/ServiceUnavailableProblem' },
+          },
+        },
+      },
       '/api/v1/finance/payments': {
         post: {
           operationId: 'recordFinancePayment',
@@ -1987,6 +2202,163 @@ export function generateOpenApiDocument(): OpenAPIObject {
         },
       },
       schemas: {
+        AnalyticsTopMenuDto: {
+          type: 'object',
+          properties: {
+            menuId: { type: 'string' },
+            menuName: { type: 'string' },
+            orderCount: { type: 'integer', minimum: 0 },
+            portions: { type: 'integer', minimum: 0 },
+            revenue: { type: 'integer', minimum: 0 },
+          },
+          required: ['menuId', 'menuName', 'orderCount', 'portions', 'revenue'],
+        },
+        AnalyticsSentimentGroupDto: {
+          type: 'object',
+          properties: {
+            total: { type: 'integer', minimum: 0 },
+            positive: { type: 'integer', minimum: 0 },
+            negative: { type: 'integer', minimum: 0 },
+            positiveRate: { type: ['number', 'null'] },
+            negativeRate: { type: ['number', 'null'] },
+          },
+          required: ['total', 'positive', 'negative', 'positiveRate', 'negativeRate'],
+        },
+        AnalyticsOverviewDto: {
+          type: 'object',
+          description:
+            'KPI #1-#7 per data/dictionary/kpi_definitions.md. Percentages have 2 decimals (sentiment 1).',
+          properties: {
+            filter: {
+              type: 'object',
+              properties: {
+                dateFrom: { type: ['string', 'null'], format: 'date' },
+                dateTo: { type: ['string', 'null'], format: 'date' },
+                includeSynthetic: { type: 'boolean' },
+                status: { type: ['string', 'null'] },
+                paymentStatus: { type: ['string', 'null'] },
+              },
+            },
+            dataNotice: {
+              type: 'object',
+              properties: {
+                includesSyntheticData: { type: 'boolean' },
+                syntheticOrdersInPeriod: { type: 'integer' },
+                ordersWithoutInvoice: { type: 'integer' },
+                message: { type: 'string' },
+              },
+            },
+            kpis: {
+              type: 'object',
+              properties: {
+                totalOrders: { type: 'integer' },
+                totalPortions: { type: 'integer' },
+                revenue: {
+                  type: 'object',
+                  properties: {
+                    orderBased: { type: 'integer' },
+                    cashCollected: { type: 'integer' },
+                  },
+                },
+                averagePortionsPerOrder: {
+                  type: 'object',
+                  properties: { mean: { type: 'number' }, median: { type: 'number' } },
+                },
+                topMenus: {
+                  type: 'object',
+                  properties: {
+                    byOrderCount: {
+                      type: 'array',
+                      items: { $ref: '#/components/schemas/AnalyticsTopMenuDto' },
+                    },
+                    byPortionVolume: {
+                      type: 'array',
+                      items: { $ref: '#/components/schemas/AnalyticsTopMenuDto' },
+                    },
+                  },
+                },
+                payment: {
+                  type: 'object',
+                  properties: {
+                    paidOrders: { type: 'integer' },
+                    partiallyPaidOrders: { type: 'integer' },
+                    unpaidOrders: { type: 'integer' },
+                    paidOrderRate: { type: 'number' },
+                    receivableOrderRate: { type: 'number' },
+                    outstandingReceivables: { type: 'integer' },
+                    collectionRate: { type: 'number' },
+                    onTimeFinalPayment: {
+                      type: 'object',
+                      properties: {
+                        onTime: { type: 'integer' },
+                        withDueDate: { type: 'integer' },
+                        rate: { type: ['number', 'null'] },
+                      },
+                    },
+                  },
+                },
+                completedOrders: { type: 'integer' },
+                cancelledWithPayment: {
+                  type: 'object',
+                  properties: { orders: { type: 'integer' }, amount: { type: 'integer' } },
+                },
+              },
+            },
+            trend: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  period: { type: 'string', example: '2026-12' },
+                  orders: { type: 'integer' },
+                  portions: { type: 'integer' },
+                  revenue: { type: 'integer' },
+                },
+              },
+            },
+            sentiment: {
+              type: 'object',
+              properties: {
+                primary: { $ref: '#/components/schemas/AnalyticsSentimentGroupDto' },
+                synthetic: { $ref: '#/components/schemas/AnalyticsSentimentGroupDto' },
+              },
+            },
+          },
+          required: ['filter', 'dataNotice', 'kpis', 'trend', 'sentiment'],
+        },
+        AnalyticsInsightRequest: {
+          type: 'object',
+          properties: {
+            dateFrom: { type: 'string', format: 'date' },
+            dateTo: { type: 'string', format: 'date' },
+            includeSynthetic: { type: 'boolean' },
+            status: { type: 'string', enum: ['CONFIRMED', 'IN_PREPARATION', 'READY', 'DELIVERED'] },
+            paymentStatus: { type: 'string', enum: ['UNPAID', 'PARTIALLY_PAID', 'PAID'] },
+          },
+          additionalProperties: false,
+        },
+        AnalyticsInsightResultDto: {
+          type: 'object',
+          properties: {
+            request: {
+              type: 'object',
+              description: 'Exact AI-06 InsightGenerateRequest built from the KPI overview.',
+            },
+            insight: {
+              type: 'object',
+              properties: {
+                period: { type: 'string' },
+                executive_summary: { type: 'string' },
+                key_highlights: { type: 'array', items: { type: 'string' } },
+                operational_recommendations: { type: 'array', items: { type: 'string' } },
+                model_used: { type: 'string' },
+                latency_ms: { type: 'number' },
+                is_fallback: { type: 'boolean' },
+              },
+            },
+          },
+          required: ['request', 'insight'],
+        },
         HealthData: {
           type: 'object',
           description: 'Liveness status payload for Smart Catering services.',
