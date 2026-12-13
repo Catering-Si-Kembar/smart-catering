@@ -213,7 +213,12 @@ function MenuCatalogAndCalculatorContent() {
           const matchedMenu = menuIdParam
             ? result.items.find((item) => item.id === menuIdParam)
             : undefined;
-          const targetMenu = matchedMenu ?? result.items[0];
+          // Open on a menu that can actually be calculated, so the first screen
+          // shows a shopping list instead of a "no recipe" warning.
+          const targetMenu =
+            matchedMenu ??
+            result.items.find((item) => item.isActive && item.hasRecipe) ??
+            result.items[0];
           if (targetMenu) {
             const initialRows: readonly CalculatorRow[] = [
               {
@@ -768,7 +773,13 @@ function MenuCatalogAndCalculatorContent() {
                     variant="outline"
                     className="min-h-[44px] gap-1.5"
                     onClick={() => {
-                      const nextMenu = menus[calcRows.length % menus.length] ?? menus[0];
+                      const selectedIds = new Set(calcRows.map((row) => row.menuId));
+                      const nextMenu =
+                        menus.find(
+                          (menu) => menu.isActive && menu.hasRecipe && !selectedIds.has(menu.id),
+                        ) ??
+                        menus.find((menu) => !selectedIds.has(menu.id)) ??
+                        menus[0];
                       if (!nextMenu) return;
                       setCalcRows((prev) => [
                         ...prev,
