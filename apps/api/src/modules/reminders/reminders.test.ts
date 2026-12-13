@@ -237,6 +237,34 @@ class InMemoryRemindersRepository implements RemindersRepository {
     });
   }
 
+  public claimAttempts = 0;
+
+  public async claimNotificationLogForDelivery(
+    log: ReminderLogRecord,
+    staleBefore: Date,
+  ): Promise<ReminderLogRecord | null> {
+    this.claimAttempts += 1;
+    // Yield so concurrent runs interleave like real database round-trips.
+    await Promise.resolve();
+    const current = this.logs.get(log.id);
+    if (
+      !current ||
+      current.status === 'SENT' ||
+      current.status !== log.status ||
+      current.updatedAt.getTime() !== log.updatedAt.getTime() ||
+      (current.status === 'PENDING' && current.updatedAt >= staleBefore)
+    ) {
+      return null;
+    }
+    const claimed: ReminderLogRecord = {
+      ...current,
+      status: 'PENDING',
+      updatedAt: new Date(current.updatedAt.getTime() + 1),
+    };
+    this.logs.set(log.id, claimed);
+    return claimed;
+  }
+
   public async findActiveStaffUsers(): Promise<readonly ReminderStaffUserRecord[]> {
     return this.staffUsers.filter((u) => u.isActive);
   }
@@ -1021,6 +1049,119 @@ describe('RemindersService edge cases', () => {
   });
 });
 
+describe('RemindersService concurrent delivery claims', () => {
+  const NOW = new Date('2026-12-08T01:00:00.000Z');
+  const KEY = 'H_MINUS_1:ord_h1_100:2026-12-09:WHATSAPP:6281234567890';
+
+  function seedWhatsappLog(
+    repo: InMemoryRemindersRepository,
+    status: 'PENDING' | 'FAILED',
+    updatedAt: Date,
+  ): void {
+    repo.seedLog({
+      id: 'notif_existing',
+      idempotencyKey: KEY,
+      type: 'H_MINUS_1',
+      channel: 'WHATSAPP',
+      recipient: '6281234567890',
+      title: 'H-1',
+      message: 'H-1',
+      status,
+      retryCount: status === 'FAILED' ? 1 : 0,
+      lastError: status === 'FAILED' ? 'WAHA_HTTP_503' : null,
+      sentAt: null,
+      readAt: null,
+      createdAt: updatedAt,
+      updatedAt,
+    });
+  }
+
+  function createService(repo: InMemoryRemindersRepository, wahaClient: StubWahaClient) {
+    return new RemindersService({
+      repository: repo,
+      wahaClient,
+      emailNotifier: new StubEmailNotifier(),
+      logger: createTestLogger(),
+      now: () => NOW,
+      maxRetries: 5,
+    });
+  }
+
+  const onlyH1Whatsapp = {
+    referenceDate: '2026-12-08',
+    types: ['H_MINUS_1'],
+    channels: ['WHATSAPP'],
+  } as const;
+  const actor = { actor: { source: 'INTERNAL_WORKER' }, requestId: 'req-claim' } as const;
+
+  it('does not re-deliver a PENDING log that another run is still delivering', async () => {
+    const repo = new InMemoryRemindersRepository();
+    populateDefaultScenario(repo);
+    seedWhatsappLog(repo, 'PENDING', new Date(NOW.getTime() - 30_000));
+    const wahaClient = new StubWahaClient();
+
+    const summary = await createService(repo, wahaClient).processDueReminders(
+      onlyH1Whatsapp,
+      actor,
+    );
+
+    expect(wahaClient.sentMessages.filter((m) => m.idempotencyKey === KEY)).toHaveLength(0);
+    expect(summary.byChannel.WHATSAPP.retriedSent).toBe(0);
+    expect(repo.logs.get('notif_existing')?.status).toBe('PENDING');
+  });
+
+  it('takes over a stale PENDING log left behind by a crashed run', async () => {
+    const repo = new InMemoryRemindersRepository();
+    populateDefaultScenario(repo);
+    seedWhatsappLog(repo, 'PENDING', new Date(NOW.getTime() - 15 * 60_000));
+    const wahaClient = new StubWahaClient();
+
+    const summary = await createService(repo, wahaClient).processDueReminders(
+      onlyH1Whatsapp,
+      actor,
+    );
+
+    expect(wahaClient.sentMessages.filter((m) => m.idempotencyKey === KEY)).toHaveLength(1);
+    expect(summary.byChannel.WHATSAPP.retriedSent).toBe(1);
+    expect(repo.logs.get('notif_existing')?.status).toBe('SENT');
+  });
+
+  it('delivers a FAILED log exactly once when two runs retry it at the same time', async () => {
+    const repo = new InMemoryRemindersRepository();
+    populateDefaultScenario(repo);
+    seedWhatsappLog(repo, 'FAILED', new Date(NOW.getTime() - 60 * 60_000));
+    const wahaClient = new StubWahaClient();
+    const service = createService(repo, wahaClient);
+
+    const [first, second] = await Promise.all([
+      service.processDueReminders(onlyH1Whatsapp, actor),
+      service.processDueReminders(onlyH1Whatsapp, actor),
+    ]);
+
+    expect(wahaClient.sentMessages.filter((m) => m.idempotencyKey === KEY)).toHaveLength(1);
+    expect(first.byChannel.WHATSAPP.retriedSent + second.byChannel.WHATSAPP.retriedSent).toBe(1);
+    expect(repo.logs.get('notif_existing')?.status).toBe('SENT');
+    expect(repo.claimAttempts).toBeGreaterThanOrEqual(2);
+  });
+
+  it('delivers a FAILED backlog log exactly once when two retry-only runs overlap', async () => {
+    const repo = new InMemoryRemindersRepository();
+    populateDefaultScenario(repo);
+    seedWhatsappLog(repo, 'FAILED', new Date(NOW.getTime() - 60 * 60_000));
+    const wahaClient = new StubWahaClient();
+    const service = createService(repo, wahaClient);
+    const retryOnly = { ...onlyH1Whatsapp, retryFailedOnly: true } as const;
+
+    await Promise.all([
+      service.processDueReminders(retryOnly, actor),
+      service.processDueReminders(retryOnly, actor),
+    ]);
+
+    expect(wahaClient.sentMessages.filter((m) => m.idempotencyKey === KEY)).toHaveLength(1);
+    expect(repo.logs.get('notif_existing')?.status).toBe('SENT');
+  });
+});
+
 describe('PrismaRemindersRepository query mapping', () => {
   it('executes Prisma queries including Order + Menu + RecipeItem shopping list and handles P2002 race', async () => {
     const mockDb = {
@@ -1033,6 +1174,7 @@ describe('PrismaRemindersRepository query mapping', () => {
           .mockRejectedValueOnce({ code: 'P2002' })
           .mockResolvedValueOnce({ id: 'n1' }),
         update: vi.fn().mockResolvedValue({ id: 'n1' }),
+        updateMany: vi.fn().mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 0 }),
       },
       user: {
         findMany: vi.fn().mockResolvedValue([]),
@@ -1143,6 +1285,44 @@ describe('PrismaRemindersRepository query mapping', () => {
       types: ['H_MINUS_1'],
       channels: ['WHATSAPP'],
     });
+
+    const failedLog = {
+      id: 'n1',
+      idempotencyKey: 'k1',
+      type: 'H_MINUS_1',
+      channel: 'WHATSAPP',
+      recipient: '6281234567890',
+      title: 'T',
+      message: 'M',
+      status: 'FAILED',
+      retryCount: 1,
+      lastError: 'WAHA_HTTP_503',
+      sentAt: null,
+      readAt: null,
+      createdAt: new Date('2026-12-08T00:00:00.000Z'),
+      updatedAt: new Date('2026-12-08T00:00:00.000Z'),
+    } as const;
+    const staleBefore = new Date('2026-12-08T00:50:00.000Z');
+    const claimed = await repo.claimNotificationLogForDelivery(failedLog, staleBefore);
+    expect(claimed?.status).toBe('PENDING');
+    expect(mockDb.notificationLog.updateMany).toHaveBeenCalledWith({
+      where: { id: 'n1', status: 'FAILED', updatedAt: failedLog.updatedAt },
+      data: { status: 'PENDING', updatedAt: expect.any(Date) },
+    });
+    // Lost the compare-and-set race
+    expect(await repo.claimNotificationLogForDelivery(failedLog, staleBefore)).toBeNull();
+    // Fresh PENDING and SENT logs are never claimed (no query issued)
+    expect(
+      await repo.claimNotificationLogForDelivery(
+        { ...failedLog, status: 'PENDING', updatedAt: new Date('2026-12-08T00:55:00.000Z') },
+        staleBefore,
+      ),
+    ).toBeNull();
+    expect(
+      await repo.claimNotificationLogForDelivery({ ...failedLog, status: 'SENT' }, staleBefore),
+    ).toBeNull();
+    expect(mockDb.notificationLog.updateMany).toHaveBeenCalledTimes(2);
+
     await repo.findActiveStaffUsers();
     await repo.findUpcomingHMinus1Orders(new Date(), new Date());
 

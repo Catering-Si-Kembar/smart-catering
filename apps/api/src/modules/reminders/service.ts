@@ -38,6 +38,8 @@ import type {
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
 export const DEFAULT_MAX_RETRIES = 5;
 export const DEFAULT_DP_REMINDER_WINDOW_DAYS = 3;
+/** A PENDING log younger than this is owned by another in-flight run. */
+export const DEFAULT_PENDING_CLAIM_TIMEOUT_MS = 10 * 60 * 1000;
 
 const ADMIN_ONLY_TYPES: ReadonlySet<NotificationTypeValue> = new Set<NotificationTypeValue>([
   'WEEKLY_FINANCE_SUMMARY',
@@ -236,6 +238,7 @@ export class RemindersService {
   private readonly logger: RemindersLogger;
   private readonly now: () => Date;
   private readonly maxRetries: number;
+  private readonly pendingClaimTimeoutMs: number;
   private readonly dpReminderWindowDays: number;
   private readonly weeklySummaryDayOfWeek: number | undefined;
 
@@ -252,6 +255,10 @@ export class RemindersService {
     this.logger = dependencies.logger ?? DEFAULT_LOGGER;
     this.now = dependencies.now ?? (() => new Date());
     this.maxRetries = Math.max(1, dependencies.maxRetries ?? DEFAULT_MAX_RETRIES);
+    this.pendingClaimTimeoutMs = Math.max(
+      0,
+      dependencies.pendingClaimTimeoutMs ?? DEFAULT_PENDING_CLAIM_TIMEOUT_MS,
+    );
     this.dpReminderWindowDays = Math.max(
       0,
       dependencies.dpReminderWindowDays ?? DEFAULT_DP_REMINDER_WINDOW_DAYS,
@@ -561,6 +568,7 @@ export class RemindersService {
     }
 
     const handledKeys = new Set<string>();
+    const staleBefore = new Date(currentTime.getTime() - this.pendingClaimTimeoutMs);
 
     for (const candidate of candidates) {
       handledKeys.add(candidate.idempotencyKey);
@@ -578,13 +586,27 @@ export class RemindersService {
           channelCounts.skippedMaxRetries += 1;
           continue;
         }
+        if (existing.status === 'PENDING' && existing.updatedAt >= staleBefore) {
+          // Another run created or claimed this log moments ago and is delivering it.
+          channelCounts.skippedAlreadySent += 1;
+          continue;
+        }
 
         if (dryRun) {
           channelCounts.retriedSent += 1;
           continue;
         }
 
-        await this.deliverAndRecord(existing, true, {
+        const claimed = await this.repository.claimNotificationLogForDelivery(
+          existing,
+          staleBefore,
+        );
+        if (!claimed) {
+          channelCounts.skippedAlreadySent += 1;
+          continue;
+        }
+
+        await this.deliverAndRecord(claimed, true, {
           requestId: context.requestId,
           channelCounts,
           staffWhatsappWhitelist,
@@ -647,7 +669,13 @@ export class RemindersService {
         continue;
       }
 
-      await this.deliverAndRecord(failedLog, true, {
+      const claimed = await this.repository.claimNotificationLogForDelivery(failedLog, staleBefore);
+      if (!claimed) {
+        channelCounts.skippedAlreadySent += 1;
+        continue;
+      }
+
+      await this.deliverAndRecord(claimed, true, {
         requestId: context.requestId,
         channelCounts,
         staffWhatsappWhitelist,

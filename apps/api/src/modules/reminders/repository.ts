@@ -151,6 +151,29 @@ export class PrismaRemindersRepository implements RemindersRepository {
     });
   }
 
+  public async claimNotificationLogForDelivery(
+    log: ReminderLogRecord,
+    staleBefore: Date,
+  ): Promise<ReminderLogRecord | null> {
+    if (log.status === 'SENT') {
+      return null;
+    }
+    if (log.status === 'PENDING' && log.updatedAt >= staleBefore) {
+      return null;
+    }
+
+    const db = getDb();
+    const claimedAt = new Date();
+    const result = await db.notificationLog.updateMany({
+      where: { id: log.id, status: log.status, updatedAt: log.updatedAt },
+      data: { status: 'PENDING', updatedAt: claimedAt },
+    });
+    if (result.count !== 1) {
+      return null;
+    }
+    return { ...log, status: 'PENDING', updatedAt: claimedAt };
+  }
+
   public async findActiveStaffUsers(): Promise<readonly ReminderStaffUserRecord[]> {
     const db = getDb();
     return db.user.findMany({

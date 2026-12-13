@@ -160,6 +160,17 @@ export interface RemindersRepository {
   ): Promise<ReminderLogRecord>;
   markNotificationLogAsRead(id: string, readAt: Date): Promise<ReminderLogRecord>;
   findRetryableFailedLogs(filter: RetryableFailedLogsFilter): Promise<readonly ReminderLogRecord[]>;
+  /**
+   * Atomically claims an existing log for (re)delivery with compare-and-set on
+   * status + updatedAt, so two concurrent runs can never deliver the same log.
+   * A PENDING log is only claimable once its updatedAt is older than
+   * `staleBefore` (its original run is presumed crashed). Returns the claimed
+   * record, or null when another run changed it first.
+   */
+  claimNotificationLogForDelivery(
+    log: ReminderLogRecord,
+    staleBefore: Date,
+  ): Promise<ReminderLogRecord | null>;
   findActiveStaffUsers(): Promise<readonly ReminderStaffUserRecord[]>;
   findUpcomingHMinus1Orders(
     windowStart: Date,
@@ -192,6 +203,8 @@ export interface RemindersServiceDependencies {
   readonly logger?: RemindersLogger | undefined;
   readonly now?: (() => Date) | undefined;
   readonly maxRetries?: number | undefined;
+  /** How long a PENDING log is treated as owned by another in-flight run. */
+  readonly pendingClaimTimeoutMs?: number | undefined;
   readonly dpReminderWindowDays?: number | undefined;
   readonly weeklySummaryDayOfWeek?: number | undefined;
 }
