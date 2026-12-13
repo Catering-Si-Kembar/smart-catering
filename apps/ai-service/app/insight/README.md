@@ -1,12 +1,12 @@
 # Modul AI Business Insight (`apps/ai-service/app/insight`) — Issue #21 (`AI-06`)
 
-Modul ini mengimplementasikan fitur **AI Business Insight (`AI-06`)** berbasis **SLM/LLM open-source di Modal Serverless GPU + vLLM (OpenAI-compatible API)** untuk menghasilkan ringkasan eksekutif, sorotan KPI utama, dan rekomendasi operasional terstruktur bagi `ADMIN` Catering Si Kembar.
+Modul ini mengimplementasikan fitur **AI Business Insight (`AI-06`)** berbasis **SLM/LLM open-source yang di-host mandiri melalui API OpenAI-compatible** untuk menghasilkan ringkasan eksekutif, sorotan KPI utama, dan rekomendasi operasional terstruktur bagi `ADMIN` Catering Si Kembar. Pada lingkungan staging, SLM dijalankan di server GPU **NVIDIA Jetson AGX Orin** (`llama.cpp` `llama-server`, model **Qwen3.5 9B**) yang diakses `ai-service` melalui LAN (lihat [Hosting SLM Staging](#hosting-slm-staging-nvidia-jetson-agx-orin-llamacpp)).
 
 > **Batas Tanggung Jawab Arsitektur (Project Plan A26-CS105):**
 >
 > - `apps/ai-service` (`AI-06`) **hanya** menghasilkan narasi insight berformat JSON (`POST /api/v1/insight/generate`).
 > - Rendering fisik berkas **PDF Laporan Analitik** adalah tanggung jawab backend Express pada modul analitik **`FS-08`** (bukan `FS-06` yang khusus untuk PDF Invoice Pesanan).
-> - SLM Modal GPU di modul ini **tidak pernah digunakan** untuk menggantikan API LLM proprietary pada chatbot Agentic RAG (`AI-05`).
+> - SLM Business Insight di modul ini (Jetson `llama.cpp` maupun Modal GPU) **tidak pernah digunakan** untuk menggantikan API LLM proprietary pada chatbot Agentic RAG (`AI-05`).
 
 ---
 
@@ -19,7 +19,7 @@ POST /api/v1/insight/generate (X-Internal-Token + X-Actor-Role: ADMIN)
 BusinessInsightService (app/insight/service.py)
   ├─ 1. compute_derived_kpi_facts()   -> Hitung KPI deterministik (DS-02)
   ├─ 2. build_insight_messages()      -> Structured prompt + delimiter <VERIFIED_KPI_DATA>
-  ├─ 3. ModalVLLMClient               -> HTTP POST /chat/completions ke Modal GPU + Bearer Token
+  ├─ 3. ModalVLLMClient               -> HTTP POST /chat/completions ke endpoint SLM OpenAI-compatible (Jetson llama.cpp / Modal vLLM) + Bearer Token
   ├─ 4. parse_slm_insight_payload()   -> Validasi Pydantic strict (SLMInsightPayload)
   ├─ 5. validate_insight_numbers()    -> Post-generation numeric sanity check + anti-secret-leak
   └─ 6. Fallback Berjenjang           -> Optional fallback SLM -> Deterministic Template Fallback
@@ -27,16 +27,16 @@ BusinessInsightService (app/insight/service.py)
 
 ### Pemetaan File
 
-| File              | Tanggung Jawab                                                                                                                                                                                                                                                                       |
-| :---------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ports.py`        | Abstraksi `SLMClientPort`, `ModalSLMCompletion`, dan hierarki exception terstruktur (`InsightTimeoutError`, `InsightRateLimitError`, `InsightValidationError`, dll.).                                                                                                                |
-| `schemas.py`      | Skema Pydantic strict untuk output SLM (`SLMInsightPayload`), fakta KPI deterministik (`DerivedKPIFacts`), hasil pemeriksaan angka (`NumericValidationResult`), dan laporan evaluasi 10 sampel.                                                                                      |
-| `modal_client.py` | Klien HTTP OpenAI-compatible vLLM ke Modal Serverless GPU (`Authorization: Bearer <MODAL_API_KEY>`), mendukung `httpx` (extra `insight`) dengan fallback `urllib`, deteksi `cold_start`, pencatatan `latency_ms`, dan retry terbatas untuk error transien (`500`/`502`/`503`/`504`). |
-| `prompts.py`      | Perhitungan fakta KPI deterministik (`format_idr`, rasio penyelesaian, rata-rata nilai pesanan, porsi menu unggulan) + penyusunan prompt anti-halusinasi dengan sanitasi delimiter input.                                                                                            |
-| `guardrails.py`   | Parsing JSON strict + **Post-Generation Numeric Sanity Check** yang mengekstrak seluruh token angka/Rupiah/persentase dan menolak output jika ditemukan angka baru di luar data input/KPI terverifikasi atau jika metrik inti (`total_orders`, `total_revenue`) hilang.              |
-| `fallback.py`     | Generator narasi deterministik berbahasa Indonesia yang 100% cocok dengan angka input sehingga alur PDF Laporan Analitik `FS-08` tidak pernah terblokir saat Modal GPU mati/timeout/kredit habis.                                                                                    |
-| `service.py`      | Orkestrasi `BusinessInsightService`, factory DI `build_default_insight_service(settings)`, serta pencatatan structured JSON log (`event: "insight_generation"` mencakup `latencyMs`, `coldStart`, `modelUsed`, `isFallback`, `numericCheckPassed`).                                  |
-| `evaluation.py`   | Harness evaluasi 10 laporan uji sintetis (`is_synthetic = True`, non-PII) untuk memverifikasi akurasi angka 100% dan mencatat latensi per laporan.                                                                                                                                   |
+| File              | Tanggung Jawab                                                                                                                                                                                                                                                                                                                                                    |
+| :---------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ports.py`        | Abstraksi `SLMClientPort`, `ModalSLMCompletion`, dan hierarki exception terstruktur (`InsightTimeoutError`, `InsightRateLimitError`, `InsightValidationError`, dll.).                                                                                                                                                                                             |
+| `schemas.py`      | Skema Pydantic strict untuk output SLM (`SLMInsightPayload`), fakta KPI deterministik (`DerivedKPIFacts`), hasil pemeriksaan angka (`NumericValidationResult`), dan laporan evaluasi 10 sampel.                                                                                                                                                                   |
+| `modal_client.py` | Klien HTTP OpenAI-compatible ke `llama-server` Jetson (staging) atau vLLM Modal GPU (`Authorization: Bearer <MODAL_API_KEY>`), opsi `MODAL_DISABLE_THINKING` untuk model Qwen3.5, mendukung `httpx` (extra `insight`) dengan fallback `urllib`, deteksi `cold_start`, pencatatan `latency_ms`, dan retry terbatas untuk error transien (`500`/`502`/`503`/`504`). |
+| `prompts.py`      | Perhitungan fakta KPI deterministik (`format_idr`, rasio penyelesaian, rata-rata nilai pesanan, porsi menu unggulan) + penyusunan prompt anti-halusinasi dengan sanitasi delimiter input.                                                                                                                                                                         |
+| `guardrails.py`   | Parsing JSON strict + **Post-Generation Numeric Sanity Check** yang mengekstrak seluruh token angka/Rupiah/persentase dan menolak output jika ditemukan angka baru di luar data input/KPI terverifikasi atau jika metrik inti (`total_orders`, `total_revenue`) hilang.                                                                                           |
+| `fallback.py`     | Generator narasi deterministik berbahasa Indonesia yang 100% cocok dengan angka input sehingga alur PDF Laporan Analitik `FS-08` tidak pernah terblokir saat endpoint SLM mati/timeout/kredit habis.                                                                                                                                                              |
+| `service.py`      | Orkestrasi `BusinessInsightService`, factory DI `build_default_insight_service(settings)`, serta pencatatan structured JSON log (`event: "insight_generation"` mencakup `latencyMs`, `coldStart`, `modelUsed`, `isFallback`, `numericCheckPassed`).                                                                                                               |
+| `evaluation.py`   | Harness evaluasi 10 laporan uji sintetis (`is_synthetic = True`, non-PII) untuk memverifikasi akurasi angka 100% dan mencatat latensi per laporan.                                                                                                                                                                                                                |
 
 ---
 
@@ -44,14 +44,15 @@ BusinessInsightService (app/insight/service.py)
 
 Variabel environment yang dikonsumsi `apps/ai-service` (terdaftar di allowlist `scripts/service-environment.mjs` dan `app/config.py`):
 
-| Variabel                   | Default | Keterangan                                                                                                                     |
-| :------------------------- | :------ | :----------------------------------------------------------------------------------------------------------------------------- |
-| `INTERNAL_SERVICE_SECRET`  | `""`    | Secret internal wajib untuk header `X-Internal-Token` antar-layanan Express ↔ FastAPI.                                         |
-| `MODAL_SLM_BASE_URL`       | `""`    | Base URL OpenAI-compatible vLLM pada Modal GPU (`OPS-04`), misal `https://<ws>--smart-catering-slm.modal.run/v1`.              |
-| `MODAL_API_KEY`            | `""`    | Bearer Token Modal GPU (disensor `[REDACTED]` di `AppSettings.__repr__` dan tidak pernah masuk log/response).                  |
-| `MODAL_SLM_MODEL`          | `""`    | Nama model utama di Modal vLLM, misal `Qwen/Qwen2.5-7B-Instruct`.                                                              |
-| `MODAL_SLM_FALLBACK_MODEL` | `""`    | Opsional: nama model lebih kecil/terkuantisasi (misal `Qwen/Qwen2.5-3B-Instruct-AWQ`) sebelum jatuh ke template deterministik. |
-| `MODAL_TIMEOUT_SECONDS`    | `18`    | Batas timeout HTTP client ke Modal GPU (rentang `1..60` detik) untuk mengakomodasi cold start.                                 |
+| Variabel                   | Default | Keterangan                                                                                                                                                                                 |
+| :------------------------- | :------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INTERNAL_SERVICE_SECRET`  | `""`    | Secret internal wajib untuk header `X-Internal-Token` antar-layanan Express ↔ FastAPI.                                                                                                     |
+| `MODAL_SLM_BASE_URL`       | `""`    | Base URL endpoint SLM OpenAI-compatible. Staging: `http://<ip-jetson>:8081/v1` (`llama-server` Jetson). Alternatif Modal vLLM (`OPS-04`): `https://<ws>--smart-catering-slm.modal.run/v1`. |
+| `MODAL_API_KEY`            | `""`    | Bearer token endpoint SLM (`--api-key` pada `llama-server` atau token Modal), disensor `[REDACTED]` di `AppSettings.__repr__` dan tidak pernah masuk log/response.                         |
+| `MODAL_SLM_MODEL`          | `""`    | Nama model sesuai `GET /v1/models` pada endpoint SLM (staging: Qwen3.5 9B di Jetson; Modal: misal `Qwen/Qwen2.5-7B-Instruct`).                                                             |
+| `MODAL_SLM_FALLBACK_MODEL` | `""`    | Opsional: nama model lebih kecil/terkuantisasi (misal `Qwen/Qwen2.5-3B-Instruct-AWQ`) sebelum jatuh ke template deterministik.                                                             |
+| `MODAL_TIMEOUT_SECONDS`    | `18`    | Batas timeout HTTP client ke endpoint SLM (rentang `1..60` detik) untuk mengakomodasi cold start.                                                                                          |
+| `MODAL_DISABLE_THINKING`   | `false` | Bila `true`, menambahkan `chat_template_kwargs.enable_thinking=false` agar model bertipe _thinking_ (Qwen3.5 di `llama.cpp`) langsung mengeluarkan JSON.                                   |
 
 ### Penegakan Otorisasi `ADMIN`
 
@@ -82,7 +83,7 @@ Backend Express (`FS-08`) mengirimkan payload metrik KPI teragregasi (mengacu pa
 }
 ```
 
-Respons `200 OK` selalu stabil dengan struktur `data.{period, executive_summary, key_highlights, operational_recommendations, model_used, latency_ms, is_fallback}` dan `meta.requestId`—baik saat inferensi Modal GPU aktif maupun saat fallback deterministik aktif (`is_fallback: true`)—sehingga rendering PDF di `FS-08` tetap berjalan mulus.
+Respons `200 OK` selalu stabil dengan struktur `data.{period, executive_summary, key_highlights, operational_recommendations, model_used, latency_ms, is_fallback}` dan `meta.requestId`—baik saat inferensi SLM aktif maupun saat fallback deterministik aktif (`is_fallback: true`)—sehingga rendering PDF di `FS-08` tetap berjalan mulus.
 
 ---
 
@@ -114,14 +115,23 @@ _\*Pada `RPT-04`, guardrail anti-halusinasi (`validate_insight_numbers`) mendete
 
 ### Perbandingan Konfigurasi Model Open-Source (10 Laporan Uji `AI-06`)
 
-| Konfigurasi Model & Runtime                                         | Mode Hosting             | Live SLM (`is_fallback=false`) | Akurasi Angka |     Avg Latensi | Catatan Evaluasi                                                                                                   |
-| :------------------------------------------------------------------ | :----------------------- | :----------------------------: | :-----------: | --------------: | :----------------------------------------------------------------------------------------------------------------- |
-| **`qwen/qwen3.8-27b`** (Groq LPU Free Tier, OpenAI-compatible)      | Managed Open-Source      |          **`9 / 10`**          | **`10 / 10`** | **`1740.6 ms`** | **Terpilih untuk Staging/Demo:** tercepat (10× vs T4 non-vLLM), nalar bisnis akurat termasuk edge case `0 pesanan` |
-| **`Qwen/Qwen2.5-3B-Instruct`** (Kaggle Tesla T4 16 GB, FP16)        | Self-Hosted GPU (batch)  |            `5 / 10`            |   `10 / 10`   |    `18559.8 ms` | Bukti eksekusi mandiri GPU T4; 5/10 melewati batas `18s` dan sempat salah nalar pada kasus `0 pesanan` (`RPT-06`)  |
-| **`Qwen2.5-7B`** (Kaggle Tesla T4 16 GB, Ollama / 4-bit tanpa vLLM) | Self-Hosted GPU (batch)  |            `0 / 10`            |   `10 / 10`   |    `> 18000 ms` | 10/10 melewati timeout `18s` di T4 non-vLLM; fallback deterministik menjaga 100% konsistensi angka tanpa crash     |
-| **Pytest Harness (Simulasi Modal vLLM & Mode Fallback)**            | Offline CI Deterministik |           `10 / 10`            |   `10 / 10`   |     `2143.5 ms` | Menjamin regresi kontrak, RBAC `ADMIN`, dan guardrail numerik lulus 100% di CI tanpa ketergantungan jaringan       |
+| Konfigurasi Model & Runtime                                         | Mode Hosting             | Live SLM (`is_fallback=false`) | Akurasi Angka |     Avg Latensi | Catatan Evaluasi                                                                                                           |
+| :------------------------------------------------------------------ | :----------------------- | :----------------------------: | :-----------: | --------------: | :------------------------------------------------------------------------------------------------------------------------- |
+| **`qwen/qwen3.8-27b`** (Groq LPU Free Tier, OpenAI-compatible)      | Managed Open-Source      |          **`9 / 10`**          | **`10 / 10`** | **`1740.6 ms`** | Terpilih untuk evaluasi live 10 laporan: tercepat (10× vs T4 non-vLLM), nalar bisnis akurat termasuk edge case `0 pesanan` |
+| **`Qwen/Qwen2.5-3B-Instruct`** (Kaggle Tesla T4 16 GB, FP16)        | Self-Hosted GPU (batch)  |            `5 / 10`            |   `10 / 10`   |    `18559.8 ms` | Bukti eksekusi mandiri GPU T4; 5/10 melewati batas `18s` dan sempat salah nalar pada kasus `0 pesanan` (`RPT-06`)          |
+| **`Qwen2.5-7B`** (Kaggle Tesla T4 16 GB, Ollama / 4-bit tanpa vLLM) | Self-Hosted GPU (batch)  |            `0 / 10`            |   `10 / 10`   |    `> 18000 ms` | 10/10 melewati timeout `18s` di T4 non-vLLM; fallback deterministik menjaga 100% konsistensi angka tanpa crash             |
+| **Pytest Harness (Simulasi Modal vLLM & Mode Fallback)**            | Offline CI Deterministik |           `10 / 10`            |   `10 / 10`   |     `2143.5 ms` | Menjamin regresi kontrak, RBAC `ADMIN`, dan guardrail numerik lulus 100% di CI tanpa ketergantungan jaringan               |
 
-- **Eksekusi Live Ulang:** Setelah variabel `MODAL_SLM_BASE_URL`, `MODAL_API_KEY`, dan `MODAL_SLM_MODEL` diisi di `.env` (baik ke endpoint Modal GPU vLLM maupun endpoint OpenAI-compatible open-source seperti `https://api.groq.com/openai/v1`), jalankan perintah berikut dari `apps/ai-service/`:
+### Hosting SLM Staging: NVIDIA Jetson AGX Orin (`llama.cpp`)
+
+Sejak 11 Desember 2026, hosting SLM `AI-06` untuk staging dipindahkan dari Modal GPU ke server inferensi mandiri **NVIDIA Jetson AGX Orin** yang menjalankan `llama.cpp` (`llama-server`, model **Qwen3.5 9B**) dan terhubung ke `ai-service` di Proxmox CT 103 melalui LAN. Alasannya, akun Modal GPU tertahan verifikasi metode pembayaran, sedangkan Jetson sudah tersedia di jaringan staging.
+
+- **Tanpa perubahan kode atau kontrak:** `llama-server` menyediakan API OpenAI-compatible (`/v1/chat/completions`) yang identik, sehingga `ModalVLLMClient`, guardrail numerik, dan fallback deterministik tetap sama. Perpindahan cukup lewat environment: `MODAL_SLM_BASE_URL=http://<ip-jetson>:8081/v1`, `MODAL_SLM_MODEL=<id-model-dari-/v1/models>`, `MODAL_API_KEY=<secret-lan>`, dan `MODAL_DISABLE_THINKING=true`.
+- **Skrip Modal GPU** (`infra/modal/`, `OPS-04`) tetap disimpan sebagai alternatif deployment dan referensi.
+- **Pemisahan provider tetap berlaku:** jalur ini hanya untuk Business Insight. Chatbot Agentic RAG (`AI-05`) tetap memakai konfigurasi `LLM_*` tersendiri.
+- **Verifikasi live:** langkah `[5/5] Business Insight` pada `infra/docker/smoke-ai-staging.sh` (dengan `REQUIRE_LIVE_INSIGHT=true`) memeriksa respons `is_fallback=false` dari Jetson. Panduan topologi lengkap ada di [`docs/deployment-vps.md`](../../../../docs/deployment-vps.md#topologi-staging-alternatif-proxmox-ct--cloudflare-tunnel--jetson-llamacpp-ops-06). Hasil evaluasi 10 laporan di atas berasal dari Groq dan Kaggle T4. Hasil live dari Jetson dicatat terpisah setelah smoke test staging (`#50`) dijalankan.
+
+- **Eksekusi Live Ulang:** Setelah variabel `MODAL_SLM_BASE_URL`, `MODAL_API_KEY`, dan `MODAL_SLM_MODEL` diisi di `.env` (ke `llama-server` Jetson, endpoint Modal GPU vLLM, maupun endpoint OpenAI-compatible open-source seperti `https://api.groq.com/openai/v1`), jalankan perintah berikut dari `apps/ai-service/`:
 
 ```bash
 uv sync --extra insight --frozen
