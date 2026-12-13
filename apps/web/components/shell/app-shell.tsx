@@ -113,21 +113,21 @@ export function AppShell({ appName, children }: AppShellProps) {
 
       {/* Top Header with Warm Gold Brand Accent Strip */}
       <header className="sticky top-0 z-30 flex h-[72px] items-center justify-between border-b border-border border-t-4 border-t-[#f59e0b] bg-white px-4 lg:px-8">
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-3 pr-2">
           <Link
             href="/"
-            className="flex min-h-[48px] items-center gap-3.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            className="flex min-h-[48px] min-w-0 items-center gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:gap-3.5"
           >
             <Image
               src="/logo-katering-si-kembar.png"
               alt="Logo Catering Si Kembar"
               width={44}
               height={44}
-              className="h-11 w-11 shrink-0 rounded-full border border-border object-cover"
+              className="h-10 w-10 shrink-0 rounded-full border border-border object-cover sm:h-11 sm:w-11"
               priority
             />
             <div className="flex min-w-0 flex-col">
-              <span className="truncate text-lg font-extrabold leading-tight text-foreground sm:text-xl">
+              <span className="truncate text-base font-extrabold leading-tight text-foreground sm:text-xl">
                 Catering Si Kembar
               </span>
               <span className="truncate text-sm font-semibold text-primary">{appName}</span>
