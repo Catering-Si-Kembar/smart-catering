@@ -6,6 +6,8 @@ import {
   AlertTriangle,
   BookOpen,
   Calculator,
+  CheckCircle2,
+  Clock,
   Pencil,
   Plus,
   RefreshCw,
@@ -137,6 +139,8 @@ function MenuCatalogAndCalculatorContent() {
   const [recipeRows, setRecipeRows] = React.useState<readonly RecipeRowForm[]>([]);
   const [recipeSubmitError, setRecipeSubmitError] = React.useState<string | null>(null);
   const [isSavingRecipe, setIsSavingRecipe] = React.useState(false);
+  const [isUpdatingConfirmation, setIsUpdatingConfirmation] = React.useState(false);
+  const [confirmationError, setConfirmationError] = React.useState<string | null>(null);
 
   const triggerReload = React.useCallback(() => {
     setIsLoadingMenus(true);
@@ -294,6 +298,12 @@ function MenuCatalogAndCalculatorContent() {
       .filter((m): m is MenuDto => Boolean(m && !m.hasRecipe));
   }, [calcRows, menus]);
 
+  const selectedMenusAwaitingPicConfirmation = React.useMemo(() => {
+    return calcRows
+      .map((row) => menus.find((m) => m.id === row.menuId))
+      .filter((m): m is MenuDto => Boolean(m && m.hasRecipe && !m.isConfirmedByPic));
+  }, [calcRows, menus]);
+
   const handleSelectMenuForCalculator = (menu: MenuDto) => {
     const existingPortion = calcRows[0]?.portionsInput || '100';
     const nextRows: readonly CalculatorRow[] = [
@@ -406,6 +416,7 @@ function MenuCatalogAndCalculatorContent() {
     setIsLoadingRecipe(true);
     setRecipeLoadError(null);
     setRecipeSubmitError(null);
+    setConfirmationError(null);
 
     try {
       const detail = await getMenuById(menu.id);
@@ -433,6 +444,31 @@ function MenuCatalogAndCalculatorContent() {
       setRecipeRows([]);
     } finally {
       setIsLoadingRecipe(false);
+    }
+  };
+
+  const handleToggleConfirmation = async () => {
+    if (!recipeModalMenu || !isAdmin) return;
+    const nextConfirmed = !recipeModalMenu.isConfirmedByPic;
+
+    setConfirmationError(null);
+    setIsUpdatingConfirmation(true);
+    try {
+      const updated = await updateMenu(recipeModalMenu.id, { isConfirmedByPic: nextConfirmed });
+      setRecipeModalMenu(updated);
+      setFeedback({
+        tone: 'success',
+        title: nextConfirmed ? 'Resep ditandai sudah dicek PIC' : 'Konfirmasi PIC dibatalkan',
+        detail: nextConfirmed
+          ? `Takaran resep "${updated.name}" sudah dicocokkan dengan PIC dan siap dipakai untuk hitung belanja.`
+          : `Resep "${updated.name}" kembali berstatus menunggu konfirmasi PIC.`,
+      });
+      triggerReload();
+    } catch (error) {
+      const problem = normalizeApiError(error, `/api/v1/menus/${recipeModalMenu.id}`);
+      setConfirmationError(formatProblemMessageId(problem));
+    } finally {
+      setIsUpdatingConfirmation(false);
     }
   };
 
@@ -486,12 +522,17 @@ function MenuCatalogAndCalculatorContent() {
     setIsSavingRecipe(true);
 
     try {
+      const wasConfirmed = Boolean(recipeModalMenu.isConfirmedByPic);
       const updated = await updateMenuRecipe(recipeModalMenu.id, payloadItems);
       setRecipeModalMenu(null);
       setFeedback({
         tone: 'success',
         title: 'Resep standar berhasil disimpan',
-        detail: `Formula resep untuk "${updated.name}" (${payloadItems.length} bahan baku per porsi) telah diperbarui.`,
+        detail:
+          `Formula resep untuk "${updated.name}" (${payloadItems.length} bahan baku per porsi) telah diperbarui.` +
+          (wasConfirmed
+            ? ' Karena resep berubah, status konfirmasi PIC dikembalikan ke "Menunggu Konfirmasi PIC".'
+            : ''),
       });
       triggerReload();
       if (calcRows.some((r) => r.menuId === updated.id)) {
@@ -777,6 +818,14 @@ function MenuCatalogAndCalculatorContent() {
                 />
               ) : null}
 
+              {!isCalculating && !calcError && selectedMenusAwaitingPicConfirmation.length > 0 ? (
+                <StatusBanner
+                  tone="info"
+                  title="Takaran resep belum dicek PIC"
+                  detail={`Hasil untuk ${selectedMenusAwaitingPicConfirmation.map((m) => m.name).join(', ')} memakai resep yang belum dicocokkan dengan PIC. Cek ulang takarannya sebelum dipakai untuk belanja.`}
+                />
+              ) : null}
+
               {isCalculating ? (
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
                   {[1, 2, 3].map((idx) => (
@@ -972,7 +1021,23 @@ function MenuCatalogAndCalculatorContent() {
                         <AlertTriangle className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
                         Belum Ada Resep
                       </Badge>
-                    ) : null}
+                    ) : menu.isConfirmedByPic ? (
+                      <Badge
+                        variant="outline"
+                        className="border-[#86efac] bg-[#f0fdf4] text-xs font-bold text-[#166534]"
+                      >
+                        <CheckCircle2 className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                        Dicek PIC
+                      </Badge>
+                    ) : (
+                      <Badge
+                        variant="outline"
+                        className="border-[#dad9d6] bg-[#f9f9f8] text-xs font-bold text-[#63635e]"
+                      >
+                        <Clock className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                        Menunggu Cek PIC
+                      </Badge>
+                    )}
                   </div>
                   <CardTitle className="text-lg font-bold text-[#21201c]">{menu.name}</CardTitle>
                   <CardDescription className="text-sm text-[#63635e]">
@@ -1221,6 +1286,66 @@ function MenuCatalogAndCalculatorContent() {
             </div>
 
             <div className="space-y-4 p-5">
+              {!recipeLoadError && !isLoadingRecipe && recipeModalMenu.recipeItems.length > 0 ? (
+                <div
+                  className={cn(
+                    'flex flex-col gap-3 rounded-lg border px-4 py-3 sm:flex-row sm:items-center sm:justify-between',
+                    recipeModalMenu.isConfirmedByPic
+                      ? 'border-[#86efac] bg-[#f0fdf4]'
+                      : 'border-[#dad9d6] bg-[#f9f9f8]',
+                  )}
+                >
+                  <div className="flex items-start gap-2">
+                    {recipeModalMenu.isConfirmedByPic ? (
+                      <CheckCircle2
+                        className="mt-0.5 h-5 w-5 shrink-0 text-[#166534]"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Clock
+                        className="mt-0.5 h-5 w-5 shrink-0 text-[#63635e]"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <div>
+                      <p className="text-sm font-bold text-[#21201c]">
+                        {recipeModalMenu.isConfirmedByPic
+                          ? 'Takaran sudah dicek PIC'
+                          : 'Menunggu konfirmasi PIC'}
+                      </p>
+                      <p className="text-xs text-[#63635e]">
+                        {isAdmin
+                          ? 'Tandai setelah takaran dicocokkan dengan PIC. Mengubah resep akan membatalkan tanda ini.'
+                          : 'Status ini diatur oleh Pengelola setelah takaran dicocokkan dengan PIC.'}
+                      </p>
+                    </div>
+                  </div>
+                  {isAdmin ? (
+                    <Button
+                      type="button"
+                      variant={recipeModalMenu.isConfirmedByPic ? 'outline' : 'default'}
+                      className="min-h-[44px] shrink-0 gap-1.5 text-xs font-bold"
+                      disabled={isUpdatingConfirmation || isSavingRecipe}
+                      onClick={() => void handleToggleConfirmation()}
+                    >
+                      {isUpdatingConfirmation
+                        ? 'Menyimpan...'
+                        : recipeModalMenu.isConfirmedByPic
+                          ? 'Batalkan Tanda'
+                          : 'Tandai Sudah Dicek PIC'}
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {confirmationError ? (
+                <StatusBanner
+                  tone="error"
+                  title="Gagal memperbarui status konfirmasi PIC"
+                  detail={confirmationError}
+                />
+              ) : null}
+
               {recipeLoadError ? (
                 <StatusBanner
                   tone="error"
