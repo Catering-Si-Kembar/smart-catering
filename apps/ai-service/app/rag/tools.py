@@ -23,6 +23,7 @@ ALLOWED_TOOL_NAMES: Final[frozenset[str]] = frozenset(
         "get_order_details",
         "get_production_schedule",
         "get_invoice_and_payment_status",
+        "calculate_menu_ingredients",
     }
 )
 
@@ -53,6 +54,13 @@ class InvoiceLookupArgs(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     query: str = Field(min_length=1, max_length=120)
+
+
+class IngredientCalcArgs(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    menu_query: str = Field(min_length=1, max_length=120)
+    portions: int = Field(ge=1, le=100_000)
 
 
 class ToolExecutionOutcome(BaseModel):
@@ -128,6 +136,18 @@ class ToolRegistry:
                     "parameters": InvoiceLookupArgs.model_json_schema(),
                 },
             },
+            {
+                "type": "function",
+                "function": {
+                    "name": "calculate_menu_ingredients",
+                    "description": (
+                        "Hitung estimasi kebutuhan bahan baku dan satuan belanja dari resep menu "
+                        "di PostgreSQL berdasarkan nama menu (mis. 'Ayam Goreng Lengkuas') dan "
+                        "jumlah porsi/box secara baca-saja."
+                    ),
+                    "parameters": IngredientCalcArgs.model_json_schema(),
+                },
+            },
         ]
 
     def build_langchain_tools(self, context: AgentContext) -> list[Any]:
@@ -158,6 +178,11 @@ class ToolRegistry:
                 "get_invoice_and_payment_status",
                 "Ambil status invoice, DP, dan pelunasan aktual via Express backend (RBAC).",
                 InvoiceLookupArgs,
+            ),
+            (
+                "calculate_menu_ingredients",
+                "Hitung kebutuhan bahan baku resep menu untuk jumlah porsi tertentu via Express.",
+                IngredientCalcArgs,
             ),
         )
 
@@ -239,6 +264,8 @@ class ToolRegistry:
             return await self._exec_order_details(raw_arguments, context)
         if tool_name == "get_production_schedule":
             return await self._exec_schedule(raw_arguments, context)
+        if tool_name == "calculate_menu_ingredients":
+            return await self._exec_calculate_ingredients(raw_arguments, context)
         return await self._exec_invoice_status(raw_arguments, context)
 
     async def _exec_search_knowledge(
@@ -375,6 +402,25 @@ class ToolRegistry:
 
         result = await self._operational_backend.get_invoice_and_payment_status(
             query=args.query,
+            actor_role=context.user_role,
+            actor_id=context.user_id,
+            request_id=context.request_id,
+        )
+        return self._map_operational_result(result, context)
+
+    async def _exec_calculate_ingredients(
+        self,
+        raw_arguments: dict[str, Any],
+        context: AgentContext,
+    ) -> ToolExecutionOutcome:
+        try:
+            args = IngredientCalcArgs.model_validate(raw_arguments)
+        except ValidationError:
+            return self._invalid_outcome("calculate_menu_ingredients")
+
+        result = await self._operational_backend.calculate_menu_ingredients(
+            menu_query=args.menu_query,
+            portions=args.portions,
             actor_role=context.user_role,
             actor_id=context.user_id,
             request_id=context.request_id,

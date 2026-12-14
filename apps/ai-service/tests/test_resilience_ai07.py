@@ -119,6 +119,23 @@ class _StubOperationalBackend:
             message="Forbidden for STAFF role.",
         )
 
+    async def calculate_menu_ingredients(
+        self,
+        *,
+        menu_query: str,
+        portions: int,
+        actor_role: RagUserRole,
+        actor_id: str | None,
+        request_id: str,
+    ) -> OperationalToolResult:
+        _ = (menu_query, portions, actor_role, actor_id, request_id)
+        return OperationalToolResult(
+            tool_name="calculate_menu_ingredients",
+            source="postgresql:recipes",
+            status="not_found",
+            message="Recipe not found.",
+        )
+
 
 class _FailingLLMClient:
     def __init__(self, exc: Exception) -> None:

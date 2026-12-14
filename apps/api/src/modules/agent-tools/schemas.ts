@@ -13,6 +13,9 @@ export const DEFAULT_AGENT_SCHEDULE_LIMIT = 20;
 export const MAX_AGENT_SCHEDULE_LIMIT = 50;
 export const DEFAULT_AGENT_INVOICES_LIMIT = 10;
 export const MAX_AGENT_INVOICES_LIMIT = 20;
+export const DEFAULT_AGENT_INGREDIENTS_LIMIT = 3;
+export const MAX_AGENT_INGREDIENTS_LIMIT = 5;
+export const MAX_AGENT_INGREDIENTS_PORTIONS = 100_000;
 
 const DATE_YMD_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const NON_BLANK_PATTERN = /\S/;
@@ -106,4 +109,19 @@ export const agentInvoicesQuerySchema: Joi.Schema<AgentInvoicesQueryInput> =
       .valid(...PAYMENT_STATUS_VALUES)
       .optional(),
     limit: Joi.string().custom(createBoundedLimitValidator(MAX_AGENT_INVOICES_LIMIT)).optional(),
+  }).strict();
+
+export type AgentIngredientsQueryInput = Readonly<{
+  menuQuery: string;
+  portions: string;
+  limit?: string | undefined;
+}>;
+
+export const agentIngredientsQuerySchema: Joi.Schema<AgentIngredientsQueryInput> =
+  Joi.object<AgentIngredientsQueryInput>({
+    menuQuery: Joi.string().min(1).max(120).pattern(NON_BLANK_PATTERN).required(),
+    portions: Joi.string()
+      .custom(createBoundedLimitValidator(MAX_AGENT_INGREDIENTS_PORTIONS))
+      .required(),
+    limit: Joi.string().custom(createBoundedLimitValidator(MAX_AGENT_INGREDIENTS_LIMIT)).optional(),
   }).strict();

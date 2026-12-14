@@ -462,6 +462,30 @@ class ExpressReadOnlyToolsAdapter:
             reference_hint=query.strip(),
         )
 
+    async def calculate_menu_ingredients(
+        self,
+        *,
+        menu_query: str,
+        portions: int,
+        actor_role: RagUserRole,
+        actor_id: str | None,
+        request_id: str,
+    ) -> OperationalToolResult:
+        cleaned_query = menu_query.strip()
+        return await self._call_read_only_endpoint(
+            tool_name="calculate_menu_ingredients",
+            source_label="postgresql:recipes",
+            path="/api/v1/internal/agent-tools/ingredients",
+            params={
+                "menuQuery": cleaned_query,
+                "portions": str(portions),
+            },
+            actor_role=actor_role,
+            actor_id=actor_id,
+            request_id=request_id,
+            reference_hint=f"{cleaned_query} ({portions} porsi)",
+        )
+
 
 class OpenAICompatibleLLMClient:
     """Proprietary LLM API client (OpenAI-compatible / Gemini endpoint). Never uses Modal SLM."""

@@ -44,6 +44,7 @@ const QUICK_PROMPTS = [
   'Berapa bahan untuk 100 box Ayam Goreng Lengkuas?',
   'Jadwal pesanan besok apa saja?',
   'Apa aturan minimal DP katering?',
+  'Cek status pesanan ORD-20261125-001',
 ] as const;
 
 const SESSION_PAGE_LIMIT = 25;
