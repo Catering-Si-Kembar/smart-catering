@@ -1,5 +1,11 @@
 import { Router, type RequestHandler } from 'express';
-import { createMethodNotAllowedError } from '../../lib/errors.js';
+import Joi from 'joi';
+import multer from 'multer';
+import {
+  createMethodNotAllowedError,
+  createValidationError,
+  type ApiHttpError,
+} from '../../lib/errors.js';
 import { REQUEST_ID_HEADER, resolveRequestContext } from '../../lib/request-context.js';
 import { sendSuccess } from '../../lib/responses.js';
 import {
@@ -24,6 +30,56 @@ import {
   type AnalyticsReportQueryInput,
 } from './schemas.js';
 import type { AnalyticsService } from './service.js';
+
+/** Matches the BFF / Vercel request-body ceiling (apps/web MAX_ANALYTICS_UPLOAD_BYTES). */
+export const MAX_ANALYTICS_UPLOAD_BYTES = 4 * 1024 * 1024;
+export const ANALYTICS_UPLOAD_FIELD = 'file';
+
+const uploadFieldsSchema = Joi.object({
+  isSynthetic: Joi.string().valid('true', 'false').default('false'),
+}).unknown(false);
+
+function uploadValidationError(path: string, detail: string): ApiHttpError {
+  return createValidationError([{ path, code: 'invalid_value', message: 'Invalid value' }], detail);
+}
+
+/** Multer in memory, one file, with its errors turned into RFC 9457 422 responses. */
+function createUploadMiddleware(): RequestHandler {
+  const upload = multer({
+    storage: multer.memoryStorage(),
+    defParamCharset: 'utf8',
+    limits: { fileSize: MAX_ANALYTICS_UPLOAD_BYTES, files: 1, fields: 5, parts: 6 },
+  }).single(ANALYTICS_UPLOAD_FIELD);
+
+  return (req, res, next) => {
+    if (!req.is('multipart/form-data')) {
+      next(
+        uploadValidationError(
+          ANALYTICS_UPLOAD_FIELD,
+          'Kirim file sebagai multipart/form-data dengan field "file".',
+        ),
+      );
+      return;
+    }
+    upload(req, res, (error: unknown) => {
+      if (!error) {
+        next();
+        return;
+      }
+      if (error instanceof multer.MulterError) {
+        const detail =
+          error.code === 'LIMIT_FILE_SIZE'
+            ? 'Ukuran file melebihi batas 4 MB.'
+            : error.code === 'LIMIT_UNEXPECTED_FILE' || error.code === 'LIMIT_FILE_COUNT'
+              ? 'Kirim tepat satu file pada field "file".'
+              : 'Permintaan unggah tidak valid.';
+        next(uploadValidationError(error.field ?? ANALYTICS_UPLOAD_FIELD, detail));
+        return;
+      }
+      next(uploadValidationError(ANALYTICS_UPLOAD_FIELD, 'Permintaan unggah tidak dapat dibaca.'));
+    });
+  };
+}
 
 export function createAnalyticsRouter(
   analyticsService: AnalyticsService,
@@ -69,6 +125,29 @@ export function createAnalyticsRouter(
     res.send(pdf.buffer);
   };
 
+  const handleUpload: RequestHandler = async (req, res) => {
+    const file = req.file;
+    if (!file) {
+      throw uploadValidationError(
+        ANALYTICS_UPLOAD_FIELD,
+        'Pilih file .csv atau .xlsx untuk diunggah.',
+      );
+    }
+    const fields = uploadFieldsSchema.validate(req.body ?? {});
+    if (fields.error) {
+      throw uploadValidationError(
+        'isSynthetic',
+        'Field isSynthetic hanya boleh "true" atau "false"; field lain tidak diterima.',
+      );
+    }
+    const result = await analyticsService.importUpload({
+      buffer: file.buffer,
+      fileName: file.originalname,
+      isSynthetic: (fields.value as { isSynthetic: string }).isSynthetic === 'true',
+    });
+    sendSuccess(res, result, { status: 201 });
+  };
+
   const handleForecastIngredients: RequestHandler = async () => {
     await analyticsService.getForecastIngredients();
   };
@@ -87,6 +166,11 @@ export function createAnalyticsRouter(
     .route('/report/pdf')
     .get(...guard, validateQueryMiddleware(analyticsReportQuerySchema), handleReportPdf)
     .all((_req, _res, next) => next(createMethodNotAllowedError(['GET'])));
+
+  router
+    .route('/upload')
+    .post(...guard, createUploadMiddleware(), handleUpload)
+    .all((_req, _res, next) => next(createMethodNotAllowedError(['POST'])));
 
   router
     .route('/forecast-ingredients')

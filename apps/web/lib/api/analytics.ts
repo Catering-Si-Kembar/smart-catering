@@ -1,11 +1,11 @@
-import type { ApiSuccess } from '@smart-catering/types';
-import { apiClient } from './client';
+import type { ApiSuccess, ProblemDetails } from '@smart-catering/types';
+import { apiClient, formatProblemMessageId } from './client';
 import { extractFilenameFromContentDisposition } from './finance';
 
 /**
  * Client for the ADMIN analytics endpoints of FS-08 (#8) used by /analitik
  * (FS-12, #52): KPI overview, AI Business Insight, PDF report, forecast
- * status, and the (not yet implemented server-side) data upload.
+ * status, and the "rekap pesanan" .csv/.xlsx upload.
  *
  * DTOs mirror apps/api/src/modules/analytics/types.ts, which follows the
  * locked KPI contract in data/dictionary/kpi_definitions.md.
@@ -59,12 +59,32 @@ export function validateAnalyticsUploadFile(file: AnalyticsUploadFileLike | null
   return null;
 }
 
+/** Static template served from apps/web/public; columns match the FS-08 upload handler. */
+export const ANALYTICS_UPLOAD_TEMPLATE_URL = '/templates/template-rekap-pesanan.csv';
+
+/** Mirrors AnalyticsUploadResultDto in apps/api/src/modules/analytics/types.ts. */
+export interface AnalyticsUploadResultDto {
+  readonly fileName: string;
+  readonly format: 'csv' | 'xlsx';
+  readonly isSynthetic: boolean;
+  readonly rowsRead: number;
+  readonly ordersCreated: number;
+  readonly orderItemsCreated: number;
+  readonly paymentsCreated: number;
+  readonly totalPortions: number;
+  readonly totalAmount: number;
+  readonly eventDateRange: { readonly from: string; readonly to: string };
+  readonly orderNumbers: readonly string[];
+}
+
 /**
  * Sends the file as multipart/form-data. The browser sets the boundary, so no
- * Content-Type header is passed here. The response body is returned as-is
- * until #8 fixes the upload summary DTO.
+ * Content-Type header is passed here.
  */
-export async function uploadAnalyticsData(file: File): Promise<unknown> {
+export async function uploadAnalyticsData(
+  file: File,
+  options: { readonly isSynthetic?: boolean } = {},
+): Promise<AnalyticsUploadResultDto> {
   const validationError = validateAnalyticsUploadFile(file);
   if (validationError) {
     throw new Error(validationError);
@@ -72,11 +92,25 @@ export async function uploadAnalyticsData(file: File): Promise<unknown> {
 
   const form = new FormData();
   form.append(ANALYTICS_UPLOAD_FIELD, file, file.name);
+  form.append('isSynthetic', options.isSynthetic ? 'true' : 'false');
 
-  const response = await apiClient.post<ApiSuccess<unknown>>('/v1/analytics/upload', form, {
-    timeout: ANALYTICS_LONG_REQUEST_TIMEOUT_MS,
-  });
+  const response = await apiClient.post<ApiSuccess<AnalyticsUploadResultDto>>(
+    '/v1/analytics/upload',
+    form,
+    { timeout: ANALYTICS_LONG_REQUEST_TIMEOUT_MS },
+  );
   return response.data.data;
+}
+
+/**
+ * The upload 422 detail already names each bad row and column in Indonesian,
+ * so it is shown as-is instead of the generic "periksa isian" message.
+ */
+export function formatAnalyticsUploadError(problem: ProblemDetails): string {
+  if (problem.status === 422 && problem.detail.trim().length > 0) {
+    return problem.detail;
+  }
+  return formatProblemMessageId(problem);
 }
 
 export type AnalyticsOrderStatusFilter = 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED';
