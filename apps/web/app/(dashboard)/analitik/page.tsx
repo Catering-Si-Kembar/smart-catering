@@ -86,20 +86,24 @@ function KpiCard(props: {
 }) {
   return (
     <Card>
-      <CardContent className="p-6">
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-base font-semibold text-muted-foreground">{props.label}</span>
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground">
+      <CardContent className="p-4 lg:p-5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-muted-foreground sm:text-sm">
+            {props.label}
+          </span>
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground sm:h-10 sm:w-10">
             {props.icon}
           </div>
         </div>
-        <p className="mt-3 text-3xl font-extrabold tabular-nums text-foreground">
+        <p className="mt-2.5 break-words text-xl font-extrabold tabular-nums text-foreground sm:text-2xl lg:text-[26px]">
           {props.value}
           {props.unit ? (
-            <span className="ml-1.5 text-lg font-semibold text-muted-foreground">{props.unit}</span>
+            <span className="ml-1 text-sm font-semibold text-muted-foreground sm:text-base">
+              {props.unit}
+            </span>
           ) : null}
         </p>
-        <p className="mt-1.5 text-sm font-medium text-muted-foreground">{props.hint}</p>
+        <p className="mt-1 text-xs font-medium text-muted-foreground sm:text-sm">{props.hint}</p>
       </CardContent>
     </Card>
   );
@@ -138,10 +142,10 @@ function TopMenuList(props: {
 
 function SentimentSummary(props: {
   readonly primary: AnalyticsSentimentGroupDto;
-  readonly synthetic: AnalyticsSentimentGroupDto;
+  readonly synthetic: AnalyticsSentimentGroupDto | null;
 }) {
-  const useSynthetic = props.primary.total === 0 && props.synthetic.total > 0;
-  const group = useSynthetic ? props.synthetic : props.primary;
+  const useSynthetic = props.primary.total === 0 && (props.synthetic?.total ?? 0) > 0;
+  const group = useSynthetic && props.synthetic ? props.synthetic : props.primary;
   if (group.total === 0) {
     return <p className="text-base text-muted-foreground">Belum ada ulasan berlabel sentimen.</p>;
   }
@@ -289,6 +293,8 @@ export default function AnalyticsPage() {
   } | null>(null);
   const [paymentStatus, setPaymentStatus] = React.useState<'' | AnalyticsPaymentStatusFilter>('');
   const [includeSynthetic, setIncludeSynthetic] = React.useState(false);
+  const [showAdvancedFilters, setShowAdvancedFilters] = React.useState(false);
+  const [showUploadCard, setShowUploadCard] = React.useState(false);
 
   const [overview, setOverview] = React.useState<AnalyticsOverviewDto | null>(null);
   const [isLoading, setIsLoading] = React.useState(true);
@@ -453,65 +459,80 @@ export default function AnalyticsPage() {
 
       {/* Filters */}
       <Card>
-        <CardContent className="space-y-5 p-6">
-          <div className="space-y-2">
-            <p className="text-sm font-bold text-foreground">Periode tanggal acara</p>
-            <div className="flex flex-wrap gap-2.5" role="group" aria-label="Pilih periode">
+        <CardContent className="space-y-3 p-4 sm:space-y-4 sm:p-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Pilih periode">
               {ANALYTICS_PERIOD_PRESETS.map((option) => (
                 <Button
                   key={option.key}
                   type="button"
+                  size="sm"
                   variant={preset === option.key ? 'default' : 'outline'}
                   aria-pressed={preset === option.key}
                   onClick={() => setPreset(option.key)}
+                  className="min-h-[40px]"
                 >
                   {option.label}
                 </Button>
               ))}
             </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="flex min-h-[40px] cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
+                <input
+                  type="checkbox"
+                  checked={includeSynthetic}
+                  onChange={(event) => setIncludeSynthetic(event.target.checked)}
+                  className="h-4 w-4 accent-[#9e1b32]"
+                />
+                <span>Data simulasi</span>
+              </label>
+
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setShowAdvancedFilters((prev) => !prev)}
+                aria-expanded={showAdvancedFilters}
+                className="min-h-[40px] sm:hidden"
+              >
+                {showAdvancedFilters ? 'Tutup Filter' : 'Filter Lanjutan'}
+              </Button>
+            </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-            <label className="space-y-1.5 text-sm font-semibold text-foreground">
+          <div
+            className={cn(
+              'grid gap-3 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end',
+              !showAdvancedFilters && 'hidden sm:grid',
+            )}
+          >
+            <label className="space-y-1 text-xs font-semibold text-foreground sm:text-sm">
               <span>Dari tanggal</span>
               <input
                 type="date"
                 value={customFrom}
                 onChange={(event) => setCustomFrom(event.target.value)}
-                className="min-h-[46px] w-full rounded-lg border border-input bg-card px-3 text-base text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                className="min-h-[44px] w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </label>
-            <label className="space-y-1.5 text-sm font-semibold text-foreground">
+            <label className="space-y-1 text-xs font-semibold text-foreground sm:text-sm">
               <span>Sampai tanggal</span>
               <input
                 type="date"
                 value={customTo}
                 onChange={(event) => setCustomTo(event.target.value)}
-                className="min-h-[46px] w-full rounded-lg border border-input bg-card px-3 text-base text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                className="min-h-[44px] w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </label>
-            <Button
-              type="button"
-              variant={preset === 'custom' ? 'default' : 'outline'}
-              onClick={applyCustomRange}
-            >
-              <CalendarRange className="h-5 w-5" aria-hidden="true" />
-              Terapkan Tanggal
-            </Button>
-          </div>
-          {customError ? (
-            <p className="text-sm font-semibold text-destructive">{customError}</p>
-          ) : null}
-
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <label className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <span className="sr-only">Status pembayaran</span>
+            <label className="space-y-1 text-xs font-semibold text-foreground sm:text-sm">
+              <span>Status bayar</span>
               <select
                 value={paymentStatus}
                 onChange={(event) =>
                   setPaymentStatus(event.target.value as '' | AnalyticsPaymentStatusFilter)
                 }
-                className="min-h-[46px] w-full rounded-lg border border-input bg-card px-3 text-base text-foreground focus:outline-none focus:ring-2 focus:ring-primary sm:w-auto"
+                className="min-h-[44px] w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary sm:w-auto"
               >
                 {PAYMENT_FILTER_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -520,17 +541,21 @@ export default function AnalyticsPage() {
                 ))}
               </select>
             </label>
-            <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-base text-foreground">
-              <input
-                type="checkbox"
-                checked={includeSynthetic}
-                onChange={(event) => setIncludeSynthetic(event.target.checked)}
-                className="h-5 w-5 accent-[#9e1b32]"
-              />
-              Sertakan data simulasi
-            </label>
+            <Button
+              type="button"
+              variant={preset === 'custom' ? 'default' : 'outline'}
+              onClick={applyCustomRange}
+              className="min-h-[44px]"
+            >
+              <CalendarRange className="h-4 w-4" aria-hidden="true" />
+              Terapkan
+            </Button>
           </div>
-          <p className="text-sm text-muted-foreground">Menampilkan: {periodLabel}</p>
+          {customError ? (
+            <p className="text-sm font-semibold text-destructive">{customError}</p>
+          ) : null}
+
+          <p className="text-xs text-muted-foreground sm:text-sm">Menampilkan: {periodLabel}</p>
         </CardContent>
       </Card>
 
@@ -555,7 +580,7 @@ export default function AnalyticsPage() {
       ) : null}
 
       {isLoading && !overview ? (
-        <div className="grid gap-5 sm:grid-cols-2" aria-busy="true">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" aria-busy="true">
           {[1, 2, 3, 4].map((key) => (
             <div key={key} className="h-36 animate-pulse rounded-xl bg-muted" />
           ))}
@@ -564,7 +589,7 @@ export default function AnalyticsPage() {
 
       {kpis ? (
         <div className={cn('space-y-8', isLoading && 'opacity-60')} aria-busy={isLoading}>
-          <div className="grid gap-5 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <KpiCard
               label="Total Pesanan"
               value={formatNumber(kpis.totalOrders)}
@@ -701,7 +726,7 @@ export default function AnalyticsPage() {
                 {overview ? (
                   <SentimentSummary
                     primary={overview.sentiment.primary}
-                    synthetic={overview.sentiment.synthetic}
+                    synthetic={includeSynthetic ? overview.sentiment.synthetic : null}
                   />
                 ) : null}
               </CardContent>
@@ -800,10 +825,25 @@ export default function AnalyticsPage() {
         </div>
       ) : null}
 
-      <AnalyticsUploadCard
-        includeSynthetic={includeSynthetic}
-        onImported={() => setReloadTick((tick) => tick + 1)}
-      />
+      <div className="space-y-3">
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setShowUploadCard((prev) => !prev)}
+            aria-expanded={showUploadCard}
+            className="min-h-[44px]"
+          >
+            {showUploadCard ? 'Tutup Unggah Rekap CSV/Excel' : 'Unggah Rekap CSV/Excel'}
+          </Button>
+        </div>
+        {showUploadCard ? (
+          <AnalyticsUploadCard
+            includeSynthetic={includeSynthetic}
+            onImported={() => setReloadTick((tick) => tick + 1)}
+          />
+        ) : null}
+      </div>
     </div>
   );
 }
