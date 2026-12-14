@@ -7,7 +7,12 @@ import time
 from typing import Any, TypedDict
 
 from app.contracts import RagChatData, RagSourceItem
-from app.rag.guardrails import detect_input_guardrail, is_greeting_message, log_security_event
+from app.rag.guardrails import (
+    detect_input_guardrail,
+    is_conversational_followup,
+    is_greeting_message,
+    log_security_event,
+)
 from app.rag.ports import (
     LLMClientPort,
     RagConfigurationError,
@@ -255,15 +260,17 @@ class AgenticRagGraph:
                 "final_reply": GREETING_REPLY,
             }
 
+        ctx = state["context"]
         decision = await self._relevance_classifier.classify(state["message"])
-        if not decision.is_relevant:
+        if not decision.is_relevant and not (
+            bool(ctx.history) and is_conversational_followup(state["message"])
+        ):
             return {
                 "is_relevant": False,
                 "is_fallback": False,
                 "final_reply": OUT_OF_DOMAIN_REPLY,
             }
 
-        ctx = state["context"]
         messages = build_agent_messages(
             user_role=ctx.user_role,
             message=state["message"],

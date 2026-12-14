@@ -177,12 +177,35 @@ class FakeOperationalBackend:
     async def get_order_details(
         self,
         *,
-        query: str,
+        query: str | None = None,
+        status: str | None = None,
+        limit: int = 5,
         actor_role: RagUserRole,
         actor_id: str | None,
         request_id: str,
     ) -> OperationalToolResult:
         self.calls.append(("get_order_details", actor_role, actor_id))
+        if not query or not query.strip():
+            items = [
+                order
+                for order in self.orders.values()
+                if status is None or order.get("status") == status
+            ][:limit]
+            if not items:
+                return OperationalToolResult(
+                    tool_name="get_order_details",
+                    source="postgresql:orders",
+                    status="not_found",
+                    message="Pesanan tidak ditemukan di database.",
+                )
+            return OperationalToolResult(
+                tool_name="get_order_details",
+                source="postgresql:orders",
+                status="ok",
+                reference_id=str(items[0]["orderNumber"]),
+                data=items,
+                message="Daftar pesanan terbaru ditemukan.",
+            )
         order = self.orders.get(query.strip().upper())
         if order is None:
             return OperationalToolResult(
@@ -237,7 +260,9 @@ class FakeOperationalBackend:
     async def get_invoice_and_payment_status(
         self,
         *,
-        query: str,
+        query: str | None = None,
+        payment_status: str | None = None,
+        limit: int = 5,
         actor_role: RagUserRole,
         actor_id: str | None,
         request_id: str,
@@ -249,6 +274,27 @@ class FakeOperationalBackend:
                 source="postgresql:invoices",
                 status="forbidden",
                 message="Akses data keuangan/invoice khusus peran ADMIN (RBAC Express).",
+            )
+        if not query or not query.strip():
+            items = [
+                inv
+                for inv in self.invoices.values()
+                if payment_status is None or inv.get("paymentStatus") == payment_status
+            ][:limit]
+            if not items:
+                return OperationalToolResult(
+                    tool_name="get_invoice_and_payment_status",
+                    source="postgresql:invoices",
+                    status="not_found",
+                    message="Invoice tidak ditemukan di database.",
+                )
+            return OperationalToolResult(
+                tool_name="get_invoice_and_payment_status",
+                source="postgresql:invoices",
+                status="ok",
+                reference_id=str(items[0]["invoiceNumber"]),
+                data=items,
+                message="Daftar invoice terbaru ditemukan.",
             )
         invoice = self.invoices.get(query.strip().upper())
         if invoice is None:
@@ -1368,7 +1414,16 @@ async def test_openai_llm_client_normalizes_urls_and_serializes_wire_tool_argume
 
 @pytest.mark.parametrize(
     "greeting",
-    ("hallo", "Halo admin", "Selamat pagi!", "terima kasih", "hai kak"),
+    (
+        "hallo",
+        "Halo admin",
+        "Selamat pagi!",
+        "terima kasih",
+        "hai kak",
+        "kamu siapa",
+        "hallo kamu siapa",
+        "bisa bantu apa aja?",
+    ),
 )
 def test_greetings_return_friendly_reply_without_calling_llm(greeting: str) -> None:
     from app.rag.prompts import GREETING_REPLY
@@ -1485,3 +1540,87 @@ def test_calculate_menu_ingredients_tool_roundtrip() -> None:
     assert data["sources"][0]["source"] == "postgresql:recipes"
     assert "12 kg" in data["reply"]
     assert backend.calls == [("calculate_menu_ingredients", "STAFF", "usr_staff_01")]
+
+
+def test_greeting_with_political_figure_still_rejected_as_out_of_domain() -> None:
+    llm = ScriptedLLMClient([LLMResponse(content="SHOULD NOT BE CALLED")])
+    client = _build_test_client(llm=llm)
+
+    res = client.post(
+        "/api/v1/rag/chat",
+        json={
+            "message": "hallo siapa prabowo subianto",
+            "conversation_id": "ses_ood_pol",
+            "user_role": "ADMIN",
+        },
+    )
+
+    assert res.status_code == 200
+    data = res.json()["data"]
+    assert data["is_relevant"] is False
+    assert data["reply"] == OUT_OF_DOMAIN_REPLY
+    assert len(llm.invocations) == 0
+
+
+def test_latest_orders_lookup_works_without_query_and_supports_followup() -> None:
+    backend = FakeOperationalBackend()
+    llm = ScriptedLLMClient(
+        [
+            LLMResponse(
+                content="",
+                tool_calls=[
+                    ToolCallRequest(
+                        call_id="call_latest_ord",
+                        name="get_order_details",
+                        arguments={"limit": 5},
+                    )
+                ],
+                tokens_used=20,
+            ),
+            LLMResponse(
+                content=(
+                    "| Kode Pesanan | Pelanggan | Status |\n"
+                    "|---|---|---|\n"
+                    "| ORD-202612-0001 | PT Nusantara Sejahtera | IN_PREPARATION |"
+                ),
+                tokens_used=35,
+            ),
+            LLMResponse(
+                content="Pesanan tersebut berstatus IN_PREPARATION untuk 100 porsi.",
+                tokens_used=25,
+            ),
+        ]
+    )
+    client = _build_test_client(llm=llm, backend=backend)
+
+    res1 = client.post(
+        "/api/v1/rag/chat",
+        json={
+            "message": "cek pesanan terbaru ada apa saja",
+            "conversation_id": "ses_latest_orders",
+            "user_role": "ADMIN",
+        },
+    )
+    assert res1.status_code == 200
+    data1 = res1.json()["data"]
+    assert data1["is_relevant"] is True
+    assert data1["tools_called"] == ["get_order_details"]
+    assert "ORD-202612-0001" in data1["reply"]
+
+    # Conversational follow-up within an active catering session
+    res2 = client.post(
+        "/api/v1/rag/chat",
+        json={
+            "message": "detailnya dong",
+            "conversation_id": "ses_latest_orders",
+            "user_role": "ADMIN",
+            "history": [
+                {"role": "user", "content": "cek pesanan terbaru ada apa saja"},
+                {"role": "assistant", "content": data1["reply"]},
+            ],
+        },
+    )
+    assert res2.status_code == 200
+    data2 = res2.json()["data"]
+    assert data2["is_relevant"] is True
+    assert "100 porsi" in data2["reply"]
