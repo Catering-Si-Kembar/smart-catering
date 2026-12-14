@@ -15,12 +15,15 @@ import {
   RefreshCw,
   Send,
   ShieldAlert,
+  Trash2,
   User,
 } from 'lucide-react';
 import type { ChatSessionSummary } from '@smart-catering/types';
 import {
   MAX_CHAT_MESSAGE_LENGTH,
   buildSourceMetadataDisplay,
+  clearChatSessions,
+  deleteChatSession,
   formatChatErrorFeedback,
   formatLatencyLabel,
   formatToolCalledLabel,
@@ -28,7 +31,7 @@ import {
   listChatSessionMessages,
   listChatSessions,
   mergeSessionAfterSend,
-  sendChatMessage,
+  sendChatMessageStream,
   type ChatErrorFeedback,
   type ChatTimelineMessage,
 } from '@/lib/api/chat';
@@ -67,9 +70,13 @@ export default function ChatPage() {
 
   const [draft, setDraft] = useState('');
   const [isSending, setIsSending] = useState(false);
+  const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
   const [sendError, setSendError] = useState<ChatErrorFeedback | null>(null);
   const [lastFailedQuestion, setLastFailedQuestion] = useState<string | null>(null);
   const [showFallbackNotice, setShowFallbackNotice] = useState(false);
+  const [deletingSessionId, setDeletingSessionId] = useState<string | null>(null);
+  const [isClearingAll, setIsClearingAll] = useState(false);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
 
   const historyRequestSeqRef = useRef(0);
   const hasAutoSelectedRef = useRef(false);
@@ -118,6 +125,48 @@ export default function ChatPage() {
     setSessionsError(null);
     setSessionsReloadTick((prev) => prev + 1);
   }, []);
+
+  const handleDeleteSession = useCallback(
+    async (sessionId: string) => {
+      if (deletingSessionId || isClearingAll) return;
+      setDeletingSessionId(sessionId);
+      try {
+        await deleteChatSession(sessionId);
+        setSessions((prev) => prev.filter((item) => item.id !== sessionId));
+        if (activeSessionId === sessionId) {
+          historyRequestSeqRef.current += 1;
+          setActiveSessionId(null);
+          setMessages([]);
+          setHistoryError(null);
+          setShowFallbackNotice(false);
+        }
+      } catch (error) {
+        setSessionsError(formatChatErrorFeedback(error, `/api/v1/chat/sessions/${sessionId}`));
+      } finally {
+        setDeletingSessionId(null);
+      }
+    },
+    [activeSessionId, deletingSessionId, isClearingAll],
+  );
+
+  const handleClearAllSessions = useCallback(async () => {
+    if (isClearingAll || deletingSessionId) return;
+    setIsClearingAll(true);
+    try {
+      await clearChatSessions();
+      historyRequestSeqRef.current += 1;
+      setSessions([]);
+      setActiveSessionId(null);
+      setMessages([]);
+      setHistoryError(null);
+      setShowFallbackNotice(false);
+      setConfirmClearAll(false);
+    } catch (error) {
+      setSessionsError(formatChatErrorFeedback(error, '/api/v1/chat/sessions'));
+    } finally {
+      setIsClearingAll(false);
+    }
+  }, [deletingSessionId, isClearingAll]);
 
   useEffect(() => {
     let cancelled = false;
@@ -217,31 +266,57 @@ export default function ChatPage() {
       },
     ]);
 
-    try {
-      const response = await sendChatMessage({
-        message: trimmed,
-        ...(targetSessionId ? { sessionId: targetSessionId } : {}),
-      });
+    const assistantId = `local-assistant-${localMsgSeqRef.current++}`;
+    const replyTimestamp = new Date().toISOString();
+    setStreamingMessageId(assistantId);
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: assistantId,
+        sender: 'assistant',
+        text: '',
+        createdAt: replyTimestamp,
+      },
+    ]);
 
-      const assistantId = `local-assistant-${localMsgSeqRef.current++}`;
-      const replyTimestamp = new Date().toISOString();
+    try {
+      const response = await sendChatMessageStream(
+        {
+          message: trimmed,
+          ...(targetSessionId ? { sessionId: targetSessionId } : {}),
+        },
+        {
+          onMeta: (meta) => {
+            setActiveSessionId(meta.sessionId);
+          },
+          onDelta: (deltaText) => {
+            setMessages((prev) =>
+              prev.map((item) =>
+                item.id === assistantId ? { ...item, text: `${item.text}${deltaText}` } : item,
+              ),
+            );
+          },
+        },
+      );
 
       setActiveSessionId(response.sessionId);
       setShowFallbackNotice(response.isFallback);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: assistantId,
-          sender: 'assistant',
-          text: response.reply,
-          createdAt: replyTimestamp,
-          isRelevant: response.isRelevant,
-          toolsCalled: response.toolsCalled,
-          sources: response.sources,
-          isFallback: response.isFallback,
-          latencyMs: response.latencyMs,
-        },
-      ]);
+      setMessages((prev) =>
+        prev.map((item) =>
+          item.id === assistantId
+            ? {
+                ...item,
+                text: response.reply || item.text,
+                createdAt: replyTimestamp,
+                isRelevant: response.isRelevant,
+                toolsCalled: response.toolsCalled,
+                sources: response.sources,
+                isFallback: response.isFallback,
+                latencyMs: response.latencyMs,
+              }
+            : item,
+        ),
+      );
 
       setSessions((prev) =>
         mergeSessionAfterSend(prev, response.sessionId, trimmed, replyTimestamp),
@@ -255,11 +330,14 @@ export default function ChatPage() {
         });
     } catch (error) {
       const feedback = formatChatErrorFeedback(error, '/api/v1/chat/messages');
-      setMessages((prev) => prev.filter((item) => item.id !== optimisticId));
+      setMessages((prev) =>
+        prev.filter((item) => item.id !== optimisticId && item.id !== assistantId),
+      );
       setSendError(feedback);
       setLastFailedQuestion(trimmed);
       setDraft(trimmed);
     } finally {
+      setStreamingMessageId(null);
       setIsSending(false);
     }
   };
@@ -278,21 +356,67 @@ export default function ChatPage() {
             Riwayat Sesi ({sessions.length})
           </h2>
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={triggerReloadSessions}
-          disabled={isLoadingSessions}
-          aria-label="Muat ulang daftar sesi percakapan"
-          className="min-h-[36px] shrink-0 px-2 text-xs text-[#63635e] hover:text-[#21201c]"
-        >
-          <RefreshCw
-            className={cn('h-3.5 w-3.5', isLoadingSessions && 'animate-spin')}
-            aria-hidden="true"
-          />
-        </Button>
+        <div className="flex items-center gap-1">
+          {sessions.length > 0 ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setConfirmClearAll((prev) => !prev)}
+              disabled={isLoadingSessions || isClearingAll}
+              aria-label="Bersihkan seluruh riwayat percakapan"
+              className="min-h-[36px] shrink-0 px-2 text-xs text-red-700 hover:bg-red-50 hover:text-red-800"
+            >
+              Bersihkan
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={triggerReloadSessions}
+            disabled={isLoadingSessions}
+            aria-label="Muat ulang daftar sesi percakapan"
+            className="min-h-[36px] shrink-0 px-2 text-xs text-[#63635e] hover:text-[#21201c]"
+          >
+            <RefreshCw
+              className={cn('h-3.5 w-3.5', isLoadingSessions && 'animate-spin')}
+              aria-hidden="true"
+            />
+          </Button>
+        </div>
       </div>
+
+      {confirmClearAll ? (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-900">
+          <p className="font-semibold">Hapus semua {sessions.length} riwayat sesi?</p>
+          <p className="mt-0.5 text-[11px] text-red-700">
+            Tindakan ini permanen dan tidak dapat dibatalkan.
+          </p>
+          <div className="mt-2 flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              onClick={handleClearAllSessions}
+              disabled={isClearingAll}
+              className="h-8 px-2.5 text-xs"
+            >
+              {isClearingAll ? 'Menghapus...' : 'Ya, Hapus Semua'}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setConfirmClearAll(false)}
+              disabled={isClearingAll}
+              className="h-8 bg-white px-2.5 text-xs"
+            >
+              Batal
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       {sessionsError ? (
         <StatusBanner
@@ -328,27 +452,45 @@ export default function ChatPage() {
         >
           {sessions.map((session) => {
             const isSelected = session.id === activeSessionId;
+            const isDeleting = deletingSessionId === session.id;
             return (
-              <button
+              <div
                 key={session.id}
-                type="button"
-                onClick={() => handleSelectSession(session.id)}
-                aria-current={isSelected ? 'true' : undefined}
                 className={cn(
-                  'w-full min-h-[44px] rounded-lg border px-3 py-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbcc04]',
+                  'group flex items-stretch gap-1 rounded-lg border transition',
                   isSelected
                     ? 'border-[#5c3271]/40 bg-[#f5eff8] text-[#21201c] shadow-xs'
                     : 'border-transparent bg-[#f9f9f8] text-[#21201c] hover:border-[#dad9d6] hover:bg-white',
                 )}
               >
-                <p className="truncate text-sm font-semibold text-[#21201c]">
-                  {session.title?.trim() || 'Percakapan Tanpa Judul'}
-                </p>
-                <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-[11px] text-[#63635e]">
-                  <span>{session.messageCount} tanya-jawab</span>
-                  <span>{formatTanggalWaktuIndonesia(session.updatedAt)}</span>
-                </div>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => handleSelectSession(session.id)}
+                  aria-current={isSelected ? 'true' : undefined}
+                  className="min-w-0 flex-1 min-h-[44px] rounded-l-lg px-3 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbcc04]"
+                >
+                  <p className="truncate text-sm font-semibold text-[#21201c]">
+                    {session.title?.trim() || 'Percakapan Tanpa Judul'}
+                  </p>
+                  <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-[11px] text-[#63635e]">
+                    <span>{session.messageCount} tanya-jawab</span>
+                    <span>{formatTanggalWaktuIndonesia(session.updatedAt)}</span>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteSession(session.id)}
+                  disabled={isDeleting || isClearingAll}
+                  aria-label={`Hapus sesi ${session.title?.trim() || 'Percakapan Tanpa Judul'}`}
+                  className="flex min-h-[44px] w-9 shrink-0 items-center justify-center rounded-r-lg text-[#63635e] transition hover:bg-red-50 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbcc04] disabled:opacity-50"
+                >
+                  {isDeleting ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
             );
           })}
         </nav>
@@ -407,37 +549,53 @@ export default function ChatPage() {
       ) : null}
 
       {/* Main Responsive Layout */}
-      <div className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-[280px_minmax(0,1fr)] lg:items-start">
+      <div className="grid min-w-0 grid-cols-1 gap-5 h-[calc(100dvh-12.5rem)] lg:h-[calc(100dvh-10.5rem)] lg:grid-cols-[280px_minmax(0,1fr)] lg:items-stretch">
         {/* Desktop Sessions Sidebar */}
-        <Card className="hidden border-[#dad9d6] lg:block">
-          <CardContent className="p-4">{renderSessionList()}</CardContent>
+        <Card className="hidden border-[#dad9d6] lg:flex lg:h-full lg:flex-col lg:overflow-hidden">
+          <CardContent className="flex-1 overflow-y-auto p-4">{renderSessionList()}</CardContent>
         </Card>
 
         {/* Active Conversation Workspace */}
-        <div className="min-w-0 space-y-4">
+        <div className="flex min-w-0 flex-col gap-3 lg:h-full lg:overflow-hidden">
           {/* Quick Prompts */}
-          <Card className="border-[#dad9d6]">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base font-bold text-[#21201c]">Pertanyaan Cepat</CardTitle>
-              <CardDescription className="text-sm text-[#63635e]">
-                Ketuk salah satu tombol agar staf dapur tidak perlu mengetik panjang.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-wrap gap-2">
+          {messages.length === 0 && !isLoadingHistory ? (
+            <Card className="border-[#dad9d6]">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base font-bold text-[#21201c]">Pertanyaan Cepat</CardTitle>
+                <CardDescription className="text-sm text-[#63635e]">
+                  Ketuk salah satu tombol agar staf dapur tidak perlu mengetik panjang.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-wrap gap-2">
+                {QUICK_PROMPTS.map((prompt) => (
+                  <Button
+                    key={prompt}
+                    type="button"
+                    variant="outline"
+                    disabled={isSending || isLoadingHistory || !isOnline}
+                    onClick={() => void sendQuestion(prompt)}
+                    className="h-auto min-h-[44px] max-w-full whitespace-normal border-[#dad9d6] bg-white px-3.5 py-2.5 text-left text-sm font-medium text-[#21201c] hover:bg-[#f9f9f8]"
+                  >
+                    {prompt}
+                  </Button>
+                ))}
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
               {QUICK_PROMPTS.map((prompt) => (
-                <Button
+                <button
                   key={prompt}
                   type="button"
-                  variant="outline"
                   disabled={isSending || isLoadingHistory || !isOnline}
                   onClick={() => void sendQuestion(prompt)}
-                  className="h-auto min-h-[44px] max-w-full whitespace-normal border-[#dad9d6] bg-white px-3.5 py-2.5 text-left text-sm font-medium text-[#21201c] hover:bg-[#f9f9f8]"
+                  className="shrink-0 rounded-full border border-[#dad9d6] bg-white px-3 py-1.5 text-xs font-medium text-[#21201c] transition hover:border-[#5c3271]/40 hover:bg-[#f5eff8] disabled:opacity-50"
                 >
                   {prompt}
-                </Button>
+                </button>
               ))}
-            </CardContent>
-          </Card>
+            </div>
+          )}
 
           {/* Graceful Degradation / Error Banners */}
           {showFallbackNotice ? (
@@ -481,7 +639,7 @@ export default function ChatPage() {
           ) : null}
 
           {/* Conversation Card */}
-          <Card className="border-[#dad9d6]">
+          <Card className="flex min-h-[420px] flex-1 flex-col overflow-hidden border-[#dad9d6] lg:min-h-0">
             <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-[#dad9d6] px-4 py-3 sm:px-6">
               <div className="min-w-0">
                 <CardTitle className="truncate text-base font-bold text-[#21201c]">
@@ -514,7 +672,7 @@ export default function ChatPage() {
               ) : null}
             </CardHeader>
 
-            <CardContent className="space-y-4 p-4 sm:p-6">
+            <CardContent className="flex flex-1 flex-col gap-4 overflow-hidden p-4 sm:p-5">
               {/* Loading History Indicator */}
               {isLoadingHistory ? (
                 <StatusBanner
@@ -526,7 +684,7 @@ export default function ChatPage() {
 
               {/* Messages Timeline */}
               <div
-                className="space-y-4"
+                className="flex-1 space-y-4 overflow-y-auto pr-1"
                 aria-live="polite"
                 aria-label="Riwayat percakapan asisten katering"
               >
@@ -559,8 +717,8 @@ export default function ChatPage() {
                         isUser
                           ? 'ml-auto max-w-full bg-primary font-medium text-primary-foreground shadow-xs sm:max-w-xl'
                           : msg.isFallback
-                            ? 'mr-auto max-w-full border border-amber-300 bg-amber-50/70 text-[#21201c] sm:max-w-3xl'
-                            : 'mr-auto max-w-full border border-[#dad9d6] bg-[#f9f9f8] text-[#21201c] sm:max-w-3xl',
+                            ? 'mr-auto max-w-full border border-amber-300 bg-amber-50/70 text-[#21201c] sm:max-w-[94%]'
+                            : 'mr-auto max-w-full border border-[#dad9d6] bg-[#f9f9f8] text-[#21201c] sm:max-w-[94%]',
                       )}
                     >
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
@@ -624,34 +782,46 @@ export default function ChatPage() {
                         </div>
                       ) : null}
 
-                      {/* Tools Called References */}
-                      {!isUser && tools.length > 0 ? (
-                        <div className="mt-3 border-t border-[#dad9d6]/80 pt-3">
-                          <div className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-[#63635e]">
-                            <Database className="h-3.5 w-3.5 shrink-0 text-[#5c3271]" />
-                            <span>Data / Tool yang Diperiksa</span>
-                          </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {tools.map((toolName) => (
-                              <Badge
-                                key={toolName}
-                                variant="outline"
-                                className="border-[#5c3271]/25 bg-[#f5eff8] text-xs font-semibold text-[#5c3271]"
-                              >
-                                {formatToolCalledLabel(toolName)}
-                              </Badge>
-                            ))}
-                          </div>
-                        </div>
-                      ) : null}
+                      {/* Tools Called & Validated Sources (Collapsible Disclosure) */}
+                      {!isUser && (tools.length > 0 || sources.length > 0) ? (
+                        <details className="mt-3 border-t border-[#dad9d6]/80 pt-2.5">
+                          <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 text-xs font-semibold text-[#5c3271] hover:underline">
+                            <Database className="h-3.5 w-3.5 shrink-0" />
+                            <span>
+                              Transparansi AI
+                              {tools.length > 0 ? ` · ${tools.length} tool` : ''}
+                              {sources.length > 0 ? ` · Sumber tervalidasi (${sources.length})` : ''}
+                            </span>
+                            <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+                          </summary>
 
-                      {/* 4 Validated Source Metadata Fields */}
-                      {!isUser && sources.length > 0 ? (
-                        <div className="mt-3 border-t border-[#dad9d6]/80 pt-3">
-                          <div className="mb-2 flex items-center gap-1.5 text-xs font-bold text-[#63635e]">
-                            <FileText className="h-3.5 w-3.5 shrink-0 text-[#5c3271]" />
-                            <span>Sumber Referensi Tervalidasi ({sources.length})</span>
-                          </div>
+                          <div className="mt-2.5 space-y-3">
+                            {tools.length > 0 ? (
+                              <div>
+                                <div className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-[#63635e]">
+                                  <Database className="h-3.5 w-3.5 shrink-0 text-[#5c3271]" />
+                                  <span>Data / Tool yang Diperiksa</span>
+                                </div>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {tools.map((toolName) => (
+                                    <Badge
+                                      key={toolName}
+                                      variant="outline"
+                                      className="border-[#5c3271]/25 bg-[#f5eff8] text-xs font-semibold text-[#5c3271]"
+                                    >
+                                      {formatToolCalledLabel(toolName)}
+                                    </Badge>
+                                  ))}
+                                </div>
+                              </div>
+                            ) : null}
+
+                            {sources.length > 0 ? (
+                              <div>
+                                <div className="mb-2 flex items-center gap-1.5 text-xs font-bold text-[#63635e]">
+                                  <FileText className="h-3.5 w-3.5 shrink-0 text-[#5c3271]" />
+                                  <span>Sumber Referensi Tervalidasi ({sources.length})</span>
+                                </div>
 
                           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                             {sources.map((src, index) => {
@@ -747,7 +917,10 @@ export default function ChatPage() {
                               );
                             })}
                           </div>
-                        </div>
+                              </div>
+                            ) : null}
+                          </div>
+                        </details>
                       ) : null}
                     </div>
                   );

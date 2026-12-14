@@ -318,3 +318,109 @@ export async function sendChatMessage(
 
   return response.data.data;
 }
+
+export interface ChatStreamCallbacks {
+  readonly onMeta?: (meta: {
+    sessionId: string;
+    toolCalled?: string | null;
+    isFallback?: boolean;
+  }) => void;
+  readonly onDelta?: (deltaText: string) => void;
+  readonly onDone?: (data: SendChatMessageData) => void;
+}
+
+export async function sendChatMessageStream(
+  payload: SendChatMessageRequest,
+  callbacks: ChatStreamCallbacks,
+): Promise<SendChatMessageData> {
+  const trimmedMessage = payload.message.trim();
+  const body: SendChatMessageRequest = payload.sessionId
+    ? { message: trimmedMessage, sessionId: payload.sessionId }
+    : { message: trimmedMessage };
+
+  const response = await fetch('/api/v1/chat/messages/stream', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+    },
+    body: JSON.stringify(body),
+  });
+
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!response.ok || !contentType.includes('text/event-stream') || !response.body) {
+    return sendChatMessage(payload);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let finalData: SendChatMessageData | null = null;
+
+  const processBlock = (block: string) => {
+    const lines = block.split('\n');
+    let eventName = 'message';
+    const dataLines: string[] = [];
+    for (const line of lines) {
+      if (line.startsWith('event:')) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trim());
+      }
+    }
+    if (dataLines.length === 0) return;
+    const raw = dataLines.join('\n');
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+
+    if (eventName === 'meta') {
+      callbacks.onMeta?.(
+        parsed as { sessionId: string; toolCalled?: string | null; isFallback?: boolean },
+      );
+    } else if (eventName === 'delta' && typeof parsed.text === 'string') {
+      callbacks.onDelta?.(parsed.text);
+    } else if (eventName === 'done') {
+      finalData = parsed as unknown as SendChatMessageData;
+      callbacks.onDone?.(finalData);
+    } else if (eventName === 'error') {
+      throw new Error(
+        typeof parsed.message === 'string' ? parsed.message : 'Gagal memproses pesan AI.',
+      );
+    }
+  };
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const parts = buffer.split('\n\n');
+    buffer = parts.pop() ?? '';
+    for (const part of parts) {
+      if (part.trim()) processBlock(part);
+    }
+  }
+
+  if (buffer.trim()) {
+    processBlock(buffer);
+  }
+
+  if (!finalData) {
+    throw new Error('Stream selesai tanpa data akhir.');
+  }
+
+  return finalData;
+}
+
+export async function deleteChatSession(
+  sessionId: string,
+): Promise<{ deleted: boolean; sessionId: string }> {
+  const response = await apiClient.delete<ApiSuccess<{ deleted: boolean; sessionId: string }>>(
+    `/v1/chat/sessions/${encodeURIComponent(sessionId)}`,
+  );
+  return response.data.data;
+}
+
+export async function clearChatSessions(): Promise<{ deletedCount: number }> {
+  const response =
+    await apiClient.delete<ApiSuccess<{ deletedCount: number }>>('/v1/chat/sessions');
+  return response.data.data;
+}
