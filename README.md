@@ -419,7 +419,7 @@ Reverse proxy, TLS, DNS, backup, rahasia, dan akses server dikelola operator. Sc
 
 ### Evaluasi Data Science & Validasi Data Akhir M4 (`DS-01`–`DS-06`)
 
-Pipeline wrangling ([`notebooks/01_data_wrangling.ipynb`](notebooks/01_data_wrangling.ipynb)), EDA ([`notebooks/02_eda_business_questions.ipynb`](notebooks/02_eda_business_questions.ipynb)), *demand forecasting* ([`notebooks/03_demand_forecasting.ipynb`](notebooks/03_demand_forecasting.ipynb)), klasifikasi teks AI ([`notebooks/04_relevance_classification.ipynb`](notebooks/04_relevance_classification.ipynb), [`notebooks/05_sentiment_analysis.ipynb`](notebooks/05_sentiment_analysis.ipynb)), serta validasi & audit akhir M4 ([`notebooks/06_m4_validation_audit.ipynb`](notebooks/06_m4_validation_audit.ipynb)) menggunakan ekspor **`data/raw/` sebagai *single source of truth*** struktur data proyek dan menjadi sumber tunggal seluruh angka evaluasi di bawah ini, menghasilkan 8 tabel bersih di `data/processed/` serta artefak inferensi di `apps/ai-service/app/ml/forecasting/artifacts/`.
+Pipeline wrangling ([`notebooks/01_data_wrangling.ipynb`](notebooks/01_data_wrangling.ipynb)), EDA ([`notebooks/02_eda_business_questions.ipynb`](notebooks/02_eda_business_questions.ipynb)), _demand forecasting_ ([`notebooks/03_demand_forecasting.ipynb`](notebooks/03_demand_forecasting.ipynb)), klasifikasi teks AI ([`notebooks/04_relevance_classification.ipynb`](notebooks/04_relevance_classification.ipynb), [`notebooks/05_sentiment_analysis.ipynb`](notebooks/05_sentiment_analysis.ipynb)), serta validasi & audit akhir M4 ([`notebooks/06_m4_validation_audit.ipynb`](notebooks/06_m4_validation_audit.ipynb)) menggunakan ekspor **`data/raw/` sebagai _single source of truth_** struktur data proyek dan menjadi sumber tunggal seluruh angka evaluasi di bawah ini, menghasilkan 8 tabel bersih di `data/processed/` serta artefak inferensi di `apps/ai-service/app/ml/forecasting/artifacts/`.
 
 > **Status Data & Batas Klaim:** Seluruh baris pada `data/processed/`, `data/synthetic/`, dan `packages/db/prisma/seed.ts` saat ini berpenanda **`is_synthetic = true`** (data simulasi untuk pengembangan & demonstrasi sistem, bukan transaksi atau ulasan pelanggan riil Catering Si Kembar). Seluruh model ML dan proyeksi permintaan berfungsi sebagai **alat bantu kuantitatif pendukung keputusan berdasarkan data terbatas**, bukan klaim dampak bisnis komersial dan bukan jaminan akurasi operasional penuh.
 
@@ -432,25 +432,25 @@ Pipeline wrangling ([`notebooks/01_data_wrangling.ipynb`](notebooks/01_data_wran
 
 #### 2. Evaluasi Komparatif Model Forecasting (`DS-04` / `DS-05`)
 
-Evaluasi *walk-forward* kronologis (`28` minggu latih / `7` minggu uji dari `35` minggu `W-MON`, `12` minggu aktif, horizon 1–4 minggu, sparsity per menu `94,5%` minggu bernilai nol):
+Evaluasi _walk-forward_ kronologis (`28` minggu latih / `7` minggu uji dari `35` minggu `W-MON`, `12` minggu aktif, horizon 1–4 minggu, sparsity per menu `94,5%` minggu bernilai nol):
 
-| Model & Skenario Uji | Strategi | MAE | RMSE | WAPE |
-| --- | --- | --- | --- | --- |
-| Nol (referensi pembanding) | – | 3,99 | 22,44 | **1,000** |
-| **MA-4 (model terpilih)** | `direct_weekly` | 6,83 | 24,93 | **1,711** |
-| MA-4 top-down | `top_down_hierarchical` | 6,83 | 24,43 | 1,711 |
-| Random Forest tanpa lag/rolling (ablasi) | `direct_weekly` | 9,96 | 27,78 | 2,494 |
-| Random Forest dengan lag/rolling | `direct_weekly` | 10,65 | 28,03 | 2,667 |
-| Random Forest tuned (`TimeSeriesSplit`) | `direct_weekly` | 11,72 | 25,64 | 2,935 |
-| Random Forest top-down | `top_down_hierarchical` | 13,46 | 37,26 | 3,371 |
+| Model & Skenario Uji                     | Strategi                | MAE   | RMSE  | WAPE      |
+| ---------------------------------------- | ----------------------- | ----- | ----- | --------- |
+| Nol (referensi pembanding)               | –                       | 3,99  | 22,44 | **1,000** |
+| **MA-4 (model terpilih)**                | `direct_weekly`         | 6,83  | 24,93 | **1,711** |
+| MA-4 top-down                            | `top_down_hierarchical` | 6,83  | 24,43 | 1,711     |
+| Random Forest tanpa lag/rolling (ablasi) | `direct_weekly`         | 9,96  | 27,78 | 2,494     |
+| Random Forest dengan lag/rolling         | `direct_weekly`         | 10,65 | 28,03 | 2,667     |
+| Random Forest tuned (`TimeSeriesSplit`)  | `direct_weekly`         | 11,72 | 25,64 | 2,935     |
+| Random Forest top-down                   | `top_down_hierarchical` | 13,46 | 37,26 | 3,371     |
 
-- **Analisis:** Pada riwayat 35 minggu simulasi yang sangat *intermittent*, Moving Average (MA-4) lebih stabil daripada Random Forest, dan penambahan fitur lag/rolling maupun *hyperparameter tuning* belum meningkatkan akurasi dibanding MA-4; seluruh model juga masih kalah dari referensi nol (`WAPE 1,000`), sehingga artefak disiapkan sebagai fondasi integrasi `DS-05` dan wajib dilatih ulang setelah data historis riil PIC mencukupi.
+- **Analisis:** Pada riwayat 35 minggu simulasi yang sangat _intermittent_, Moving Average (MA-4) lebih stabil daripada Random Forest, dan penambahan fitur lag/rolling maupun _hyperparameter tuning_ belum meningkatkan akurasi dibanding MA-4; seluruh model juga masih kalah dari referensi nol (`WAPE 1,000`), sehingga artefak disiapkan sebagai fondasi integrasi `DS-05` dan wajib dilatih ulang setelah data historis riil PIC mencukupi.
 
 #### 3. Ringkasan Audit Integritas & Privasi M4 (`DS-06`)
 
 - **Audit Privasi & Kebersihan Repo:** `0` kebocoran PII (nama asli, telepon, email, alamat jalan), `0` data gaji/payroll, `0` berkas `data/raw/*.csv` terlacak di Git, `0` direktori `.ipynb_checkpoints`, dan `100%` data demo/seed bertanda `is_synthetic = true`.
 - **Audit Kalkulator Bahan (`FS-04`) & `DS-05` × `FS-04`:** Skala linear `10`, `50`, dan `100` porsi terverifikasi eksak (`0%` selisih) pada seluruh `14` menu di [`notebooks/06_m4_validation_audit.ipynb`](notebooks/06_m4_validation_audit.ipynb); integrasi `POST /api/v1/ml/forecast/demand` (`horizonWeeks = 2`, total `68` porsi) ke resep standar menghasilkan proyeksi `7` bahan baku tanpa `NaN`/negatif.
-- **Audit `AI-03` & `AI-06`:** `POST /api/v1/insight/generate` lulus *numeric guardrail* (`unexpected_tokens = 0`, `0` halusinasi angka).
+- **Audit `AI-03` & `AI-06`:** `POST /api/v1/insight/generate` lulus _numeric guardrail_ (`unexpected_tokens = 0`, `0` halusinasi angka).
 - **Temuan Lintas Track (`FS-08`):** Modul analitik `GET /api/v1/analytics/overview` (`FS-08`) belum diimplementasikan di `apps/api/src/modules/`, sehingga perbandingan langsung ke respons JSON `FS-08` ditandai sebagai item terbuka pra-demo PIC.
 
 ### Keputusan desain responsif ramah staf senior (`FS-01`)
