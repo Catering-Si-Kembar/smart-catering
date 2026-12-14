@@ -1,0 +1,153 @@
+{
+  "artifact_version": 1,
+  "granularity": "weekly",
+  "week_anchor": "W-MON (Senin, berbasis event_date)",
+  "horizon_weeks": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "selected_model": "MA-4 (direct)",
+  "strategy": "direct_weekly",
+  "evaluation": {
+    "protocol": "walk-forward, refit per origin, recursive 1-4 week horizon, pooled over (origin, horizon, menu)",
+    "train_weeks": 28,
+    "test_weeks": 7,
+    "train_range": [
+      "2026-01-12",
+      "2026-07-20"
+    ],
+    "test_range": [
+      "2026-07-27",
+      "2026-09-07"
+    ],
+    "selection_metric": "WAPE (tie-break MAE)",
+    "reference_zero_forecast_wape": 1.0,
+    "winner_beats_zero_reference": false,
+    "rf_tuned_params": {
+      "max_depth": null,
+      "min_samples_leaf": 5,
+      "n_estimators": 100
+    }
+  },
+  "metrics": [
+    {
+      "model": "Nol (referensi)",
+      "strategy": "reference",
+      "artifact_candidate": false,
+      "MAE": 3.9935,
+      "RMSE": 22.4404,
+      "WAPE": 1.0,
+      "WAPE_by_horizon": {
+        "1": 1.0,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 1.0
+      }
+    },
+    {
+      "model": "MA-4 (direct)",
+      "strategy": "direct_weekly",
+      "artifact_candidate": true,
+      "MAE": 6.8344,
+      "RMSE": 24.9267,
+      "WAPE": 1.7114,
+      "WAPE_by_horizon": {
+        "1": 1.777,
+        "2": 1.6588,
+        "3": 1.5595,
+        "4": 2.1393
+      }
+    },
+    {
+      "model": "RF tanpa lag/rolling",
+      "strategy": "direct_weekly",
+      "artifact_candidate": true,
+      "MAE": 9.9612,
+      "RMSE": 27.7809,
+      "WAPE": 2.4943,
+      "WAPE_by_horizon": {
+        "1": 2.6816,
+        "2": 2.3326,
+        "3": 1.8339,
+        "4": 4.4521
+      }
+    },
+    {
+      "model": "RF dengan lag/rolling",
+      "strategy": "direct_weekly",
+      "artifact_candidate": true,
+      "MAE": 10.6492,
+      "RMSE": 28.0264,
+      "WAPE": 2.6666,
+      "WAPE_by_horizon": {
+        "1": 2.8099,
+        "2": 2.2984,
+        "3": 2.2764,
+        "4": 4.5637
+      }
+    },
+    {
+      "model": "RF tuned (lag/rolling)",
+      "strategy": "direct_weekly",
+      "artifact_candidate": true,
+      "MAE": 11.7223,
+      "RMSE": 25.6417,
+      "WAPE": 2.9353,
+      "WAPE_by_horizon": {
+        "1": 3.1525,
+        "2": 2.5319,
+        "3": 2.2979,
+        "4": 5.475
+      }
+    },
+    {
+      "model": "MA-4 top-down",
+      "strategy": "top_down_hierarchical",
+      "artifact_candidate": true,
+      "MAE": 6.8344,
+      "RMSE": 24.4342,
+      "WAPE": 1.7114,
+      "WAPE_by_horizon": {
+        "1": 1.777,
+        "2": 1.6588,
+        "3": 1.5595,
+        "4": 2.1393
+      }
+    },
+    {
+      "model": "RF top-down",
+      "strategy": "top_down_hierarchical",
+      "artifact_candidate": true,
+      "MAE": 13.4622,
+      "RMSE": 37.2628,
+      "WAPE": 3.371,
+      "WAPE_by_horizon": {
+        "1": 3.2531,
+        "2": 3.1619,
+        "3": 2.7512,
+        "4": 6.2904
+      }
+    }
+  ],
+  "isSyntheticTrained": true,
+  "mitigated_anomalies": [],
+  "requested_anomalies_checked": [
+    "ORD-087",
+    "ORD-207",
+    "ORD-342",
+    "ORD-743",
+    "ORD-801"
+  ],
+  "requested_anomalies_found_in_data": [],
+  "anomaly_note": "Tidak ada anomali typo-10x yang terdeteksi pada dataset aktual; tidak ada data yang diubah.",
+  "data_limitations": [
+    "Hanya 35 minggu historis (2026-01-12 s.d. 2026-09-07), 12 minggu aktif, dari 20 pesanan (18 valid); jauh di bawah ukuran yang layak untuk menilai kemampuan generalisasi model.",
+    "Permintaan per menu sangat intermittent: rata-rata 94.5% minggu bernilai nol per menu; 0 dari 14 menu tidak pernah dipesan.",
+    "Periode uji hanya 7 minggu; selisih metrik antar-model berada dalam rentang derau sehingga peringkat tidak dapat dianggap stabil.",
+    "Data bersifat simulasi (is_synthetic=true) dan bukan transaksi operasional riil; keluaran adalah alat bantu perencanaan, bukan jaminan akurasi.",
+    "Lima ID anomali typo-10x yang diminta tidak ada pada dataset ini sehingga tidak ada koreksi yang dilakukan."
+  ],
+  "disclaimer": "Estimasi pendukung perencanaan berbasis data simulasi; bukan jaminan akurasi operasional."
+}

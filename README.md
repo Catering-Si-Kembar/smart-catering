@@ -62,22 +62,23 @@ Pengembangan telah melampaui fondasi Fase 0 dan saat ini berada di **Milestone M
 
 ### Tersedia pada branch `dev` (M1–M2)
 
-| Area                                | Kapabilitas yang telah tergabung di `dev`                                                                                                                                                                                                            |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Monorepo                            | Enam workspace, satu lockfile npm root + `uv.lock`, task development/build melalui Turborepo                                                                                                                                                         |
-| Frontend (`FS-01`)                  | Next.js App Router, Tailwind CSS v4, shadcn/ui, Axios BFF, dan App Shell responsif ramah staf senior (`1440×900` & `390×844`)                                                                                                                        |
-| Backend API (`FS-03`)               | Express 5.3.0, TypeScript, kontrak REST/Joi `/api/v1`, autentikasi JWT + RBAC (`ADMIN`/`STAFF`), dan `AiServiceClient` internal                                                                                                                      |
-| Database (`FS-02`)                  | Prisma 7 + PostgreSQL 17 (`User`, `Customer`, `Menu`, `Ingredient`, `RecipeItem`, `Order`, `Invoice`, `Payment`, `Feedback`, `ChatSession`, `ChatLog`) + seed bersih                                                                                 |
-| Layanan AI (`AI-01`–`AI-06`)        | FastAPI + OpenAPI 3.1/Scalar, model ML mandiri (`AI-02` relevansi 2 kelas, `AI-03` sentimen 2 kelas), ChromaDB KB (`AI-04`, Hit@3 `1.0`), Agentic RAG (`AI-05`), & Business Insight (`AI-06`) — lihat [README AI Service](apps/ai-service/README.md) |
-| Kontrak REST                        | Success envelope `{ data, meta }`, RFC 9457 errors, UUID `X-Request-Id`, `X-Internal-Token`, pagination helpers, dan helper 204                                                                                                                      |
-| Dokumentasi API                     | Scalar + OpenAPI 3.1 pada kedua backend, dengan gerbang akses produksi fail-closed (`DOCS_ENABLED`)                                                                                                                                                  |
-| Worker & Infra (`OPS-01`/`02`/`04`) | Worker Node.js independen, Compose dev/VPS + Caddy TLS, `security:check`, serta kode serving SLM vLLM di [`infra/modal/`](infra/modal/README.md)                                                                                                     |
-| Quality dan CI                      | Vitest, Pytest, coverage `>= 80%`, ESLint/Ruff, TypeScript/Mypy strict, build, smoke, dan validasi Compose pada workflow `dev`                                                                                                                       |
+| Area                                | Kapabilitas yang telah tergabung di `dev`                                                                                                                                                                                                                                                                                                                                                                                              |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Monorepo                            | Enam workspace, satu lockfile npm root + `uv.lock`, task development/build melalui Turborepo                                                                                                                                                                                                                                                                                                                                           |
+| Frontend (`FS-01`)                  | Next.js App Router, Tailwind CSS v4, shadcn/ui, Axios BFF, dan App Shell responsif ramah staf senior (`1440×900` & `390×844`)                                                                                                                                                                                                                                                                                                          |
+| Backend API (`FS-03`)               | Express 5.3.0, TypeScript, kontrak REST/Joi `/api/v1`, autentikasi JWT + RBAC (`ADMIN`/`STAFF`), dan `AiServiceClient` internal                                                                                                                                                                                                                                                                                                        |
+| Database (`FS-02`)                  | Prisma 7 + PostgreSQL 17 (`User`, `Customer`, `Menu`, `Ingredient`, `RecipeItem`, `Order`, `Invoice`, `Payment`, `Feedback`, `ChatSession`, `ChatLog`) + seed bersih                                                                                                                                                                                                                                                                   |
+| Layanan AI (`AI-01`–`AI-06`)        | FastAPI + OpenAPI 3.1/Scalar, model ML mandiri (`AI-02` relevansi 2 kelas, `AI-03` sentimen 2 kelas), ChromaDB KB (`AI-04`, Hit@3 `1.0`), Agentic RAG (`AI-05`), & Business Insight (`AI-06`) — lihat [README AI Service](apps/ai-service/README.md)                                                                                                                                                                                   |
+| Kontrak REST                        | Success envelope `{ data, meta }`, RFC 9457 errors, UUID `X-Request-Id`, `X-Internal-Token`, pagination helpers, dan helper 204                                                                                                                                                                                                                                                                                                        |
+| Dokumentasi API                     | Scalar + OpenAPI 3.1 pada kedua backend, dengan gerbang akses produksi fail-closed (`DOCS_ENABLED`)                                                                                                                                                                                                                                                                                                                                    |
+| Worker & Infra (`OPS-01`/`02`/`04`) | Worker Node.js independen, Compose dev/VPS + Caddy TLS, `security:check`, serta kode serving SLM vLLM di [`infra/modal/`](infra/modal/README.md)                                                                                                                                                                                                                                                                                       |
+| Data Science (`DS-01`–`DS-03`)      | Pipeline wrangling reproducible (`01_data_wrangling.ipynb`, 9 tabel raw → 8 tabel bersih di `data/processed/`, 0 PII), EDA 5 pertanyaan bisnis (`02_eda_business_questions.ipynb` + `reports/figures/`), kamus data (`data/dictionary/data_dictionary.md`), & draf kontrak KPI (`data/dictionary/kpi_definitions.md`) — seluruh baris ekspor saat ini berlabel `is_synthetic = True` (simulasi; data riil `[Menunggu Konfirmasi PIC]`) |
+| Quality dan CI                      | Vitest, Pytest, coverage `>= 80%`, ESLint/Ruff, TypeScript/Mypy strict, build, smoke, dan validasi Compose pada workflow `dev`                                                                                                                                                                                                                                                                                                         |
 
 ### Sedang dikembangkan (Menuju M3–M4)
 
 - Modul operasional lengkap menu/resep (`FS-04`), pesanan/jadwal (`FS-05`), keuangan/invoice DP 60% (`FS-06`), chat web/agent tools (`FS-07`), dasbor analitik (`FS-08`), dan pengingat otomatis (`FS-09`).
-- Wrangling data UMKM, EDA KPI, kamus data, dan forecasting permintaan per menu (`DS-01`–`DS-06`).
+- Forecasting permintaan per menu & integrasi serving (`DS-04`–`DS-05`), verifikasi & audit akurasi akhir (`DS-06`), serta pembaruan pipeline `DS-01`/`DS-02` setelah ekspor data riil PIC tersedia.
 - Integrasi kanal WhatsApp (`AI-07`) serta bring-up live Staging VPS, Vercel, dan Modal GPU (`OPS-03`–`OPS-06`).
 
 **Redis + BullMQ hanya opsi masa depan**, tidak diinstal atau dijalankan. Telegram tidak digunakan. Cakupan resmi dan batas fitur tercatat dalam [PRD Utama](docs/PRD.md) dan [27 spesifikasi issue](docs/spec/issues/README.md).
@@ -400,6 +401,10 @@ Reverse proxy, TLS, DNS, backup, rahasia, dan akses server dikelola operator. Sc
 | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | [Indeks dokumentasi](docs/README.md)                                               | Navigasi dan bukti validasi                                                                         |
 | [Dokumentasi AI Service (`AI-01`–`AI-06`)](apps/ai-service/README.md)              | Evaluasi ML (`AI-02`/`AI-03`), RAG/ChromaDB (`AI-04`/`AI-05`), Insight (`AI-06`), & atribusi sumber |
+| [Tata Kelola Data (`data/README.md`)](data/README.md)                              | Pembagian `data/raw`, `data/processed` (8 tabel bersih `DS-01`), `data/synthetic`, `knowledge`      |
+| [Kamus Data (`DS-03`)](data/dictionary/data_dictionary.md)                         | Skema lengkap 8 tabel bersih & dataset AI, enum `FS-02`, standar satuan bahan & faktor konversi     |
+| [Kontrak Formula KPI (`DS-02`)](data/dictionary/kpi_definitions.md)                | Definisi matematis 8 KPI dasbor (`FS-08`/`AI-06`/`DS-06`), aturan filter, & baseline verifikasi     |
+| [Notebook DS & AI (`notebooks/README.md`)](notebooks/README.md)                    | Wrangling (`DS-01`), EDA 5 pertanyaan bisnis (`DS-02`), relevansi (`AI-02`), & sentimen (`AI-03`)   |
 | [PRD Utama](docs/PRD.md)                                                           | Master PRD Capstone A26-CS105                                                                       |
 | [PRD Fase 0](docs/PRD_FASE_0.md)                                                   | Scope dan acceptance criteria fondasi awal                                                          |
 | [Mockup UI & Desain Responsif (`FS-01`)](docs/spec/ui-mockup-fs-01.md)             | Wireframe alur layar, peta rute, dan alasan desain UI                                               |
@@ -411,6 +416,42 @@ Reverse proxy, TLS, DNS, backup, rahasia, dan akses server dikelola operator. Sc
 | [Architecture Decision Records](docs/decisions/README.md)                          | Alasan keputusan arsitektur                                                                         |
 | [Rencana implementasi](docs/superpowers/plans/2026-11-04-fase-0-setup-monorepo.md) | Rencana Fase 0 yang diterima                                                                        |
 | [Changelog](CHANGELOG.md)                                                          | Riwayat perubahan                                                                                   |
+
+### Evaluasi Data Science & Validasi Data Akhir M4 (`DS-01`–`DS-06`)
+
+Pipeline wrangling ([`notebooks/01_data_wrangling.ipynb`](notebooks/01_data_wrangling.ipynb)), EDA ([`notebooks/02_eda_business_questions.ipynb`](notebooks/02_eda_business_questions.ipynb)), *demand forecasting* ([`notebooks/03_demand_forecasting.ipynb`](notebooks/03_demand_forecasting.ipynb)), klasifikasi teks AI ([`notebooks/04_relevance_classification.ipynb`](notebooks/04_relevance_classification.ipynb), [`notebooks/05_sentiment_analysis.ipynb`](notebooks/05_sentiment_analysis.ipynb)), serta validasi & audit akhir M4 ([`notebooks/06_m4_validation_audit.ipynb`](notebooks/06_m4_validation_audit.ipynb)) menggunakan ekspor **`data/raw/` sebagai *single source of truth*** struktur data proyek dan menjadi sumber tunggal seluruh angka evaluasi di bawah ini, menghasilkan 8 tabel bersih di `data/processed/` serta artefak inferensi di `apps/ai-service/app/ml/forecasting/artifacts/`.
+
+> **Status Data & Batas Klaim:** Seluruh baris pada `data/processed/`, `data/synthetic/`, dan `packages/db/prisma/seed.ts` saat ini berpenanda **`is_synthetic = true`** (data simulasi untuk pengembangan & demonstrasi sistem, bukan transaksi atau ulasan pelanggan riil Catering Si Kembar). Seluruh model ML dan proyeksi permintaan berfungsi sebagai **alat bantu kuantitatif pendukung keputusan berdasarkan data terbatas**, bukan klaim dampak bisnis komersial dan bukan jaminan akurasi operasional penuh.
+
+#### 1. Ringkasan Kualitas Dataset & Distribusi Kelas
+
+- **Data Transaksi (`DS-01`, `is_synthetic = true`):** `20` pesanan (`18` valid `DELIVERED`, `2` `CANCELLED`; total `3.580` box pada pesanan valid; omzet `Rp 49.690.000`; kas masuk valid `Rp 49.690.000`; `18` ulasan dengan rata-rata rating `4,39/5,00`), `30` item pesanan, `38` pembayaran, `10` pelanggan teranonimisasi (`CUST_001`–`CUST_010`), `14` menu, `18` bahan baku, dan `102` baris resep.
+- **Dataset Klasifikasi Teks AI (`data/synthetic/`, `is_synthetic = true`):**
+  - `relevance_dataset.csv` (`AI-02`): `481` baris (`305` `relevant`, `176` `out_of_domain`; split 80:20 `384` train / `97` test, `0` overlap) → LogisticRegression tuned `F1 = 1,00`, `Accuracy = 1,00`.
+  - `sentiment_dataset.csv` (`AI-03`): `420` baris (`260` `positive`, `160` `negative`; split 80:20 `336` train / `84` test, `0` overlap) → LogisticRegression tuned `F1 = 0,9677`, `Accuracy = 0,9762`.
+
+#### 2. Evaluasi Komparatif Model Forecasting (`DS-04` / `DS-05`)
+
+Evaluasi *walk-forward* kronologis (`28` minggu latih / `7` minggu uji dari `35` minggu `W-MON`, `12` minggu aktif, horizon 1–4 minggu, sparsity per menu `94,5%` minggu bernilai nol):
+
+| Model & Skenario Uji | Strategi | MAE | RMSE | WAPE |
+| --- | --- | --- | --- | --- |
+| Nol (referensi pembanding) | – | 3,99 | 22,44 | **1,000** |
+| **MA-4 (model terpilih)** | `direct_weekly` | 6,83 | 24,93 | **1,711** |
+| MA-4 top-down | `top_down_hierarchical` | 6,83 | 24,43 | 1,711 |
+| Random Forest tanpa lag/rolling (ablasi) | `direct_weekly` | 9,96 | 27,78 | 2,494 |
+| Random Forest dengan lag/rolling | `direct_weekly` | 10,65 | 28,03 | 2,667 |
+| Random Forest tuned (`TimeSeriesSplit`) | `direct_weekly` | 11,72 | 25,64 | 2,935 |
+| Random Forest top-down | `top_down_hierarchical` | 13,46 | 37,26 | 3,371 |
+
+- **Analisis:** Pada riwayat 35 minggu simulasi yang sangat *intermittent*, Moving Average (MA-4) lebih stabil daripada Random Forest, dan penambahan fitur lag/rolling maupun *hyperparameter tuning* belum meningkatkan akurasi dibanding MA-4; seluruh model juga masih kalah dari referensi nol (`WAPE 1,000`), sehingga artefak disiapkan sebagai fondasi integrasi `DS-05` dan wajib dilatih ulang setelah data historis riil PIC mencukupi.
+
+#### 3. Ringkasan Audit Integritas & Privasi M4 (`DS-06`)
+
+- **Audit Privasi & Kebersihan Repo:** `0` kebocoran PII (nama asli, telepon, email, alamat jalan), `0` data gaji/payroll, `0` berkas `data/raw/*.csv` terlacak di Git, `0` direktori `.ipynb_checkpoints`, dan `100%` data demo/seed bertanda `is_synthetic = true`.
+- **Audit Kalkulator Bahan (`FS-04`) & `DS-05` × `FS-04`:** Skala linear `10`, `50`, dan `100` porsi terverifikasi eksak (`0%` selisih) pada seluruh `14` menu di [`notebooks/06_m4_validation_audit.ipynb`](notebooks/06_m4_validation_audit.ipynb); integrasi `POST /api/v1/ml/forecast/demand` (`horizonWeeks = 2`, total `68` porsi) ke resep standar menghasilkan proyeksi `7` bahan baku tanpa `NaN`/negatif.
+- **Audit `AI-03` & `AI-06`:** `POST /api/v1/insight/generate` lulus *numeric guardrail* (`unexpected_tokens = 0`, `0` halusinasi angka).
+- **Temuan Lintas Track (`FS-08`):** Modul analitik `GET /api/v1/analytics/overview` (`FS-08`) belum diimplementasikan di `apps/api/src/modules/`, sehingga perbandingan langsung ke respons JSON `FS-08` ditandai sebagai item terbuka pra-demo PIC.
 
 ### Keputusan desain responsif ramah staf senior (`FS-01`)
 

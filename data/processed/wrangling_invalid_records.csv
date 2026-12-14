@@ -1,18 +1,2 @@
-order_ref_id,raw_row_idx,order_date,customer_id,menu_raw,jumlah_raw,payment_status,order_status,invalid_reason
-ORD-148,149,2025-09-19,CUST_052,Nasi Kuning,,PAID,CONFIRMED,jumlah_kosong
-ORD-164,165,2025-09-22,CUST_302,?,"20, 35 box",PAID,CONFIRMED,menu_kosong
-ORD-254,256,2026-01-10,CUST_144,ayam bakr madu; Nasi Kunign,0,PAID,CONFIRMED,mismatch_jumlah_item_vs_porsi_atau_porsi_<=0
-ORD-284,286,2025-05-10,CUST_283,,"15, 40, 35",PAID,CONFIRMED,menu_kosong
-ORD-294,297,2025-04-30,CUST_079,"soto ayam, Nasi Uduk Kremes, TELUR BALADO",?,PAID,CONFIRMED,jumlah_kosong
-ORD-353,359,2026-04-09,CUST_066,ayam goreng,,PAID,CONFIRMED,jumlah_kosong
-ORD-356,362,2025-05-24,CUST_111,NASI UDUK,,PAID,CONFIRMED,jumlah_kosong
-ORD-370,377,2026-07-28,CUST_050,Ayam Bakar Madu dan AYAM GORENG dan rendang,,PAID,CONFIRMED,jumlah_kosong
-ORD-425,433,2026-03-20,CUST_085,Nasi Kuning Komplit,,PAID,CONFIRMED,jumlah_kosong
-ORD-442,450,2026-01-20,CUST_186,Nasi Kuning Komplit,-,PAID,CONFIRMED,jumlah_kosong
-ORD-448,457,2026-04-20,CUST_152,-,35 box,PAID,CONFIRMED,menu_kosong
-ORD-640,652,2026-09-09,CUST_168,,65,PAID,CONFIRMED,menu_kosong
-ORD-704,720,2026-02-17,CUST_137,,75,PAID,CONFIRMED,menu_kosong
-ORD-786,804,2026-03-24,CUST_251,telur balado hemat / Ayam Goreng Lengkuas,0,PARTIALLY_PAID,CONFIRMED,mismatch_jumlah_item_vs_porsi_atau_porsi_<=0
-ORD-797,816,2026-05-09,CUST_151,,55,PAID,CONFIRMED,menu_kosong
-ORD-831,851,2026-06-28,CUST_115,Telur Balado dan Empal Gepuk Spesial,,PAID,CONFIRMED,jumlah_kosong
-ORD-886,908,2026-11-19,CUST_310,,50 box,PARTIALLY_PAID,CONFIRMED,menu_kosong
+table,record_id,flag_type,action,detail
+orders_clean,ORD-202605-7CC5,cancelled_with_payment,retained_and_flagged,"Pesanan CANCELLED namun sudah menerima pembayaran Rp 488,000 dari tagihan Rp 975,000; dikecualikan dari KPI pesanan valid dan dicatat terpisah."
