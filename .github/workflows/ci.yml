@@ -2,9 +2,9 @@ name: CI Dev
 
 on:
   push:
-    branches: [dev]
+    branches: [dev, ai-v2]
   pull_request:
-    branches: [dev]
+    branches: [dev, ai-v2]
   workflow_dispatch:
 
 permissions:
