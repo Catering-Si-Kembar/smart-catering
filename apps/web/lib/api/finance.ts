@@ -45,6 +45,8 @@ export interface InvoiceSummaryDto {
   readonly paymentStatus: PaymentStatus;
   readonly issuedAt: string;
   readonly dueDate: string | null;
+  readonly dpPaidAt: string | null;
+  readonly paidOffAt: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -84,6 +86,8 @@ export interface RecordPaymentResultDto {
   readonly totalPaid: number;
   readonly remainingBalance: number;
   readonly invoiceStatus: PaymentStatus;
+  readonly dpPaidAt: string | null;
+  readonly paidOffAt: string | null;
   readonly dpOverrideApplied?: boolean;
   readonly warning?: string;
 }
