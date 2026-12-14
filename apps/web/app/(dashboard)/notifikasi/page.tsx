@@ -391,7 +391,7 @@ export default function NotificationsPage() {
                   setPage(1);
                 }}
                 className={cn(
-                  'min-h-[40px] rounded-lg border px-3 py-1.5 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbcc04]',
+                  'min-h-[44px] rounded-lg border px-3 py-1.5 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbcc04]',
                   typeFilter === 'ALL'
                     ? 'border-[#9e1b32] bg-[#fdf2f4] text-[#8e182d]'
                     : 'border-[#dad9d6] bg-white text-[#63635e] hover:bg-[#f9f9f8] hover:text-[#21201c]',
@@ -412,7 +412,7 @@ export default function NotificationsPage() {
                       setPage(1);
                     }}
                     className={cn(
-                      'min-h-[40px] rounded-lg border px-3 py-1.5 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbcc04]',
+                      'min-h-[44px] rounded-lg border px-3 py-1.5 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbcc04]',
                       selected
                         ? 'border-[#9e1b32] bg-[#fdf2f4] text-[#8e182d]'
                         : 'border-[#dad9d6] bg-white text-[#63635e] hover:bg-[#f9f9f8] hover:text-[#21201c]',

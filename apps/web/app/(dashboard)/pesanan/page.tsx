@@ -184,7 +184,7 @@ function OrdersPageContent() {
           page,
           limit: 10,
           sortBy: 'eventDate',
-          sortOrder: 'asc',
+          sortOrder: 'desc',
           ...(filterStatus !== 'ALL' ? { status: filterStatus } : {}),
           ...(appliedSearch ? { search: appliedSearch } : {}),
           ...(dateFrom ? { dateFrom } : {}),

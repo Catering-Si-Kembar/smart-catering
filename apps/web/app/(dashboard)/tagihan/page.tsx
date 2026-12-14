@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
@@ -685,13 +686,23 @@ function BillingPageContent() {
                           type="button"
                           variant={isSelected ? 'secondary' : 'outline'}
                           className="min-h-[44px] gap-1.5 text-xs font-bold"
-                          onClick={() => selectInvoice(invoice.id)}
+                          onClick={() => {
+                            selectInvoice(invoice.id);
+                            if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                              setTimeout(() => {
+                                document
+                                  .getElementById('invoice-detail-panel')
+                                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                              }, 60);
+                            }
+                          }}
                         >
                           <Receipt className="h-4 w-4" aria-hidden="true" />
                           <span>Rincian</span>
                         </Button>
 
-                        {invoice.paymentStatus === 'UNPAID' ? (
+                        {invoice.orderStatus !== 'CANCELLED' &&
+                        invoice.paymentStatus === 'UNPAID' ? (
                           <Button
                             type="button"
                             className="min-h-[44px] gap-1.5 text-xs font-bold"
@@ -806,9 +817,11 @@ function BillingPageContent() {
                 <div className="space-y-3 rounded-xl border border-[#dad9d6] bg-[#f9f9f8] p-4 text-sm">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="flex items-center gap-2.5">
-                      <img
+                      <Image
                         src="/logo-katering-si-kembar.png"
                         alt="Logo Catering Si Kembar"
+                        width={36}
+                        height={36}
                         className="h-9 w-9 shrink-0 rounded-lg object-contain"
                       />
                       <div>

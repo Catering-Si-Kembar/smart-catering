@@ -117,6 +117,7 @@ function MenuCatalogAndCalculatorContent() {
   } | null>(null);
 
   // Calculator state
+  const [visibleMenuCount, setVisibleMenuCount] = React.useState(9);
   const [calcRows, setCalcRows] = React.useState<readonly CalculatorRow[]>([]);
   const [calcResult, setCalcResult] = React.useState<CalculateIngredientsResultDto | null>(null);
   const [isCalculating, setIsCalculating] = React.useState(false);
@@ -997,7 +998,7 @@ function MenuCatalogAndCalculatorContent() {
           </Card>
         ) : (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {filteredMenus.map((menu) => (
+            {filteredMenus.slice(0, visibleMenuCount).map((menu) => (
               <Card
                 key={menu.id}
                 className={cn(
@@ -1051,9 +1052,11 @@ function MenuCatalogAndCalculatorContent() {
                     )}
                   </div>
                   <CardTitle className="text-lg font-bold text-[#21201c]">{menu.name}</CardTitle>
-                  <CardDescription className="text-sm text-[#63635e]">
-                    {menu.description || 'Belum ada deskripsi paket menu.'}
-                  </CardDescription>
+                  {menu.description?.trim() ? (
+                    <CardDescription className="text-sm text-[#63635e]">
+                      {menu.description}
+                    </CardDescription>
+                  ) : null}
                 </CardHeader>
 
                 <CardContent className="space-y-3">

@@ -510,31 +510,33 @@ export default function AccountsPage() {
           </div>
 
           {/* Pagination */}
-          <div className="flex flex-col items-center justify-between gap-3 pt-1 sm:flex-row">
-            <p className="text-xs font-medium tabular-nums text-muted-foreground">
-              Halaman {page} dari {Math.max(1, totalPages)} · Total {totalUsers} akun
-            </p>
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                className="min-h-[44px]"
-                disabled={page <= 1 || isLoading}
-                onClick={() => setPage((prev) => Math.max(1, prev - 1))}
-              >
-                Sebelumnya
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="min-h-[44px]"
-                disabled={page >= totalPages || isLoading}
-                onClick={() => setPage((prev) => prev + 1)}
-              >
-                Berikutnya
-              </Button>
+          {totalPages > 1 ? (
+            <div className="flex flex-col items-center justify-between gap-3 pt-1 sm:flex-row">
+              <p className="text-xs font-medium tabular-nums text-muted-foreground">
+                Halaman {page} dari {Math.max(1, totalPages)} · Total {totalUsers} akun
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-[44px]"
+                  disabled={page <= 1 || isLoading}
+                  onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+                >
+                  Sebelumnya
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-[44px]"
+                  disabled={page >= totalPages || isLoading}
+                  onClick={() => setPage((prev) => prev + 1)}
+                >
+                  Berikutnya
+                </Button>
+              </div>
             </div>
-          </div>
+          ) : null}
         </div>
       )}
 
