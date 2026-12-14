@@ -18,7 +18,7 @@
       "path": "data/synthetic/relevance_dataset.csv",
       "sha256": "84f34993301804571ddd1aca331b9a52dda502e7b6f05f6597ec5bf09f4db564",
       "relabel_map": "data/intent/sources/legacy_relabel.csv",
-      "relabel_map_sha256": "ca3f0bd4683eae1987c8524b04e4375e10b73def4327eed4efdc1fef59c993d0",
+      "relabel_map_sha256": "c49cdc0c81f18f5c57fcad67bc9d5c46055ffe505c1a021bf387e581b15cec36",
       "license": "internal-synthetic",
       "transform": "binary label relabelled to 6 intents (AI draft, pending DS review); exact duplicates against v1 dropped; near-duplicates grouped"
     },

@@ -830,6 +830,7 @@ def run_build(massive_path: Path) -> dict[str, Any]:
     MANIFEST_JSON.write_text(
         json.dumps(build_manifest(massive_path, challenge), indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
+        newline="\n",
     )
     report = {
         "dataset_version": DATASET_VERSION,
@@ -841,7 +842,7 @@ def run_build(massive_path: Path) -> dict[str, Any]:
         "gate_errors": run_validation(),
     }
     REPORT_JSON.write_text(
-        json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
     )
     return report
 
