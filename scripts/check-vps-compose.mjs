@@ -6,7 +6,7 @@ const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
 const REQUIRED_SERVICES = ['caddy', 'postgres', 'chroma', 'waha', 'api', 'ai-service', 'worker'];
 
-const INTERNAL_ONLY_SERVICES = ['postgres', 'chroma', 'ai-service', 'worker', 'waha'];
+const INTERNAL_ONLY_SERVICES = ['postgres', 'chroma', 'worker', 'waha'];
 const DATA_ONLY_SERVICES = ['postgres', 'chroma'];
 const REQUIRED_VOLUMES = [
   'smart_catering_vps_caddy_data',
@@ -217,10 +217,12 @@ export function validateComposeVps(yamlText) {
       );
     }
 
-    if (serviceName === 'api') {
+    if (serviceName === 'api' || serviceName === 'ai-service') {
       for (const portSpec of ports) {
         if (!portSpec.startsWith('127.0.0.1:')) {
-          findings.push(`Service "api" port binding must stay loopback-only: ${portSpec}`);
+          findings.push(
+            `Service "${serviceName}" port binding must stay loopback-only: ${portSpec}`,
+          );
         }
       }
     }
