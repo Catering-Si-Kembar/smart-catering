@@ -34,6 +34,7 @@ import {
 } from '@/lib/api/chat';
 import { formatTanggalWaktuIndonesia } from '@/lib/formatters';
 import { useSession } from '@/components/shell/session-context';
+import { ChatMarkdown } from '@/components/chat/chat-markdown';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -42,9 +43,9 @@ import { cn } from '@/lib/utils';
 
 const QUICK_PROMPTS = [
   'Berapa bahan untuk 100 box Ayam Goreng Lengkuas?',
-  'Jadwal pesanan besok apa saja?',
+  'Cek pesanan terbaru ada apa saja',
   'Apa aturan minimal DP katering?',
-  'Cek status pesanan ORD-20261125-001',
+  'Jadwal pesanan besok apa saja?',
 ] as const;
 
 const SESSION_PAGE_LIMIT = 25;
@@ -604,9 +605,13 @@ export default function ChatPage() {
                         </div>
                       </div>
 
-                      <p className="whitespace-pre-wrap break-words text-base leading-relaxed">
-                        {msg.text}
-                      </p>
+                      {isUser ? (
+                        <p className="whitespace-pre-wrap break-words text-base leading-relaxed">
+                          {msg.text}
+                        </p>
+                      ) : (
+                        <ChatMarkdown content={msg.text} />
+                      )}
 
                       {!isUser && msg.isFallback ? (
                         <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-white/80 p-2.5 text-xs text-amber-950">
@@ -651,6 +656,7 @@ export default function ChatPage() {
                           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                             {sources.map((src, index) => {
                               const meta = buildSourceMetadataDisplay(src);
+                              const isOperationalDb = src.category === 'operational_db';
                               const key = `${src.source}-${src.chunkId ?? src.referenceId ?? index}`;
                               return (
                                 <div
@@ -665,44 +671,78 @@ export default function ChatPage() {
                                       variant="outline"
                                       className={cn(
                                         'shrink-0 gap-1 text-[11px] font-bold',
-                                        meta.validationStatusTone === 'verified'
-                                          ? 'border-[#bbf7d0] bg-[#f0fdf4] text-[#166534]'
-                                          : meta.validationStatusTone === 'draft'
-                                            ? 'border-[#fde68a] bg-[#fffbeb] text-[#92400e]'
-                                            : 'border-[#dad9d6] bg-[#f9f9f8] text-[#63635e]',
+                                        isOperationalDb
+                                          ? 'border-[#5c3271]/25 bg-[#f5eff8] text-[#5c3271]'
+                                          : meta.validationStatusTone === 'verified'
+                                            ? 'border-[#bbf7d0] bg-[#f0fdf4] text-[#166534]'
+                                            : meta.validationStatusTone === 'draft'
+                                              ? 'border-[#fde68a] bg-[#fffbeb] text-[#92400e]'
+                                              : 'border-[#dad9d6] bg-[#f9f9f8] text-[#63635e]',
                                       )}
                                     >
-                                      {meta.validationStatusTone === 'verified' ? (
+                                      {!isOperationalDb &&
+                                      meta.validationStatusTone === 'verified' ? (
                                         <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                                       ) : null}
-                                      <span>{meta.validationStatusLabel}</span>
+                                      <span>
+                                        {isOperationalDb
+                                          ? 'Data Sistem Langsung'
+                                          : meta.validationStatusLabel}
+                                      </span>
                                     </Badge>
                                   </div>
 
-                                  <dl className="mt-2 grid grid-cols-1 gap-1 text-[11px] text-[#63635e]">
-                                    <div className="flex flex-wrap gap-1">
-                                      <dt className="font-semibold text-[#21201c]">Versi:</dt>
-                                      <dd className="break-words">{meta.version}</dd>
-                                    </div>
-                                    <div className="flex flex-wrap gap-1">
-                                      <dt className="font-semibold text-[#21201c]">Tervalidasi:</dt>
-                                      <dd className="break-words">{meta.validatedAt}</dd>
-                                    </div>
-                                    <div className="flex flex-wrap gap-1">
-                                      <dt className="font-semibold text-[#21201c]">
-                                        Status Validasi:
-                                      </dt>
-                                      <dd className="break-words">{meta.validationStatusLabel}</dd>
-                                    </div>
-                                    {meta.referenceId ? (
+                                  {isOperationalDb ? (
+                                    <dl className="mt-2 grid grid-cols-1 gap-1 text-[11px] text-[#63635e]">
                                       <div className="flex flex-wrap gap-1">
-                                        <dt className="font-semibold text-[#21201c]">Referensi:</dt>
-                                        <dd className="break-all font-mono text-[10px]">
-                                          {meta.referenceId}
+                                        <dt className="font-semibold text-[#21201c]">Sumber:</dt>
+                                        <dd className="break-words">
+                                          Basis data operasional (baca-saja)
                                         </dd>
                                       </div>
-                                    ) : null}
-                                  </dl>
+                                      {meta.referenceId ? (
+                                        <div className="flex flex-wrap gap-1">
+                                          <dt className="font-semibold text-[#21201c]">
+                                            Referensi:
+                                          </dt>
+                                          <dd className="break-all font-mono text-[10px]">
+                                            {meta.referenceId}
+                                          </dd>
+                                        </div>
+                                      ) : null}
+                                    </dl>
+                                  ) : (
+                                    <dl className="mt-2 grid grid-cols-1 gap-1 text-[11px] text-[#63635e]">
+                                      <div className="flex flex-wrap gap-1">
+                                        <dt className="font-semibold text-[#21201c]">Versi:</dt>
+                                        <dd className="break-words">{meta.version}</dd>
+                                      </div>
+                                      <div className="flex flex-wrap gap-1">
+                                        <dt className="font-semibold text-[#21201c]">
+                                          Tervalidasi:
+                                        </dt>
+                                        <dd className="break-words">{meta.validatedAt}</dd>
+                                      </div>
+                                      <div className="flex flex-wrap gap-1">
+                                        <dt className="font-semibold text-[#21201c]">
+                                          Status Validasi:
+                                        </dt>
+                                        <dd className="break-words">
+                                          {meta.validationStatusLabel}
+                                        </dd>
+                                      </div>
+                                      {meta.referenceId ? (
+                                        <div className="flex flex-wrap gap-1">
+                                          <dt className="font-semibold text-[#21201c]">
+                                            Referensi:
+                                          </dt>
+                                          <dd className="break-all font-mono text-[10px]">
+                                            {meta.referenceId}
+                                          </dd>
+                                        </div>
+                                      ) : null}
+                                    </dl>
+                                  )}
                                 </div>
                               );
                             })}

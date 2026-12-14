@@ -65,7 +65,9 @@ class OperationalBackendPort(Protocol):
     async def get_order_details(
         self,
         *,
-        query: str,
+        query: str | None = None,
+        status: str | None = None,
+        limit: int = 5,
         actor_role: RagUserRole,
         actor_id: str | None,
         request_id: str,
@@ -85,7 +87,9 @@ class OperationalBackendPort(Protocol):
     async def get_invoice_and_payment_status(
         self,
         *,
-        query: str,
+        query: str | None = None,
+        payment_status: str | None = None,
+        limit: int = 5,
         actor_role: RagUserRole,
         actor_id: str | None,
         request_id: str,

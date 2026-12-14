@@ -72,12 +72,14 @@ class _StubOperationalBackend:
     async def get_order_details(
         self,
         *,
-        query: str,
+        query: str | None = None,
+        status: str | None = None,
+        limit: int = 5,
         actor_role: RagUserRole,
         actor_id: str | None,
         request_id: str,
     ) -> OperationalToolResult:
-        _ = (query, actor_role, actor_id, request_id)
+        _ = (query, status, limit, actor_role, actor_id, request_id)
         return OperationalToolResult(
             tool_name="get_order_details",
             source="postgresql:orders",
@@ -106,12 +108,14 @@ class _StubOperationalBackend:
     async def get_invoice_and_payment_status(
         self,
         *,
-        query: str,
+        query: str | None = None,
+        payment_status: str | None = None,
+        limit: int = 5,
         actor_role: RagUserRole,
         actor_id: str | None,
         request_id: str,
     ) -> OperationalToolResult:
-        _ = (query, actor_role, actor_id, request_id)
+        _ = (query, payment_status, limit, actor_role, actor_id, request_id)
         return OperationalToolResult(
             tool_name="get_invoice_and_payment_status",
             source="postgresql:invoices",

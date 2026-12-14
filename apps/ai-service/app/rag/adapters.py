@@ -399,20 +399,28 @@ class ExpressReadOnlyToolsAdapter:
     async def get_order_details(
         self,
         *,
-        query: str,
+        query: str | None = None,
+        status: str | None = None,
+        limit: int = 5,
         actor_role: RagUserRole,
         actor_id: str | None,
         request_id: str,
     ) -> OperationalToolResult:
+        params: dict[str, str] = {"limit": str(max(1, min(20, limit)))}
+        cleaned_query = query.strip() if query else ""
+        if cleaned_query:
+            params["q"] = cleaned_query
+        if status:
+            params["status"] = status
         return await self._call_read_only_endpoint(
             tool_name="get_order_details",
             source_label="postgresql:orders",
             path="/api/v1/internal/agent-tools/orders",
-            params={"q": query.strip()},
+            params=params,
             actor_role=actor_role,
             actor_id=actor_id,
             request_id=request_id,
-            reference_hint=query.strip(),
+            reference_hint=cleaned_query or "orders:latest",
         )
 
     async def get_production_schedule(
@@ -446,20 +454,28 @@ class ExpressReadOnlyToolsAdapter:
     async def get_invoice_and_payment_status(
         self,
         *,
-        query: str,
+        query: str | None = None,
+        payment_status: str | None = None,
+        limit: int = 5,
         actor_role: RagUserRole,
         actor_id: str | None,
         request_id: str,
     ) -> OperationalToolResult:
+        params: dict[str, str] = {"limit": str(max(1, min(20, limit)))}
+        cleaned_query = query.strip() if query else ""
+        if cleaned_query:
+            params["q"] = cleaned_query
+        if payment_status:
+            params["paymentStatus"] = payment_status
         return await self._call_read_only_endpoint(
             tool_name="get_invoice_and_payment_status",
             source_label="postgresql:invoices",
             path="/api/v1/internal/agent-tools/invoices",
-            params={"q": query.strip()},
+            params=params,
             actor_role=actor_role,
             actor_id=actor_id,
             request_id=request_id,
-            reference_hint=query.strip(),
+            reference_hint=cleaned_query or "invoices:latest",
         )
 
     async def calculate_menu_ingredients(
