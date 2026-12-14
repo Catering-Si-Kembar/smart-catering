@@ -472,14 +472,14 @@ export default function ChatPage() {
   );
 
   return (
-    <div className="min-w-0 space-y-5">
+    <div className="min-w-0 space-y-2.5 sm:space-y-4">
       {/* Page Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight text-[#21201c]">
+          <h1 className="text-xl font-bold tracking-tight text-[#21201c] sm:text-2xl">
             Asisten AI Catering Si Kembar
           </h1>
-          <p className="mt-1 text-base text-[#63635e]">
+          <p className="mt-0.5 hidden text-sm text-[#63635e] sm:block">
             Tanyakan resep takaran baku, SOP operasional dapur, jadwal produksi, atau status pesanan
             secara langsung dari data tervalidasi.
           </p>
@@ -532,7 +532,7 @@ export default function ChatPage() {
       ) : null}
 
       {/* Main Responsive Layout */}
-      <div className="grid min-w-0 grid-cols-1 gap-5 h-[calc(100dvh-12.5rem)] lg:h-[calc(100dvh-10.5rem)] lg:grid-cols-[280px_minmax(0,1fr)] lg:items-stretch">
+      <div className="grid min-w-0 grid-cols-1 gap-3 h-[calc(100dvh-11.5rem)] lg:h-[calc(100dvh-10.5rem)] lg:grid-cols-[280px_minmax(0,1fr)] lg:items-stretch lg:gap-5">
         {/* Desktop Sessions Sidebar */}
         <Card className="hidden border-[#dad9d6] lg:flex lg:h-full lg:flex-col lg:overflow-hidden">
           <CardContent className="flex-1 overflow-y-auto p-4">{renderSessionList()}</CardContent>
@@ -698,7 +698,7 @@ export default function ChatPage() {
                     <div
                       key={msg.id}
                       className={cn(
-                        'min-w-0 rounded-2xl p-4',
+                        'min-w-0 rounded-xl p-3 sm:p-4',
                         isUser
                           ? 'ml-auto max-w-full bg-primary font-medium text-primary-foreground shadow-xs sm:max-w-xl'
                           : msg.isFallback
