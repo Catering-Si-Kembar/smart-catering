@@ -76,6 +76,8 @@ export interface UpdateMenuPayload {
   readonly price?: number;
   readonly description?: string | null;
   readonly isActive?: boolean;
+  /** ADMIN only. Marks the current recipe as verified by the PIC; resets when the recipe changes. */
+  readonly isConfirmedByPic?: boolean;
 }
 
 export interface UpsertRecipeItemPayload {
@@ -272,6 +274,7 @@ export async function updateMenu(menuId: string, payload: UpdateMenuPayload): Pr
     body.description = payload.description?.trim() ? payload.description.trim() : null;
   }
   if (payload.isActive !== undefined) body.isActive = payload.isActive;
+  if (payload.isConfirmedByPic !== undefined) body.isConfirmedByPic = payload.isConfirmedByPic;
 
   const response = await apiClient.patch<ApiSuccess<RawMenu>>(
     `/v1/menus/${encodeURIComponent(menuId)}`,
