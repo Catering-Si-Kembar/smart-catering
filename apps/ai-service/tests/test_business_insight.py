@@ -1001,3 +1001,60 @@ def test_modal_vllm_client_supports_lan_llamacpp_without_api_key_and_disable_thi
                 timeout_seconds=18.0,
             )
         )
+
+
+def test_validate_insight_numbers_allows_top_k_prefix_aggregation_and_menu_prices() -> None:
+    req = InsightGenerateRequest(
+        period="Semua periode",
+        metrics=InsightMetricsInput(
+            total_orders=20,
+            total_revenue=53_940_000,
+            completed_orders=18,
+            unpaid_invoices=1,
+            top_menus=[
+                InsightTopMenu(
+                    name="Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000)",
+                    portions=530,
+                ),
+                InsightTopMenu(
+                    name="Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000)",
+                    portions=500,
+                ),
+                InsightTopMenu(
+                    name="Paket Nasi Boks C - Nasi Kuning Ayam Bacem (Rp. 16.000)",
+                    portions=500,
+                ),
+                InsightTopMenu(
+                    name="Paket Nasi Boks C - Telur Balado & Orak-arik Tempe (Rp. 13.000)",
+                    portions=270,
+                ),
+                InsightTopMenu(
+                    name="Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000)",
+                    portions=260,
+                ),
+            ],
+            forecast_next_week_portions=None,
+        ),
+    )
+    facts = compute_derived_kpi_facts(req)
+    payload = SLMInsightPayload(
+        executive_summary=(
+            "Sepanjang Semua periode tercatat 20 pesanan dengan total omzet Rp53.940.000 "
+            "dan tingkat penyelesaian 90% (18 dari 20 pesanan)."
+        ),
+        key_highlights=[
+            (
+                "Menu Unggulan: Dua varian teratas menyumbang total 1.030 porsi "
+                "(50.0% dari 2.060 porsi menu unggulan)."
+            ),
+            "Arus Kas & Tagihan: Terdapat 1 invoice belum lunas.",
+        ],
+        operational_recommendations=[
+            "Keuangan & DP: Tindak lanjuti penagihan H-1 untuk 1 invoice belum lunas.",
+            "Produksi Dapur: Kawal penyelesaian 2 pesanan aktif.",
+        ],
+    )
+
+    check = validate_insight_numbers(req, facts, payload)
+    assert check.is_valid is True
+    assert check.unexpected_tokens == []

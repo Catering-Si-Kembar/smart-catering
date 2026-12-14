@@ -1624,3 +1624,64 @@ def test_latest_orders_lookup_works_without_query_and_supports_followup() -> Non
     data2 = res2.json()["data"]
     assert data2["is_relevant"] is True
     assert "100 porsi" in data2["reply"]
+
+
+def test_openai_client_parses_and_strips_deepseek_dsml_tool_markup() -> None:
+    from app.rag.adapters import OpenAICompatibleLLMClient
+
+    client = OpenAICompatibleLLMClient(
+        api_key="test-key",
+        base_url="https://api.example.com/v1",
+        model="deepseek-flash",
+    )
+
+    # Complete DSML tool invocation inside content should become ToolCallRequest
+    # without leaking markup.
+    parsed = client._parse_completion_response(
+        {
+            "choices": [
+                {
+                    "message": {
+                        "content": (
+                            "<｜DSML｜ calls>\n"
+                            '<｜DSML｜ invoke name="search_catering_knowledge">\n'
+                            '<｜DSML｜ parameter name="query" string="true">faq minimal order'
+                            "</｜DSML｜ parameter>\n"
+                            '<｜DSML｜ parameter name="top_k" string="false">3'
+                            "</｜DSML｜ parameter>\n"
+                            "</｜DSML｜ invoke>\n"
+                            "</｜DSML｜ calls>"
+                        ),
+                        "tool_calls": [],
+                    }
+                }
+            ],
+            "usage": {"total_tokens": 42},
+        }
+    )
+    assert parsed.content == ""
+    assert len(parsed.tool_calls) == 1
+    assert parsed.tool_calls[0].name == "search_catering_knowledge"
+    assert parsed.tool_calls[0].arguments == {"query": "faq minimal order", "top_k": 3}
+
+    # Truncated/unclosed DSML markup must be stripped cleanly from final user-facing text
+    truncated = client._parse_completion_response(
+        {
+            "choices": [
+                {
+                    "message": {
+                        "content": (
+                            "Berikut ringkasan FAQ resmi.\n"
+                            "<｜DSML｜ calls>\n"
+                            '<｜DSML｜ invoke name="search_catering_knowledge">\n'
+                            '<｜DSML｜ parameter name="query" string="true">pengiriman'
+                        ),
+                        "tool_calls": [],
+                    }
+                }
+            ]
+        }
+    )
+    assert "DSML" not in truncated.content
+    assert truncated.content == "Berikut ringkasan FAQ resmi."
+    assert truncated.tool_calls == []
