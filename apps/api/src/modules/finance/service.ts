@@ -79,6 +79,8 @@ function toInvoiceSummaryDto(invoice: InvoiceRecord): InvoiceSummaryDto {
     paymentStatus: invoice.paymentStatus,
     issuedAt: invoice.issuedAt.toISOString(),
     dueDate: invoice.dueDate ? invoice.dueDate.toISOString() : null,
+    dpPaidAt: invoice.dpPaidAt ? invoice.dpPaidAt.toISOString() : null,
+    paidOffAt: invoice.paidOffAt ? invoice.paidOffAt.toISOString() : null,
     createdAt: invoice.createdAt.toISOString(),
     updatedAt: invoice.updatedAt.toISOString(),
   });
@@ -289,6 +291,8 @@ export class FinanceService {
         : null;
 
     const paidAt = input.paidAt !== undefined ? new Date(input.paidAt) : this.now();
+    const nextDpPaidAt = invoice.dpPaidAt ?? (input.paymentType === 'DOWN_PAYMENT' ? paidAt : null);
+    const nextPaidOffAt = invoice.paidOffAt ?? (nextPaymentStatus === 'PAID' ? paidAt : null);
 
     const txResult = await this.repository.recordPaymentTransaction({
       invoiceId: invoice.id,
@@ -300,6 +304,8 @@ export class FinanceService {
       receiptUrl: input.receiptUrl ?? null,
       nextPaidAmount,
       nextPaymentStatus,
+      nextDpPaidAt,
+      nextPaidOffAt,
       shouldConfirmOrder,
     });
 
@@ -318,6 +324,8 @@ export class FinanceService {
       totalPaid: txResult.invoice.paidAmount,
       remainingBalance: updatedRemaining,
       invoiceStatus: txResult.invoice.paymentStatus,
+      dpPaidAt: txResult.invoice.dpPaidAt ? txResult.invoice.dpPaidAt.toISOString() : null,
+      paidOffAt: txResult.invoice.paidOffAt ? txResult.invoice.paidOffAt.toISOString() : null,
       ...(dpOverrideApplied ? { dpOverrideApplied: true, warning } : {}),
     });
   }

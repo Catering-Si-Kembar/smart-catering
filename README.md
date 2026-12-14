@@ -371,6 +371,8 @@ Bebaskan port `3000`, `3001`, `3002`, dan `8001` sebelum `smoke`. Vitest V8 meme
 
 Workflow [CI Dev](.github/workflows/ci.yml) hanya terpicu pada **push ke `dev`** dan **pull request bertarget `dev`**. Workflow mencakup test/coverage, quality checks, Prisma, build, smoke, validasi Compose, serta build image VPS tanpa deployment. Coverage diunggah sebagai artifact CI.
 
+Skenario end-to-end **100 nasi box** bisa dijalankan dengan `npm run e2e:100-box` terhadap API lokal ber-data seed. Skrip ini membuat data sungguhan, jadi jangan arahkan ke database produksi. Hasil uji internal, kecocokan hitung bahan 10, 50, dan 100 porsi, serta formulir pengukuran waktu proses untuk demo PIC ada di [Pengukuran Waktu Proses & Uji E2E](docs/pengukuran-waktu-proses.md). Panduan pemakaian aplikasi untuk staf dan Pengelola ada di [Panduan Pengguna](docs/user-manual.md).
+
 Hasil lokal tercatat pada [bukti validasi](docs/README.md#status-dan-batas-bukti). Build/start container dan koneksi infrastruktur memerlukan Docker Engine; konfigurasi workflow bukan bukti run GitHub, branch protection, atau deployment sudah berhasil. Tidak ada badge CI/deployment yang menyatakan keberhasilan belum terverifikasi.
 
 ## Deployment

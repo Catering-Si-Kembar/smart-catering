@@ -1,0 +1,11 @@
+id,name,phone,address,isSynthetic,createdAt
+cma469c253f774be3e1b1767e,PT Jogja Karya Utama,+6289876543210,"Jl. Malioboro No. 42, Yogyakarta",true,2026-12-09T09:00:00.000Z
+cmcfd12404e6911a35970df49,Budi Test Synthetic,+6281122334455,"Jl. Kaliurang KM 7,5 No. 18, Sleman",true,2026-12-09T09:10:00.000Z
+cm3dae3966e804e8ae9496600,CV Mataram Sejahtera,+6281234567891,"Jl. Parangtritis KM 5 No. 21, Bantul",true,2026-12-09T09:25:00.000Z
+cm0991003b00826ecfcc04f41,Siti Rahmawati,+6285678901234,"Jl. Gejayan No. 15, Depok, Sleman",true,2026-12-09T09:40:00.000Z
+cmb0838066d60d94fac4e9ad7,Klinik Pratama Harapan,+6281398765432,"Jl. Pemuda No. 88, Klaten",true,2026-12-09T10:05:00.000Z
+cm0f2df2ba3106266cfd1d1cd,Andi QA Synthetic,+6282233445566,"Jl. Magelang KM 6 No. 30, Sleman",true,2026-12-09T10:15:00.000Z
+cm322625ac2c7a28cff34ee49,PT Borobudur Mandiri,+6287711223344,"Jl. Tentara Pelajar No. 14, Magelang",true,2026-12-09T10:30:00.000Z
+cm6db1684b9031aed129e37c4,Hendra Wijaya,+6285299887766,"Jl. Wates KM 12 No. 9, Kulon Progo",true,2026-12-09T10:45:00.000Z
+cm18477003a9c52225beab266,UD Merapi Jaya,+6281944556677,"Jl. Wonosari KM 9 No. 55, Gunungkidul",true,2026-12-09T11:00:00.000Z
+cmbe35d82838e795d0cfe9528,Dewi Staging Test,+6285712340987,"Jl. Slamet Riyadi No. 101, Solo",true,2026-12-09T11:20:00.000Z

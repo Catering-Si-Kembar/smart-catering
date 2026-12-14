@@ -162,6 +162,45 @@ describe('BFF proxy handler', () => {
     expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
   });
 
+  it('forwards multipart uploads byte-for-byte with the original boundary (FS-12 analytics upload)', async () => {
+    const csv = 'tanggal,menu,porsi\n2026-12-01,Nasi Box Ayam,100\n';
+    const form = new FormData();
+    form.append('file', new Blob([csv], { type: 'text/csv' }), 'penjualan.csv');
+    const incoming = new Request('http://127.0.0.1:3000/api/v1/analytics/upload', {
+      method: 'POST',
+      body: form,
+      headers: {
+        cookie: `${AUTH_SESSION_COOKIE_NAME}=session-token-abc`,
+      },
+    });
+    const incomingContentType = incoming.headers.get('content-type') ?? '';
+    const expectedBody = new Uint8Array(await incoming.clone().arrayBuffer());
+
+    let forwardedContentType: string | null = null;
+    let forwardedAuthorization: string | null = null;
+    let forwardedBody: Uint8Array | null = null;
+    const response = await handleBffProxyRequest(incoming, ['analytics', 'upload'], {
+      baseUrl: 'http://127.0.0.1:3001',
+      fetchImpl: async (_url, init) => {
+        const headers = new Headers(init?.headers);
+        forwardedContentType = headers.get('content-type');
+        forwardedAuthorization = headers.get('authorization');
+        forwardedBody = new Uint8Array(init?.body as ArrayBuffer);
+        return new Response(
+          JSON.stringify({ data: { accepted: true }, meta: { requestId: SAMPLE_UUID } }),
+          { status: 201, headers: { 'content-type': 'application/json' } },
+        );
+      },
+    });
+
+    expect(response.status).toBe(201);
+    expect(incomingContentType).toMatch(/^multipart\/form-data; boundary=/);
+    expect(forwardedContentType).toBe(incomingContentType);
+    expect(forwardedAuthorization).toBe('Bearer session-token-abc');
+    expect(forwardedBody).toEqual(expectedBody);
+    expect(new TextDecoder().decode(forwardedBody!)).toContain(csv);
+  });
+
   it('preserves binary PDF responses and handles upstream timeouts and network errors', async () => {
     const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46]);
     const pdfResponse = await handleBffProxyRequest(

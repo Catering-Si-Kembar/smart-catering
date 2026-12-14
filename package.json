@@ -51,7 +51,8 @@
     "start:worker": "npm run start --workspace=@smart-catering/worker",
     "start:ai": "npm run start --workspace=@smart-catering/ai-service",
     "security:check": "node scripts/check-secrets-hygiene.mjs",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "e2e:100-box": "node scripts/e2e-100-box.mjs"
   },
   "allowScripts": {
     "@prisma/engines@7.10.1": true,

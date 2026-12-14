@@ -6,24 +6,26 @@ Fondasi Fase 0 menggunakan **Hybrid Minimal Monorepo**: empat aplikasi dan dua s
 
 ## Urutan baca
 
-| Dokumen                                                                       | Kegunaan                                                                    |
-| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| [README root](../README.md)                                                   | Quick start, command utama, kontrak API, dan CI                             |
-| [PRD Utama (v3.0)](PRD.md)                                                    | Konteks lengkap proyek, cakupan MVP/Side Quest, arsitektur, M1–M4, & uji    |
-| [PRD Fase 0 v2.2 (Historis)](PRD_FASE_0.md)                                   | Scope dan acceptance criteria fondasi awal Fase 0                           |
-| [Spesifikasi Teknis & 27 Issue](spec/README.md)                               | Indeks spesifikasi teknis dan rincian 27 issue untuk 4 area tim             |
-| [Struktur repository](repository-structure.md)                                | Pemilik source, entry point, dan artefak generated                          |
-| [Development](development.md)                                                 | Install npm + uv, menjalankan aplikasi, dan troubleshooting                 |
-| [Panduan Pengujian Manual AI Service](manual-testing-ai-service.md)           | Alur & langkah uji lokal AI Service (`/docs`, PowerShell, cURL, & Pytest)   |
-| [Environment](environment.md)                                                 | Dua sumber env (`.env` root + `apps/web/.env`), allowlist, dan gerbang docs |
-| [Tata Kelola CI, Secrets & Kelayakan M1 (`OPS-01`)](feasibility-m1.md)        | Status CI/ruleset, `security:check`, uji kelayakan layanan M1, & keputusan  |
-| [Arsitektur](architecture.md)                                                 | Boundary aplikasi, dependency, dan kontrak wire REST                        |
-| [Diagram arsitektur](architecture.md#diagram-arsitektur)                      | Infografik kondisi Fase 0; tersedia dalam PNG dan SVG                       |
-| [Deployment Vercel](deployment-vercel.md)                                     | Deployment frontend saja                                                    |
-| [Deployment VPS](deployment-vps.md)                                           | API, AI service, worker, PostgreSQL, Chroma, dan WAHA opsional              |
-| [ADR](decisions/README.md)                                                    | Keputusan arsitektur dan alternatif yang ditolak                            |
-| [Rencana implementasi](superpowers/plans/2026-11-04-fase-0-setup-monorepo.md) | Urutan implementasi dan verifikasi clean checkout                           |
-| [Changelog](../CHANGELOG.md)                                                  | Riwayat perubahan fondasi                                                   |
+| Dokumen                                                                       | Kegunaan                                                                         |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| [README root](../README.md)                                                   | Quick start, command utama, kontrak API, dan CI                                  |
+| [PRD Utama (v3.0)](PRD.md)                                                    | Konteks lengkap proyek, cakupan MVP/Side Quest, arsitektur, M1–M4, & uji         |
+| [PRD Fase 0 v2.2 (Historis)](PRD_FASE_0.md)                                   | Scope dan acceptance criteria fondasi awal Fase 0                                |
+| [Spesifikasi Teknis & 27 Issue](spec/README.md)                               | Indeks spesifikasi teknis dan rincian 27 issue untuk 4 area tim                  |
+| [Struktur repository](repository-structure.md)                                | Pemilik source, entry point, dan artefak generated                               |
+| [Development](development.md)                                                 | Install npm + uv, menjalankan aplikasi, dan troubleshooting                      |
+| [Panduan Pengujian Manual AI Service](manual-testing-ai-service.md)           | Alur & langkah uji lokal AI Service (`/docs`, PowerShell, cURL, & Pytest)        |
+| [Panduan Pengguna](user-manual.md)                                            | Cara memakai aplikasi untuk staf dapur dan Pengelola (`FS-09`)                   |
+| [Pengukuran Waktu Proses & Uji E2E](pengukuran-waktu-proses.md)               | Uji E2E 100 nasi box, kecocokan hitung bahan, baseline vs waktu sistem (`FS-09`) |
+| [Environment](environment.md)                                                 | Dua sumber env (`.env` root + `apps/web/.env`), allowlist, dan gerbang docs      |
+| [Tata Kelola CI, Secrets & Kelayakan M1 (`OPS-01`)](feasibility-m1.md)        | Status CI/ruleset, `security:check`, uji kelayakan layanan M1, & keputusan       |
+| [Arsitektur](architecture.md)                                                 | Boundary aplikasi, dependency, dan kontrak wire REST                             |
+| [Diagram arsitektur](architecture.md#diagram-arsitektur)                      | Infografik kondisi Fase 0; tersedia dalam PNG dan SVG                            |
+| [Deployment Vercel](deployment-vercel.md)                                     | Deployment frontend saja                                                         |
+| [Deployment VPS](deployment-vps.md)                                           | API, AI service, worker, PostgreSQL, Chroma, dan WAHA opsional                   |
+| [ADR](decisions/README.md)                                                    | Keputusan arsitektur dan alternatif yang ditolak                                 |
+| [Rencana implementasi](superpowers/plans/2026-11-04-fase-0-setup-monorepo.md) | Urutan implementasi dan verifikasi clean checkout                                |
+| [Changelog](../CHANGELOG.md)                                                  | Riwayat perubahan fondasi                                                        |
 
 ## Kepemilikan dan struktur
 
