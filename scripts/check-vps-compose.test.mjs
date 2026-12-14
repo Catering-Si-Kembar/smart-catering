@@ -26,6 +26,7 @@ describe('VPS Docker Compose & Caddy HTTPS proxy preflight (OPS-02)', () => {
       )
       .replace('internal: true', 'internal: false')
       .replace("      - '127.0.0.1:${API_PORT:-3001}:3001'", "      - '0.0.0.0:3001:3001'")
+      .replace("      - '127.0.0.1:${AI_PORT:-8001}:8001'", "      - '0.0.0.0:8001:8001'")
       .replace(/@sha256:[0-9a-f]{64}/, '');
 
     const findings = validateComposeVps(brokenYaml);
@@ -34,7 +35,12 @@ describe('VPS Docker Compose & Caddy HTTPS proxy preflight (OPS-02)', () => {
     );
     expect(findings.some((f) => f.includes('exclusively to "smart_catering_vps_data"'))).toBe(true);
     expect(findings.some((f) => f.includes('must set "internal: true"'))).toBe(true);
-    expect(findings.some((f) => f.includes('must stay loopback-only'))).toBe(true);
+    expect(
+      findings.some((f) => f.includes('Service "api" port binding must stay loopback-only')),
+    ).toBe(true);
+    expect(
+      findings.some((f) => f.includes('Service "ai-service" port binding must stay loopback-only')),
+    ).toBe(true);
     expect(findings.some((f) => f.includes('pinned with an @sha256 digest'))).toBe(true);
   });
 
