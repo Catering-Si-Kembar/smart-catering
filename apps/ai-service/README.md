@@ -40,6 +40,8 @@ Untuk menyelesaikan masalah di atas, sistem Smart Catering mengintegrasikan laya
 | `GET` / `HEAD` | `/docs`                              | `Docs`      | Gate `DOCS_ENABLED`                        | UI interaktif Scalar API Reference.                                                                                                          |
 | `POST`         | `/api/v1/ml/predict-relevance`       | `Relevance` | `X-Internal-Token`                         | Klasifikasi relevansi 2 kelas domain katering.                                                                                               |
 | `GET`          | `/api/v1/ml/relevance/metadata`      | `Relevance` | `X-Internal-Token`                         | Metadata versi dan metrik model relevansi.                                                                                                   |
+| `POST`         | `/api/v1/ml/predict-intent`          | `Intent`    | `X-Internal-Token`                         | Klasifikasi intent V2 6 kelas + `needs_clarification` (`AI-10`).                                                                             |
+| `GET`          | `/api/v1/ml/intent/metadata`         | `Intent`    | `X-Internal-Token`                         | Metadata, threshold, perbandingan model, dan status evaluasi intent V2.                                                                      |
 | `POST`         | `/api/v1/ml/predict-sentiment`       | `Sentiment` | `X-Internal-Token`                         | Klasifikasi sentimen ulasan tunggal.                                                                                                         |
 | `POST`         | `/api/v1/ml/predict-sentiment/batch` | `Sentiment` | `X-Internal-Token`                         | Klasifikasi sentimen ulasan secara batch.                                                                                                    |
 | `POST`         | `/api/v1/rag/chat`                   | `RAG`       | `X-Internal-Token`                         | Tanya-jawab SOP & operasional berbasis RAG.                                                                                                  |
@@ -157,6 +159,59 @@ Modul relevansi menyaring pertanyaan pelanggan ke dalam dua kelas: `relevant` (d
 - **Alasan Pemilihan Model:** `LogisticRegression (tuned)` dipilih karena menghasilkan F1-score tertinggi (`0.9764` pada `0.50`; `1.0000` pada threshold serving `0.60`), probabilitas terkalibrasi, serta mendukung dual-artifact (bobot matematis JSON portable untuk CI minimal tanpa dependensi ML tambahan).
 - **Rata-rata Latensi Inferensi:** `1.079 ms` per permintaan (jauh di bawah ambang SLA `< 100 ms`).
 - **Rujukan Eksperimen:** Alur eksperimen mandiri dan evaluasi lengkap terdokumentasi pada notebook `notebooks/04_relevance_classification.ipynb`.
+
+---
+
+### Evaluasi Model Intent V2 6 Kelas (AI-10)
+
+Classifier intent V2 menggantikan relevance gate biner untuk router V2. Kelasnya `product_inquiry`, `transaction`, `complaint`, `business_operations`, `other`, dan `out_of_domain`. Dataset berasal dari `data/intent/` versi `2.0.0` (AI-09): 3.004 baris train dan 370 baris validation. 9 baris follow-up yang butuh konteks dikeluarkan karena model ini text-only. Detail modul ada di [`app/ml/intent/README.md`](app/ml/intent/README.md), dan laporan eksperimen di `notebooks/06_intent_classification_v2.ipynb`.
+
+> **Status evaluasi:** baru **CV dan validation**. Evaluasi `test.csv` dan `challenge_test.csv` sengaja belum dijalankan dan menunggu challenge set dibekukan (AI-09). Setelah itu jalankan `uv run --extra ml python -m app.ml.intent.train evaluate-final`, lalu perbarui tabel di bawah.
+
+#### Perbandingan model (`StratifiedGroupKFold(5)` pada train; TF-IDF di-fit di dalam fold)
+
+| Exp    | Konfigurasi                                                  | Param      | CV macro-F1 (±std)  | Val macro-F1 | Val accuracy |
+| ------ | ------------------------------------------------------------ | ---------- | ------------------- | ------------ | ------------ |
+| B1     | Word TF-IDF (1-2) + `MultinomialNB`                          | α = 0.3    | 0.7868 ± 0.0262     | 0.8167       | 0.8216       |
+| B2     | Word TF-IDF (1-2) + `LogisticRegression`                     | C = 16     | 0.8128 ± 0.0160     | 0.8680       | 0.8757       |
+| **B3** | **Word (1-2) + Char_wb (3-5) TF-IDF + `LogisticRegression`** | **C = 64** | **0.8382 ± 0.0130** | **0.8836**   | **0.8892**   |
+| B4     | Word + Char_wb TF-IDF + `LinearSVC` (sigmoid-calibrated)     | C = 0.5    | 0.8327 ± 0.0195     | 0.8831       | 0.8892       |
+
+B3 dipilih karena CV macro-F1-nya tertinggi. B4 hanya pembanding: model SVC terkalibrasi tidak bisa diekspor ke bobot JSON portable.
+
+#### Validation per kelas (B3)
+
+| Kelas                 | Precision | Recall    | F1    | Support |
+| --------------------- | --------- | --------- | ----- | ------- |
+| `product_inquiry`     | 0.910     | 0.953     | 0.931 | 64      |
+| `transaction`         | 0.794     | 0.857     | 0.824 | 63      |
+| `complaint`           | 0.867     | **0.780** | 0.821 | 50      |
+| `business_operations` | 0.933     | 0.824     | 0.875 | 51      |
+| `other`               | 0.909     | 0.926     | 0.917 | 54      |
+| `out_of_domain`       | 0.922     | 0.943     | 0.933 | 88      |
+
+Macro-F1 0.8836, weighted-F1 0.8887, accuracy 0.8892.
+
+**Dibandingkan target desain internal:**
+
+- Target macro-F1 ≥ 0,90 dan recall `complaint` ≥ 0,95 **belum tercapai di validation**. Kesalahan terbesar ada pada complaint yang terbaca sebagai `transaction` atau `product_inquiry`.
+- Sesuai protokol, perbaikannya lewat iterasi dataset atau model yang terversi, bukan tuning di test.
+- Target OOD checklist 10/10 baru bisa diukur di challenge set.
+
+#### Kalibrasi & threshold (dipilih di validation, bukan menyalin 0,60 dari V1)
+
+- **Brier multikelas:** 0.1491.
+- **ECE top-label (10 bin):** 0.0529.
+- **`needs_clarification`** bernilai true bila confidence < **0.55** atau selisih top-1 dan top-2 < **0.20**.
+- **Cara memilih:** ambil pasangan threshold yang meloloskan paling banyak pesan, dengan syarat akurasi pesan yang lolos tetap ≥ 0,95. Hasilnya, coverage 87,3% dan akurasi pesan yang lolos 95,05%.
+
+#### Dual-artifact & runtime
+
+- **`intent_model.joblib`** (1,26 MB, git-ignored). Latensi p50/p95 adalah 3,8 / 5,0 ms.
+- **`intent_model_weights.json`** (1,62 MB, di-commit). Inferensi pure-Python, tanpa `--extra ml`. Latensi p50/p95 adalah 0,39 / 0,79 ms.
+- **Parity:** selisih probabilitas joblib dan JSON maksimum 6,2e-8 pada seluruh validation, di bawah batas 1e-4. CI menguji parity lewat `parityFixtures` di `intent_metadata.json`.
+- **Integritas:** checksum SHA256 bobot dan label kelas divalidasi saat startup. Artifact yang hilang atau rusak membuat endpoint mengembalikan `503`, bukan menebak.
+- Training model terpilih butuh 1,6 detik. Seluruh eksperimen B1–B4 dengan CV butuh kurang dari 1 menit.
 
 ---
 

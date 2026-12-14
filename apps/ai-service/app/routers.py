@@ -24,6 +24,9 @@ from app.contracts import (
     ChromaQueryResultItem,
     InsightGenerateRequest,
     InsightGenerateResponse,
+    IntentMetadataResponse,
+    IntentPredictRequest,
+    IntentPredictResponse,
     RagChatRequest,
     RagChatResponse,
     ReadinessData,
@@ -40,6 +43,7 @@ from app.contracts import (
 from app.errors import AppProblemError
 from app.insight.modal_client import _is_private_lan_url
 from app.insight.service import BusinessInsightService, build_default_insight_service
+from app.ml.intent.inference import IntentArtifactMissingError, IntentClassifierService
 from app.ml.relevance.inference import (
     ModelArtifactMissingError,
     RelevanceClassifierService,
@@ -83,6 +87,16 @@ def get_relevance_service(request: Request) -> RelevanceClassifierService:
         return service
     service = RelevanceClassifierService()
     request.app.state.relevance_service = service
+    return service
+
+
+def get_intent_service(request: Request) -> IntentClassifierService:
+    """Dependency provider returning the singleton V2 IntentClassifierService from app state."""
+    service = getattr(request.app.state, "intent_service", None)
+    if isinstance(service, IntentClassifierService):
+        return service
+    service = IntentClassifierService()
+    request.app.state.intent_service = service
     return service
 
 
@@ -208,6 +222,12 @@ async def get_v1_readiness(request: Request) -> Response:
     except Exception:
         sentiment_loaded = False
 
+    intent_loaded = False
+    try:
+        intent_loaded = get_intent_service(request).is_available
+    except Exception:
+        intent_loaded = False
+
     chroma_reachable = False
     chroma_collection_ready = False
     chroma_chunk_count = 0
@@ -245,6 +265,7 @@ async def get_v1_readiness(request: Request) -> Response:
             embedding_provider=embedding_provider,
             relevance_model_loaded=relevance_loaded,
             sentiment_model_loaded=sentiment_loaded,
+            intent_model_loaded=intent_loaded,
             chroma_reachable=chroma_reachable,
             chroma_collection_ready=chroma_collection_ready,
             chroma_chunk_count=chroma_chunk_count,
@@ -291,6 +312,49 @@ async def get_relevance_metadata(
         raise AppProblemError(
             status_code=503,
             detail="Relevance classification model metadata is unavailable.",
+        ) from exc
+    return create_success_response(request, metadata)
+
+
+@v1_router.post(
+    "/ml/predict-intent",
+    response_model=IntentPredictResponse,
+    tags=["Intent"],
+    summary="Predict the V2 six-class intent of a user message",
+    dependencies=[Depends(verify_internal_token)],
+)
+async def predict_intent(
+    request: Request,
+    payload: IntentPredictRequest,
+    intent_service: IntentClassifierService = Depends(get_intent_service),  # noqa: B008
+) -> Response:
+    try:
+        result = await asyncio.to_thread(intent_service.predict, payload.text)
+    except IntentArtifactMissingError as exc:
+        raise AppProblemError(
+            status_code=503,
+            detail="Intent classification model artifacts are unavailable.",
+        ) from exc
+    return create_success_response(request, result)
+
+
+@v1_router.get(
+    "/ml/intent/metadata",
+    response_model=IntentMetadataResponse,
+    tags=["Intent"],
+    summary="Get V2 intent classifier metadata, thresholds and evaluation summary",
+    dependencies=[Depends(verify_internal_token)],
+)
+async def get_intent_metadata(
+    request: Request,
+    intent_service: IntentClassifierService = Depends(get_intent_service),  # noqa: B008
+) -> Response:
+    try:
+        metadata = await asyncio.to_thread(intent_service.get_metadata)
+    except IntentArtifactMissingError as exc:
+        raise AppProblemError(
+            status_code=503,
+            detail="Intent classification model metadata is unavailable.",
         ) from exc
     return create_success_response(request, metadata)
 

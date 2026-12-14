@@ -11,6 +11,9 @@ import type {
   HealthData,
   InsightGenerateData,
   InsightGenerateRequest,
+  IntentMetadataData,
+  IntentPredictData,
+  IntentPredictRequest,
   ProblemDetails,
   RagChatData,
   RagChatRequest,
@@ -280,6 +283,28 @@ export class AiServiceClient {
     return this.requestData<RelevanceMetadataData>({
       method: 'GET',
       path: '/api/v1/ml/relevance/metadata',
+      defaultTimeoutMs: this.timeouts.fastMlMs,
+      ...(call ? { call } : {}),
+    });
+  }
+
+  public async predictIntent(
+    payload: IntentPredictRequest,
+    call?: AiCallContext,
+  ): Promise<IntentPredictData> {
+    return this.requestData<IntentPredictData>({
+      method: 'POST',
+      path: '/api/v1/ml/predict-intent',
+      body: payload,
+      defaultTimeoutMs: this.timeouts.fastMlMs,
+      ...(call ? { call } : {}),
+    });
+  }
+
+  public async getIntentMetadata(call?: AiCallContext): Promise<IntentMetadataData> {
+    return this.requestData<IntentMetadataData>({
+      method: 'GET',
+      path: '/api/v1/ml/intent/metadata',
       defaultTimeoutMs: this.timeouts.fastMlMs,
       ...(call ? { call } : {}),
     });

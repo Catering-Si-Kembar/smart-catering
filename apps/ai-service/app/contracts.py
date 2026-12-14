@@ -125,6 +125,110 @@ class RelevanceMetadataResponse(BaseModel):
     meta: ApiMeta
 
 
+# AI-10: V2 intent classifier (6 classes)
+IntentLabel = Literal[
+    "product_inquiry",
+    "transaction",
+    "complaint",
+    "business_operations",
+    "other",
+    "out_of_domain",
+]
+
+
+class IntentPredictRequest(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    text: NonEmptyText = Field(
+        description="User message to classify into one of the six V2 intents.",
+    )
+
+
+class IntentCandidate(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    intent: IntentLabel = Field(description="Candidate intent label.")
+    probability: float = Field(ge=0.0, le=1.0, description="Model probability for the label.")
+
+
+class IntentPredictData(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    intent: IntentLabel = Field(description="Top-1 predicted intent.")
+    confidence: float = Field(
+        ge=0.0,
+        le=1.0,
+        description="Top-1 probability. A model score, not a calibrated guarantee of correctness.",
+    )
+    top_candidates: list[IntentCandidate] = Field(
+        description="Top-3 intents ordered by probability.",
+    )
+    needs_clarification: bool = Field(
+        description=(
+            "True when confidence is below the validation-selected threshold or the top-1/top-2 "
+            "margin is too small; the router should ask a clarifying question."
+        ),
+    )
+    model_version: str = Field(description="Identifier of the intent model artifact.")
+
+
+class IntentPredictResponse(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    data: IntentPredictData
+    meta: ApiMeta
+
+
+class IntentEvaluationSummary(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    status: str = Field(
+        description="Evaluation stage, e.g. 'validation_only_pending_frozen_challenge' or 'final'.",
+    )
+    cvMacroF1: float | None = Field(default=None, ge=0.0, le=1.0)
+    validationMacroF1: float | None = Field(default=None, ge=0.0, le=1.0)
+    validationAccuracy: float | None = Field(default=None, ge=0.0, le=1.0)
+    testMacroF1: float | None = Field(default=None, ge=0.0, le=1.0)
+    challengeMacroF1: float | None = Field(default=None, ge=0.0, le=1.0)
+
+
+class IntentModelComparison(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: str = Field(description="Experiment identifier (B1-B4).")
+    description: str = Field(description="Feature set and classifier.")
+    cvMacroF1: float = Field(ge=0.0, le=1.0, description="Mean group-aware 5-fold CV macro F1.")
+    cvMacroF1Std: float = Field(ge=0.0, description="Std of CV macro F1 across folds.")
+    validationMacroF1: float = Field(ge=0.0, le=1.0, description="Macro F1 on validation.csv.")
+    selected: bool = Field(description="Whether this configuration was exported.")
+
+
+class IntentMetadataData(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    modelName: str
+    version: str
+    modelVersion: str
+    algorithm: str
+    classes: list[IntentLabel]
+    confidenceThreshold: float = Field(ge=0.0, le=1.0)
+    marginThreshold: float = Field(ge=0.0, le=1.0)
+    datasetVersion: str
+    isSynthetic: bool = Field(
+        description="Whether training data is predominantly synthetic (see data/intent/README.md).",
+    )
+    backend: str = Field(description="Loaded inference backend: 'joblib' or 'portable_json'.")
+    evaluation: IntentEvaluationSummary
+    comparison: list[IntentModelComparison]
+
+
+class IntentMetadataResponse(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    data: IntentMetadataData
+    meta: ApiMeta
+
+
 # AI-03: Sentiment
 SentimentLabel = Literal["positive", "negative"]
 
@@ -630,6 +734,13 @@ class ReadinessData(BaseModel):
     )
     sentiment_model_loaded: bool = Field(
         description="Whether AI-03 sentiment model artifacts are available.",
+    )
+    intent_model_loaded: bool = Field(
+        default=False,
+        description=(
+            "Whether AI-10 V2 intent model artifacts are available. Informational only until "
+            "the V2 router is enabled; it does not change the overall readiness status."
+        ),
     )
     chroma_reachable: bool = Field(
         description="Whether ChromaDB responded to a collection check.",
