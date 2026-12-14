@@ -183,6 +183,23 @@ describe('operational API service modules', () => {
       });
       expect(updated.price).toBe(38_000);
 
+      patchSpy.mockResolvedValueOnce({
+        data: {
+          data: {
+            id: 'm-1',
+            name: 'Nasi Box Ayam',
+            category: 'Nasi Box',
+            price: 25_000,
+            isActive: true,
+            isConfirmedByPic: true,
+          },
+          meta: { requestId: 'req-4b' },
+        },
+      });
+      const confirmed = await updateMenu('m-1', { isConfirmedByPic: true });
+      expect(patchSpy).toHaveBeenLastCalledWith('/v1/menus/m-1', { isConfirmedByPic: true });
+      expect(confirmed.isConfirmedByPic).toBe(true);
+
       putSpy.mockResolvedValueOnce({
         data: {
           data: {

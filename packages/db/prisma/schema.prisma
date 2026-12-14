@@ -99,15 +99,17 @@ model Customer {
 }
 
 model Menu {
-  id          String   @id @default(cuid())
-  name        String
-  category    String // 'Nasi Box' | 'Prasmanan' | 'Snack Box'
-  price       Int // Rupiah integer to avoid floating-point errors
-  description String?
-  isActive    Boolean  @default(true)
-  isSynthetic Boolean  @default(false)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id                   String   @id @default(cuid())
+  name                 String
+  category             String // 'Nasi Box' | 'Prasmanan' | 'Snack Box'
+  price                Int // Rupiah integer to avoid floating-point errors
+  description          String?
+  isActive             Boolean  @default(true)
+  // Set by ADMIN once the PIC has verified the recipe; reset whenever the recipe changes.
+  recipeConfirmedByPic Boolean  @default(false)
+  isSynthetic          Boolean  @default(false)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 
   recipeItems RecipeItem[]
   orderItems  OrderItem[]

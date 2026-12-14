@@ -42,6 +42,11 @@ import {
   type FinanceRepository,
 } from '../../modules/finance/index.js';
 import {
+  MenusService,
+  createMenusRouter,
+  type MenusRepository,
+} from '../../modules/menus/index.js';
+import {
   OrdersService,
   createOrdersRouter,
   type OrdersConfigOverrides,
@@ -59,6 +64,8 @@ export interface V1RouterOptions {
   envOverride?: RuntimeEnvironment | undefined;
   authService?: AuthService | undefined;
   authRepository?: AuthRepository | undefined;
+  menusService?: MenusService | undefined;
+  menusRepository?: MenusRepository | undefined;
   ordersService?: OrdersService | undefined;
   ordersRepository?: OrdersRepository | undefined;
   ordersConfig?: OrdersConfigOverrides | undefined;
@@ -93,6 +100,11 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
     new AuthService({
       repository: options.authRepository,
       tokenManager: new AuthTokenManager({ envOverride: options.envOverride }),
+    });
+  const menusService =
+    options.menusService ??
+    new MenusService({
+      repository: options.menusRepository,
     });
   const ordersService =
     options.ordersService ??
@@ -163,6 +175,7 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
 
   router.use('/health', createHealthRouter());
   router.use('/auth', createAuthRouter(authService));
+  router.use('/menus', createMenusRouter(menusService, authService));
   router.use('/orders', createOrdersRouter(ordersService, authService));
   router.use('/finance', createFinanceRouter(financeService, authService));
   router.use('/chat', createChatRouter(authService, chatService));

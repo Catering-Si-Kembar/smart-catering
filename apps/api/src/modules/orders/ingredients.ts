@@ -1,3 +1,4 @@
+import { resolveIngredientDisplayConversion } from '../menus/calculator.js';
 import type {
   IngredientRecord,
   IngredientRequirementDto,
@@ -25,10 +26,6 @@ interface AggregatedMenuPortion {
 interface AccumulatedIngredient {
   ingredient: IngredientRecord;
   totalHundredths: number;
-}
-
-function roundDisplayAmount(value: number): number {
-  return Number(value.toFixed(6));
 }
 
 export function calculateOrderIngredients(
@@ -96,19 +93,11 @@ export function calculateOrderIngredients(
   for (const entry of accumulatedIngredients.values()) {
     const baseAmount = entry.totalHundredths / 100;
     const { ingredient } = entry;
-    const hasValidConversion =
-      ingredient.shoppingUnit !== null &&
-      ingredient.shoppingUnit.trim().length > 0 &&
-      ingredient.conversionFactor !== null &&
-      ingredient.conversionFactor > 0 &&
-      baseAmount >= ingredient.conversionFactor;
-
-    const displayAmount = hasValidConversion
-      ? roundDisplayAmount(baseAmount / (ingredient.conversionFactor as number))
-      : baseAmount;
-    const displayUnit = hasValidConversion
-      ? (ingredient.shoppingUnit as string)
-      : ingredient.baseUnit;
+    const { displayAmount, displayUnit } = resolveIngredientDisplayConversion(
+      baseAmount,
+      ingredient,
+      { autoMetricFallback: false },
+    );
 
     ingredients.push(
       Object.freeze({
