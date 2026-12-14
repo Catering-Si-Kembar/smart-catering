@@ -1,5 +1,6 @@
 import PDFDocument from 'pdfkit';
 import type { InsightGenerateData } from '@smart-catering/types';
+import { resolveBusinessLogoPath } from '../../lib/pdf-logo.js';
 import type { AnalyticsOverviewDto, SentimentGroupDto, TopMenuDto } from './types.js';
 
 const BUSINESS_NAME = 'Catering Si Kembar';
@@ -104,17 +105,33 @@ export function renderAnalyticsReportPdf(input: AnalyticsReportInput): Promise<B
     };
 
     // Header
-    doc.font('Helvetica-Bold').fontSize(18).fillColor(INK).text(BUSINESS_NAME, left, 48);
+    const logoPath = resolveBusinessLogoPath();
+    const headerTextX = logoPath ? left + 56 : left;
+    const headerTextWidth = logoPath ? width - 56 : width;
+    if (logoPath) {
+      doc.image(logoPath, left, 46, { width: 46, height: 46 });
+    }
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(18)
+      .fillColor(INK)
+      .text(BUSINESS_NAME, headerTextX, 48, { width: headerTextWidth });
     doc
       .font('Helvetica-Bold')
       .fontSize(13)
       .fillColor(ACCENT)
-      .text('Laporan Analitik Bisnis & AI Business Insight');
+      .text('Laporan Analitik Bisnis & AI Business Insight', headerTextX, doc.y, {
+        width: headerTextWidth,
+      });
+    doc.x = left;
+    if (logoPath && doc.y < 100) {
+      doc.y = 100;
+    }
     doc
       .font('Helvetica')
       .fontSize(9.5)
       .fillColor(MUTED)
-      .text(`Periode tanggal acara: ${input.period}`)
+      .text(`Periode tanggal acara: ${input.period}`, left)
       .text(`Dibuat: ${formatWibTimestamp(input.generatedAt)}`)
       .text(
         `Data simulasi: ${overview.filter.includeSynthetic ? 'disertakan' : 'tidak disertakan'}` +
