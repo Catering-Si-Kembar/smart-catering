@@ -30,6 +30,7 @@ import {
 import { formatDateOnlyWib, formatRupiah } from '@/lib/formatters';
 import { useSession } from '@/components/shell/session-context';
 import { RestrictedNotice } from '@/components/shell/restricted-notice';
+import { AnalyticsUploadCard } from '@/components/analytics/analytics-upload-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -702,6 +703,11 @@ export default function AnalyticsPage() {
           </Card>
         </div>
       ) : null}
+
+      <AnalyticsUploadCard
+        includeSynthetic={includeSynthetic}
+        onImported={() => setReloadTick((tick) => tick + 1)}
+      />
     </div>
   );
 }
