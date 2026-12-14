@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildAnalyticsQueryParams,
   fetchAnalyticsOverview,
+  formatInsightLatency,
   generateAnalyticsInsight,
+  parseInsightBullet,
   resolveAnalyticsPeriod,
   ANALYTICS_LONG_REQUEST_TIMEOUT_MS,
   ANALYTICS_UPLOAD_FIELD,
@@ -152,5 +154,21 @@ describe('analytics overview & insight client (FS-12)', () => {
       { dateFrom: '2026-12-01', includeSynthetic: true },
       { timeout: ANALYTICS_LONG_REQUEST_TIMEOUT_MS },
     );
+  });
+
+  it('parses structured Label: Body insight bullets and formats latency cleanly', () => {
+    expect(parseInsightBullet('Keuangan & DP: Follow up H-1 untuk 3 invoice belum lunas.')).toEqual(
+      {
+        label: 'Keuangan & DP',
+        body: 'Follow up H-1 untuk 3 invoice belum lunas.',
+      },
+    );
+    expect(parseInsightBullet('Total omzet mencapai Rp24.500.000 pada pukul 10:00.')).toEqual({
+      label: null,
+      body: 'Total omzet mencapai Rp24.500.000 pada pukul 10:00.',
+    });
+    expect(formatInsightLatency(450)).toBe('450 md');
+    expect(formatInsightLatency(3240)).toContain('dtk');
+    expect(formatInsightLatency(-1)).toBeNull();
   });
 });
