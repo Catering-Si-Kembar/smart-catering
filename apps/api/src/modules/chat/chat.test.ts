@@ -414,6 +414,7 @@ describe('/api/v1/chat/* proxy, persistence, ownership, and resilience (FS-07)',
     }
 
     // Last call should carry at most MAX_HISTORY_LOGS * 2 entries (user + assistant pairs)
+    expect(MAX_HISTORY_LOGS).toBe(8);
     const lastHistory = capturedHistories.at(-1);
     expect(lastHistory).toHaveLength(MAX_HISTORY_LOGS * 2);
 
@@ -509,6 +510,66 @@ describe('/api/v1/chat/* proxy, persistence, ownership, and resilience (FS-07)',
     expect(forwardedHistory?.[0]?.content).toHaveLength(2000);
     expect(forwardedHistory?.[1]?.content).toHaveLength(2000);
     expect(forwardedHistory?.[1]?.content.endsWith('…')).toBe(true);
+  });
+
+  it('excludes out-of-domain turns (isRelevant=false) from forwarded conversation history', async () => {
+    const capturedHistories: ReadonlyArray<{ role: string; content: string }>[] = [];
+    let turn = 0;
+
+    const fakeAiClient: ChatAiClient = {
+      async ragChat(payload): Promise<RagChatData> {
+        turn += 1;
+        capturedHistories.push(payload.history ?? []);
+        if (turn === 2) {
+          return {
+            reply: 'Maaf, saya hanya melayani pertanyaan seputar operasional Catering Si Kembar.',
+            is_relevant: false,
+            tools_called: [],
+            sources: [],
+            is_fallback: false,
+          };
+        }
+        return {
+          reply: `Balasan relevan #${turn}`,
+          is_relevant: true,
+          tools_called: [],
+          sources: [],
+          is_fallback: false,
+        };
+      },
+    };
+
+    const { origin, adminToken } = await startChatTestServer({ chatAiClient: fakeAiClient });
+
+    const r1 = await fetch(`${origin}/api/v1/chat/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'Cek pesanan terbaru' }),
+    });
+    expect(r1.status).toBe(200);
+    const { sessionId } = ((await r1.json()) as ApiSuccess<SendChatMessageData>).data;
+
+    // Turn 2 is out-of-domain (isRelevant=false)
+    const r2 = await fetch(`${origin}/api/v1/chat/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'Siapa presiden Indonesia?', sessionId }),
+    });
+    expect(r2.status).toBe(200);
+
+    // Turn 3 must receive only Turn 1 in history, skipping the rejected OOD Turn 2
+    const r3 = await fetch(`${origin}/api/v1/chat/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'Detail pesanan pertama dong', sessionId }),
+    });
+    expect(r3.status).toBe(200);
+
+    const turn3History = capturedHistories[2];
+    expect(turn3History).toEqual([
+      { role: 'user', content: 'Cek pesanan terbaru' },
+      { role: 'assistant', content: 'Balasan relevan #1' },
+    ]);
   });
 
   it('handles FastAPI unavailability, timeouts, rate limits, validation errors, and 405 gracefully', async () => {

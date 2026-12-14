@@ -514,7 +514,8 @@ def test_rag_chat_filters_out_unverified_draft_documents() -> None:
     assert res.status_code == 200
     data = res.json()["data"]
     assert data["sources"] == []
-    assert data["reply"] == NOT_FOUND_REPLY
+    assert "90%" not in data["reply"]
+    assert "tidak ditemukan" in data["reply"].lower()
 
 
 def test_rag_chat_calls_dual_sources_for_combined_policy_and_live_payment_question() -> None:
@@ -1423,12 +1424,24 @@ async def test_openai_llm_client_normalizes_urls_and_serializes_wire_tool_argume
         "kamu siapa",
         "hallo kamu siapa",
         "bisa bantu apa aja?",
+        "saya ingin mengobrol dengan mu bagaimana caranya",
+        "terima kasih ya, sangat membantu!",
     ),
 )
-def test_greetings_return_friendly_reply_without_calling_llm(greeting: str) -> None:
-    from app.rag.prompts import GREETING_REPLY
-
-    llm = ScriptedLLMClient([LLMResponse(content="SHOULD NOT BE CALLED")])
+def test_conversational_greetings_and_meta_chat_route_to_llm_with_context(
+    greeting: str,
+) -> None:
+    llm = ScriptedLLMClient(
+        [
+            LLMResponse(
+                content=(
+                    "Halo! Langsung saja ngobrol dengan bahasa sehari-hari — mau cek pesanan, "
+                    "jadwal dapur, atau hitung bahan baku?"
+                ),
+                tokens_used=45,
+            )
+        ]
+    )
     client = _build_test_client(llm=llm)
 
     res = client.post(
@@ -1437,6 +1450,10 @@ def test_greetings_return_friendly_reply_without_calling_llm(greeting: str) -> N
             "message": greeting,
             "conversation_id": "ses_greet",
             "user_role": "ADMIN",
+            "history": [
+                {"role": "user", "content": "Cek pesanan terbaru"},
+                {"role": "assistant", "content": "Ada pesanan ORD-202612-0001 untuk 100 porsi."},
+            ],
         },
     )
 
@@ -1445,8 +1462,10 @@ def test_greetings_return_friendly_reply_without_calling_llm(greeting: str) -> N
     assert data["is_relevant"] is True
     assert data["is_fallback"] is False
     assert data["tools_called"] == []
-    assert data["reply"] == GREETING_REPLY
-    assert len(llm.invocations) == 0
+    assert "bahasa sehari-hari" in data["reply"]
+    assert len(llm.invocations) == 1
+    sent_messages = llm.invocations[0]["messages"]
+    assert any("ORD-202612-0001" in str(m.get("content", "")) for m in sent_messages)
 
 
 @pytest.mark.parametrize(
@@ -1685,3 +1704,172 @@ def test_openai_client_parses_and_strips_deepseek_dsml_tool_markup() -> None:
     assert "DSML" not in truncated.content
     assert truncated.content == "Berikut ringkasan FAQ resmi."
     assert truncated.tool_calls == []
+
+
+def test_empty_schedule_preserves_natural_honest_llm_reply_and_blocks_fabricated_figures() -> None:
+    backend = FakeOperationalBackend()
+    natural_reply = (
+        "Untuk besok (16 Desember 2026), belum ada jadwal produksi yang tercatat di sistem "
+        "Catering Si Kembar. Mau saya cekkan jadwal minggu ini atau daftar pesanan terbaru?"
+    )
+    llm_honest = ScriptedLLMClient(
+        [
+            LLMResponse(
+                tool_calls=[
+                    ToolCallRequest(
+                        call_id="call_sched_empty",
+                        name="get_production_schedule",
+                        arguments={"start_date": "2026-12-16", "end_date": "2026-12-16"},
+                    )
+                ],
+                tokens_used=30,
+            ),
+            LLMResponse(content=natural_reply, tokens_used=45),
+        ]
+    )
+    client_honest = _build_test_client(llm=llm_honest, backend=backend)
+
+    res_honest = client_honest.post(
+        "/api/v1/rag/chat",
+        json={
+            "message": "pesanan mana yang harus disiapkan untuk besok?",
+            "conversation_id": "ses_empty_sched",
+            "user_role": "ADMIN",
+        },
+    )
+    assert res_honest.status_code == 200
+    data_honest = res_honest.json()["data"]
+    assert data_honest["is_relevant"] is True
+    assert data_honest["tools_called"] == ["get_production_schedule"]
+    assert data_honest["reply"] == natural_reply
+    tool_msgs = [m for m in llm_honest.invocations[1]["messages"] if m.get("role") == "tool"]
+    assert "2026-12-16" in tool_msgs[0]["content"]
+
+    # Fabricated Rupiah figure inside a not-found reply must still be rejected by anti-hallucination
+    llm_fabricated = ScriptedLLMClient(
+        [
+            LLMResponse(
+                tool_calls=[
+                    ToolCallRequest(
+                        call_id="call_sched_fab",
+                        name="get_production_schedule",
+                        arguments={"start_date": "2026-12-16", "end_date": "2026-12-16"},
+                    )
+                ],
+                tokens_used=30,
+            ),
+            LLMResponse(
+                content="Jadwal tidak ditemukan, namun estimasi omzetnya Rp1.250.000.",
+                tokens_used=35,
+            ),
+        ]
+    )
+    client_fab = _build_test_client(llm=llm_fabricated, backend=backend)
+    res_fab = client_fab.post(
+        "/api/v1/rag/chat",
+        json={
+            "message": "pesanan mana yang harus disiapkan untuk besok?",
+            "conversation_id": "ses_empty_sched_fab",
+            "user_role": "ADMIN",
+        },
+    )
+    assert res_fab.status_code == 200
+    assert res_fab.json()["data"]["reply"] == NOT_FOUND_REPLY
+
+
+@pytest.mark.parametrize(
+    "ood_message",
+    (
+        "bisa bantu saya buat kode python?",
+        "eh btw siapa presiden indonesia sekarang?",
+        "terima kasih, sekarang berapa harga saham dan bitcoin?",
+    ),
+)
+def test_conversational_wrapper_cannot_bypass_out_of_domain_guard(ood_message: str) -> None:
+    llm = ScriptedLLMClient([LLMResponse(content="SHOULD NOT BE CALLED")])
+    client = _build_test_client(llm=llm)
+
+    res = client.post(
+        "/api/v1/rag/chat",
+        json={
+            "message": ood_message,
+            "conversation_id": "ses_ood_conv",
+            "user_role": "ADMIN",
+            "history": [
+                {"role": "user", "content": "Cek pesanan terbaru"},
+                {"role": "assistant", "content": "Pesanan ORD-202612-0001 berstatus CONFIRMED."},
+            ],
+        },
+    )
+    assert res.status_code == 200
+    data = res.json()["data"]
+    assert data["is_relevant"] is False
+    assert data["reply"] == OUT_OF_DOMAIN_REPLY
+    assert len(llm.invocations) == 0
+
+
+def test_broad_overview_kb_search_expands_faq_and_preserves_long_history() -> None:
+    from pathlib import Path
+
+    from app.chroma.client import ChromaKnowledgeService, InMemoryVectorStoreAdapter
+
+    knowledge_dir = Path(__file__).resolve().parents[3] / "data" / "knowledge"
+    chroma_service = ChromaKnowledgeService(
+        adapter=InMemoryVectorStoreAdapter(collection_name="test_broad_faq"),
+        default_knowledge_dir=knowledge_dir,
+    )
+    chroma_service.ingest_directory(knowledge_dir)
+
+    llm = ScriptedLLMClient(
+        [
+            LLMResponse(
+                tool_calls=[
+                    ToolCallRequest(
+                        call_id="call_faq_broad",
+                        name="search_catering_knowledge",
+                        arguments={"query": "apa faq nya"},
+                    )
+                ],
+                tokens_used=35,
+            ),
+            LLMResponse(
+                content="Berikut rangkuman FAQ resmi Catering Si Kembar (minimal 20 box, H-3).",
+                tokens_used=55,
+            ),
+        ]
+    )
+    service = AgenticRagService(
+        relevance_classifier=DomainRelevanceClassifier(),
+        knowledge_base=chroma_service,
+        operational_backend=FakeOperationalBackend(),
+        llm_client=llm,
+        timeout_seconds=10.0,
+    )
+    client = TestClient(create_app(env={"APP_ENV": "test"}, rag_service=service))
+
+    # Build 8 prior conversation turns (16 messages) to verify extended memory window
+    long_history = []
+    for idx in range(1, 9):
+        long_history.append({"role": "user", "content": f"Pertanyaan sesi {idx}"})
+        long_history.append({"role": "assistant", "content": f"Jawaban sesi {idx}"})
+
+    res = client.post(
+        "/api/v1/rag/chat",
+        json={
+            "message": "apa faq nya",
+            "conversation_id": "ses_broad_faq",
+            "user_role": "ADMIN",
+            "history": long_history,
+        },
+    )
+    assert res.status_code == 200
+    data = res.json()["data"]
+    assert data["is_relevant"] is True
+    assert data["tools_called"] == ["search_catering_knowledge"]
+    assert len(data["sources"]) >= 3
+    assert all(src["source"] == "faq.md" and src["is_verified"] is True for src in data["sources"])
+    assert "minimal 20 box" in data["reply"]
+
+    first_prompt_contents = [str(m.get("content", "")) for m in llm.invocations[0]["messages"]]
+    assert "Pertanyaan sesi 1" in first_prompt_contents
+    assert "Jawaban sesi 8" in first_prompt_contents
