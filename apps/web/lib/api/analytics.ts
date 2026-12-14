@@ -328,3 +328,36 @@ export function resolveAnalyticsPeriod(
   }
   return { dateFrom: monthBounds(year, month - 2).from, dateTo: monthBounds(year, month).to };
 }
+
+export interface ParsedInsightBullet {
+  readonly label: string | null;
+  readonly body: string;
+}
+
+const INSIGHT_LABEL_PREFIX_RE = /^([A-Za-z][A-Za-z0-9 &/-]{1,38}):\s+(.+)$/;
+
+/** Splits structured `"Label: Penjelasan"` insight bullets while leaving plain sentences intact. */
+export function parseInsightBullet(raw: string): ParsedInsightBullet {
+  const trimmed = raw.trim();
+  const match = INSIGHT_LABEL_PREFIX_RE.exec(trimmed);
+  if (!match) {
+    return { label: null, body: trimmed };
+  }
+  return {
+    label: match[1]!.trim(),
+    body: match[2]!.trim(),
+  };
+}
+
+export function formatInsightLatency(latencyMs: number): string | null {
+  if (!Number.isFinite(latencyMs) || latencyMs < 0) {
+    return null;
+  }
+  if (latencyMs < 1000) {
+    return `${Math.round(latencyMs)} md`;
+  }
+  return `${(latencyMs / 1000).toLocaleString('id-ID', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })} dtk`;
+}
