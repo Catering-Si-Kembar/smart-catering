@@ -17,6 +17,12 @@ import {
   type SecurityAuditLogger,
 } from '../../modules/agent-tools/index.js';
 import {
+  AnalyticsService,
+  createAnalyticsRouter,
+  type AnalyticsAiClient,
+  type AnalyticsRepository,
+} from '../../modules/analytics/index.js';
+import {
   AuthService,
   AuthTokenManager,
   createAuthRouter,
@@ -73,6 +79,9 @@ export interface V1RouterOptions {
   remindersEmailNotifier?: EmailNotifier | undefined;
   remindersLogger?: RemindersLogger | undefined;
   remindersNow?: (() => Date) | undefined;
+  analyticsService?: AnalyticsService | undefined;
+  analyticsRepository?: AnalyticsRepository | undefined;
+  analyticsAiClient?: AnalyticsAiClient | undefined;
   readonly whatsapp?: Omit<WhatsappRouterOptions, 'env'> | undefined;
 }
 
@@ -141,6 +150,15 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
       now: options.remindersNow,
     });
 
+  const analyticsService =
+    options.analyticsService ??
+    new AnalyticsService({
+      repository: options.analyticsRepository,
+      aiClient:
+        options.analyticsAiClient ??
+        createAiServiceClient(options.envOverride ? { env: options.envOverride } : undefined),
+    });
+
   router.use(requireBackendApiKey(options.envOverride));
 
   router.use('/health', createHealthRouter());
@@ -148,6 +166,7 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
   router.use('/orders', createOrdersRouter(ordersService, authService));
   router.use('/finance', createFinanceRouter(financeService, authService));
   router.use('/chat', createChatRouter(authService, chatService));
+  router.use('/analytics', createAnalyticsRouter(analyticsService, authService));
   router.use(
     '/reminders',
     createRemindersRouter(authService, remindersService, options.envOverride),

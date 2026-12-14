@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import { Inter, JetBrains_Mono } from 'next/font/google';
+import { Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 
-const inter = Inter({
+const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ['latin'],
   display: 'swap',
-  variable: '--font-inter',
+  variable: '--font-plus-jakarta-sans',
   weight: ['400', '500', '600', '700', '800'],
   fallback: [
     'system-ui',
@@ -16,14 +16,6 @@ const inter = Inter({
     'Roboto',
     'sans-serif',
   ],
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
-  display: 'swap',
-  variable: '--font-jetbrains-mono',
-  weight: ['400', '500', '600', '700'],
-  fallback: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
 });
 
 export const metadata: Metadata = {
@@ -41,8 +33,8 @@ type RootLayoutProps = Readonly<{
 
 export default function RootLayout({ children }: RootLayoutProps) {
   return (
-    <html lang="id" className={`${inter.variable} ${jetbrainsMono.variable}`}>
-      <body className="font-sans antialiased selection:bg-[#fbcc04]/30 selection:text-[#21201c]">
+    <html lang="id" className={plusJakartaSans.variable}>
+      <body className="font-sans text-base antialiased selection:bg-[#FEF3C7] selection:text-[#7F1D1D]">
         <a className="skip-link" href="#konten-utama">
           Lewati ke konten utama
         </a>

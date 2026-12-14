@@ -239,10 +239,10 @@ export default function AccountsPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-[#21201c] sm:text-2xl">
+          <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
             Manajemen Akun Staf
           </h1>
-          <p className="mt-0.5 text-xs text-[#63635e] sm:text-sm">
+          <p className="mt-0.5 text-xs text-muted-foreground sm:text-sm">
             Khusus Pengelola (ADMIN). Kelola daftar akun operasional dan buat akun staf baru.
           </p>
         </div>
@@ -274,13 +274,13 @@ export default function AccountsPage() {
       ) : null}
 
       {/* Filter & Search Bar */}
-      <Card className="border-[#dad9d6] bg-white shadow-2xs">
+      <Card className="border-border bg-white shadow-2xs">
         <CardContent className="space-y-3 p-4">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <form onSubmit={handleSearchSubmit} className="flex flex-1 gap-2">
               <div className="relative flex-1">
                 <Search
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#82827c]"
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
                   aria-hidden="true"
                 />
                 <input
@@ -289,7 +289,7 @@ export default function AccountsPage() {
                   onChange={(event) => setSearchInput(event.target.value)}
                   placeholder="Cari nama atau username staf..."
                   aria-label="Cari akun staf"
-                  className="min-h-[44px] w-full rounded-lg border border-[#dad9d6] bg-white py-2 pl-9 pr-3 text-sm text-[#21201c] placeholder:text-[#82827c] focus:border-[#fbcc04] focus:outline-none focus:ring-2 focus:ring-[#fbcc04]"
+                  className="min-h-[44px] w-full rounded-lg border border-border bg-white py-2 pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
                 />
               </div>
               <Button type="submit" variant="outline" className="min-h-[44px] shrink-0">
@@ -307,7 +307,7 @@ export default function AccountsPage() {
                   setPage(1);
                   setRoleFilter(event.target.value as 'ALL' | UserRole);
                 }}
-                className="min-h-[44px] rounded-lg border border-[#dad9d6] bg-white px-3 text-xs font-semibold text-[#21201c] focus:border-[#fbcc04] focus:outline-none focus:ring-2 focus:ring-[#fbcc04]"
+                className="min-h-[44px] rounded-lg border border-border bg-white px-3 text-xs font-semibold text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
               >
                 <option value="ALL">Semua Peran</option>
                 <option value="ADMIN">Pengelola (ADMIN)</option>
@@ -323,7 +323,7 @@ export default function AccountsPage() {
                   setPage(1);
                   setActiveFilter(event.target.value as 'ALL' | 'true' | 'false');
                 }}
-                className="min-h-[44px] rounded-lg border border-[#dad9d6] bg-white px-3 text-xs font-semibold text-[#21201c] focus:border-[#fbcc04] focus:outline-none focus:ring-2 focus:ring-[#fbcc04]"
+                className="min-h-[44px] rounded-lg border border-border bg-white px-3 text-xs font-semibold text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
               >
                 <option value="ALL">Semua Status</option>
                 <option value="true">Aktif</option>
@@ -365,17 +365,17 @@ export default function AccountsPage() {
           {[1, 2, 3].map((idx) => (
             <div
               key={idx}
-              className="h-20 animate-pulse rounded-xl border border-[#dad9d6] bg-[#f1f0ef] p-4"
+              className="h-20 animate-pulse rounded-xl border border-border bg-[#f1f0ef] p-4"
             />
           ))}
         </div>
       ) : users.length === 0 ? (
-        <Card className="border-[#dad9d6] bg-white py-10 text-center">
+        <Card className="border-border bg-white py-10 text-center">
           <CardContent className="space-y-3">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#f1f0ef] text-[#63635e]">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#f1f0ef] text-muted-foreground">
               <Users className="h-6 w-6" aria-hidden="true" />
             </div>
-            <p className="text-sm font-bold text-[#21201c]">
+            <p className="text-sm font-bold text-foreground">
               Tidak ada akun yang sesuai dengan filter pencarian.
             </p>
             <Button
@@ -399,10 +399,10 @@ export default function AccountsPage() {
       ) : (
         <div className="space-y-3">
           {/* Desktop Table */}
-          <Card className="hidden overflow-hidden border-[#dad9d6] bg-white shadow-2xs md:block">
+          <Card className="hidden overflow-hidden border-border bg-white shadow-2xs md:block">
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-sm">
-                <thead className="border-b border-[#dad9d6] bg-[#f9f9f8] text-xs font-bold uppercase tracking-wider text-[#63635e]">
+                <thead className="border-b border-border bg-[#f9f9f8] text-xs font-bold uppercase tracking-wider text-muted-foreground">
                   <tr>
                     <th className="px-4 py-3">Nama & Username</th>
                     <th className="px-4 py-3">Peran</th>
@@ -416,22 +416,22 @@ export default function AccountsPage() {
                     <tr key={item.id} className="hover:bg-[#f9f9f8]">
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-[#21201c]">{item.name}</span>
+                          <span className="font-bold text-foreground">{item.name}</span>
                           {item.id === currentUser.id ? (
-                            <Badge variant="secondary" className="text-[10px]">
+                            <Badge variant="secondary" className="text-xs">
                               Anda
                             </Badge>
                           ) : null}
                         </div>
-                        <p className="font-mono text-xs text-[#63635e]">@{item.username}</p>
+                        <p className="text-xs text-muted-foreground">@{item.username}</p>
                       </td>
                       <td className="px-4 py-3">
                         <span
                           className={cn(
                             'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-bold',
                             item.role === 'ADMIN'
-                              ? 'bg-[#fdf2f4] text-[#8e182d]'
-                              : 'bg-[#f5eff8] text-[#5c3271]',
+                              ? 'bg-primary text-white'
+                              : 'border border-border bg-muted text-foreground',
                           )}
                         >
                           {item.role === 'ADMIN' ? (
@@ -442,7 +442,7 @@ export default function AccountsPage() {
                           {item.role === 'ADMIN' ? 'Pengelola (ADMIN)' : 'Staf Dapur (STAFF)'}
                         </span>
                       </td>
-                      <td className="px-4 py-3 font-mono text-xs text-[#21201c]">
+                      <td className="px-4 py-3 text-xs text-foreground">
                         {item.whatsappNumber ?? '—'}
                       </td>
                       <td className="px-4 py-3">
@@ -451,14 +451,14 @@ export default function AccountsPage() {
                             'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold',
                             item.isActive
                               ? 'bg-[#ecfdf5] text-[#166534]'
-                              : 'bg-[#f1f0ef] text-[#63635e]',
+                              : 'bg-[#f1f0ef] text-muted-foreground',
                           )}
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                           {item.isActive ? 'Aktif' : 'Nonaktif'}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-xs tabular-nums text-[#63635e]">
+                      <td className="px-4 py-3 text-xs tabular-nums text-muted-foreground">
                         {formatShortDate(item.createdAt)}
                       </td>
                     </tr>
@@ -471,36 +471,36 @@ export default function AccountsPage() {
           {/* Mobile Card List (390px friendly) */}
           <div className="space-y-3 md:hidden">
             {users.map((item) => (
-              <Card key={item.id} className="border-[#dad9d6] bg-white shadow-2xs">
+              <Card key={item.id} className="border-border bg-white shadow-2xs">
                 <CardContent className="space-y-2.5 p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="truncate text-base font-bold text-[#21201c]">{item.name}</p>
-                      <p className="truncate font-mono text-xs text-[#63635e]">@{item.username}</p>
+                      <p className="truncate text-base font-bold text-foreground">{item.name}</p>
+                      <p className="truncate text-xs text-muted-foreground">@{item.username}</p>
                     </div>
                     <span
                       className={cn(
                         'shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold',
                         item.isActive
                           ? 'bg-[#ecfdf5] text-[#166534]'
-                          : 'bg-[#f1f0ef] text-[#63635e]',
+                          : 'bg-[#f1f0ef] text-muted-foreground',
                       )}
                     >
                       {item.isActive ? 'Aktif' : 'Nonaktif'}
                     </span>
                   </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#dad9d6] pt-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2 text-xs">
                     <span
                       className={cn(
                         'rounded-md px-2 py-0.5 font-bold',
                         item.role === 'ADMIN'
-                          ? 'bg-[#fdf2f4] text-[#8e182d]'
-                          : 'bg-[#f5eff8] text-[#5c3271]',
+                          ? 'bg-primary text-white'
+                          : 'border border-border bg-muted text-foreground',
                       )}
                     >
                       {item.role === 'ADMIN' ? 'Pengelola (ADMIN)' : 'Staf Dapur (STAFF)'}
                     </span>
-                    <span className="font-mono text-[#63635e]">
+                    <span className="text-muted-foreground">
                       {item.whatsappNumber ?? 'Tanpa WA'}
                     </span>
                   </div>
@@ -511,7 +511,7 @@ export default function AccountsPage() {
 
           {/* Pagination */}
           <div className="flex flex-col items-center justify-between gap-3 pt-1 sm:flex-row">
-            <p className="text-xs font-medium tabular-nums text-[#63635e]">
+            <p className="text-xs font-medium tabular-nums text-muted-foreground">
               Halaman {page} dari {Math.max(1, totalPages)} · Total {totalUsers} akun
             </p>
             <div className="flex items-center gap-2">
@@ -546,13 +546,13 @@ export default function AccountsPage() {
           aria-modal="true"
           aria-labelledby="create-user-modal-title"
         >
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-[#dad9d6] bg-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#dad9d6] px-5 py-4">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-border bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-border px-5 py-4">
               <div>
-                <h2 id="create-user-modal-title" className="text-base font-bold text-[#21201c]">
+                <h2 id="create-user-modal-title" className="text-base font-bold text-foreground">
                   Tambah Akun Staf Baru
                 </h2>
-                <p className="text-xs text-[#63635e]">
+                <p className="text-xs text-muted-foreground">
                   Akun baru langsung aktif dan dapat digunakan masuk oleh staf terkait.
                 </p>
               </div>
@@ -560,7 +560,7 @@ export default function AccountsPage() {
                 type="button"
                 disabled={isSubmitting}
                 onClick={() => setIsCreateOpen(false)}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[#63635e] hover:bg-[#f1f0ef]"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-muted-foreground hover:bg-[#f1f0ef]"
                 aria-label="Tutup form tambah akun"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
@@ -573,7 +573,7 @@ export default function AccountsPage() {
               ) : null}
 
               <div className="space-y-1.5">
-                <label htmlFor="new-name" className="block text-xs font-bold text-[#21201c]">
+                <label htmlFor="new-name" className="block text-xs font-bold text-foreground">
                   Nama Lengkap <span className="text-[#b91c1c]">*</span>
                 </label>
                 <input
@@ -584,10 +584,10 @@ export default function AccountsPage() {
                   disabled={isSubmitting}
                   placeholder="Contoh: Ibu Siti Aminah"
                   className={cn(
-                    'min-h-[44px] w-full rounded-lg border px-3 text-sm text-[#21201c] focus:outline-none focus:ring-2',
+                    'min-h-[44px] w-full rounded-lg border px-3 text-sm text-foreground focus:outline-none focus:ring-2',
                     formErrors.name
                       ? 'border-[#b91c1c] focus:ring-[#b91c1c]'
-                      : 'border-[#dad9d6] focus:border-[#fbcc04] focus:ring-[#fbcc04]',
+                      : 'border-border focus:border-primary focus:ring-primary/25',
                   )}
                 />
                 {formErrors.name ? (
@@ -597,7 +597,7 @@ export default function AccountsPage() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <label htmlFor="new-username" className="block text-xs font-bold text-[#21201c]">
+                  <label htmlFor="new-username" className="block text-xs font-bold text-foreground">
                     Username <span className="text-[#b91c1c]">*</span>
                   </label>
                   <input
@@ -612,10 +612,10 @@ export default function AccountsPage() {
                     disabled={isSubmitting}
                     placeholder="Contoh: staf_dapur_02"
                     className={cn(
-                      'min-h-[44px] w-full rounded-lg border px-3 font-mono text-sm text-[#21201c] focus:outline-none focus:ring-2',
+                      'min-h-[44px] w-full rounded-lg border px-3 text-sm text-foreground focus:outline-none focus:ring-2',
                       formErrors.username
                         ? 'border-[#b91c1c] focus:ring-[#b91c1c]'
-                        : 'border-[#dad9d6] focus:border-[#fbcc04] focus:ring-[#fbcc04]',
+                        : 'border-border focus:border-primary focus:ring-primary/25',
                     )}
                   />
                   {formErrors.username ? (
@@ -624,7 +624,7 @@ export default function AccountsPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label htmlFor="new-role" className="block text-xs font-bold text-[#21201c]">
+                  <label htmlFor="new-role" className="block text-xs font-bold text-foreground">
                     Peran Akun <span className="text-[#b91c1c]">*</span>
                   </label>
                   <select
@@ -634,7 +634,7 @@ export default function AccountsPage() {
                       setFormState((prev) => ({ ...prev, role: e.target.value as UserRole }))
                     }
                     disabled={isSubmitting}
-                    className="min-h-[44px] w-full rounded-lg border border-[#dad9d6] bg-white px-3 text-sm font-semibold text-[#21201c] focus:border-[#fbcc04] focus:outline-none focus:ring-2 focus:ring-[#fbcc04]"
+                    className="min-h-[44px] w-full rounded-lg border border-border bg-white px-3 text-sm font-semibold text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
                   >
                     <option value="STAFF">Staf Dapur (STAFF)</option>
                     <option value="ADMIN">Pengelola (ADMIN)</option>
@@ -643,7 +643,7 @@ export default function AccountsPage() {
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor="new-password" className="block text-xs font-bold text-[#21201c]">
+                <label htmlFor="new-password" className="block text-xs font-bold text-foreground">
                   Kata Sandi Awal (min. 8 karakter) <span className="text-[#b91c1c]">*</span>
                 </label>
                 <div className="flex gap-2">
@@ -658,10 +658,10 @@ export default function AccountsPage() {
                     disabled={isSubmitting}
                     placeholder="Minimal 8 karakter"
                     className={cn(
-                      'min-h-[44px] w-full rounded-lg border px-3 text-sm text-[#21201c] focus:outline-none focus:ring-2',
+                      'min-h-[44px] w-full rounded-lg border px-3 text-sm text-foreground focus:outline-none focus:ring-2',
                       formErrors.password
                         ? 'border-[#b91c1c] focus:ring-[#b91c1c]'
-                        : 'border-[#dad9d6] focus:border-[#fbcc04] focus:ring-[#fbcc04]',
+                        : 'border-border focus:border-primary focus:ring-primary/25',
                     )}
                   />
                   <Button
@@ -685,7 +685,7 @@ export default function AccountsPage() {
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor="new-whatsapp" className="block text-xs font-bold text-[#21201c]">
+                <label htmlFor="new-whatsapp" className="block text-xs font-bold text-foreground">
                   Nomor WhatsApp (Opsional)
                 </label>
                 <input
@@ -698,10 +698,10 @@ export default function AccountsPage() {
                   disabled={isSubmitting}
                   placeholder="Contoh: 6281234567890"
                   className={cn(
-                    'min-h-[44px] w-full rounded-lg border px-3 font-mono text-sm text-[#21201c] focus:outline-none focus:ring-2',
+                    'min-h-[44px] w-full rounded-lg border px-3 text-sm text-foreground focus:outline-none focus:ring-2',
                     formErrors.whatsappNumber
                       ? 'border-[#b91c1c] focus:ring-[#b91c1c]'
-                      : 'border-[#dad9d6] focus:border-[#fbcc04] focus:ring-[#fbcc04]',
+                      : 'border-border focus:border-primary focus:ring-primary/25',
                   )}
                 />
                 {formErrors.whatsappNumber ? (
@@ -709,7 +709,7 @@ export default function AccountsPage() {
                 ) : null}
               </div>
 
-              <label className="flex min-h-[44px] items-center gap-2.5 text-sm font-medium text-[#21201c]">
+              <label className="flex min-h-[44px] items-center gap-2.5 text-sm font-medium text-foreground">
                 <input
                   type="checkbox"
                   checked={formState.isActive}
@@ -717,12 +717,12 @@ export default function AccountsPage() {
                     setFormState((prev) => ({ ...prev, isActive: e.target.checked }))
                   }
                   disabled={isSubmitting}
-                  className="h-4 w-4 rounded border-[#dad9d6]"
+                  className="h-4 w-4 rounded border-border"
                 />
                 <span>Aktifkan akun segera setelah dibuat</span>
               </label>
 
-              <div className="flex flex-col-reverse gap-2 border-t border-[#dad9d6] pt-3 sm:flex-row sm:justify-end">
+              <div className="flex flex-col-reverse gap-2 border-t border-border pt-3 sm:flex-row sm:justify-end">
                 <Button
                   type="button"
                   variant="outline"

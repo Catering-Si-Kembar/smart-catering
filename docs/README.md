@@ -15,6 +15,8 @@ Fondasi Fase 0 menggunakan **Hybrid Minimal Monorepo**: empat aplikasi dan dua s
 | [Struktur repository](repository-structure.md)                                | Pemilik source, entry point, dan artefak generated                                             |
 | [Development](development.md)                                                 | Install npm + uv, menjalankan aplikasi, dan troubleshooting                                    |
 | [Panduan Pengujian Manual AI Service](manual-testing-ai-service.md)           | Alur & langkah uji lokal AI Service (`/docs`, PowerShell, cURL, & Pytest)                      |
+| [Panduan Pengguna](user-manual.md)                                            | Cara memakai aplikasi untuk staf dapur dan Pengelola (`FS-09`)                                 |
+| [Pengukuran Waktu Proses & Uji E2E](pengukuran-waktu-proses.md)               | Uji E2E 100 nasi box, kecocokan hitung bahan, baseline vs waktu sistem (`FS-09`)               |
 | [Uji Pengingat Otomatis](uji-pengingat-otomatis.md)                           | Anti-duplikasi cron, retry kanal gagal, whitelist WhatsApp & RBAC pengingat (`FS-09`/`OPS-09`) |
 | [Environment](environment.md)                                                 | Dua sumber env (`.env` root + `apps/web/.env`), allowlist, dan gerbang docs                    |
 | [Tata Kelola CI, Secrets & Kelayakan M1 (`OPS-01`)](feasibility-m1.md)        | Status CI/ruleset, `security:check`, uji kelayakan layanan M1, & keputusan                     |
