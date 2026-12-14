@@ -1,0 +1,109 @@
+# Dataset Intent V2: Smart Catering (AI-09)
+
+Dataset klasifikasi intent 6 kelas untuk router V2 (`AI-10` / M2). Versi `2.0.0`, seed split `42`. Data ini **bukan** catatan percakapan pelanggan nyata.
+
+## Isi folder
+
+| File                         | Isi                                                                                    |
+| ---------------------------- | -------------------------------------------------------------------------------------- |
+| `train.csv`                  | 3.012 baris, 539 grup                                                                  |
+| `validation.csv`             | 371 baris, 69 grup                                                                     |
+| `test.csv`                   | 365 baris, 68 grup (grup test v1 tetap terkunci di test)                               |
+| `challenge_test.csv`         | 120 prompt baru (20 per kelas), terpisah dari seluruh split                            |
+| `raw_manifest.json`          | Provenance, lisensi, SHA256 sumber, dan SHA256 output (dibuat otomatis)                |
+| `quality_report.json`        | Distribusi, duplikat yang dibuang, audit template v1, near-duplicate (dibuat otomatis) |
+| `annotation_guideline.md`    | Definisi label, aturan batas, negasi, `ambiguity_flag`                                 |
+| `sources/legacy_relabel.csv` | Peta relabel 481 baris legacy AI-02 ke 6 intent                                        |
+| `sources/supplement_v2.csv`  | Sapaan pendek dan follow-up dengan konteks (pola PR #99/#100)                          |
+
+## Reproduksi
+
+```bash
+# validasi file yang ter-commit (tanpa data mentah): dijalankan juga di CI
+python scripts/intent_data/build_and_validate.py validate
+
+# build ulang: perlu MASSIVE id-ID di data/raw/massive/id-ID.jsonl (git-ignored)
+curl -LO https://amazon-massive-nlu-dataset.s3.amazonaws.com/amazon-massive-dataset-1.1.tar.gz
+tar -xzf amazon-massive-dataset-1.1.tar.gz 1.1/data/id-ID.jsonl
+mkdir -p data/raw/massive && mv 1.1/data/id-ID.jsonl data/raw/massive/
+python scripts/intent_data/build_and_validate.py build
+```
+
+Skrip hanya memakai standard library Python. Build bersifat deterministik: input yang sama menghasilkan hash yang sama. Bila hash di `raw_manifest.json` berbeda dari file, `validate` gagal. Ini mencegah split atau challenge set berubah diam-diam.
+
+## Skema
+
+`id,text,intent,audience,source,group_id,variant,split,expected_route,source_reference,source_record_id,license,context,annotation_status,reviewer_id,ambiguity_flag,dataset_version`
+
+- **X = `text`, y = `intent`.** Kolom lain adalah metadata. Jangan memakai `audience`, `source`, `group_id`, `variant`, `split`, atau `expected_route` sebagai fitur.
+- `context` hanya terisi pada follow-up. Model text-only harus mengeluarkan baris ini atau memakai transformasi konteks yang sama saat inference.
+- `context` dan `reviewer_id` opsional. Kolom lain wajib terisi, dan `reviewer_id` wajib bila `annotation_status=human_reviewed`.
+
+## Komposisi sumber
+
+| Sumber                                  | `source`         | Baris (setelah dedup) | Lisensi                    | Status label                               |
+| --------------------------------------- | ---------------- | --------------------: | -------------------------- | ------------------------------------------ |
+| Intent dataset v1 (`docs/ai-v2/assets`) | `synthetic`      |                 3.000 | internal-synthetic         | `generated_label` (dibuat dengan ChatGPT)  |
+| Legacy AI-02 relevance                  | `legacy`         |                   481 | internal-synthetic         | `ai_draft_relabel`: **menunggu review DS** |
+| Amazon MASSIVE 1.1 `id-ID` (subset)     | `public_adapted` |                   231 | CC BY 4.0, atribusi Amazon | `source_label_mapped`                      |
+| Supplement sapaan/follow-up             | `synthetic`      |                    36 | internal-synthetic         | `generated_label`                          |
+
+Distribusi intent (train / validation / test):
+
+| Intent                | Train | Val | Test |
+| --------------------- | ----: | --: | ---: |
+| `product_inquiry`     |   540 |  64 |   63 |
+| `transaction`         |   500 |  63 |   61 |
+| `complaint`           |   402 |  50 |   50 |
+| `business_operations` |   416 |  52 |   52 |
+| `other`               |   443 |  54 |   50 |
+| `out_of_domain`       |   711 |  88 |   89 |
+
+Kelas **tidak** seimbang sempurna (`out_of_domain` paling banyak karena MASSIVE dan legacy OOD). Untuk M2, gunakan `class_weight`, laporkan macro-F1, dan laporkan recall per kelas.
+
+### Kandidat publik yang tidak diimpor
+
+Rincian ada di `raw_manifest.json`. Ketersediaan dan lisensi dicek di Hugging Face pada 15 Des 2026.
+
+- **Bitext Restaurants** dan **Bitext Customer Support** (CDLA-Sharing-1.0): tersedia, tetapi berbahasa Inggris. Butuh adaptasi ke Bahasa Indonesia dan review label, dan lisensi share-alike berlaku pada turunannya. Ditunda.
+- **IndoCamRest** (CC BY-SA 4.0): isinya dialog pencarian restoran, bukan order katering. Datanya hanya bisa diambil lewat loader remote-code, dan lisensinya share-alike. Tidak dipakai.
+- Data primer UMKM: belum ada. Data primer tidak boleh di-commit ke `data/raw/`.
+
+## Proses build
+
+1. **v1** diimpor apa adanya. `group_id` dan `split` asli dipertahankan, termasuk test v1 yang terkunci.
+2. **Legacy** diberi label dari `sources/legacy_relabel.csv`. Hasilnya: 165 `product_inquiry`, 120 `transaction`, 18 `business_operations`, 2 `other`, 176 `out_of_domain`, dan 73 baris diberi flag ambigu. File legacy asli tidak diubah (hash dicek oleh test), sehingga model V1 tetap reproducible.
+3. **MASSIVE**: 4 utterance per intent dari skenario non-katering menjadi `out_of_domain`, dan `general_greet` menjadi `other`. Kata pemicu "olly" dibuang, begitu juga baris yang menyebut makanan, pemesanan, atau pembayaran. Skenario `takeaway` dan `cooking` tidak dipakai.
+4. Duplikat persis setelah normalisasi (NFKC, casefold, tanda baca, spasi) terhadap v1 atau challenge set dibuang. Ada 1 baris (`mas-1921`, "selamat malam").
+5. **Pengelompokan**:
+   - Baris baru yang inti katanya identik atau mirip (Jaccard ≥ 0,75) dengan baris v1 masuk ke grup v1 itu dan ikut split-nya. Contohnya, 27 sapaan pendek bergabung ke `G05-001` (train).
+   - Legacy dikelompokkan per kategori dan dua kata pembuka (misal `LEG-harga_porsi-berapa-harga`), supaya template yang sama tidak menyebar ke beberapa split.
+   - Teks pendek (< 3 token inti) hanya digabung bila identik.
+6. **Split group-aware** ~80/10/10 per intent mayoritas grup, dengan urutan hash ber-seed. Grup tidak pernah dipecah.
+
+## Quality gate (otomatis, CI)
+
+| Gate                                                           | Hasil 2.0.0  |
+| -------------------------------------------------------------- | ------------ |
+| Label valid (6 kelas) dan `expected_route` sesuai              | 0 error      |
+| Missing value pada kolom wajib                                 | 0            |
+| Exact duplicate lintas split dan challenge (pasca normalisasi) | 0            |
+| `group_id` overlap antar split dan challenge                   | 0            |
+| Pola PII (HP, email, NIK, alamat jalan, URL)                   | 0            |
+| Hash output sama dengan `raw_manifest.json`                    | lulus        |
+| Challenge ≥ 120 baris, ≥ 10 OOD, 6 kelas                       | 120 / 20 / 6 |
+
+Laporan near-duplicate (Jaccard token inti ≥ 0,8, tanpa kata sapaan atau pengisi):
+
+- 0 pasangan lintas split.
+- 0 pasangan near-duplicate dengan label berbeda.
+- Challenge vs seluruh split: 6 prompt punya tetangga dengan Jaccard tepat 0,5 (tidak ada yang lebih tinggi), misalnya "Kok ditagih dua kali ya?" dan "Invoice order saya ditagih dua kali ya min". Daftarnya ada di `quality_report.json`.
+
+## Keterbatasan (baca sebelum melaporkan skor)
+
+- **Template v1.** Setiap grup v1 terdiri dari 2 kalimat dasar × 5 template permukaan ("Kak, …", "… ya min", versi singkatan). Template yang sama dipakai di semua split. Gate near-duplicate tidak menangkap kemiripan semantik, jadi skor test v1 cenderung terlalu optimistis. Laporkan skor `challenge_test.csv` berdampingan dengan skor test.
+- **Sebagian besar data sintetis.** Data berasal dari generator, dan hanya subset MASSIVE yang ditulis manusia (data publik, bukan domain katering). Belum ada data primer UMKM. Distribusi kelas tidak mencerminkan distribusi produksi.
+- **Label legacy masih draft.** Relabel dibuat dengan aturan kategori dan koreksi manual oleh asisten AI. Label ini harus direview DS (@Andrian206, @cha-schrodinger) sebelum M2 dianggap final, terutama 73 baris ber-flag.
+- **Challenge set belum beku.** 120 prompt saat ini adalah draft (`draft_pending_human_review`) dan wajib ditulis ulang atau direview manusia. Setelah review, isi `annotation_status=human_reviewed` dan `reviewer_id`, lalu jalankan build. Manifest akan mencatat `frozen: true`, dan sejak itu file tidak boleh diubah untuk mengejar skor.
+- **Follow-up.** Hanya 10 baris supplement memuat konteks (4 follow-up lain sengaja tanpa konteks). Evaluasi multi-turn tetap memakai skenario E2E (M8).
+- **Atribusi MASSIVE.** FitzGerald et al., 2022, _MASSIVE: A 1M-Example Multilingual Natural Language Understanding Dataset with 51 Typologically-Diverse Languages_. Lisensi CC BY 4.0, © Amazon.com Inc. or its affiliates. Baris turunannya tetap berlisensi CC BY 4.0.

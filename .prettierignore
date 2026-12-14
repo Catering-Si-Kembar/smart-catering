@@ -12,3 +12,7 @@ packages/db/src/generated/
 .ruff_cache/
 uv.lock
 **/uv.lock
+
+# Generated and hash-locked by scripts/intent_data/build_and_validate.py
+data/intent/raw_manifest.json
+data/intent/quality_report.json

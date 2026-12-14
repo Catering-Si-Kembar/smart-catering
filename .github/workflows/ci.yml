@@ -82,6 +82,15 @@ jobs:
           apps/ai-service/.venv/bin/ruff check --config apps/ai-service/pyproject.toml infra/modal
           apps/ai-service/.venv/bin/mypy --strict --namespace-packages --explicit-package-bases infra/modal
           apps/ai-service/.venv/bin/pytest infra/modal/test_modal_infra.py -v
+      - name: Check intent dataset pipeline and quality gates (AI-09)
+        env:
+          PYTHONPATH: .
+        run: |
+          apps/ai-service/.venv/bin/ruff format --config apps/ai-service/pyproject.toml --check scripts/intent_data
+          apps/ai-service/.venv/bin/ruff check --config apps/ai-service/pyproject.toml scripts/intent_data
+          apps/ai-service/.venv/bin/mypy --strict --namespace-packages --explicit-package-bases scripts/intent_data
+          apps/ai-service/.venv/bin/pytest scripts/intent_data/test_build_and_validate.py -v
+          apps/ai-service/.venv/bin/python scripts/intent_data/build_and_validate.py validate
       - run: npm run db:validate
       - run: npm run db:generate
       - run: npm run typecheck

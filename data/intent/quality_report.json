@@ -1,0 +1,192 @@
+{
+  "dataset_version": "2.0.0",
+  "distribution": {
+    "train": {
+      "rows": 3012,
+      "groups": 539,
+      "intent": {
+        "business_operations": 416,
+        "complaint": 402,
+        "other": 443,
+        "out_of_domain": 711,
+        "product_inquiry": 540,
+        "transaction": 500
+      },
+      "source": {
+        "legacy": 395,
+        "public_adapted": 187,
+        "synthetic": 2430
+      },
+      "audience": {
+        "both": 1724,
+        "external": 861,
+        "internal": 427
+      },
+      "ambiguous": 77
+    },
+    "validation": {
+      "rows": 371,
+      "groups": 69,
+      "intent": {
+        "business_operations": 52,
+        "complaint": 50,
+        "other": 54,
+        "out_of_domain": 88,
+        "product_inquiry": 64,
+        "transaction": 63
+      },
+      "source": {
+        "legacy": 46,
+        "public_adapted": 20,
+        "synthetic": 305
+      },
+      "audience": {
+        "both": 206,
+        "external": 110,
+        "internal": 55
+      },
+      "ambiguous": 5
+    },
+    "test": {
+      "rows": 365,
+      "groups": 68,
+      "intent": {
+        "business_operations": 52,
+        "complaint": 50,
+        "other": 50,
+        "out_of_domain": 89,
+        "product_inquiry": 63,
+        "transaction": 61
+      },
+      "source": {
+        "legacy": 40,
+        "public_adapted": 24,
+        "synthetic": 301
+      },
+      "audience": {
+        "both": 202,
+        "external": 108,
+        "internal": 55
+      },
+      "ambiguous": 5
+    },
+    "challenge": {
+      "rows": 120,
+      "groups": 120,
+      "intent": {
+        "business_operations": 20,
+        "complaint": 20,
+        "other": 20,
+        "out_of_domain": 20,
+        "product_inquiry": 20,
+        "transaction": 20
+      },
+      "source": {
+        "synthetic": 120
+      },
+      "audience": {
+        "both": 64,
+        "external": 36,
+        "internal": 20
+      },
+      "ambiguous": 4
+    }
+  },
+  "dropped_exact_duplicates": [
+    {
+      "id": "mas-1921",
+      "text": "selamat malam",
+      "duplicate_of": "v1-G05-003-01"
+    }
+  ],
+  "v1_template_audit": {
+    "rows": 3000,
+    "groups": 300,
+    "variants": {
+      "address_a": 300,
+      "address_b": 300,
+      "address_c": 300,
+      "address_d": 300,
+      "closing_a": 300,
+      "closing_b": 300,
+      "informal_a": 300,
+      "informal_b": 300,
+      "seed_a": 300,
+      "seed_b": 300
+    },
+    "leading_address_word": {
+      "none": 1188,
+      "kak": 532,
+      "halo": 308,
+      "permisi": 302,
+      "admin": 302,
+      "min": 300,
+      "mbak": 68
+    },
+    "note": "Each v1 group = 2 seed sentences x 5 surface templates; the same templates are used in every split, so v1 test scores mostly measure template recall."
+  },
+  "near_duplicates": {
+    "threshold_jaccard": 0.8,
+    "token_rule": "normalized tokens minus address/filler words",
+    "cross_split_pairs": 0,
+    "cross_split_pairs_by_table": {},
+    "cross_split_examples": [],
+    "label_conflict_pairs": 0,
+    "label_conflict_examples": []
+  },
+  "challenge_vs_splits": {
+    "threshold_jaccard": 0.5,
+    "prompts_at_or_above": 6,
+    "examples": [
+      {
+        "challenge_id": "ch-co-07",
+        "challenge_text": "Kok ditagih dua kali ya?",
+        "neighbour_id": "v1-G03-017-10",
+        "neighbour_text": "Invoice order saya ditagih dua kali ya min",
+        "neighbour_split": "train",
+        "jaccard": 0.5
+      },
+      {
+        "challenge_id": "ch-ot-01",
+        "challenge_text": "halo kak",
+        "neighbour_id": "mas-720",
+        "neighbour_text": "halo",
+        "neighbour_split": "train",
+        "jaccard": 0.5
+      },
+      {
+        "challenge_id": "ch-ot-10",
+        "challenge_text": "oke deh",
+        "neighbour_id": "sup-thanks-05",
+        "neighbour_text": "oke siap",
+        "neighbour_split": "train",
+        "jaccard": 0.5
+      },
+      {
+        "challenge_id": "ch-ot-15",
+        "challenge_text": "Kamu bisa bantu apa?",
+        "neighbour_id": "sup-ident-03",
+        "neighbour_text": "bisa bantu apa saja?",
+        "neighbour_split": "train",
+        "jaccard": 0.5
+      },
+      {
+        "challenge_id": "ch-pi-02",
+        "challenge_text": "Menu yang gak pake santan ada apa?",
+        "neighbour_id": "v1-G01-028-08",
+        "neighbour_text": "min ada menu gak pedas",
+        "neighbour_split": "train",
+        "jaccard": 0.5
+      },
+      {
+        "challenge_id": "ch-pi-06",
+        "challenge_text": "Kalau prasmanan, minimal ambil berapa porsi?",
+        "neighbour_id": "sup-fu-07",
+        "neighbour_text": "minimal berapa porsi?",
+        "neighbour_split": "train",
+        "jaccard": 0.5
+      }
+    ]
+  },
+  "gate_errors": []
+}
