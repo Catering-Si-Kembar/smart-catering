@@ -1003,6 +1003,64 @@ def test_modal_vllm_client_supports_lan_llamacpp_without_api_key_and_disable_thi
         )
 
 
+def test_single_model_self_correction_retry_recovers_from_unexpected_token() -> None:
+    req = _sample_request()
+    bad_first = json.dumps(
+        {
+            "executive_summary": (
+                "Halo Tim Pengelola Catering Si Kembar, tercatat 38 pesanan dengan omzet "
+                "Rp24.500.000. Pastikan kebijakan DP 60% tetap terjaga."
+            ),
+            "key_highlights": ["Skala Transaksi: Total 38 pesanan dan omzet Rp24.500.000."],
+            "operational_recommendations": ["Keuangan & DP: Follow up 4 invoice belum lunas."],
+        }
+    )
+    client = FakeSLMClient(
+        [
+            ModalSLMCompletion(content=bad_first, model_used="qwen3.5-9b", latency_ms=1100),
+            ModalSLMCompletion(
+                content=_valid_slm_json_for(req),
+                model_used="qwen3.5-9b",
+                latency_ms=900,
+            ),
+        ]
+    )
+    service = BusinessInsightService(
+        slm_client=client,
+        primary_model="qwen3.5-9b",
+        timeout_seconds=18.0,
+    )
+    out = asyncio.run(service.generate(req, request_id="req-self-correct"))
+    assert out.is_fallback is False
+    assert out.model_used == "qwen3.5-9b"
+    assert len(client.calls) == 2
+    assert "60%" in client.calls[1]["messages"][-1]["content"]
+
+
+def test_deterministic_fallback_uses_warm_greeting_and_natural_all_period_phrase() -> None:
+    req = InsightGenerateRequest(
+        period="Semua periode",
+        metrics=InsightMetricsInput(
+            total_orders=20,
+            total_revenue=53_940_000,
+            completed_orders=18,
+            unpaid_invoices=1,
+            top_menus=[
+                InsightTopMenu(
+                    name="Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000)",
+                    portions=530,
+                )
+            ],
+        ),
+    )
+    facts = compute_derived_kpi_facts(req)
+    fb = build_deterministic_insight(req, facts)
+    assert fb.executive_summary.startswith("Halo Tim Pengelola Catering Si Kembar,")
+    assert "sepanjang seluruh periode yang tercatat" in fb.executive_summary
+    assert "Sepanjang Semua periode" not in fb.executive_summary
+    assert len(fb.executive_summary) >= 240
+
+
 def test_validate_insight_numbers_allows_top_k_prefix_aggregation_and_menu_prices() -> None:
     req = InsightGenerateRequest(
         period="Semua periode",
