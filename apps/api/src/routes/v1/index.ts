@@ -21,6 +21,7 @@ import {
   createAnalyticsRouter,
   type AnalyticsAiClient,
   type AnalyticsRepository,
+  type AnalyticsUploadRepository,
 } from '../../modules/analytics/index.js';
 import {
   AuthService,
@@ -88,6 +89,7 @@ export interface V1RouterOptions {
   remindersNow?: (() => Date) | undefined;
   analyticsService?: AnalyticsService | undefined;
   analyticsRepository?: AnalyticsRepository | undefined;
+  analyticsUploadRepository?: AnalyticsUploadRepository | undefined;
   analyticsAiClient?: AnalyticsAiClient | undefined;
   readonly whatsapp?: Omit<WhatsappRouterOptions, 'env'> | undefined;
 }
@@ -166,6 +168,7 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
     options.analyticsService ??
     new AnalyticsService({
       repository: options.analyticsRepository,
+      uploadRepository: options.analyticsUploadRepository,
       aiClient:
         options.analyticsAiClient ??
         createAiServiceClient(options.envOverride ? { env: options.envOverride } : undefined),

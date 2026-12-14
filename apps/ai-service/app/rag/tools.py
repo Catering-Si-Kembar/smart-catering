@@ -16,6 +16,7 @@ _DATE_PATTERN: Final[re.Pattern[str]] = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _VALID_ORDER_STATUSES: Final[frozenset[str]] = frozenset(
     {"DRAFT", "CONFIRMED", "IN_PREPARATION", "READY", "DELIVERED", "CANCELLED"}
 )
+_VALID_PAYMENT_STATUSES: Final[frozenset[str]] = frozenset({"UNPAID", "PARTIALLY_PAID", "PAID"})
 
 ALLOWED_TOOL_NAMES: Final[frozenset[str]] = frozenset(
     {
@@ -39,7 +40,9 @@ class SearchKnowledgeArgs(BaseModel):
 class OrderLookupArgs(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    query: str = Field(min_length=1, max_length=120)
+    query: str | None = Field(default=None, max_length=120)
+    status: str | None = Field(default=None, max_length=32)
+    limit: int = Field(default=5, ge=1, le=20)
 
 
 class ScheduleLookupArgs(BaseModel):
@@ -53,7 +56,9 @@ class ScheduleLookupArgs(BaseModel):
 class InvoiceLookupArgs(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    query: str = Field(min_length=1, max_length=120)
+    query: str | None = Field(default=None, max_length=120)
+    payment_status: str | None = Field(default=None, max_length=32)
+    limit: int = Field(default=5, ge=1, le=20)
 
 
 class IngredientCalcArgs(BaseModel):
@@ -107,8 +112,10 @@ class ToolRegistry:
                 "function": {
                     "name": "get_order_details",
                     "description": (
-                        "Ambil detail pesanan aktual secara baca-saja dari PostgreSQL melalui "
-                        "Express backend (berdasarkan kode pesanan ORD-... atau nama pemesan)."
+                        "Ambil detail atau daftar/riwayat pesanan terbaru secara baca-saja dari "
+                        "PostgreSQL melalui Express backend. Kosongkan `query` untuk melihat "
+                        "pesanan terbaru, atau isi `query` dengan kode ORD-... / nama pemesan, "
+                        "dan opsional filter `status` serta `limit`."
                     ),
                     "parameters": OrderLookupArgs.model_json_schema(),
                 },
@@ -129,9 +136,10 @@ class ToolRegistry:
                 "function": {
                     "name": "get_invoice_and_payment_status",
                     "description": (
-                        "Ambil data invoice, total tagihan, status DP, nominal terbayar, dan "
-                        "pelunasan aktual secara baca-saja melalui Express backend (dibatasi "
-                        "RBAC backend berdasarkan peran pengguna)."
+                        "Ambil data invoice, daftar tagihan terbaru, status DP, nominal terbayar, "
+                        "dan pelunasan aktual secara baca-saja melalui Express backend (dibatasi "
+                        "RBAC backend). Kosongkan `query` untuk melihat tagihan terbaru atau "
+                        "filter `payment_status` (UNPAID, PARTIALLY_PAID, PAID)."
                     ),
                     "parameters": InvoiceLookupArgs.model_json_schema(),
                 },
@@ -351,8 +359,18 @@ class ToolRegistry:
         except ValidationError:
             return self._invalid_outcome("get_order_details")
 
+        normalized_status: str | None = None
+        if args.status is not None:
+            upper_status = args.status.strip().upper()
+            if upper_status not in _VALID_ORDER_STATUSES:
+                return self._invalid_outcome("get_order_details")
+            normalized_status = upper_status
+
+        cleaned_query = args.query.strip() if args.query and args.query.strip() else None
         result = await self._operational_backend.get_order_details(
-            query=args.query,
+            query=cleaned_query,
+            status=normalized_status,
+            limit=args.limit,
             actor_role=context.user_role,
             actor_id=context.user_id,
             request_id=context.request_id,
@@ -400,8 +418,18 @@ class ToolRegistry:
         except ValidationError:
             return self._invalid_outcome("get_invoice_and_payment_status")
 
+        normalized_payment_status: str | None = None
+        if args.payment_status is not None:
+            upper_status = args.payment_status.strip().upper()
+            if upper_status not in _VALID_PAYMENT_STATUSES:
+                return self._invalid_outcome("get_invoice_and_payment_status")
+            normalized_payment_status = upper_status
+
+        cleaned_query = args.query.strip() if args.query and args.query.strip() else None
         result = await self._operational_backend.get_invoice_and_payment_status(
-            query=args.query,
+            query=cleaned_query,
+            payment_status=normalized_payment_status,
+            limit=args.limit,
             actor_role=context.user_role,
             actor_id=context.user_id,
             request_id=context.request_id,

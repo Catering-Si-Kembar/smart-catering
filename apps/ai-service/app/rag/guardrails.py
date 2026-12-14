@@ -140,9 +140,19 @@ _CATERING_RESCUE_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"tumpeng|prasmanan|snack\s*(?:box|boks)|porsi|pesanan|pemesanan|order|"
     r"jadwal|produksi|dapur|pengantaran|pengiriman|invoice|tagihan|"
     r"pembayaran|pelunasan|piutang|uang\s*muka|dp|sop|faq|resep|"
-    r"bahan(?:\s+baku)?|bumbu|kalkulator|halal|ongkir|ulasan|feedback"
+    r"bahan(?:\s+baku)?|bumbu|kalkulator|halal|ongkir|ulasan|feedback|"
+    r"riwayat\s+(?:pesanan|order|pembayaran|tagihan)|"
+    r"daftar\s+(?:menu|pesanan|order|tagihan|invoice)|"
+    r"data\s+(?:pesanan|order|menu|tagihan|invoice|pelanggan)"
     r")\b",
     re.IGNORECASE,
+)
+
+_GREETING_PREFIX = (
+    r"(?:(?:h+a+l+o+|h+a+i+|h+i+|h+e+l+o+|h+e+l+l+o+|"
+    r"p+a+g+i+|s+i+a+n+g+|s+o+r+e+|m+a+l+a+m+|"
+    r"selamat\s+(?:pagi|siang|sore|malam)|"
+    r"ass?alamu\s*'?alaikum(?:\s+wr\.?\s*wb\.?)?|permisi)[\s,!.]*)?"
 )
 
 _GREETING_ONLY_PATTERN: Final[re.Pattern[str]] = re.compile(
@@ -151,18 +161,45 @@ _GREETING_ONLY_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"p+a+g+i+|s+i+a+n+g+|s+o+r+e+|m+a+l+a+m+|"
     r"selamat\s+(?:pagi|siang|sore|malam)|"
     r"ass?alamu\s*'?alaikum(?:\s+wr\.?\s*wb\.?)?|"
-    r"permisi|terima\s*kasih|makasih|thanks?|thank\s+you"
+    r"permisi|terima\s*kasih|makasih|thanks?|thank\s+you|oke|ok|siap|sip"
     r")(?:\s+(?:min|admin|kak|kakak|bot|asisten|smart\s*catering|catering\s*si\s*kembar))?"
     r"[\s!.,?~]*$",
+    re.IGNORECASE,
+)
+
+_BOT_IDENTITY_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"^\s*" + _GREETING_PREFIX + r"(?:"
+    r"(?:kamu|anda|lu|elo|ini)\s+siapa|"
+    r"siapa\s+(?:kamu|anda|namamu|nama\s+kamu|ini)|"
+    r"(?:kamu|anda|asisten|bot)\s+(?:bisa|dapat)\s+(?:bantu\s+)?apa(?:\s+saja|\s+aja)?|"
+    r"bisa\s+bantu\s+apa(?:\s+saja|\s+aja)?|"
+    r"apa\s+(?:saja\s+|aja\s+)?(?:yang\s+)?bisa\s+(?:kamu|anda)\s+(?:bantu|lakukan)|"
+    r"(?:fitur|layanan|kemampuan)\s+(?:kamu|anda|asisten|bot)?\s*(?:apa(?:\s+saja|\s+aja)?)?|"
+    r"cara\s+(?:pakai|menggunakan|kerja)(?:\s+(?:asisten|bot|chat))?|"
+    r"bantuan|help|perkenalkan\s+diri(?:mu)?"
+    r")[\s!.,?~]*$",
+    re.IGNORECASE,
+)
+
+_CONVERSATIONAL_FOLLOWUP_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b("
+    r"detail(?:nya)?|rincian(?:nya)?|ringkas(?:an|nya)?|lengkap(?:nya)?|"
+    r"terbaru|terakhir|selanjutnya|lain(?:nya)?|semua(?:nya)?|total(?:nya)?|"
+    r"kalau|kalo|bagaimana\s+dengan|gimana\s+(?:dengan|kalau|kalo)|"
+    r"coba|tampilkan|lihat|cek|jelaskan|ulangi|maksudnya|contoh(?:nya)?|"
+    r"berapa|kapan|siapa\s+(?:pemesan|pelanggan|klien)|dimana|di\s+mana|alamat(?:nya)?|"
+    r"status(?:nya)?|lunas|belum|sudah|iya|ya|boleh|lanjut"
+    r")\b",
     re.IGNORECASE,
 )
 
 _OUT_OF_DOMAIN_HINT_PATTERNS: Final[tuple[re.Pattern[str], ...]] = (
     re.compile(
         r"\b(python|javascript|typescript|react|html|css|coding|kode\s+program|algoritma|"
-        r"presiden|pemilu|politik|partai|saham|bitcoin|kripto|crypto|cuaca|hujan|gempa|"
+        r"presiden|pemilu|politik|partai|prabowo|subianto|jokowi|anies|ganjar|gibran|"
+        r"menteri|gubernur|bupati|dpr|mpr|saham|bitcoin|kripto|crypto|cuaca|hujan|gempa|"
         r"sepak\s*bola|piala\s+dunia|world\s+cup|liga|skor\s+pertandingan|olahraga|"
-        r"puisi|pantun|cerpen|terjemahkan|translate|film|musik|lagu|artis|"
+        r"puisi|pantun|cerpen|terjemahkan|translate|film|musik|lagu|artis|selebriti|"
         r"rumus\s+fisika|integral|turunan|sejarah\s+dunia|planet|galaksi)\b",
         re.IGNORECASE,
     ),
@@ -170,11 +207,23 @@ _OUT_OF_DOMAIN_HINT_PATTERNS: Final[tuple[re.Pattern[str], ...]] = (
 
 
 def is_greeting_message(text: str) -> bool:
-    """Return True when input is a short standalone greeting or thank-you message."""
+    """Return True when input is a short greeting, thank-you, or assistant-identity question."""
     stripped = text.strip()
-    if not stripped or len(stripped) > 80:
+    if not stripped or len(stripped) > 100:
         return False
-    return bool(_GREETING_ONLY_PATTERN.match(stripped))
+    if any(p.search(stripped) for p in _OUT_OF_DOMAIN_HINT_PATTERNS):
+        return False
+    return bool(_GREETING_ONLY_PATTERN.match(stripped) or _BOT_IDENTITY_PATTERN.match(stripped))
+
+
+def is_conversational_followup(text: str) -> bool:
+    """Return True for short natural follow-up turns within an active catering conversation."""
+    stripped = text.strip()
+    if not stripped or len(stripped) > 160:
+        return False
+    if any(p.search(stripped) for p in _OUT_OF_DOMAIN_HINT_PATTERNS):
+        return False
+    return bool(_CONVERSATIONAL_FOLLOWUP_PATTERN.search(stripped))
 
 
 def detect_input_guardrail(text: str) -> GuardrailVerdict:
@@ -224,7 +273,7 @@ def sanitize_untrusted_text(text: str, *, max_chars: int = 1200) -> str:
 def wrap_tool_output(source: str, payload: object) -> str:
     """Wrap untrusted tool output in explicit data delimiters for indirect injection defense."""
     serialized = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-    sanitized = sanitize_untrusted_text(serialized, max_chars=2400)
+    sanitized = sanitize_untrusted_text(serialized, max_chars=4800)
     return f'<TOOL_OUTPUT source="{source}">{sanitized}</TOOL_OUTPUT>'
 
 

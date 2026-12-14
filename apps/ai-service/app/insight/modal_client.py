@@ -184,7 +184,7 @@ class ModalVLLMClient:
         payload: dict[str, Any] = {
             "model": resolved_model,
             "messages": list(messages),
-            "temperature": 0.1,
+            "temperature": 0.25,
             "max_tokens": self._max_tokens,
             "response_format": {"type": "json_object"},
         }

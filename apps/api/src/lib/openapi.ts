@@ -48,7 +48,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
       {
         name: 'Analytics',
         description:
-          'ADMIN-only business analytics dashboard (FS-08): KPI overview following the locked DS-02 contract (data/dictionary/kpi_definitions.md), AI Business Insight narrative (AI-06), and the PDF analytics report.',
+          'ADMIN-only business analytics dashboard (FS-08): KPI overview following the locked DS-02 contract (data/dictionary/kpi_definitions.md), AI Business Insight narrative (AI-06), the PDF analytics report, and .csv/.xlsx order data upload.',
       },
       {
         name: 'Chat',
@@ -2492,6 +2492,66 @@ export function generateOpenApiDocument(): OpenAPIObject {
           },
         },
       },
+      '/api/v1/analytics/upload': {
+        post: {
+          operationId: 'uploadAnalyticsData',
+          summary: 'Import a "rekap pesanan" .csv/.xlsx file (ADMIN only)',
+          description:
+            'Imports historical orders so they count in the KPI dashboard. One row per menu line of an order; order-level columns (tanggal_acara, jam_acara, nama_pelanggan, alamat, status_pesanan, jumlah_dibayar, tanggal_bayar, metode_bayar) repeat on every row of the same no_pesanan and must match. Required columns: no_pesanan, tanggal_acara (YYYY-MM-DD, DD/MM/YYYY, or an Excel date), nama_pelanggan, nama_menu (exact name of an existing menu, case-insensitive), porsi (integer > 0), status_pesanan (DRAFT, DIKONFIRMASI/CONFIRMED, DIPROSES/IN_PREPARATION, SIAP/READY, SELESAI/DELIVERED, BATAL/CANCELLED). Optional: jam_acara (default 12:00), alamat, harga_satuan (default Menu.price), jumlah_dibayar (default 0, at most the order total), tanggal_bayar (default tanggal_acara), metode_bayar (default IMPOR_DATA). CSV may use comma, semicolon, or tab and UTF-8 or Windows-1252; for .xlsx only the first sheet is read. Every created row gets isSynthetic from the form field. All or nothing: any invalid row, unknown column, unknown menu, or no_pesanan that already exists rejects the whole file with 422 and no data changes. Limits: 4 MB, 5000 rows.',
+          tags: ['Analytics'],
+          security: [{ BearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'multipart/form-data': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    file: {
+                      type: 'string',
+                      format: 'binary',
+                      description: '.csv or .xlsx, at most 4 MB.',
+                    },
+                    isSynthetic: {
+                      type: 'string',
+                      enum: ['true', 'false'],
+                      default: 'false',
+                      description: 'Mark every imported record as simulation data.',
+                    },
+                  },
+                  required: ['file'],
+                },
+              },
+            },
+          },
+          responses: {
+            '201': {
+              description: 'File imported. Summary of the created records.',
+              headers: { 'X-Request-Id': { $ref: '#/components/headers/XRequestId' } },
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      data: { $ref: '#/components/schemas/AnalyticsUploadResultDto' },
+                      meta: { $ref: '#/components/schemas/ApiMeta' },
+                    },
+                    required: ['data', 'meta'],
+                  },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '409': { $ref: '#/components/responses/ConflictProblem' },
+            '422': {
+              $ref: '#/components/responses/UnprocessableContentProblem',
+            },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+      },
       '/api/v1/analytics/forecast-ingredients': {
         get: {
           operationId: 'getAnalyticsForecastIngredients',
@@ -2907,6 +2967,42 @@ export function generateOpenApiDocument(): OpenAPIObject {
             },
           },
           required: ['filter', 'dataNotice', 'kpis', 'trend', 'sentiment'],
+        },
+        AnalyticsUploadResultDto: {
+          type: 'object',
+          properties: {
+            fileName: { type: 'string' },
+            format: { type: 'string', enum: ['csv', 'xlsx'] },
+            isSynthetic: { type: 'boolean' },
+            rowsRead: { type: 'integer' },
+            ordersCreated: { type: 'integer' },
+            orderItemsCreated: { type: 'integer' },
+            paymentsCreated: { type: 'integer' },
+            totalPortions: { type: 'integer' },
+            totalAmount: { type: 'integer', description: 'Rupiah.' },
+            eventDateRange: {
+              type: 'object',
+              properties: {
+                from: { type: 'string', format: 'date' },
+                to: { type: 'string', format: 'date' },
+              },
+              required: ['from', 'to'],
+            },
+            orderNumbers: { type: 'array', items: { type: 'string' } },
+          },
+          required: [
+            'fileName',
+            'format',
+            'isSynthetic',
+            'rowsRead',
+            'ordersCreated',
+            'orderItemsCreated',
+            'paymentsCreated',
+            'totalPortions',
+            'totalAmount',
+            'eventDateRange',
+            'orderNumbers',
+          ],
         },
         AnalyticsInsightRequest: {
           type: 'object',

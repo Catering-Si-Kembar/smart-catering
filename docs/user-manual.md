@@ -240,6 +240,7 @@ Kalau resep diubah lagi, tanda ini **hilang otomatis**, karena takaran baru perl
 ## 13. Analitik dan akun staf (khusus Pengelola)
 
 - **Analitik:** ringkasan penjualan, perkiraan permintaan per menu, dan laporan PDF. Data yang ditandai sintetis adalah data contoh, bukan data penjualan sungguhan.
+- **Unggah rekap pesanan:** di bagian bawah halaman Analitik, unduh template, isi pesanan lama di Excel atau Google Sheets (satu baris untuk satu menu dalam satu pesanan), simpan sebagai `.csv` atau `.xlsx`, lalu tekan **Unggah File**. Nama menu harus sama persis dengan daftar menu. Jika ada satu baris yang salah, tidak ada data yang disimpan, dan pesan error menyebut nomor barisnya. Perbaiki baris itu lalu unggah ulang file yang sama.
 - **Akun Staf:** melihat daftar akun dan menambah akun baru lewat **Tambah Akun Staf**. Isi nama pengguna, nama lengkap, kata sandi (minimal 8 karakter), peran, dan nomor WhatsApp jika staf ingin menerima pengingat lewat WhatsApp. Lalu tekan **Simpan Akun Baru**. Menonaktifkan akun dan mengatur ulang kata sandi belum tersedia di aplikasi.
 
 ## 14. Kalau ada masalah

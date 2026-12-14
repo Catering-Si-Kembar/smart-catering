@@ -1,0 +1,4 @@
+no_pesanan,tanggal_acara,jam_acara,nama_pelanggan,alamat,nama_menu,porsi,harga_satuan,status_pesanan,jumlah_dibayar,tanggal_bayar,metode_bayar
+CONTOH-001,2026-11-05,11:30,Bu Sari,"Jl. Kaliurang KM 5, Sleman",Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),100,10000,SELESAI,1500000,2026-11-06,TRANSFER_BCA
+CONTOH-001,2026-11-05,11:30,Bu Sari,"Jl. Kaliurang KM 5, Sleman",Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),50,10000,SELESAI,1500000,2026-11-06,TRANSFER_BCA
+CONTOH-002,2026-11-20,,PT Maju Jaya,,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),80,,DIKONFIRMASI,400000,,

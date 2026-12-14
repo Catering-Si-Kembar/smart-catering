@@ -2,13 +2,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildAnalyticsQueryParams,
   fetchAnalyticsOverview,
+  formatInsightLatency,
   generateAnalyticsInsight,
+  parseInsightBullet,
   resolveAnalyticsPeriod,
   ANALYTICS_LONG_REQUEST_TIMEOUT_MS,
   ANALYTICS_UPLOAD_FIELD,
   MAX_ANALYTICS_UPLOAD_BYTES,
   buildAnalyticsReportFallbackFilename,
   fetchAnalyticsReportPdf,
+  formatAnalyticsUploadError,
   uploadAnalyticsData,
   validateAnalyticsUploadFile,
 } from './analytics';
@@ -36,19 +39,48 @@ describe('analytics API client (FS-12)', () => {
 
   it('uploads the file as multipart FormData without forcing a JSON content type', async () => {
     const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({
-      data: { data: { importedRows: 2 }, meta: { requestId: 'req-1' } },
+      data: { data: { ordersCreated: 2 }, meta: { requestId: 'req-1' } },
     });
     const file = new File(['tanggal,menu,porsi\n'], 'penjualan.csv', { type: 'text/csv' });
 
     const result = await uploadAnalyticsData(file);
 
-    expect(result).toEqual({ importedRows: 2 });
+    expect(result).toEqual({ ordersCreated: 2 });
     const [url, body, config] = postSpy.mock.calls[0]!;
     expect(url).toBe('/v1/analytics/upload');
     expect(body).toBeInstanceOf(FormData);
     const sent = (body as FormData).get(ANALYTICS_UPLOAD_FIELD) as File;
     expect(sent.name).toBe('penjualan.csv');
+    expect((body as FormData).get('isSynthetic')).toBe('false');
     expect(config).toEqual({ timeout: ANALYTICS_LONG_REQUEST_TIMEOUT_MS });
+  });
+
+  it('sends the synthetic flag when the admin marks the file as simulation data', async () => {
+    const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({
+      data: { data: {}, meta: { requestId: 'req-2' } },
+    });
+    await uploadAnalyticsData(new File(['a'], 'rekap.xlsx'), { isSynthetic: true });
+    expect((postSpy.mock.calls[0]![1] as FormData).get('isSynthetic')).toBe('true');
+  });
+
+  it('shows the row-level 422 detail and falls back to the generic messages', () => {
+    const base = {
+      type: 'about:blank' as const,
+      title: 'Unprocessable Content',
+      instance: '/api/v1/analytics/upload',
+      requestId: 'req-3',
+    };
+    expect(
+      formatAnalyticsUploadError({
+        ...base,
+        status: 422,
+        detail: 'File tidak diimpor. Baris 3: porsi harus lebih dari 0.',
+        errors: [{ path: 'rows[3].porsi', code: 'invalid_value', message: 'Invalid value' }],
+      }),
+    ).toBe('File tidak diimpor. Baris 3: porsi harus lebih dari 0.');
+    expect(formatAnalyticsUploadError({ ...base, status: 403, detail: 'x' })).toContain(
+      'tidak memiliki izin',
+    );
   });
 
   it('refuses to send an invalid file', async () => {
@@ -152,5 +184,21 @@ describe('analytics overview & insight client (FS-12)', () => {
       { dateFrom: '2026-12-01', includeSynthetic: true },
       { timeout: ANALYTICS_LONG_REQUEST_TIMEOUT_MS },
     );
+  });
+
+  it('parses structured Label: Body insight bullets and formats latency cleanly', () => {
+    expect(parseInsightBullet('Keuangan & DP: Follow up H-1 untuk 3 invoice belum lunas.')).toEqual(
+      {
+        label: 'Keuangan & DP',
+        body: 'Follow up H-1 untuk 3 invoice belum lunas.',
+      },
+    );
+    expect(parseInsightBullet('Total omzet mencapai Rp24.500.000 pada pukul 10:00.')).toEqual({
+      label: null,
+      body: 'Total omzet mencapai Rp24.500.000 pada pukul 10:00.',
+    });
+    expect(formatInsightLatency(450)).toBe('450 md');
+    expect(formatInsightLatency(3240)).toContain('dtk');
+    expect(formatInsightLatency(-1)).toBeNull();
   });
 });

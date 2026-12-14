@@ -158,3 +158,78 @@ export interface AnalyticsReportPdf {
   readonly filename: string;
   readonly buffer: Buffer;
 }
+
+export interface AnalyticsUploadMenuRecord {
+  readonly id: string;
+  readonly name: string;
+  readonly price: number;
+}
+
+export interface AnalyticsUploadOrderInput {
+  readonly orderNumber: string;
+  readonly invoiceNumber: string;
+  readonly customerName: string;
+  readonly eventDate: Date;
+  readonly eventTime: string;
+  readonly deliveryAddress: string;
+  readonly status: OrderStatusValue;
+  readonly totalAmount: number;
+  readonly minDpPercentage: number;
+  readonly minDpAmount: number;
+  readonly paidAmount: number;
+  readonly paymentStatus: PaymentStatusValue;
+  readonly dpPaidAt: Date | null;
+  readonly paidOffAt: Date | null;
+  readonly items: readonly {
+    readonly menuId: string;
+    readonly menuName: string;
+    readonly unitPrice: number;
+    readonly portion: number;
+    readonly subtotal: number;
+  }[];
+  readonly payment: {
+    readonly paymentType: PaymentTypeValue;
+    readonly amount: number;
+    readonly method: string;
+    readonly paidAt: Date;
+  } | null;
+}
+
+export interface AnalyticsUploadInsertCounts {
+  readonly orders: number;
+  readonly orderItems: number;
+  readonly invoices: number;
+  readonly payments: number;
+}
+
+/** Write side of the analytics upload, kept apart from the read-only KPI repository. */
+export interface AnalyticsUploadRepository {
+  findMenusForUpload(): Promise<readonly AnalyticsUploadMenuRecord[]>;
+  /** Existing order/invoice numbers that clash (case-insensitive) with the given ones. */
+  findExistingDocumentNumbers(
+    orderNumbers: readonly string[],
+    invoiceNumbers: readonly string[],
+  ): Promise<{
+    readonly orderNumbers: readonly string[];
+    readonly invoiceNumbers: readonly string[];
+  }>;
+  /** Inserts everything in one transaction: all rows or nothing. */
+  insertUploadedOrders(
+    orders: readonly AnalyticsUploadOrderInput[],
+    isSynthetic: boolean,
+  ): Promise<AnalyticsUploadInsertCounts>;
+}
+
+export interface AnalyticsUploadResultDto {
+  readonly fileName: string;
+  readonly format: 'csv' | 'xlsx';
+  readonly isSynthetic: boolean;
+  readonly rowsRead: number;
+  readonly ordersCreated: number;
+  readonly orderItemsCreated: number;
+  readonly paymentsCreated: number;
+  readonly totalPortions: number;
+  readonly totalAmount: number;
+  readonly eventDateRange: { readonly from: string; readonly to: string };
+  readonly orderNumbers: readonly string[];
+}

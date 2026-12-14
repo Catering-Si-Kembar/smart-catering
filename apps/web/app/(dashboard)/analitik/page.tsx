@@ -17,7 +17,9 @@ import {
   ANALYTICS_PERIOD_PRESETS,
   fetchAnalyticsOverview,
   fetchAnalyticsReportPdf,
+  formatInsightLatency,
   generateAnalyticsInsight,
+  parseInsightBullet,
   resolveAnalyticsPeriod,
   type AnalyticsInsightDto,
   type AnalyticsOverviewDto,
@@ -30,6 +32,7 @@ import {
 import { formatDateOnlyWib, formatRupiah } from '@/lib/formatters';
 import { useSession } from '@/components/shell/session-context';
 import { RestrictedNotice } from '@/components/shell/restricted-notice';
+import { AnalyticsUploadCard } from '@/components/analytics/analytics-upload-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -162,38 +165,111 @@ function SentimentSummary(props: {
 
 function InsightPanel(props: { readonly insight: AnalyticsInsightDto }) {
   const { insight } = props;
+  const latencyLabel = formatInsightLatency(insight.latency_ms);
+
   return (
-    <div className="space-y-4">
-      {insight.is_fallback ? (
-        <Badge variant="secondary">Ringkasan otomatis (bukan hasil model AI)</Badge>
-      ) : null}
-      <p className="text-base leading-relaxed text-foreground">{insight.executive_summary}</p>
-      {insight.key_highlights.length > 0 ? (
-        <div className="space-y-1.5">
-          <p className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
-            Sorotan utama
+    <div className="space-y-5">
+      {/* Executive Summary */}
+      <div className="space-y-2.5 rounded-xl border border-[#dad9d6] bg-[#f9f9f8] p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-bold uppercase tracking-wide text-[#5c3271]">
+            Ringkasan Eksekutif
           </p>
-          <ul className="list-disc space-y-1 pl-5 text-base text-foreground">
-            {insight.key_highlights.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge
+              variant="outline"
+              className={cn(
+                'text-[11px] font-semibold',
+                insight.is_fallback
+                  ? 'border-amber-300 bg-amber-50 text-amber-900'
+                  : 'border-[#5c3271]/25 bg-[#f5eff8] text-[#5c3271]',
+              )}
+            >
+              {insight.is_fallback
+                ? 'Ringkasan Otomatis (Fallback)'
+                : `Model Lokal: ${insight.model_used}`}
+            </Badge>
+            {latencyLabel ? (
+              <span className="text-xs font-medium tabular-nums text-[#63635e]">
+                {latencyLabel}
+              </span>
+            ) : null}
+          </div>
         </div>
-      ) : null}
-      {insight.operational_recommendations.length > 0 ? (
-        <div className="space-y-1.5">
-          <p className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
-            Saran untuk dapur
-          </p>
-          <ul className="list-disc space-y-1 pl-5 text-base text-foreground">
-            {insight.operational_recommendations.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      <p className="text-xs text-muted-foreground">
-        Dibuat oleh {insight.model_used}. Tinjau kembali sebelum dijadikan keputusan.
+        <p className="text-[15px] leading-relaxed text-[#21201c]">{insight.executive_summary}</p>
+      </div>
+
+      {/* Highlights & Operational Recommendations Grid */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {insight.key_highlights.length > 0 ? (
+          <div className="space-y-2.5 rounded-xl border border-[#dad9d6] bg-white p-4">
+            <p className="text-xs font-bold uppercase tracking-wide text-[#63635e]">
+              Sorotan Utama ({insight.key_highlights.length})
+            </p>
+            <ul className="space-y-2.5">
+              {insight.key_highlights.map((item, idx) => {
+                const parsed = parseInsightBullet(item);
+                return (
+                  <li
+                    key={`${idx}-${item}`}
+                    className="rounded-lg border border-[#ecebe7] bg-[#fbfbfa] p-3 text-sm leading-relaxed text-[#21201c]"
+                  >
+                    {parsed.label ? (
+                      <div className="mb-1">
+                        <span className="inline-block rounded bg-[#f5eff8] px-2 py-0.5 text-xs font-bold text-[#5c3271]">
+                          {parsed.label}
+                        </span>
+                      </div>
+                    ) : null}
+                    <p>{parsed.body}</p>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
+
+        {insight.operational_recommendations.length > 0 ? (
+          <div className="space-y-2.5 rounded-xl border border-[#dad9d6] bg-white p-4">
+            <p className="text-xs font-bold uppercase tracking-wide text-[#63635e]">
+              Rekomendasi Operasional ({insight.operational_recommendations.length})
+            </p>
+            <ol className="space-y-2.5">
+              {insight.operational_recommendations.map((item, idx) => {
+                const parsed = parseInsightBullet(item);
+                return (
+                  <li
+                    key={`${idx}-${item}`}
+                    className="flex items-start gap-3 rounded-lg border border-[#ecebe7] bg-[#fbfbfa] p-3 text-sm leading-relaxed text-[#21201c]"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold tabular-nums text-primary"
+                    >
+                      {idx + 1}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      {parsed.label ? (
+                        <div className="mb-1">
+                          <span className="inline-block rounded bg-primary/10 px-2 py-0.5 text-xs font-bold text-primary">
+                            {parsed.label}
+                          </span>
+                        </div>
+                      ) : null}
+                      <p>{parsed.body}</p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        ) : null}
+      </div>
+
+      <p className="text-xs text-[#63635e]">
+        Seluruh angka pada ringkasan ini diverifikasi otomatis terhadap data KPI periode{' '}
+        <span className="font-semibold text-[#21201c]">{insight.period}</span>. Tinjau kembali
+        sebelum dijadikan keputusan operasional.
       </p>
     </div>
   );
@@ -675,7 +751,28 @@ export default function AnalyticsPage() {
                     : 'Buat Ringkasan AI'}
               </Button>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-4">
+              {overview.kpis.totalOrders === 0 && !includeSynthetic ? (
+                <div className="flex flex-col gap-2 rounded-xl border border-[#dad9d6] bg-[#f9f9f8] p-3.5 text-sm text-[#21201c] sm:flex-row sm:items-center sm:justify-between">
+                  <p className="leading-relaxed text-[#63635e]">
+                    Belum ada pesanan non-simulasi pada periode{' '}
+                    <span className="font-semibold text-[#21201c]">{periodLabel}</span>. Aktifkan
+                    data simulasi atau pilih semua periode untuk melihat analisis data lengkap.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setPreset('all');
+                      setIncludeSynthetic(true);
+                    }}
+                    className="shrink-0"
+                  >
+                    Lihat Semua + Simulasi
+                  </Button>
+                </div>
+              ) : null}
               {insightError ? (
                 <StatusBanner
                   tone="error"
@@ -702,6 +799,11 @@ export default function AnalyticsPage() {
           </Card>
         </div>
       ) : null}
+
+      <AnalyticsUploadCard
+        includeSynthetic={includeSynthetic}
+        onImported={() => setReloadTick((tick) => tick + 1)}
+      />
     </div>
   );
 }
