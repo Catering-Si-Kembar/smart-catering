@@ -13,12 +13,15 @@ import {
 } from '../auth/index.js';
 import {
   PrismaAgentToolsRepository,
+  type AgentIngredientCalculationDto,
   type AgentInvoiceDto,
   type AgentOrderDto,
   type AgentScheduleItemDto,
   type AgentToolsRepository,
   type InvoiceToolRecord,
+  type MenuRecipeToolRecord,
   type OrderToolRecord,
+  type QueryIngredientsFilter,
   type QueryInvoicesFilter,
   type QueryOrdersFilter,
   type QueryScheduleFilter,
@@ -28,6 +31,7 @@ import {
 const mockPrismaAgent = {
   order: { findMany: vi.fn() },
   invoice: { findMany: vi.fn() },
+  menu: { findMany: vi.fn() },
 };
 
 vi.mock('@smart-catering/db', async (importOriginal) => {
@@ -160,6 +164,38 @@ const SEED_INVOICES: readonly InvoiceToolRecord[] = [
   },
 ];
 
+const SEED_MENUS: readonly MenuRecipeToolRecord[] = [
+  {
+    id: 'menu_ayam_lengkuas',
+    name: 'Nasi Box Ayam Goreng Lengkuas',
+    category: 'Nasi Box',
+    recipeConfirmedByPic: false,
+    isSynthetic: true,
+    recipeItems: [
+      {
+        quantityPerPortion: 150,
+        ingredient: {
+          id: 'ing_beras',
+          name: 'Beras Putih',
+          baseUnit: 'gram',
+          shoppingUnit: 'kg',
+          conversionFactor: 1000,
+        },
+      },
+      {
+        quantityPerPortion: 120,
+        ingredient: {
+          id: 'ing_ayam',
+          name: 'Ayam Potong',
+          baseUnit: 'gram',
+          shoppingUnit: 'kg',
+          conversionFactor: 1000,
+        },
+      },
+    ],
+  },
+];
+
 class InMemoryAgentToolsRepository implements AgentToolsRepository {
   public async findOrders(filter: QueryOrdersFilter): Promise<readonly OrderToolRecord[]> {
     return SEED_ORDERS.filter((order) => {
@@ -221,6 +257,16 @@ class InMemoryAgentToolsRepository implements AgentToolsRepository {
       }
       return true;
     }).slice(0, filter.limit);
+  }
+
+  public async findMenusWithRecipesByQuery(
+    filter: QueryIngredientsFilter,
+  ): Promise<readonly MenuRecipeToolRecord[]> {
+    const term = filter.menuQuery.toLowerCase();
+    return SEED_MENUS.filter((menu) => menu.name.toLowerCase().includes(term)).slice(
+      0,
+      filter.limit,
+    );
   }
 }
 
@@ -688,5 +734,75 @@ describe('PrismaAgentToolsRepository unit tests', () => {
     });
     expect(invoices).toHaveLength(1);
     expect(invoices[0]?.minDpPercentage).toBe(0.6);
+
+    mockPrismaAgent.menu.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce(SEED_MENUS);
+    const menus = await repo.findMenusWithRecipesByQuery({
+      menuQuery: 'Paket Ayam Goreng Lengkuas',
+      limit: 3,
+    });
+    expect(menus).toHaveLength(1);
+    expect(menus[0]?.name).toBe('Nasi Box Ayam Goreng Lengkuas');
+    expect(mockPrismaAgent.menu.findMany).toHaveBeenCalledTimes(2);
+  });
+
+  it('serves /ingredients read-only with unit conversion for STAFF and ADMIN', async () => {
+    const auditEvents: SecurityAuditEvent[] = [];
+    const origin = await startAgentToolsApi(auditEvents);
+
+    const staffRes = await fetch(
+      `${origin}/api/v1/internal/agent-tools/ingredients?menuQuery=Ayam+Goreng+Lengkuas&portions=100`,
+      {
+        headers: {
+          'X-Internal-Token': INTERNAL_SECRET,
+          'X-Actor-Role': 'STAFF',
+        },
+      },
+    );
+    expect(staffRes.status).toBe(200);
+    const body = (await staffRes.json()) as ApiSuccess<readonly AgentIngredientCalculationDto[]>;
+    expect(body.data).toHaveLength(1);
+    expect(body.data[0]?.menuName).toBe('Nasi Box Ayam Goreng Lengkuas');
+    expect(body.data[0]?.portions).toBe(100);
+    expect(body.data[0]?.ingredients).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'Ayam Potong',
+          baseAmount: 12000,
+          baseUnit: 'gram',
+          displayAmount: 12,
+          displayUnit: 'kg',
+        }),
+        expect.objectContaining({
+          name: 'Beras Putih',
+          baseAmount: 15000,
+          baseUnit: 'gram',
+          displayAmount: 15,
+          displayUnit: 'kg',
+        }),
+      ]),
+    );
+
+    const invalidPortions = await fetch(
+      `${origin}/api/v1/internal/agent-tools/ingredients?menuQuery=Ayam&portions=0`,
+      {
+        headers: {
+          'X-Internal-Token': INTERNAL_SECRET,
+          'X-Actor-Role': 'ADMIN',
+        },
+      },
+    );
+    expect(invalidPortions.status).toBe(422);
+
+    const methodNotAllowed = await fetch(
+      `${origin}/api/v1/internal/agent-tools/ingredients?menuQuery=Ayam&portions=10`,
+      {
+        method: 'POST',
+        headers: {
+          'X-Internal-Token': INTERNAL_SECRET,
+          'X-Actor-Role': 'ADMIN',
+        },
+      },
+    );
+    expect(methodNotAllowed.status).toBe(405);
   });
 });

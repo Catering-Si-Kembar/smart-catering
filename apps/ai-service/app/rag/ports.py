@@ -91,6 +91,16 @@ class OperationalBackendPort(Protocol):
         request_id: str,
     ) -> OperationalToolResult: ...
 
+    async def calculate_menu_ingredients(
+        self,
+        *,
+        menu_query: str,
+        portions: int,
+        actor_role: RagUserRole,
+        actor_id: str | None,
+        request_id: str,
+    ) -> OperationalToolResult: ...
+
 
 class LLMClientPort(Protocol):
     """Port for proprietary LLM API calls with structured tool calling."""

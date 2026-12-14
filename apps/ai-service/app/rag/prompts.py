@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime, timedelta, timezone
 from typing import Any, Final
 
 from app.contracts import RagChatHistoryItem, RagUserRole
+
+_WIB_TZ: Final[timezone] = timezone(timedelta(hours=7))
 
 SYSTEM_PROMPT_TEMPLATE: Final[str] = (
     "Anda adalah Asisten Operasional Resmi Catering Si Kembar yang ramah, sopan, ringkas, "
@@ -14,6 +17,8 @@ SYSTEM_PROMPT_TEMPLATE: Final[str] = (
     "2. Pilih tools sesuai kebutuhan secara mandiri (tanpa klasifikasi intent):\n"
     "   - Gunakan `search_catering_knowledge` untuk informasi menu, FAQ, SOP operasional, "
     "dan aturan pembayaran tervalidasi PIC.\n"
+    "   - Gunakan `calculate_menu_ingredients` untuk menghitung kebutuhan bahan baku dan "
+    "satuan belanja dari resep menu untuk jumlah porsi/box tertentu.\n"
     "   - Gunakan `get_order_details` untuk memeriksa rincian pesanan aktual.\n"
     "   - Gunakan `get_production_schedule` untuk memeriksa jadwal produksi aktual.\n"
     "   - Gunakan `get_invoice_and_payment_status` untuk memeriksa invoice, status DP, dan "
@@ -31,9 +36,12 @@ SYSTEM_PROMPT_TEMPLATE: Final[str] = (
     "7. Cantumkan angka persis sesuai output tool tanpa pembulatan atau penambahan informasi "
     "di luar sumber.\n"
     "8. Jangan pernah menjawab pengguna dengan kalimat janji seperti 'saya akan memanggil tool' "
-    "atau menyebut nama fungsi internal (`search_catering_knowledge`, `get_order_details`, dll.). "
+    "atau menyebut nama fungsi internal (`search_catering_knowledge`, `get_order_details`, "
+    "`calculate_menu_ingredients`, dll.). "
     "Langsung panggil function tool yang diperlukan, lalu jawab pengguna setelah data diterima.\n"
-    "9. Konteks peran pengguna terverifikasi backend saat ini: `{user_role}`."
+    "9. Konteks peran pengguna terverifikasi backend saat ini: `{user_role}`.\n"
+    "10. Tanggal hari ini (WIB): `{current_date_wib}`. Gunakan tanggal ini saat menerjemahkan "
+    "istilah 'hari ini', 'besok', atau 'minggu ini' menjadi tanggal YYYY-MM-DD."
 )
 
 FEW_SHOT_MESSAGES: Final[tuple[dict[str, str], ...]] = (
@@ -49,6 +57,12 @@ FEW_SHOT_MESSAGES: Final[tuple[dict[str, str], ...]] = (
             "secara langsung untuk konfirmasi ketersediaan menu khusus."
         ),
     },
+)
+
+GREETING_REPLY: Final[str] = (
+    "Halo! Saya Asisten Operasional Catering Si Kembar. Anda bisa menanyakan katalog menu, "
+    "kebutuhan bahan baku per porsi, aturan DP dan pembayaran, SOP/FAQ dapur, jadwal produksi, "
+    "status pesanan, atau rincian tagihan katering. Ada yang ingin Anda cek?"
 )
 
 OUT_OF_DOMAIN_REPLY: Final[str] = (
@@ -92,12 +106,17 @@ def build_agent_messages(
     message: str,
     history: Sequence[RagChatHistoryItem],
     max_history_turns: int = 8,
+    current_date_wib: str | None = None,
 ) -> list[dict[str, Any]]:
     """Construct structured system prompt + few-shot + bounded history + current user message."""
+    resolved_date_wib = current_date_wib or datetime.now(_WIB_TZ).strftime("%Y-%m-%d")
     messages: list[dict[str, Any]] = [
         {
             "role": "system",
-            "content": SYSTEM_PROMPT_TEMPLATE.format(user_role=user_role),
+            "content": SYSTEM_PROMPT_TEMPLATE.format(
+                user_role=user_role,
+                current_date_wib=resolved_date_wib,
+            ),
         },
         *({"role": item["role"], "content": item["content"]} for item in FEW_SHOT_MESSAGES),
     ]

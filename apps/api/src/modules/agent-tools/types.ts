@@ -1,4 +1,9 @@
 import type { UserRole } from '../auth/types.js';
+import type {
+  CalculatedIngredientDto,
+  MenuCalculationWarningDto,
+  MenuIngredientRecord,
+} from '../menus/types.js';
 
 export type OrderStatusValue =
   'DRAFT' | 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED' | 'CANCELLED';
@@ -169,8 +174,45 @@ export type QueryInvoicesFilter = Readonly<{
   limit: number;
 }>;
 
+export type MenuRecipeToolItemRecord = Readonly<{
+  quantityPerPortion: number;
+  ingredient: MenuIngredientRecord;
+}>;
+
+export type MenuRecipeToolRecord = Readonly<{
+  id: string;
+  name: string;
+  category: string;
+  recipeConfirmedByPic: boolean;
+  isSynthetic: boolean;
+  recipeItems: readonly MenuRecipeToolItemRecord[];
+}>;
+
+export type AgentIngredientCalculationDto = Readonly<{
+  menuId: string;
+  menuName: string;
+  category: string;
+  portions: number;
+  recipeConfirmedByPic: boolean;
+  isSynthetic: boolean;
+  ingredients: readonly CalculatedIngredientDto[];
+  warnings: readonly MenuCalculationWarningDto[];
+  summary: Readonly<{
+    totalPortions: number;
+    uniqueIngredientsCount: number;
+  }>;
+}>;
+
+export type QueryIngredientsFilter = Readonly<{
+  menuQuery: string;
+  limit: number;
+}>;
+
 export interface AgentToolsRepository {
   findOrders(filter: QueryOrdersFilter): Promise<readonly OrderToolRecord[]>;
   findSchedule(filter: QueryScheduleFilter): Promise<readonly OrderToolRecord[]>;
   findInvoices(filter: QueryInvoicesFilter): Promise<readonly InvoiceToolRecord[]>;
+  findMenusWithRecipesByQuery?(
+    filter: QueryIngredientsFilter,
+  ): Promise<readonly MenuRecipeToolRecord[]>;
 }

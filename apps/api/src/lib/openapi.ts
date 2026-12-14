@@ -1881,6 +1881,71 @@ export function generateOpenApiDocument(): OpenAPIObject {
           },
         },
       },
+      '/api/v1/internal/agent-tools/ingredients': {
+        get: {
+          operationId: 'agentToolCalculateIngredients',
+          summary: 'Internal read-only ingredient calculator by menu name and portions',
+          description:
+            'Parameterized read-only lookup of active menus and recipe items, calculating aggregated base and shopping units for the requested number of portions. Accessible to both ADMIN and STAFF via X-Internal-Token and X-Actor-Role.',
+          tags: ['Internal Agent Tools'],
+          security: [{ InternalTokenAuth: [] }],
+          parameters: [
+            {
+              name: 'X-Actor-Role',
+              in: 'header',
+              required: true,
+              description: 'Verified caller role (ADMIN or STAFF).',
+              schema: { $ref: '#/components/schemas/UserRole' },
+            },
+            {
+              name: 'X-Actor-Id',
+              in: 'header',
+              required: false,
+              description: 'Optional caller user identifier for security audit logging.',
+              schema: { type: 'string', maxLength: 64 },
+            },
+            {
+              name: 'menuQuery',
+              in: 'query',
+              required: true,
+              description: 'Case-insensitive menu name search query (e.g. Ayam Goreng Lengkuas).',
+              schema: { type: 'string', minLength: 1, maxLength: 120 },
+            },
+            {
+              name: 'portions',
+              in: 'query',
+              required: true,
+              description: 'Number of portions to calculate (1 to 100000).',
+              schema: { type: 'integer', minimum: 1, maximum: 100000 },
+            },
+            {
+              name: 'limit',
+              in: 'query',
+              required: false,
+              description: 'Maximum matching menus returned (default 3, max 5).',
+              schema: { type: 'integer', minimum: 1, maximum: 5, default: 3 },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Ingredient requirement calculations for matching active menus.',
+              headers: {
+                'X-Request-Id': { $ref: '#/components/headers/XRequestId' },
+              },
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/AgentIngredientsResponse' },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+      },
       '/api/v1/integrations/whatsapp/webhook': {
         post: {
           operationId: 'receiveWhatsappWahaWebhook',
@@ -4273,6 +4338,86 @@ export function generateOpenApiDocument(): OpenAPIObject {
           type: 'object',
           properties: {
             data: { type: 'array', items: { $ref: '#/components/schemas/AgentInvoice' } },
+            meta: { $ref: '#/components/schemas/ApiMeta' },
+          },
+          required: ['data', 'meta'],
+          additionalProperties: false,
+        },
+        AgentIngredientCalculation: {
+          type: 'object',
+          properties: {
+            menuId: { type: 'string' },
+            menuName: { type: 'string' },
+            category: { type: 'string' },
+            portions: { type: 'integer', minimum: 1 },
+            recipeConfirmedByPic: { type: 'boolean' },
+            isSynthetic: { type: 'boolean' },
+            ingredients: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  ingredientId: { type: 'string' },
+                  name: { type: 'string' },
+                  baseAmount: { type: 'number' },
+                  baseUnit: { type: 'string' },
+                  displayAmount: { type: 'number' },
+                  displayUnit: { type: 'string' },
+                },
+                required: [
+                  'ingredientId',
+                  'name',
+                  'baseAmount',
+                  'baseUnit',
+                  'displayAmount',
+                  'displayUnit',
+                ],
+                additionalProperties: false,
+              },
+            },
+            warnings: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  menuId: { type: 'string' },
+                  menuName: { type: 'string' },
+                  message: { type: 'string' },
+                },
+                required: ['menuId', 'menuName', 'message'],
+                additionalProperties: false,
+              },
+            },
+            summary: {
+              type: 'object',
+              properties: {
+                totalPortions: { type: 'integer', minimum: 0 },
+                uniqueIngredientsCount: { type: 'integer', minimum: 0 },
+              },
+              required: ['totalPortions', 'uniqueIngredientsCount'],
+              additionalProperties: false,
+            },
+          },
+          required: [
+            'menuId',
+            'menuName',
+            'category',
+            'portions',
+            'recipeConfirmedByPic',
+            'isSynthetic',
+            'ingredients',
+            'warnings',
+            'summary',
+          ],
+          additionalProperties: false,
+        },
+        AgentIngredientsResponse: {
+          type: 'object',
+          properties: {
+            data: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/AgentIngredientCalculation' },
+            },
             meta: { $ref: '#/components/schemas/ApiMeta' },
           },
           required: ['data', 'meta'],

@@ -94,6 +94,14 @@ class _NoopOperationalBackend:
             message="Not found",
         )
 
+    async def calculate_menu_ingredients(self, **kwargs: Any) -> OperationalToolResult:
+        return OperationalToolResult(
+            tool_name="calculate_menu_ingredients",
+            source="postgresql:recipes",
+            status="not_found",
+            message="Not found",
+        )
+
 
 class _ErrorLLMClient:
     def __init__(self, exc: Exception) -> None:

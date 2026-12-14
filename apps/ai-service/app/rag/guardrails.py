@@ -130,7 +130,30 @@ _CATERING_DOMAIN_KEYWORDS: Final[frozenset[str]] = frozenset(
 )
 
 _CATERING_CODE_PATTERN: Final[re.Pattern[str]] = re.compile(
-    r"\b(ord|inv)-\d{4,8}-\d{1,6}\b",
+    r"\b(ord|inv)-[0-9a-z]{4,8}-[0-9a-z]{1,6}\b",
+    re.IGNORECASE,
+)
+
+_CATERING_RESCUE_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b("
+    r"catering|katering|kembar|menu|nasi\s*(?:box|boks|kotak|kuning|uduk|liwet)|"
+    r"tumpeng|prasmanan|snack\s*(?:box|boks)|porsi|pesanan|pemesanan|order|"
+    r"jadwal|produksi|dapur|pengantaran|pengiriman|invoice|tagihan|"
+    r"pembayaran|pelunasan|piutang|uang\s*muka|dp|sop|faq|resep|"
+    r"bahan(?:\s+baku)?|bumbu|kalkulator|halal|ongkir|ulasan|feedback"
+    r")\b",
+    re.IGNORECASE,
+)
+
+_GREETING_ONLY_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"^\s*(?:"
+    r"h+a+l+o+|h+a+i+|h+i+|h+e+l+o+|h+e+l+l+o+|"
+    r"p+a+g+i+|s+i+a+n+g+|s+o+r+e+|m+a+l+a+m+|"
+    r"selamat\s+(?:pagi|siang|sore|malam)|"
+    r"ass?alamu\s*'?alaikum(?:\s+wr\.?\s*wb\.?)?|"
+    r"permisi|terima\s*kasih|makasih|thanks?|thank\s+you"
+    r")(?:\s+(?:min|admin|kak|kakak|bot|asisten|smart\s*catering|catering\s*si\s*kembar))?"
+    r"[\s!.,?~]*$",
     re.IGNORECASE,
 )
 
@@ -138,11 +161,20 @@ _OUT_OF_DOMAIN_HINT_PATTERNS: Final[tuple[re.Pattern[str], ...]] = (
     re.compile(
         r"\b(python|javascript|typescript|react|html|css|coding|kode\s+program|algoritma|"
         r"presiden|pemilu|politik|partai|saham|bitcoin|kripto|crypto|cuaca|hujan|gempa|"
-        r"sepak\s*bola|liga|skor\s+pertandingan|puisi|pantun|cerpen|terjemahkan|translate|"
+        r"sepak\s*bola|piala\s+dunia|world\s+cup|liga|skor\s+pertandingan|olahraga|"
+        r"puisi|pantun|cerpen|terjemahkan|translate|film|musik|lagu|artis|"
         r"rumus\s+fisika|integral|turunan|sejarah\s+dunia|planet|galaksi)\b",
         re.IGNORECASE,
     ),
 )
+
+
+def is_greeting_message(text: str) -> bool:
+    """Return True when input is a short standalone greeting or thank-you message."""
+    stripped = text.strip()
+    if not stripped or len(stripped) > 80:
+        return False
+    return bool(_GREETING_ONLY_PATTERN.match(stripped))
 
 
 def detect_input_guardrail(text: str) -> GuardrailVerdict:
@@ -266,11 +298,31 @@ class DomainRelevanceClassifier:
                 model_version=res.model_version,
             )
 
+        if not res.is_relevant and self._should_rescue_catering_domain(text):
+            return RelevanceDecision(
+                label="relevant",
+                is_relevant=True,
+                confidence=max(0.72, round(1.0 - res.confidence, 4)),
+                model_version=res.model_version,
+            )
+
         return RelevanceDecision(
             label=res.label,
             is_relevant=res.is_relevant,
             confidence=res.confidence,
             model_version=res.model_version,
+        )
+
+    @staticmethod
+    def _should_rescue_catering_domain(text: str) -> bool:
+        """Rescue clear catering operational queries that ML unigram weights under-score."""
+        lowered = text.lower().strip()
+        if not lowered:
+            return False
+        if any(p.search(lowered) for p in _OUT_OF_DOMAIN_HINT_PATTERNS):
+            return False
+        return bool(
+            _CATERING_CODE_PATTERN.search(lowered) or _CATERING_RESCUE_PATTERN.search(lowered)
         )
 
     def _classify_with_fallback_rules(self, text: str) -> RelevanceDecision:

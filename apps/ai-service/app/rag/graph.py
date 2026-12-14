@@ -7,7 +7,7 @@ import time
 from typing import Any, TypedDict
 
 from app.contracts import RagChatData, RagSourceItem
-from app.rag.guardrails import detect_input_guardrail, log_security_event
+from app.rag.guardrails import detect_input_guardrail, is_greeting_message, log_security_event
 from app.rag.ports import (
     LLMClientPort,
     RagConfigurationError,
@@ -20,6 +20,7 @@ from app.rag.prompts import (
     FALLBACK_RATE_LIMIT_REPLY,
     FALLBACK_UNAVAILABLE_REPLY,
     FORBIDDEN_DATA_REPLY,
+    GREETING_REPLY,
     NOT_FOUND_REPLY,
     OUT_OF_DOMAIN_REPLY,
     SECURITY_REJECTION_REPLY,
@@ -102,7 +103,11 @@ class AgenticRagGraph:
         state_graph.add_conditional_edges(
             "relevance_gate",
             self._route_after_relevance,
-            {"out_of_domain": "finalize", "continue": "agent_reason"},
+            {
+                "out_of_domain": "finalize",
+                "direct_reply": "finalize",
+                "continue": "agent_reason",
+            },
         )
         state_graph.add_conditional_edges(
             "agent_reason",
@@ -208,7 +213,7 @@ class AgenticRagGraph:
             return {**current, **(await self._node_finalize(current))}
 
         current = {**current, **(await self._node_relevance_gate(current))}
-        if self._route_after_relevance(current) == "out_of_domain":
+        if self._route_after_relevance(current) in {"out_of_domain", "direct_reply"}:
             return {**current, **(await self._node_finalize(current))}
 
         while True:
@@ -243,6 +248,13 @@ class AgenticRagGraph:
         return "blocked" if state.get("final_reply") is not None else "continue"
 
     async def _node_relevance_gate(self, state: AgentGraphState) -> AgentGraphState:
+        if is_greeting_message(state["message"]):
+            return {
+                "is_relevant": True,
+                "is_fallback": False,
+                "final_reply": GREETING_REPLY,
+            }
+
         decision = await self._relevance_classifier.classify(state["message"])
         if not decision.is_relevant:
             return {
@@ -263,7 +275,11 @@ class AgenticRagGraph:
         }
 
     def _route_after_relevance(self, state: AgentGraphState) -> str:
-        return "out_of_domain" if not state.get("is_relevant", False) else "continue"
+        if not state.get("is_relevant", False):
+            return "out_of_domain"
+        if state.get("final_reply") is not None:
+            return "direct_reply"
+        return "continue"
 
     async def _node_agent_reason(self, state: AgentGraphState) -> AgentGraphState:
         iterations = state.get("iterations", 0)
@@ -395,6 +411,7 @@ class AgenticRagGraph:
                 "get_order_details",
                 "get_production_schedule",
                 "get_invoice_and_payment_status",
+                "calculate_menu_ingredients",
             }:
                 tools_called.append(call.name)
 

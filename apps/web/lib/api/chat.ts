@@ -61,6 +61,7 @@ const TOOL_LABEL_ID: Readonly<Record<string, string>> = {
   get_order_details: 'Data Pesanan',
   get_production_schedule: 'Jadwal Produksi',
   get_invoice_and_payment_status: 'Status Tagihan & Pembayaran',
+  calculate_menu_ingredients: 'Kalkulator Bahan & Resep',
 };
 
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;

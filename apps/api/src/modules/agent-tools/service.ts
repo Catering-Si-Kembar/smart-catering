@@ -1,17 +1,24 @@
 import { createForbiddenError, createValidationError } from '../../lib/errors.js';
+import {
+  calculateIngredientsForMenuItems,
+  type CalculableMenuRecord,
+} from '../menus/calculator.js';
 import { PrismaAgentToolsRepository } from './repository.js';
 import {
+  DEFAULT_AGENT_INGREDIENTS_LIMIT,
   DEFAULT_AGENT_INVOICES_LIMIT,
   DEFAULT_AGENT_ORDERS_LIMIT,
   DEFAULT_AGENT_SCHEDULE_LIMIT,
   parseEndOfUtcDay,
   parseStartOfUtcDay,
+  type AgentIngredientsQueryInput,
   type AgentInvoicesQueryInput,
   type AgentOrdersQueryInput,
   type AgentScheduleQueryInput,
 } from './schemas.js';
 import type {
   AgentActorContext,
+  AgentIngredientCalculationDto,
   AgentInvoiceDto,
   AgentOrderDto,
   AgentScheduleItemDto,
@@ -22,7 +29,7 @@ import type {
 
 export type SecurityAuditEvent = Readonly<{
   event: 'agent_tool_rbac_denied';
-  tool: 'orders' | 'schedule' | 'invoices';
+  tool: 'orders' | 'schedule' | 'invoices' | 'ingredients';
   actorRole: string | null;
   actorId: string | null;
   requestId: string;
@@ -256,5 +263,47 @@ export class AgentToolsService {
       limit,
     });
     return rows.map(toInvoiceDto);
+  }
+
+  public async calculateMenuIngredients(
+    query: AgentIngredientsQueryInput,
+  ): Promise<readonly AgentIngredientCalculationDto[]> {
+    if (!this.repository.findMenusWithRecipesByQuery) {
+      return [];
+    }
+    const limit = query.limit !== undefined ? Number(query.limit) : DEFAULT_AGENT_INGREDIENTS_LIMIT;
+    const portions = Number(query.portions);
+    const menus = await this.repository.findMenusWithRecipesByQuery({
+      menuQuery: query.menuQuery.trim(),
+      limit,
+    });
+
+    return menus.map((menu) => {
+      const menuMap = new Map<string, CalculableMenuRecord>([
+        [
+          menu.id,
+          {
+            id: menu.id,
+            name: menu.name,
+            recipeItems: menu.recipeItems,
+          },
+        ],
+      ]);
+      const calculated = calculateIngredientsForMenuItems(
+        [{ menuId: menu.id, portion: portions }],
+        menuMap,
+      );
+      return Object.freeze({
+        menuId: menu.id,
+        menuName: menu.name,
+        category: menu.category,
+        portions,
+        recipeConfirmedByPic: menu.recipeConfirmedByPic,
+        isSynthetic: menu.isSynthetic,
+        ingredients: calculated.ingredients,
+        warnings: calculated.warnings,
+        summary: calculated.summary,
+      });
+    });
   }
 }

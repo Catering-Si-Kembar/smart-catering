@@ -185,6 +185,7 @@ describe('chat API service & helpers', () => {
       expect(formatToolCalledLabel('get_invoice_and_payment_status')).toBe(
         'Status Tagihan & Pembayaran',
       );
+      expect(formatToolCalledLabel('calculate_menu_ingredients')).toBe('Kalkulator Bahan & Resep');
       expect(formatToolCalledLabel('custom_kitchen_tool')).toBe('custom kitchen tool');
       expect(formatToolCalledLabel('   ')).toBe('Referensi Sistem');
     });

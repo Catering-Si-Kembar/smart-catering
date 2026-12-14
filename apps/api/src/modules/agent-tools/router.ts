@@ -13,9 +13,11 @@ import { sendSuccess } from '../../lib/responses.js';
 import { getValidatedQuery, validateQueryMiddleware } from '../../lib/validation.js';
 import type { UserRole } from '../auth/types.js';
 import {
+  agentIngredientsQuerySchema,
   agentInvoicesQuerySchema,
   agentOrdersQuerySchema,
   agentScheduleQuerySchema,
+  type AgentIngredientsQueryInput,
   type AgentInvoicesQueryInput,
   type AgentOrdersQueryInput,
   type AgentScheduleQueryInput,
@@ -31,7 +33,7 @@ const actorContextMap = new WeakMap<ExpressRequest, AgentActorContext>();
 
 function extractActorContext(
   req: ExpressRequest,
-  tool: 'orders' | 'schedule' | 'invoices',
+  tool: 'orders' | 'schedule' | 'invoices' | 'ingredients',
   service: AgentToolsService,
 ): AgentActorContext {
   const rawRole = req.get(ACTOR_ROLE_HEADER)?.trim();
@@ -62,7 +64,7 @@ function extractActorContext(
 }
 
 function createRequireActorContext(
-  tool: 'orders' | 'schedule' | 'invoices',
+  tool: 'orders' | 'schedule' | 'invoices' | 'ingredients',
   service: AgentToolsService,
   allowedRoles: readonly UserRole[],
 ): RequestHandler {
@@ -111,6 +113,10 @@ export function createAgentToolsRouter(
   const requireOrdersActor = createRequireActorContext('orders', service, ['ADMIN', 'STAFF']);
   const requireScheduleActor = createRequireActorContext('schedule', service, ['ADMIN', 'STAFF']);
   const requireInvoicesAdmin = createRequireActorContext('invoices', service, ['ADMIN']);
+  const requireIngredientsActor = createRequireActorContext('ingredients', service, [
+    'ADMIN',
+    'STAFF',
+  ]);
 
   const handleOrders: RequestHandler = async (req, res) => {
     const actor = getActorContext(req);
@@ -133,6 +139,12 @@ export function createAgentToolsRouter(
       requestId: context.requestId,
       instance: context.instance,
     });
+    sendSuccess(res, items);
+  };
+
+  const handleIngredients: RequestHandler = async (req, res) => {
+    const query = getValidatedQuery<AgentIngredientsQueryInput>(req);
+    const items = await service.calculateMenuIngredients(query);
     sendSuccess(res, items);
   };
 
@@ -189,6 +201,22 @@ export function createAgentToolsRouter(
       requireInvoicesAdmin,
       validateQueryMiddleware(agentInvoicesQuerySchema),
       handleInvoices,
+    )
+    .all(rejectNonGet);
+
+  router
+    .route('/ingredients')
+    .get(
+      verifyInternalToken,
+      requireIngredientsActor,
+      validateQueryMiddleware(agentIngredientsQuerySchema),
+      handleIngredients,
+    )
+    .head(
+      verifyInternalToken,
+      requireIngredientsActor,
+      validateQueryMiddleware(agentIngredientsQuerySchema),
+      handleIngredients,
     )
     .all(rejectNonGet);
 

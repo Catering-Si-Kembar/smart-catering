@@ -267,6 +267,57 @@ class FakeOperationalBackend:
             message="Data invoice ditemukan.",
         )
 
+    async def calculate_menu_ingredients(
+        self,
+        *,
+        menu_query: str,
+        portions: int,
+        actor_role: RagUserRole,
+        actor_id: str | None,
+        request_id: str,
+    ) -> OperationalToolResult:
+        self.calls.append(("calculate_menu_ingredients", actor_role, actor_id))
+        if "lengkuas" not in menu_query.lower():
+            return OperationalToolResult(
+                tool_name="calculate_menu_ingredients",
+                source="postgresql:recipes",
+                status="not_found",
+                message="Menu tidak ditemukan di katalog aktif.",
+            )
+        return OperationalToolResult(
+            tool_name="calculate_menu_ingredients",
+            source="postgresql:recipes",
+            status="ok",
+            reference_id=f"Nasi Box Ayam Goreng Lengkuas ({portions} porsi)",
+            data=[
+                {
+                    "menuId": "menu_ayam_lengkuas",
+                    "menuName": "Nasi Box Ayam Goreng Lengkuas",
+                    "portions": portions,
+                    "recipeConfirmedByPic": False,
+                    "isSynthetic": True,
+                    "ingredients": [
+                        {
+                            "name": "Ayam Potong",
+                            "baseAmount": 120 * portions,
+                            "baseUnit": "gram",
+                            "displayAmount": round((120 * portions) / 1000, 3),
+                            "displayUnit": "kg",
+                        },
+                        {
+                            "name": "Beras Putih",
+                            "baseAmount": 150 * portions,
+                            "baseUnit": "gram",
+                            "displayAmount": round((150 * portions) / 1000, 3),
+                            "displayUnit": "kg",
+                        },
+                    ],
+                    "warnings": [],
+                }
+            ],
+            message="Perhitungan bahan baku ditemukan.",
+        )
+
 
 class ScriptedLLMClient:
     """Deterministic scripted LLM client for testing multi-step tool calling & failures."""
@@ -1313,3 +1364,124 @@ async def test_openai_llm_client_normalizes_urls_and_serializes_wire_tool_argume
         ]
         assert isinstance(sent_args, str)
         assert json.loads(sent_args) == {"query": "ORD-202612-0001"}
+
+
+@pytest.mark.parametrize(
+    "greeting",
+    ("hallo", "Halo admin", "Selamat pagi!", "terima kasih", "hai kak"),
+)
+def test_greetings_return_friendly_reply_without_calling_llm(greeting: str) -> None:
+    from app.rag.prompts import GREETING_REPLY
+
+    llm = ScriptedLLMClient([LLMResponse(content="SHOULD NOT BE CALLED")])
+    client = _build_test_client(llm=llm)
+
+    res = client.post(
+        "/api/v1/rag/chat",
+        json={
+            "message": greeting,
+            "conversation_id": "ses_greet",
+            "user_role": "ADMIN",
+        },
+    )
+
+    assert res.status_code == 200
+    data = res.json()["data"]
+    assert data["is_relevant"] is True
+    assert data["is_fallback"] is False
+    assert data["tools_called"] == []
+    assert data["reply"] == GREETING_REPLY
+    assert len(llm.invocations) == 0
+
+
+@pytest.mark.parametrize(
+    "query",
+    (
+        "Jadwal pesanan besok apa saja?",
+        "Kapan jadwal produksi minggu ini?",
+        "apa faq nya",
+    ),
+)
+def test_hybrid_relevance_rescues_valid_operational_queries(query: str) -> None:
+    llm = ScriptedLLMClient(
+        [
+            LLMResponse(
+                content="",
+                tool_calls=[
+                    ToolCallRequest(
+                        call_id="call_sched",
+                        name="get_production_schedule",
+                        arguments={},
+                    )
+                ],
+                tokens_used=25,
+            ),
+            LLMResponse(
+                content="Berikut informasi jadwal produksi yang ditemukan.",
+                tokens_used=35,
+            ),
+        ]
+    )
+    client = _build_test_client(llm=llm)
+
+    res = client.post(
+        "/api/v1/rag/chat",
+        json={
+            "message": query,
+            "conversation_id": "ses_hybrid",
+            "user_role": "ADMIN",
+        },
+    )
+
+    assert res.status_code == 200
+    data = res.json()["data"]
+    assert data["is_relevant"] is True
+    assert data["is_fallback"] is False
+    assert "get_production_schedule" in data["tools_called"]
+    assert len(llm.invocations) == 2
+
+
+def test_calculate_menu_ingredients_tool_roundtrip() -> None:
+    backend = FakeOperationalBackend()
+    llm = ScriptedLLMClient(
+        [
+            LLMResponse(
+                content="",
+                tool_calls=[
+                    ToolCallRequest(
+                        call_id="call_ing_1",
+                        name="calculate_menu_ingredients",
+                        arguments={"menu_query": "Ayam Goreng Lengkuas", "portions": 100},
+                    )
+                ],
+                tokens_used=30,
+            ),
+            LLMResponse(
+                content=(
+                    "Untuk 100 porsi Nasi Box Ayam Goreng Lengkuas dibutuhkan "
+                    "12 kg Ayam Potong dan 15 kg Beras Putih."
+                ),
+                tokens_used=45,
+            ),
+        ]
+    )
+    client = _build_test_client(llm=llm, backend=backend)
+
+    res = client.post(
+        "/api/v1/rag/chat",
+        json={
+            "message": "Berapa bahan untuk 100 box Ayam Goreng Lengkuas?",
+            "conversation_id": "ses_recipe",
+            "user_role": "STAFF",
+            "user_id": "usr_staff_01",
+        },
+    )
+
+    assert res.status_code == 200
+    data = res.json()["data"]
+    assert data["is_relevant"] is True
+    assert data["is_fallback"] is False
+    assert data["tools_called"] == ["calculate_menu_ingredients"]
+    assert data["sources"][0]["source"] == "postgresql:recipes"
+    assert "12 kg" in data["reply"]
+    assert backend.calls == [("calculate_menu_ingredients", "STAFF", "usr_staff_01")]
