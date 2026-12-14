@@ -187,6 +187,19 @@ def _collect_allowed_values(
             allowed_percentages.add(round(exact_share, 2))
             allowed_percentages.add(float(round(exact_share)))
 
+    # Allow deterministic top-k prefix sums and cumulative share percentages across top_menus
+    cumulative_portions = 0
+    for idx, item in enumerate(request.metrics.top_menus):
+        cumulative_portions += item.portions
+        if idx >= 1:
+            allowed_exact.add(float(cumulative_portions))
+            if facts.total_top_menu_portions > 0:
+                cum_pct = (cumulative_portions / facts.total_top_menu_portions) * 100.0
+                allowed_percentages.add(round(cum_pct, 1))
+                allowed_percentages.add(round(cum_pct, 2))
+                allowed_percentages.add(math.floor(cum_pct * 10.0) / 10.0)
+                allowed_percentages.add(float(round(cum_pct)))
+
     return allowed_exact, allowed_percentages
 
 
