@@ -2,17 +2,16 @@
 
 from __future__ import annotations
 
+import importlib
+import importlib.util
 import json
+import math
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-import joblib  # type: ignore[import-untyped]
-import numpy as np
-import pandas as pd  # type: ignore[import-untyped]
 import pytest
 from fastapi.testclient import TestClient
-from sklearn.ensemble import RandomForestRegressor  # type: ignore[import-untyped]
 
 from app.contracts import ForecastOrderItemRequest
 from app.main import create_app
@@ -24,6 +23,12 @@ from app.ml.forecasting.inference import (
     _build_weekly_features,
 )
 from tests.conftest import UUID_REGEX
+
+HAS_ML_EXTRA = (
+    importlib.util.find_spec("joblib") is not None
+    and importlib.util.find_spec("pandas") is not None
+    and importlib.util.find_spec("sklearn") is not None
+)
 
 SAMPLE_ORDERS: list[dict[str, Any]] = [
     {"date": "2026-11-02", "menuId": "MNU-002", "portions": 120},
@@ -78,9 +83,20 @@ def _write_metrics_json(
     (artifacts_dir / "metrics.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
 
-def _build_rf_model(pivot: pd.DataFrame) -> RandomForestRegressor:
+def _write_forecast_spec_json(
+    artifacts_dir: Path,
+    payload: dict[str, Any],
+) -> None:
+    (artifacts_dir / "forecast_spec.json").write_text(
+        json.dumps(payload, indent=2),
+        encoding="utf-8",
+    )
+
+
+def _build_rf_model(pivot: Any) -> Any:
+    sklearn_ensemble = importlib.import_module("sklearn.ensemble")
     feats = _build_weekly_features(pivot)
-    model = RandomForestRegressor(n_estimators=10, random_state=42, n_jobs=1)
+    model = sklearn_ensemble.RandomForestRegressor(n_estimators=10, random_state=42, n_jobs=1)
     model.fit(feats[ALL_FEATS], feats["y"])
     return model
 
@@ -95,14 +111,14 @@ def test_forecast_service_supports_ma_and_horizon_mapping(
     expected_weeks: int,
 ) -> None:
     _write_metrics_json(tmp_path, selected_model="MA-4 (direct)", strategy="direct_weekly")
-    joblib.dump(
+    _write_forecast_spec_json(
+        tmp_path,
         {
             "selected_model": "MA-4 (direct)",
             "strategy": "direct_weekly",
             "spec": {"kind": "ma", "k": 4},
             "isSyntheticTrained": False,
         },
-        tmp_path / "forecast_model.joblib",
     )
 
     service = DemandForecastingService(artifacts_dir=tmp_path)
@@ -129,7 +145,13 @@ def test_forecast_service_supports_ma_and_horizon_mapping(
         assert menu_total.totalPredictedPortions == totals_from_weekly[menu_total.menuId]
 
 
+@pytest.mark.skipif(
+    not HAS_ML_EXTRA,
+    reason="Optional 'ml' extra is required for RandomForest and joblib artifact tests.",
+)
 def test_forecast_service_supports_rf_top_down_and_direct(tmp_path: Path) -> None:
+    joblib = importlib.import_module("joblib")
+    pd = importlib.import_module("pandas")
     weeks = pd.date_range("2026-10-05", periods=6, freq="7D")
     pivot = pd.DataFrame(
         {"MNU-001": [80.0, 90.0, 100.0, 110.0, 95.0, 105.0], "MNU-002": [120.0] * 6},
@@ -199,9 +221,9 @@ def test_forecast_service_missing_artifact_and_short_history_errors(tmp_path: Pa
         missing_svc.predict(horizon_days=7, recent_orders=items)
 
     _write_metrics_json(tmp_path, selected_model="MA-4 (direct)", strategy="direct_weekly")
-    joblib.dump(
+    _write_forecast_spec_json(
+        tmp_path,
         {"selected_model": "MA-4 (direct)", "strategy": "direct_weekly", "spec": {"kind": "ma"}},
-        tmp_path / "forecast_model.joblib",
     )
     svc = DemandForecastingService(artifacts_dir=tmp_path)
     short_items = [
@@ -229,14 +251,14 @@ def test_forecast_demand_endpoint_success_and_consistency(
         strategy="top_down_hierarchical",
         is_synthetic=False,
     )
-    joblib.dump(
+    _write_forecast_spec_json(
+        tmp_path,
         {
             "selected_model": "RandomForestWeeklyTopDown",
             "strategy": "top_down_hierarchical",
             "spec": {"kind": "topdown", "total_kind": "ma", "k": 4, "prop_window": 8},
             "isSyntheticTrained": False,
         },
-        tmp_path / "forecast_model.joblib",
     )
     svc = DemandForecastingService(artifacts_dir=tmp_path)
     app = create_app(env={"APP_ENV": "test"}, forecasting_service=svc)
@@ -403,4 +425,4 @@ def test_real_forecast_artifacts_serve_successfully(
     assert data["horizonWeeks"] == 2
     assert len(data["menuTotals"]) == 2
     assert len(data["weeklyForecast"]) == 4
-    assert not np.isnan([row["predictedPortions"] for row in data["weeklyForecast"]]).any()
+    assert all(not math.isnan(float(row["predictedPortions"])) for row in data["weeklyForecast"])
