@@ -102,6 +102,8 @@ function mapInvoice(invoice: PrismaInvoiceWithRelations): InvoiceRecord {
     paymentStatus: invoice.paymentStatus as PaymentStatus,
     issuedAt: invoice.issuedAt,
     dueDate: invoice.dueDate,
+    dpPaidAt: invoice.dpPaidAt,
+    paidOffAt: invoice.paidOffAt,
     createdAt: invoice.createdAt,
     updatedAt: invoice.updatedAt,
     order: mapOrder(invoice.order),
@@ -253,11 +255,16 @@ export class PrismaFinanceRepository implements FinanceRepository {
         orderStatus = updatedOrder.status as OrderStatus;
       }
 
+      const nextDpPaidAt = current.dpPaidAt ?? input.nextDpPaidAt;
+      const nextPaidOffAt = current.paidOffAt ?? input.nextPaidOffAt;
+
       const updatedInvoice = await tx.invoice.update({
         where: { id: input.invoiceId },
         data: {
           paidAmount: input.nextPaidAmount,
           paymentStatus: input.nextPaymentStatus,
+          dpPaidAt: nextDpPaidAt,
+          paidOffAt: nextPaidOffAt,
         },
         include: INVOICE_INCLUDE,
       });

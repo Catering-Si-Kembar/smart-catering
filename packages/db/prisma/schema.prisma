@@ -105,12 +105,14 @@ model Menu {
   price       Int // Rupiah integer to avoid floating-point errors
   description String?
   isActive    Boolean  @default(true)
+  isSynthetic Boolean  @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   recipeItems RecipeItem[]
   orderItems  OrderItem[]
 
+  @@index([isSynthetic])
   @@map("menus")
 }
 
@@ -121,11 +123,13 @@ model Ingredient {
   shoppingUnit     String? // 'kg' | 'liter' | 'pack'
   conversionFactor Int? // e.g. 1000 (1000 gram = 1 kg)
   notes            String?
+  isSynthetic      Boolean  @default(false)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
   recipeItems RecipeItem[]
 
+  @@index([isSynthetic])
   @@map("ingredients")
 }
 
@@ -135,6 +139,7 @@ model RecipeItem {
   ingredientId       String
   quantityPerPortion Decimal  @db.Decimal(10, 2)
   notes              String?
+  isSynthetic        Boolean  @default(false)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
@@ -144,6 +149,7 @@ model RecipeItem {
   @@unique([menuId, ingredientId])
   @@index([menuId])
   @@index([ingredientId])
+  @@index([isSynthetic])
   @@map("recipe_items")
 }
 
@@ -175,22 +181,24 @@ model Order {
 }
 
 model OrderItem {
-  id        String   @id @default(cuid())
-  orderId   String
-  menuId    String
-  menuName  String
-  unitPrice Int
-  portion   Int
-  subtotal  Int
-  notes     String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id          String   @id @default(cuid())
+  orderId     String
+  menuId      String
+  menuName    String
+  unitPrice   Int
+  portion     Int
+  subtotal    Int
+  notes       String?
+  isSynthetic Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
   menu  Menu  @relation(fields: [menuId], references: [id], onDelete: Restrict)
 
   @@index([orderId])
   @@index([menuId])
+  @@index([isSynthetic])
   @@map("order_items")
 }
 
@@ -205,6 +213,9 @@ model Invoice {
   paymentStatus   PaymentStatus @default(UNPAID)
   issuedAt        DateTime      @default(now())
   dueDate         DateTime?
+  dpPaidAt        DateTime?
+  paidOffAt       DateTime?
+  isSynthetic     Boolean       @default(false)
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
@@ -212,6 +223,7 @@ model Invoice {
   payments Payment[]
 
   @@index([paymentStatus])
+  @@index([isSynthetic])
   @@map("invoices")
 }
 
@@ -224,12 +236,14 @@ model Payment {
   paidAt      DateTime    @default(now())
   notes       String?
   receiptUrl  String?
+  isSynthetic Boolean     @default(false)
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
 
   invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
   @@index([invoiceId])
+  @@index([isSynthetic])
   @@map("payments")
 }
 
