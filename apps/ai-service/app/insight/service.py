@@ -105,7 +105,48 @@ class BusinessInsightService:
                 except InsightValidationError as exc:
                     fallback_reason = "numeric_or_schema_guardrail_failed"
                     last_unexpected_count = exc.unexpected_count
-                    continue
+                    # Single self-correction retry when only one SLM model is configured
+                    retry_remaining = self._timeout_seconds - (time.perf_counter() - started_at)
+                    if len(candidate_models) == 1 and retry_remaining >= 4.0:
+                        tokens_hint = (
+                            f" Angka yang harus dihapus/diperbaiki: "
+                            f"{', '.join(exc.unexpected_tokens)}."
+                            if exc.unexpected_tokens
+                            else ""
+                        )
+                        correction_messages = [
+                            *messages,
+                            {
+                                "role": "user",
+                                "content": (
+                                    "Revisi keluaran JSON sebelumnya karena gagal verifikasi: "
+                                    f"{exc}.{tokens_hint} Hapus seluruh angka yang tidak tercantum "
+                                    "di <VERIFIED_KPI_DATA> atau <DERIVED_KPI_TABLE>, pastikan "
+                                    "total pesanan dan total omzet tertulis persis, lalu "
+                                    "keluarkan hanya objek JSON valid."
+                                ),
+                            },
+                        ]
+                        try:
+                            retry_completion = await self._slm_client.generate_insight_json(
+                                messages=correction_messages,
+                                model=model_name,
+                                timeout_seconds=max(1.0, retry_remaining),
+                            )
+                            last_cold_start = last_cold_start or retry_completion.cold_start
+                            last_tokens_used = retry_completion.tokens_used
+                            validated = self._validate_completion(
+                                request=request,
+                                facts=facts,
+                                completion=retry_completion,
+                            )
+                            completion = retry_completion
+                        except InsightClientError as retry_exc:
+                            if isinstance(retry_exc, InsightValidationError):
+                                last_unexpected_count = retry_exc.unexpected_count
+                            continue
+                    else:
+                        continue
                 except InsightClientError:
                     fallback_reason = "modal_client_error"
                     continue
@@ -176,6 +217,7 @@ class BusinessInsightService:
             raise InsightValidationError(
                 check.reason or "Numeric verification guardrail failed.",
                 unexpected_count=len(check.unexpected_tokens),
+                unexpected_tokens=tuple(check.unexpected_tokens[:8]),
             )
         return payload
 

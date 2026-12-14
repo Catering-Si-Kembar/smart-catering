@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 NonEmptyInsightText = Annotated[
     str,
-    StringConstraints(strip_whitespace=True, min_length=10, max_length=1500),
+    StringConstraints(strip_whitespace=True, min_length=10, max_length=2500),
 ]
 NonEmptyInsightBullet = Annotated[
     str,

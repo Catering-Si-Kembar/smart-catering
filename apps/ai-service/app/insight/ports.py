@@ -32,9 +32,16 @@ class InsightUpstreamError(InsightClientError):
 class InsightValidationError(InsightClientError):
     """Raised when the SLM output violates strict JSON schema or numeric accuracy guardrails."""
 
-    def __init__(self, message: str, *, unexpected_count: int = 0) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        unexpected_count: int = 0,
+        unexpected_tokens: tuple[str, ...] = (),
+    ) -> None:
         super().__init__(message, retryable=False)
         self.unexpected_count = unexpected_count
+        self.unexpected_tokens = unexpected_tokens
 
 
 @dataclass(frozen=True, slots=True)
