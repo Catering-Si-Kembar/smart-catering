@@ -1,6 +1,6 @@
 # Panduan pengembangan
 
-**Diperbarui:** 2026-11-05
+**Diperbarui:** 2026-12-12
 
 ## 1. Prasyarat dan checkout
 
@@ -84,7 +84,21 @@ docker compose --env-file .env -f infra/docker/compose.dev.yaml exec postgres sh
 docker compose --env-file .env -f infra/docker/compose.dev.yaml exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT 1;"'
 ```
 
-Default Compose dev hanya menjalankan PostgreSQL di loopback `5432` dan Chroma di loopback `8000` (layanan `ai-service` dijalankan di host melalui `npm run dev:ai` atau `npm run dev:all` saat pengembangan lokal). Untuk menjalankan service WAHA secara opsional pada loopback `3003`:
+Default Compose dev hanya menjalankan PostgreSQL di loopback `5432` dan Chroma di loopback `8000` (layanan `ai-service` dijalankan di host melalui `npm run dev:ai` atau `npm run dev:all` saat pengembangan lokal).
+
+Setelah PostgreSQL lokal berjalan dan `DATABASE_URL` terisi di root `.env`, jalankan migrasi skema dan **seeder data uji idempoten** (`packages/db/prisma/seed.ts`):
+
+```sh
+npm run db:generate
+npx --workspace=@smart-catering/db prisma migrate deploy
+npm run db:seed --workspace=@smart-catering/db
+```
+
+Seeder otomatis membuat 2 akun uji (`admin_catering` / `ADMIN` dan `staf_dapur` / `STAFF` — lihat kredensial lokal di [`packages/db/prisma/seed.ts`](../packages/db/prisma/seed.ts)), 11 bahan baku standar, 5 menu katalog (termasuk 1 menu tanpa resep untuk uji validasi), 3 pesanan sintetis (`ORD-20261125-001`..`003`, `isSynthetic = true`), 2 log notifikasi, dan 1 feedback sintetis. Untuk skenario staging/VPS berbasis Docker, lihat [Migrasi Database & Seeder Data Uji](deployment-vps.md#migrasi-database--seeder-data-uji-dbseed).
+
+> **Catatan `BACKEND_API_KEY` (`X-API-Key`):** Pada mode lokal (`NODE_ENV=development`/`test`), `BACKEND_API_KEY` bersifat opsional bila dibiarkan kosong di root `.env` dan `apps/web/.env`. Namun bila diisi (atau pada mode `production`/staging Vercel ↔ VPS), nilainya **wajib identik** di root `.env` dan `apps/web/.env` (atau Environment Variables Vercel); lihat [deployment-vercel.md](deployment-vercel.md#environment-preview-dan-production) dan [deployment-vps.md](deployment-vps.md#kebijakan-autentikasi-server-to-server-backend_api_key--x-api-key).
+
+Untuk menjalankan service WAHA secara opsional pada loopback `3003`:
 
 ```sh
 npm run infra:waha
