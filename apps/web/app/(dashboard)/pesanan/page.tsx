@@ -896,7 +896,9 @@ function OrdersPageContent() {
                         >
                           <Receipt className="h-4 w-4 text-[#9e1b32]" aria-hidden="true" />
                           <span>
-                            {order.invoice.paymentStatus === 'UNPAID' ? 'Catat DP' : 'Tagihan'}
+                            {order.status !== 'CANCELLED' && order.invoice.paymentStatus === 'UNPAID'
+                              ? 'Catat DP'
+                              : 'Tagihan'}
                           </span>
                         </Link>
                       ) : null}

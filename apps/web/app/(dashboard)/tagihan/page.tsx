@@ -702,7 +702,7 @@ function BillingPageContent() {
                           </Button>
                         ) : null}
 
-                        {invoice.paymentStatus !== 'PAID' ? (
+                        {invoice.orderStatus !== 'CANCELLED' && invoice.paymentStatus !== 'PAID' ? (
                           <Button
                             type="button"
                             variant={
@@ -772,7 +772,10 @@ function BillingPageContent() {
         </div>
 
         {/* Right Panel: Selected Invoice Detail, Payment History & PDF Controls */}
-        <Card className="h-fit border-[#dad9d6] bg-white shadow-xs lg:col-span-2">
+        <Card
+          id="invoice-detail-panel"
+          className="h-fit border-[#dad9d6] bg-white shadow-xs lg:col-span-2 lg:sticky lg:top-[88px] lg:max-h-[calc(100dvh-104px)] lg:overflow-y-auto"
+        >
           <CardHeader>
             <CardTitle className="text-lg sm:text-xl">Rincian Invoice Digital</CardTitle>
             <CardDescription className="text-xs text-[#63635e] sm:text-sm">
@@ -802,11 +805,18 @@ function BillingPageContent() {
               <>
                 <div className="space-y-3 rounded-xl border border-[#dad9d6] bg-[#f9f9f8] p-4 text-sm">
                   <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <p className="font-bold text-[#21201c]">Catering Si Kembar</p>
-                      <p className="font-mono text-xs font-bold text-[#9e1b32]">
-                        {selectedDetail.invoiceNumber}
-                      </p>
+                    <div className="flex items-center gap-2.5">
+                      <img
+                        src="/logo-katering-si-kembar.png"
+                        alt="Logo Catering Si Kembar"
+                        className="h-9 w-9 shrink-0 rounded-lg object-contain"
+                      />
+                      <div>
+                        <p className="font-bold text-[#21201c]">Catering Si Kembar</p>
+                        <p className="font-mono text-xs font-bold text-[#9e1b32]">
+                          {selectedDetail.invoiceNumber}
+                        </p>
+                      </div>
                     </div>
                     <Badge
                       variant="outline"
