@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 import json
+from pathlib import Path
 
 import pytest
 
@@ -193,6 +194,13 @@ def test_every_legacy_row_has_a_valid_relabel() -> None:
     assert {r["legacy_id"] for r in relabel} == legacy_ids
     assert {r["intent"] for r in relabel} <= set(INTENTS)
     assert {r["ambiguity_flag"] for r in relabel} <= {"0", "1"}
+
+
+def test_sha256_file_ignores_crlf_line_endings(tmp_path: Path) -> None:
+    lf, crlf = tmp_path / "lf.csv", tmp_path / "crlf.csv"
+    lf.write_bytes(b"id,text\n1,halo\n")
+    crlf.write_bytes(b"id,text\r\n1,halo\r\n")
+    assert sha256_file(lf) == sha256_file(crlf)
 
 
 def test_legacy_v1_source_is_unchanged_since_build() -> None:

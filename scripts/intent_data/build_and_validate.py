@@ -204,12 +204,15 @@ def find_pii(text: str) -> list[str]:
     return [name for name, pattern in PII_PATTERNS.items() if pattern.search(text)]
 
 
+BINARY_SUFFIXES = frozenset({".zip", ".gz", ".tar"})
+
+
 def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+    """SHA256 of a file; text files hash with LF line endings so Windows and CI agree."""
+    data = path.read_bytes()
+    if path.suffix not in BINARY_SUFFIXES:
+        data = data.replace(b"\r\n", b"\n")
+    return hashlib.sha256(data).hexdigest()
 
 
 def stable_rank(key: str) -> str:

@@ -16,7 +16,7 @@
       "name": "Legacy AI-02 relevance dataset",
       "status": "imported",
       "path": "data/synthetic/relevance_dataset.csv",
-      "sha256": "84f34993301804571ddd1aca331b9a52dda502e7b6f05f6597ec5bf09f4db564",
+      "sha256": "047c943e25dcf17a2e746ba4343f23cbb9ac4a667a5f8c48ac7628c1ad74e3c9",
       "relabel_map": "data/intent/sources/legacy_relabel.csv",
       "relabel_map_sha256": "c49cdc0c81f18f5c57fcad67bc9d5c46055ffe505c1a021bf387e581b15cec36",
       "license": "internal-synthetic",
