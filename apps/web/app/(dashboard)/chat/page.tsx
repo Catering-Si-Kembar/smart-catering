@@ -31,7 +31,7 @@ import {
   listChatSessionMessages,
   listChatSessions,
   mergeSessionAfterSend,
-  sendChatMessageStream,
+  sendChatMessage,
   type ChatErrorFeedback,
   type ChatTimelineMessage,
 } from '@/lib/api/chat';
@@ -70,10 +70,10 @@ export default function ChatPage() {
 
   const [draft, setDraft] = useState('');
   const [isSending, setIsSending] = useState(false);
-  const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
   const [sendError, setSendError] = useState<ChatErrorFeedback | null>(null);
   const [lastFailedQuestion, setLastFailedQuestion] = useState<string | null>(null);
   const [showFallbackNotice, setShowFallbackNotice] = useState(false);
+  const [sessionStatusMessage, setSessionStatusMessage] = useState<string | null>(null);
   const [deletingSessionId, setDeletingSessionId] = useState<string | null>(null);
   const [isClearingAll, setIsClearingAll] = useState(false);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
@@ -140,6 +140,7 @@ export default function ChatPage() {
           setHistoryError(null);
           setShowFallbackNotice(false);
         }
+        setSessionStatusMessage('Sesi percakapan berhasil dihapus.');
       } catch (error) {
         setSessionsError(formatChatErrorFeedback(error, `/api/v1/chat/sessions/${sessionId}`));
       } finally {
@@ -161,6 +162,7 @@ export default function ChatPage() {
       setHistoryError(null);
       setShowFallbackNotice(false);
       setConfirmClearAll(false);
+      setSessionStatusMessage('Seluruh riwayat percakapan berhasil dibersihkan.');
     } catch (error) {
       setSessionsError(formatChatErrorFeedback(error, '/api/v1/chat/sessions'));
     } finally {
@@ -268,55 +270,29 @@ export default function ChatPage() {
 
     const assistantId = `local-assistant-${localMsgSeqRef.current++}`;
     const replyTimestamp = new Date().toISOString();
-    setStreamingMessageId(assistantId);
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: assistantId,
-        sender: 'assistant',
-        text: '',
-        createdAt: replyTimestamp,
-      },
-    ]);
 
     try {
-      const response = await sendChatMessageStream(
-        {
-          message: trimmed,
-          ...(targetSessionId ? { sessionId: targetSessionId } : {}),
-        },
-        {
-          onMeta: (meta) => {
-            setActiveSessionId(meta.sessionId);
-          },
-          onDelta: (deltaText) => {
-            setMessages((prev) =>
-              prev.map((item) =>
-                item.id === assistantId ? { ...item, text: `${item.text}${deltaText}` } : item,
-              ),
-            );
-          },
-        },
-      );
+      const response = await sendChatMessage({
+        message: trimmed,
+        ...(targetSessionId ? { sessionId: targetSessionId } : {}),
+      });
 
       setActiveSessionId(response.sessionId);
       setShowFallbackNotice(response.isFallback);
-      setMessages((prev) =>
-        prev.map((item) =>
-          item.id === assistantId
-            ? {
-                ...item,
-                text: response.reply || item.text,
-                createdAt: replyTimestamp,
-                isRelevant: response.isRelevant,
-                toolsCalled: response.toolsCalled,
-                sources: response.sources,
-                isFallback: response.isFallback,
-                latencyMs: response.latencyMs,
-              }
-            : item,
-        ),
-      );
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: assistantId,
+          sender: 'assistant',
+          text: response.reply,
+          createdAt: replyTimestamp,
+          isRelevant: response.isRelevant,
+          toolsCalled: response.toolsCalled,
+          sources: response.sources,
+          isFallback: response.isFallback,
+          latencyMs: response.latencyMs,
+        },
+      ]);
 
       setSessions((prev) =>
         mergeSessionAfterSend(prev, response.sessionId, trimmed, replyTimestamp),
@@ -330,14 +306,11 @@ export default function ChatPage() {
         });
     } catch (error) {
       const feedback = formatChatErrorFeedback(error, '/api/v1/chat/messages');
-      setMessages((prev) =>
-        prev.filter((item) => item.id !== optimisticId && item.id !== assistantId),
-      );
+      setMessages((prev) => prev.filter((item) => item.id !== optimisticId));
       setSendError(feedback);
       setLastFailedQuestion(trimmed);
       setDraft(trimmed);
     } finally {
-      setStreamingMessageId(null);
       setIsSending(false);
     }
   };
@@ -365,7 +338,7 @@ export default function ChatPage() {
               onClick={() => setConfirmClearAll((prev) => !prev)}
               disabled={isLoadingSessions || isClearingAll}
               aria-label="Bersihkan seluruh riwayat percakapan"
-              className="min-h-[36px] shrink-0 px-2 text-xs text-red-700 hover:bg-red-50 hover:text-red-800"
+              className="min-h-[44px] shrink-0 px-2.5 text-xs text-red-700 hover:bg-red-50 hover:text-red-800"
             >
               Bersihkan
             </Button>
@@ -377,7 +350,7 @@ export default function ChatPage() {
             onClick={triggerReloadSessions}
             disabled={isLoadingSessions}
             aria-label="Muat ulang daftar sesi percakapan"
-            className="min-h-[36px] shrink-0 px-2 text-xs text-[#63635e] hover:text-[#21201c]"
+            className="min-h-[44px] shrink-0 px-2.5 text-xs text-[#63635e] hover:text-[#21201c]"
           >
             <RefreshCw
               className={cn('h-3.5 w-3.5', isLoadingSessions && 'animate-spin')}
@@ -400,7 +373,7 @@ export default function ChatPage() {
               variant="destructive"
               onClick={handleClearAllSessions}
               disabled={isClearingAll}
-              className="h-8 px-2.5 text-xs"
+              className="min-h-[44px] px-3 text-xs"
             >
               {isClearingAll ? 'Menghapus...' : 'Ya, Hapus Semua'}
             </Button>
@@ -410,7 +383,7 @@ export default function ChatPage() {
               variant="outline"
               onClick={() => setConfirmClearAll(false)}
               disabled={isClearingAll}
-              className="h-8 bg-white px-2.5 text-xs"
+              className="min-h-[44px] bg-white px-3 text-xs"
             >
               Batal
             </Button>
@@ -482,7 +455,7 @@ export default function ChatPage() {
                   onClick={() => handleDeleteSession(session.id)}
                   disabled={isDeleting || isClearingAll}
                   aria-label={`Hapus sesi ${session.title?.trim() || 'Percakapan Tanpa Judul'}`}
-                  className="flex min-h-[44px] w-9 shrink-0 items-center justify-center rounded-r-lg text-[#63635e] transition hover:bg-red-50 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbcc04] disabled:opacity-50"
+                  className="flex min-h-[44px] w-11 shrink-0 items-center justify-center rounded-r-lg text-[#63635e] transition hover:bg-red-50 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbcc04] disabled:opacity-50"
                 >
                   {isDeleting ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -512,7 +485,7 @@ export default function ChatPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="grid w-full grid-cols-2 gap-2 shrink-0 sm:flex sm:w-auto sm:flex-nowrap sm:items-center">
           <Button
             type="button"
             variant="outline"
@@ -543,9 +516,19 @@ export default function ChatPage() {
 
       {/* Mobile Collapsible Sessions Panel */}
       {mobileSessionsOpen ? (
-        <Card className="border-[#dad9d6] lg:hidden">
+        <Card className="max-h-[45dvh] overflow-y-auto border-[#dad9d6] lg:hidden">
           <CardContent className="p-4">{renderSessionList()}</CardContent>
         </Card>
+      ) : null}
+
+      {sessionStatusMessage ? (
+        <StatusBanner
+          tone="success"
+          title="Riwayat diperbarui"
+          detail={sessionStatusMessage}
+          actionLabel="Tutup"
+          onAction={() => setSessionStatusMessage(null)}
+        />
       ) : null}
 
       {/* Main Responsive Layout */}
@@ -556,7 +539,7 @@ export default function ChatPage() {
         </Card>
 
         {/* Active Conversation Workspace */}
-        <div className="flex min-w-0 flex-col gap-3 lg:h-full lg:overflow-hidden">
+        <div className="flex h-full min-h-0 min-w-0 flex-col gap-3 overflow-hidden">
           {/* Quick Prompts */}
           {messages.length === 0 && !isLoadingHistory ? (
             <Card className="border-[#dad9d6]">
@@ -591,7 +574,7 @@ export default function ChatPage() {
                   type="button"
                   disabled={isSending || isLoadingHistory || !isOnline}
                   onClick={() => void sendQuestion(prompt)}
-                  className="shrink-0 rounded-full border border-[#dad9d6] bg-white px-3 py-1.5 text-xs font-medium text-[#21201c] transition hover:border-[#5c3271]/40 hover:bg-[#f5eff8] disabled:opacity-50"
+                  className="min-h-[44px] shrink-0 rounded-full border border-[#dad9d6] bg-white px-3.5 py-2 text-xs font-medium text-[#21201c] transition hover:border-[#5c3271]/40 hover:bg-[#f5eff8] disabled:opacity-50"
                 >
                   {prompt}
                 </button>
@@ -663,7 +646,7 @@ export default function ChatPage() {
                   size="sm"
                   disabled={isLoadingHistory || isSending}
                   onClick={() => void loadSessionHistory(activeSessionId)}
-                  className="min-h-[36px] shrink-0 gap-1.5 border-[#dad9d6] bg-white text-xs"
+                  className="min-h-[44px] shrink-0 gap-1.5 border-[#dad9d6] bg-white text-xs"
                 >
                   <RefreshCw
                     className={cn('h-3.5 w-3.5', isLoadingHistory && 'animate-spin')}
