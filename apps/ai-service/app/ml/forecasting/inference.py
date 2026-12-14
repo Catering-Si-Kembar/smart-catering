@@ -10,9 +10,6 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Literal, cast
 
-import numpy as np
-import pandas as pd  # type: ignore[import-untyped]
-
 from app.contracts import (
     ForecastDemandData,
     ForecastMenuTotal,
@@ -61,20 +58,22 @@ def _normalize_strategy(raw_strategy: str) -> Literal["top_down", "direct_weekly
 
 
 def _build_weekly_features(
-    pivot: pd.DataFrame,
+    pivot: Any,
     menu_idx_map: Mapping[str, int] | None = None,
     tier_idx_map: Mapping[str, int] | None = None,
-) -> pd.DataFrame:
+) -> Any:
     """Build strictly causal weekly lag/rolling/calendar features matching DS-04."""
+    np = importlib.import_module("numpy")
+    pd = importlib.import_module("pandas")
     m_map = menu_idx_map or {}
     t_map = tier_idx_map or {}
-    idx = cast(pd.DatetimeIndex, pivot.index)
+    idx = cast(Any, pivot.index)
     month = idx.month.to_numpy()
     wom = ((idx.day - 1) // 7 + 1).to_numpy()
     woy = idx.isocalendar().week.to_numpy().astype(int)
     quarter = idx.quarter.to_numpy()
 
-    frames: list[pd.DataFrame] = []
+    frames: list[Any] = []
     for col in pivot.columns:
         series = pivot[col].astype(float)
         shifted = series.shift(1)
@@ -121,6 +120,7 @@ class DemandForecastingService:
             else Path(__file__).resolve().parent / "artifacts"
         )
         self.model_path = self.artifacts_dir / "forecast_model.joblib"
+        self.spec_path = self.artifacts_dir / "forecast_spec.json"
         self.metadata_path = self.artifacts_dir / "metrics.json"
         self._bundle: dict[str, Any] | None = None
         self._metadata: dict[str, Any] | None = None
@@ -141,6 +141,15 @@ class DemandForecastingService:
                 loaded_bundle = joblib_mod.load(self.model_path)
                 if isinstance(loaded_bundle, dict) and "spec" in loaded_bundle:
                     self._bundle = loaded_bundle
+                    return
+            except Exception:  # pragma: no cover
+                self._bundle = None
+
+        if self.spec_path.is_file():
+            try:
+                loaded_spec = json.loads(self.spec_path.read_text(encoding="utf-8"))
+                if isinstance(loaded_spec, dict) and "spec" in loaded_spec:
+                    self._bundle = loaded_spec
             except Exception:  # pragma: no cover
                 self._bundle = None
 
@@ -204,15 +213,15 @@ class DemandForecastingService:
             dataDisclaimer=str(meta.get("disclaimer", DEFAULT_DISCLAIMER)),
         )
 
-    def aggregate_weekly_orders(
+    def _aggregate_weekly_rows(
         self,
         recent_orders: Sequence[ForecastOrderItemRequest],
-    ) -> pd.DataFrame:
-        """Aggregate order records into a gapless W-MON weekly pivot."""
+    ) -> tuple[list[date], list[str], list[list[float]]]:
+        """Aggregate orders into gapless W-MON weekly rows without external ML dependencies."""
         if not recent_orders:
             raise InsufficientForecastHistoryError("recentMenuOrders must not be empty.")
 
-        parsed_rows: list[tuple[date, str, int]] = []
+        weekly_totals: dict[tuple[date, str], float] = {}
         unique_weeks: set[date] = set()
         menu_order: list[str] = []
         seen_menus: set[str] = set()
@@ -221,7 +230,8 @@ class DemandForecastingService:
             order_day = date.fromisoformat(item.date)
             wk_start = _week_monday(order_day)
             unique_weeks.add(wk_start)
-            parsed_rows.append((wk_start, item.menuId, int(item.portions)))
+            key = (wk_start, item.menuId)
+            weekly_totals[key] = weekly_totals.get(key, 0.0) + float(int(item.portions))
             if item.menuId not in seen_menus:
                 seen_menus.add(item.menuId)
                 menu_order.append(item.menuId)
@@ -234,37 +244,42 @@ class DemandForecastingService:
 
         min_week = min(unique_weeks)
         max_week = max(unique_weeks)
-        all_weeks = pd.date_range(pd.Timestamp(min_week), pd.Timestamp(max_week), freq="7D")
+        all_weeks: list[date] = []
+        cursor = min_week
+        while cursor <= max_week:
+            all_weeks.append(cursor)
+            cursor += timedelta(days=7)
 
-        df = pd.DataFrame(parsed_rows, columns=["week_start", "menu_id", "portions"])
-        df["week_start"] = pd.to_datetime(df["week_start"])
-        pivot = (
-            df.pivot_table(
-                index="week_start",
-                columns="menu_id",
-                values="portions",
-                aggfunc="sum",
-                fill_value=0,
-            )
-            .reindex(index=all_weeks, columns=menu_order, fill_value=0)
-            .astype(float)
-        )
-        return pivot
+        matrix = [
+            [weekly_totals.get((wk, menu_id), 0.0) for menu_id in menu_order] for wk in all_weeks
+        ]
+        return all_weeks, menu_order, matrix
+
+    def aggregate_weekly_orders(
+        self,
+        recent_orders: Sequence[ForecastOrderItemRequest],
+    ) -> Any:
+        """Aggregate order records into a gapless W-MON weekly pivot."""
+        pd = importlib.import_module("pandas")
+        all_weeks, menu_order, matrix = self._aggregate_weekly_rows(recent_orders)
+        index = pd.DatetimeIndex([pd.Timestamp(wk) for wk in all_weeks], name="week_start")
+        return pd.DataFrame(matrix, index=index, columns=menu_order, dtype=float)
 
     def _predict_next_week(
         self,
-        ext: pd.DataFrame,
-        next_week: pd.Timestamp,
+        ext: Any,
+        next_week: Any,
         spec: Mapping[str, Any],
         menu_idx_map: Mapping[str, int],
         tier_idx_map: Mapping[str, int],
-    ) -> pd.Series:
+    ) -> Any:
         kind = str(spec.get("kind", "ma"))
         if kind == "ma":
             k = int(spec.get("k", 4))
             return ext.iloc[-k:].mean()
 
         if kind == "rf":
+            pd = importlib.import_module("pandas")
             model = spec["model"]
             feats = list(spec.get("feats", ALL_FEATS))
             tmp = ext.copy()
@@ -275,6 +290,7 @@ class DemandForecastingService:
             return pd.Series(preds, index=ext.columns, dtype=float)
 
         if kind == "topdown":
+            pd = importlib.import_module("pandas")
             total_kind = str(spec.get("total_kind", "ma"))
             k = int(spec.get("k", 4))
             prop_window = int(spec.get("prop_window", 8))
@@ -298,6 +314,35 @@ class DemandForecastingService:
 
         raise ForecastArtifactMissingError(f"Unsupported forecast model kind: {kind}")
 
+    def _predict_portable_step(
+        self,
+        matrix: list[list[float]],
+        spec: Mapping[str, Any],
+    ) -> list[float]:
+        kind = str(spec.get("kind", "ma"))
+        num_menus = len(matrix[0]) if matrix else 0
+        if kind == "ma":
+            k = max(1, int(spec.get("k", 4)))
+            window = matrix[-k:]
+            return [
+                sum(row[col_idx] for row in window) / len(window) for col_idx in range(num_menus)
+            ]
+
+        if kind == "topdown" and str(spec.get("total_kind", "ma")) == "ma":
+            k = max(1, int(spec.get("k", 4)))
+            prop_window = max(1, int(spec.get("prop_window", 8)))
+            recent_k = matrix[-k:]
+            total_pred = max(sum(sum(row) for row in recent_k) / len(recent_k), 0.0)
+            prop_rows = matrix[-prop_window:]
+            weights = [sum(row[col_idx] for row in prop_rows) for col_idx in range(num_menus)]
+            weight_sum = sum(weights)
+            if weight_sum > 0.0:
+                return [total_pred * (w / weight_sum) for w in weights]
+            share = 1.0 / num_menus if num_menus > 0 else 0.0
+            return [total_pred * share for _ in range(num_menus)]
+
+        raise ForecastArtifactMissingError(f"Unsupported forecast model kind: {kind}")
+
     def predict(
         self,
         *,
@@ -308,57 +353,90 @@ class DemandForecastingService:
         bundle = self._require_bundle()
         meta = self._metadata or {}
 
-        pivot = self.aggregate_weekly_orders(recent_orders)
+        spec = cast(Mapping[str, Any], bundle["spec"])
+        kind = str(spec.get("kind", "ma"))
+        uses_portable_ma = kind == "ma" or (
+            kind == "topdown" and str(spec.get("total_kind", "ma")) == "ma"
+        )
         horizon_weeks = min(MAX_HORIZON_WEEKS, math.ceil(horizon_days / 7))
 
-        spec = cast(Mapping[str, Any], bundle["spec"])
-        menu_idx_raw = bundle.get("menu_idx", {})
-        tier_idx_raw = bundle.get("tier_idx", {})
-        menu_idx_map = (
-            {str(k): int(v) for k, v in menu_idx_raw.items()}
-            if isinstance(menu_idx_raw, Mapping)
-            else {}
-        )
-        tier_idx_map = (
-            {str(k): int(v) for k, v in tier_idx_raw.items()}
-            if isinstance(tier_idx_raw, Mapping)
-            else {}
-        )
-
-        ext = pivot.copy()
         weekly_items: list[ForecastWeeklyItem] = []
-        totals_by_menu: dict[str, int] = {str(m): 0 for m in pivot.columns}
+        totals_by_menu: dict[str, int] = {}
 
-        for _ in range(horizon_weeks):
-            last_dt = cast(pd.Timestamp, ext.index[-1]).to_pydatetime()
-            next_ts = pd.Timestamp(last_dt + timedelta(days=7))
-            raw_pred = self._predict_next_week(
-                ext=ext,
-                next_week=next_ts,
-                spec=spec,
-                menu_idx_map=menu_idx_map,
-                tier_idx_map=tier_idx_map,
-            )
-            clipped = raw_pred.clip(lower=0.0).fillna(0.0)
-            ext.loc[next_ts] = clipped.to_numpy()
-
-            week_start_date = next_ts.date()
-            week_end_date = week_start_date + timedelta(days=6)
-            week_start_str = week_start_date.isoformat()
-            week_end_str = week_end_date.isoformat()
-
-            for menu_col in pivot.columns:
-                menu_id = str(menu_col)
-                portions_int = _safe_non_negative_int(float(clipped[menu_col]))
-                totals_by_menu[menu_id] += portions_int
-                weekly_items.append(
-                    ForecastWeeklyItem(
-                        weekStart=week_start_str,
-                        weekEnd=week_end_str,
-                        menuId=menu_id,
-                        predictedPortions=portions_int,
+        if uses_portable_ma:
+            all_weeks, menu_order, matrix = self._aggregate_weekly_rows(recent_orders)
+            totals_by_menu = {menu_id: 0 for menu_id in menu_order}
+            last_week = all_weeks[-1]
+            for step_idx in range(1, horizon_weeks + 1):
+                raw_row = self._predict_portable_step(matrix, spec)
+                clipped_row = [
+                    0.0 if not math.isfinite(val) or val < 0.0 else float(val) for val in raw_row
+                ]
+                matrix.append(clipped_row)
+                week_start_date = last_week + timedelta(days=7 * step_idx)
+                week_end_date = week_start_date + timedelta(days=6)
+                week_start_str = week_start_date.isoformat()
+                week_end_str = week_end_date.isoformat()
+                for col_idx, menu_id in enumerate(menu_order):
+                    portions_int = _safe_non_negative_int(clipped_row[col_idx])
+                    totals_by_menu[menu_id] += portions_int
+                    weekly_items.append(
+                        ForecastWeeklyItem(
+                            weekStart=week_start_str,
+                            weekEnd=week_end_str,
+                            menuId=menu_id,
+                            predictedPortions=portions_int,
+                        )
                     )
+        else:
+            pd = importlib.import_module("pandas")
+            pivot = self.aggregate_weekly_orders(recent_orders)
+            menu_idx_raw = bundle.get("menu_idx", {})
+            tier_idx_raw = bundle.get("tier_idx", {})
+            menu_idx_map = (
+                {str(k): int(v) for k, v in menu_idx_raw.items()}
+                if isinstance(menu_idx_raw, Mapping)
+                else {}
+            )
+            tier_idx_map = (
+                {str(k): int(v) for k, v in tier_idx_raw.items()}
+                if isinstance(tier_idx_raw, Mapping)
+                else {}
+            )
+
+            ext = pivot.copy()
+            totals_by_menu = {str(m): 0 for m in pivot.columns}
+
+            for _ in range(horizon_weeks):
+                last_dt = cast(Any, ext.index[-1]).to_pydatetime()
+                next_ts = pd.Timestamp(last_dt + timedelta(days=7))
+                raw_pred = self._predict_next_week(
+                    ext=ext,
+                    next_week=next_ts,
+                    spec=spec,
+                    menu_idx_map=menu_idx_map,
+                    tier_idx_map=tier_idx_map,
                 )
+                clipped = raw_pred.clip(lower=0.0).fillna(0.0)
+                ext.loc[next_ts] = clipped.to_numpy()
+
+                week_start_date = next_ts.date()
+                week_end_date = week_start_date + timedelta(days=6)
+                week_start_str = week_start_date.isoformat()
+                week_end_str = week_end_date.isoformat()
+
+                for menu_col in pivot.columns:
+                    menu_id = str(menu_col)
+                    portions_int = _safe_non_negative_int(float(clipped[menu_col]))
+                    totals_by_menu[menu_id] += portions_int
+                    weekly_items.append(
+                        ForecastWeeklyItem(
+                            weekStart=week_start_str,
+                            weekEnd=week_end_str,
+                            menuId=menu_id,
+                            predictedPortions=portions_int,
+                        )
+                    )
 
         menu_totals = sorted(
             (
