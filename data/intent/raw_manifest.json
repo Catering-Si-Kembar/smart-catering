@@ -18,9 +18,12 @@
       "path": "data/synthetic/relevance_dataset.csv",
       "sha256": "047c943e25dcf17a2e746ba4343f23cbb9ac4a667a5f8c48ac7628c1ad74e3c9",
       "relabel_map": "data/intent/sources/legacy_relabel.csv",
-      "relabel_map_sha256": "c49cdc0c81f18f5c57fcad67bc9d5c46055ffe505c1a021bf387e581b15cec36",
+      "relabel_map_sha256": "650da750885a06a6626a6a1efae4676785ca9144fb2ce5a9bf2e07113dde080e",
       "license": "internal-synthetic",
-      "transform": "binary label relabelled to 6 intents (AI draft, pending DS review); exact duplicates against v1 dropped; near-duplicates grouped"
+      "transform": "binary label relabelled to 6 intents (AI draft; DS review recorded per row in annotation_status/reviewer_id); exact duplicates against v1 dropped; near-duplicates grouped",
+      "review_status": {
+        "ai_draft_relabel": 481
+      }
     },
     {
       "name": "Amazon MASSIVE 1.1 (id-ID)",

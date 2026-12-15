@@ -32,6 +32,8 @@ python scripts/intent_data/build_and_validate.py build
 
 Skrip hanya memakai standard library Python. Build bersifat deterministik: input yang sama menghasilkan hash yang sama. Bila hash di `raw_manifest.json` berbeda dari file, `validate` gagal. Ini mencegah split atau challenge set berubah diam-diam.
 
+`validate --require-frozen` adalah gate rilis: juga gagal bila challenge set belum `human_reviewed` dan `frozen`. CI menjalankan gate ini untuk PR yang sudah bukan Draft dan untuk push ke `dev`/`ai-v2`, sehingga dataset dengan challenge yang belum beku tidak bisa di-merge.
+
 ## Skema
 
 `id,text,intent,audience,source,group_id,variant,split,expected_route,source_reference,source_record_id,license,context,annotation_status,reviewer_id,ambiguity_flag,dataset_version`
@@ -104,9 +106,10 @@ Laporan near-duplicate (Jaccard token inti ≥ 0,8, tanpa kata sapaan atau pengi
 
 - **Template v1.** Setiap grup v1 terdiri dari 2 kalimat dasar × 5 template permukaan ("Kak, …", "… ya min", versi singkatan). Template yang sama dipakai di semua split. Gate near-duplicate tidak menangkap kemiripan semantik, jadi skor test v1 cenderung terlalu optimistis. Laporkan skor `challenge_test.csv` berdampingan dengan skor test.
 - **Sebagian besar data sintetis.** Data berasal dari generator, dan hanya subset MASSIVE yang ditulis manusia (data publik, bukan domain katering). Belum ada data primer UMKM. Distribusi kelas tidak mencerminkan distribusi produksi.
-- **Label legacy masih draft.** Relabel dibuat dengan aturan kategori dan koreksi manual oleh asisten AI. Label ini harus direview DS (@Andrian206, @cha-schrodinger) sebelum M2 dianggap final, terutama 73 baris ber-flag.
+- **Label legacy masih draft.** Relabel dibuat dengan aturan kategori dan koreksi manual oleh asisten AI. Label ini harus direview DS (@Andrian206, @cha-schrodinger) sebelum M2 dianggap final, terutama 73 baris ber-flag. Hasil review dicatat per baris di `sources/legacy_relabel.csv` (`annotation_status=human_reviewed` dan `reviewer_id`). Build meneruskan status itu ke split, dan `raw_manifest.json` (`review_status`) merangkum progresnya.
 - **Challenge v1 sudah "terlihat".** v1 dibekukan setelah direview manusia, lalu dipakai mengevaluasi `intent_v2.0.0` (macro-F1 0,779). Kesalahan model pada set itu sempat dianalisis, sehingga skor apa pun di v1 tidak lagi independen. File dipindah ke `archive/` tanpa diubah (hash tetap tercatat). Set ini tidak boleh dipakai untuk tuning atau sebagai sumber data, dan teksnya diblokir dari seluruh split.
 - **Challenge v2 ditulis oleh pihak yang sama dengan penyusun data sintetis.** Cakupan sub-topik per kelas ditetapkan dari guideline sebelum penulisan, model tidak dijalankan pada set ini sebelum beku, dan kemiripan leksikal terhadap semua split dan v1 di bawah 0,5. Meski begitu, kesamaan gaya penulis tetap mungkin membuat skor optimistis. Validasi dengan chat nyata (pilot) tetap diperlukan.
+- **Challenge v2 belum beku.** Saat ini 120 baris v2 masih `draft_pending_human_review` dan `raw_manifest.json` mencatat `frozen: false`. Skor apa pun belum boleh dilaporkan dari set ini sampai review selesai dan build mencatat `frozen: true`.
 - **Urutan v2.** Challenge v2 dibekukan **sebelum** data train tambahan v2.1 ditulis. Urutan ini bisa dicek di riwayat git.
 - **Follow-up.** Hanya 10 baris supplement memuat konteks (4 follow-up lain sengaja tanpa konteks). Evaluasi multi-turn tetap memakai skenario E2E (M8).
 - **Atribusi MASSIVE.** FitzGerald et al., 2022, _MASSIVE: A 1M-Example Multilingual Natural Language Understanding Dataset with 51 Typologically-Diverse Languages_. Lisensi CC BY 4.0, © Amazon.com Inc. or its affiliates. Baris turunannya tetap berlisensi CC BY 4.0.

@@ -22,8 +22,10 @@ from scripts.intent_data.build_and_validate import (
     cross_table_errors,
     deduplicate,
     find_pii,
+    frozen_errors,
     grouping_similarity,
     legacy_template_key,
+    load_legacy,
     make_row,
     normalize_text,
     run_validation,
@@ -100,13 +102,9 @@ def test_validate_rows_reports_schema_label_route_and_review_errors() -> None:
     wrong_route = _row("b", "omzet bulan ini", intent="business_operations")
     wrong_route["expected_route"] = "knowledge_agent"
     missing = _row("c", "   ")
-    unreviewed = _row(
-        "d", "cek pesanan", intent="transaction", annotation_status="human_reviewed"
-    )
+    unreviewed = _row("d", "cek pesanan", intent="transaction", annotation_status="human_reviewed")
     pii = _row("e", "nomor saya 081234567890")
-    errors = "\n".join(
-        validate_rows([bad_label, wrong_route, missing, unreviewed, pii], "train")
-    )
+    errors = "\n".join(validate_rows([bad_label, wrong_route, missing, unreviewed, pii], "train"))
     assert "invalid intent 'greeting'" in errors
     assert "b: expected_route does not match intent" in errors
     assert "c: missing required ['text']" in errors
@@ -134,29 +132,18 @@ def test_cross_table_errors_catch_normalized_duplicates_and_group_overlap() -> N
 
 def test_deduplicate_drops_rows_matching_locked_base() -> None:
     base = [_row("v1", "Halo, selamat pagi.")]
-    kept, dropped = deduplicate(
-        base, [_row("n1", "halo selamat pagi"), _row("n2", "omzet")]
-    )
+    kept, dropped = deduplicate(base, [_row("n1", "halo selamat pagi"), _row("n2", "omzet")])
     assert [r["id"] for r in kept] == ["n2"]
     assert dropped == [{"id": "n1", "text": "halo selamat pagi", "duplicate_of": "v1"}]
 
 
 def test_grouping_similarity_requires_identity_for_short_texts() -> None:
-    assert (
-        grouping_similarity(content_tokens("halo"), content_tokens("halo apa")) == 0.0
-    )
-    assert (
-        grouping_similarity(content_tokens("kamu siapa"), content_tokens("siapa kamu"))
-        == 1.0
-    )
+    assert grouping_similarity(content_tokens("halo"), content_tokens("halo apa")) == 0.0
+    assert grouping_similarity(content_tokens("kamu siapa"), content_tokens("siapa kamu")) == 1.0
 
 
 def test_assign_groups_inherits_locked_v1_split_for_near_duplicate() -> None:
-    base = [
-        _row(
-            "v1", "Kak, berapa harga paket nasi box ayam?", group_id="G01", split="test"
-        )
-    ]
+    base = [_row("v1", "Kak, berapa harga paket nasi box ayam?", group_id="G01", split="test")]
     new = [
         _row("n1", "berapa harga paket nasi box ayam", group_id="", split=""),
         _row("n2", "jadwal produksi besok pagi apa saja", group_id="", split=""),
@@ -177,9 +164,7 @@ def test_assign_splits_keeps_groups_whole_and_near_80_10_10() -> None:
     for row in rows:
         split_by_group.setdefault(row["group_id"], set()).add(row["split"])
     assert all(len(splits) == 1 for splits in split_by_group.values())
-    counts = {
-        s: sum(r["split"] == s for r in rows) for s in ("train", "validation", "test")
-    }
+    counts = {s: sum(r["split"] == s for r in rows) for s in ("train", "validation", "test")}
     assert counts == {"train": 240, "validation": 30, "test": 30}
 
 
@@ -212,6 +197,40 @@ def test_every_legacy_row_has_a_valid_relabel() -> None:
     assert {r["legacy_id"] for r in relabel} == legacy_ids
     assert {r["intent"] for r in relabel} <= set(INTENTS)
     assert {r["ambiguity_flag"] for r in relabel} <= {"0", "1"}
+    assert {r["annotation_status"] for r in relabel} <= {"ai_draft_relabel", "human_reviewed"}
+    assert all(r["reviewer_id"] for r in relabel if r["annotation_status"] == "human_reviewed")
+
+
+def test_load_legacy_keeps_ds_review_status_and_reviewer(tmp_path: Path) -> None:
+    legacy = tmp_path / "legacy.csv"
+    legacy.write_text(
+        "id,text,label,category,is_synthetic,split\n"
+        "rel_a,Ada menu ayam bakar?,relevant,menu,true,train\n"
+        "rel_b,Siapa presiden pertama?,out_of_domain,hard_negatives,true,train\n",
+        encoding="utf-8",
+    )
+    relabel = tmp_path / "relabel.csv"
+    relabel.write_text(
+        "legacy_id,legacy_label,legacy_category,intent,ambiguity_flag,audience,rule,"
+        "annotation_status,reviewer_id\n"
+        "rel_a,relevant,menu,product_inquiry,0,external,category,human_reviewed,Andrian206\n"
+        "rel_b,out_of_domain,hard_negatives,out_of_domain,0,both,ood_kept,,\n",
+        encoding="utf-8",
+    )
+    rows = {r["source_record_id"]: r for r in load_legacy(legacy, relabel)}
+    assert rows["rel_a"]["annotation_status"] == "human_reviewed"
+    assert rows["rel_a"]["reviewer_id"] == "Andrian206"
+    assert rows["rel_b"]["annotation_status"] == "ai_draft_relabel"
+    assert rows["rel_b"]["reviewer_id"] == ""
+
+
+def test_frozen_errors_gate_release_until_challenge_is_reviewed() -> None:
+    reviewed = _row("c1", "halo", annotation_status="human_reviewed", reviewer_id="r1")
+    draft = _row("c2", "permisi", annotation_status="draft_pending_human_review")
+    assert frozen_errors({"challenge_set": {"frozen": True}}, [reviewed]) == []
+    errors = frozen_errors({"challenge_set": {"frozen": False}}, [reviewed, draft])
+    assert len(errors) == 2
+    assert "not frozen" in errors[0] and "c2" in errors[1]
 
 
 def test_sha256_file_ignores_crlf_line_endings(tmp_path: Path) -> None:
@@ -224,9 +243,7 @@ def test_sha256_file_ignores_crlf_line_endings(tmp_path: Path) -> None:
 def test_legacy_v1_source_is_unchanged_since_build() -> None:
     manifest = json.loads(MANIFEST_JSON.read_text(encoding="utf-8"))
     legacy = next(
-        s
-        for s in manifest["sources"]
-        if s.get("path") == "data/synthetic/relevance_dataset.csv"
+        s for s in manifest["sources"] if s.get("path") == "data/synthetic/relevance_dataset.csv"
     )
     assert legacy["sha256"] == sha256_file(LEGACY_CSV)
 
@@ -235,13 +252,11 @@ def test_seen_challenge_is_archived_hashed_and_kept_out_of_every_table() -> None
     manifest = json.loads(MANIFEST_JSON.read_text(encoding="utf-8"))
     seen = manifest["seen_challenge_sets"][0]
     assert seen["status"] == "seen"
-    assert manifest["outputs_sha256"][
-        "archive/challenge_test_v1_seen.csv"
-    ] == sha256_file(SEEN_CHALLENGE_CSV)
+    assert manifest["outputs_sha256"]["archive/challenge_test_v1_seen.csv"] == sha256_file(
+        SEEN_CHALLENGE_CSV
+    )
     assert manifest["challenge_set"]["version"] == 2
-    seen_ids = {
-        row["id"] for row in csv.DictReader(SEEN_CHALLENGE_CSV.open(encoding="utf-8"))
-    }
+    seen_ids = {row["id"] for row in csv.DictReader(SEEN_CHALLENGE_CSV.open(encoding="utf-8"))}
     assert seen["rows"] == len(seen_ids) == 120
 
 
