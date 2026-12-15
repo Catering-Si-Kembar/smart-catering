@@ -66,7 +66,7 @@ Dataset v2.1 menambah 227 baris dari `sources/supplement_v2_1.csv`. Kalimat-kali
 | Legacy AI-02 relevance                  | `legacy`         |                   481 | internal-synthetic         | `ai_draft_relabel`: **menunggu review DS** |
 | Amazon MASSIVE 1.1 `id-ID` (subset)     | `public_adapted` |                   231 | CC BY 4.0, atribusi Amazon | `source_label_mapped`                      |
 | Supplement sapaan/follow-up             | `synthetic`      |                    36 | internal-synthetic         | `generated_label`                          |
-| Supplement v2.1 (target error)          | `synthetic`      |                   227 | internal-synthetic         | `draft_pending_human_review` → review user |
+| Supplement v2.1 (target error)          | `synthetic`      |                   227 | internal-synthetic         | `human_reviewed` (NanCyfeuy)               |
 
 Distribusi intent (train / validation / test):
 
