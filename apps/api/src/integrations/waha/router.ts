@@ -15,35 +15,68 @@ import {
   type DocsEnvironment,
 } from '../../lib/index.js';
 import { DEFAULT_WAHA_SESSION, WahaHttpClient } from './client.js';
+import { WhatsappIdentityResolver } from './identity-resolver.js';
 import {
   HttpWahaRagClient,
   InMemoryWahaChatLogStore,
-  InMemoryWahaUserDirectory,
   WahaIntegrationService,
   parseWhitelistUsersFromEnv,
 } from './service.js';
+import { DatabaseBackedWahaUserDirectory, PrismaWahaUserLookup } from './user-directory.js';
 import type {
   WahaChatLogPort,
+  WahaDatabaseUserLookupPort,
   WahaInboundWebhookPayload,
   WahaLogger,
   WahaOutboundPort,
   WahaRagClientPort,
   WahaUserDirectoryPort,
+  WhatsappIdentityResolverPort,
 } from './types.js';
 
 export interface WhatsappRouterOptions {
   readonly env?: DocsEnvironment;
   readonly service?: WahaIntegrationService;
   readonly wahaClient?: WahaOutboundPort;
+  readonly identityResolver?: WhatsappIdentityResolverPort;
   readonly userDirectory?: WahaUserDirectoryPort;
+  readonly dbUserLookup?: WahaDatabaseUserLookupPort;
   readonly chatLogStore?: WahaChatLogPort;
   readonly ragClient?: WahaRagClientPort;
   readonly logger?: WahaLogger;
 }
 
-const wahaWebhookBodySchema = Joi.object<WahaInboundWebhookPayload>({
+const DEFAULT_LOGGER: WahaLogger = {
+  info: (payload) => console.info(JSON.stringify(payload)),
+  warn: (payload) => console.warn(JSON.stringify(payload)),
+  error: (payload) => console.error(JSON.stringify(payload)),
+};
+
+const WAHA_SESSION_REGEX = /^[a-zA-Z0-9._-]+$/;
+
+const wahaWebhookEnvelopeSchema = Joi.object<{
+  readonly event: string;
+  readonly session: string;
+  readonly payload?: unknown;
+}>({
   event: Joi.string().trim().min(1).max(64).required(),
-  session: Joi.string().trim().min(1).max(64).default(DEFAULT_WAHA_SESSION),
+  session: Joi.string()
+    .trim()
+    .min(1)
+    .max(64)
+    .pattern(WAHA_SESSION_REGEX)
+    .default(DEFAULT_WAHA_SESSION),
+  payload: Joi.object().unknown(true).optional(),
+}).unknown(true);
+
+const wahaMessageWebhookBodySchema = Joi.object<WahaInboundWebhookPayload>({
+  event: Joi.string().valid('message').required(),
+  session: Joi.string()
+    .trim()
+    .min(1)
+    .max(64)
+    .pattern(WAHA_SESSION_REGEX)
+    .default(DEFAULT_WAHA_SESSION),
   payload: Joi.object({
     id: Joi.string().trim().min(1).max(128).required(),
     from: Joi.string().trim().min(1).max(128).required(),
@@ -131,9 +164,27 @@ function buildDefaultWahaService(
       ...(options.logger ? { logger: options.logger } : {}),
     });
 
+  const clientResolveLid = wahaClient.resolveLid?.bind(wahaClient);
+  const identityResolver =
+    options.identityResolver ??
+    new WhatsappIdentityResolver({
+      ...(clientResolveLid ? { lidLookup: { resolveLid: clientResolveLid } } : {}),
+      ...(options.logger ? { logger: options.logger } : {}),
+    });
+
+  const hasDatabaseConfigured =
+    env['NODE_ENV']?.trim() !== 'test' && (env['DATABASE_URL']?.trim().length ?? 0) > 0;
+  const dbUserLookup =
+    options.dbUserLookup ?? (hasDatabaseConfigured ? new PrismaWahaUserLookup() : undefined);
+
   const userDirectory =
     options.userDirectory ??
-    new InMemoryWahaUserDirectory(parseWhitelistUsersFromEnv(env['WAHA_WHITELIST_NUMBERS']));
+    new DatabaseBackedWahaUserDirectory({
+      whitelistUsers: parseWhitelistUsersFromEnv(env['WAHA_WHITELIST_NUMBERS']),
+      ...(dbUserLookup ? { dbUserLookup } : {}),
+      requireWhitelist: true,
+      ...(options.logger ? { logger: options.logger } : {}),
+    });
 
   const chatLogStore = options.chatLogStore ?? new InMemoryWahaChatLogStore();
 
@@ -146,6 +197,7 @@ function buildDefaultWahaService(
 
   return new WahaIntegrationService({
     wahaClient,
+    identityResolver,
     userDirectory,
     chatLogStore,
     ragClient,
@@ -156,6 +208,7 @@ function buildDefaultWahaService(
 export function createWhatsappIntegrationRouter(options: WhatsappRouterOptions = {}): Router {
   const router = Router();
   const env: DocsEnvironment = options.env ?? process.env;
+  const logger = options.logger ?? DEFAULT_LOGGER;
   const service = options.service ?? buildDefaultWahaService(env, options);
 
   router
@@ -190,15 +243,40 @@ export function createWhatsappIntegrationRouter(options: WhatsappRouterOptions =
         try {
           const context = resolveRequestContext(req);
           const rawBody = await parseJsonBody(req);
-          const validation = wahaWebhookBodySchema.validate(rawBody, {
+          const envelopeValidation = wahaWebhookEnvelopeSchema.validate(rawBody, {
             abortEarly: false,
             convert: false,
             allowUnknown: true,
           });
-          if (validation.error) {
-            throw createValidationError(formatJoiIssues(validation.error));
+          if (envelopeValidation.error) {
+            throw createValidationError(formatJoiIssues(envelopeValidation.error));
           }
-          const validatedPayload = validation.value as WahaInboundWebhookPayload;
+
+          const envelope = envelopeValidation.value;
+          if (envelope.event !== 'message') {
+            logger.info({
+              event: 'waha_webhook_unsupported_event_ignored',
+              webhookEvent: envelope.event,
+              session: envelope.session,
+              requestId: context.requestId,
+            });
+            sendSuccess(res, {
+              action: 'ignored',
+              isFallback: false,
+            });
+            return;
+          }
+
+          const messageValidation = wahaMessageWebhookBodySchema.validate(rawBody, {
+            abortEarly: false,
+            convert: false,
+            allowUnknown: true,
+          });
+          if (messageValidation.error) {
+            throw createValidationError(formatJoiIssues(messageValidation.error));
+          }
+
+          const validatedPayload = messageValidation.value as WahaInboundWebhookPayload;
           const result = await service.handleInboundWebhook(validatedPayload, context.requestId);
           sendSuccess(res, result);
         } catch (error) {
