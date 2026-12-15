@@ -65,6 +65,7 @@ export default function AccountsPage() {
   const [totalUsers, setTotalUsers] = React.useState(0);
   const [roleFilter, setRoleFilter] = React.useState<'ALL' | UserRole>('ALL');
   const [activeFilter, setActiveFilter] = React.useState<'ALL' | 'true' | 'false'>('ALL');
+  const [whatsappFilter, setWhatsappFilter] = React.useState<'ALL' | 'true' | 'false'>('ALL');
   const [searchInput, setSearchInput] = React.useState('');
   const [appliedSearch, setAppliedSearch] = React.useState('');
 
@@ -83,6 +84,20 @@ export default function AccountsPage() {
   const [submitError, setSubmitError] = React.useState<string | null>(null);
   const [showPassword, setShowPassword] = React.useState(false);
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+
+  const [editingUser, setEditingUser] = React.useState<PublicUser | null>(null);
+  const [editName, setEditName] = React.useState('');
+  const [editRole, setEditRole] = React.useState<UserRole>('STAFF');
+  const [editWhatsapp, setEditWhatsapp] = React.useState('');
+  const [editIsActive, setEditIsActive] = React.useState(true);
+  const [editError, setEditError] = React.useState<string | null>(null);
+  const [isSavingEdit, setIsSavingEdit] = React.useState(false);
+
+  const [confirmAction, setConfirmAction] = React.useState<{
+    type: 'unlink' | 'toggleActive';
+    target: PublicUser;
+  } | null>(null);
+  const [isRunningAction, setIsRunningAction] = React.useState(false);
 
   const triggerReload = React.useCallback(() => {
     setIsLoading(true);
@@ -108,6 +123,9 @@ export default function AccountsPage() {
         }
         if (activeFilter !== 'ALL') {
           params.isActive = activeFilter;
+        }
+        if (whatsappFilter !== 'ALL') {
+          params.hasWhatsapp = whatsappFilter;
         }
         if (appliedSearch) {
           params.search = appliedSearch;
@@ -142,7 +160,99 @@ export default function AccountsPage() {
     return () => {
       cancelled = true;
     };
-  }, [activeFilter, appliedSearch, currentRole, page, reloadTick, roleFilter]);
+  }, [activeFilter, appliedSearch, currentRole, page, reloadTick, roleFilter, whatsappFilter]);
+
+  const openEditModal = (target: PublicUser) => {
+    setEditingUser(target);
+    setEditName(target.name);
+    setEditRole(target.role);
+    setEditWhatsapp(target.whatsappNumber ?? '');
+    setEditIsActive(target.isActive);
+    setEditError(null);
+  };
+
+  const handleSaveEdit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editingUser || isSavingEdit) return;
+    const trimmedName = editName.trim();
+    if (!trimmedName) {
+      setEditError('Nama lengkap wajib diisi.');
+      return;
+    }
+    const trimmedWa = editWhatsapp.trim();
+    if (trimmedWa && !/^\+?[0-9]{8,20}$/.test(trimmedWa)) {
+      setEditError('Format nomor WhatsApp tidak valid (8–20 digit, mis. 081234567890).');
+      return;
+    }
+
+    setIsSavingEdit(true);
+    setEditError(null);
+    try {
+      const response = await apiClient.patch<ApiSuccess<PublicUser>>(
+        `/v1/auth/users/${editingUser.id}`,
+        {
+          name: trimmedName,
+          role: editRole,
+          whatsappNumber: trimmedWa || null,
+          isActive: editIsActive,
+        },
+      );
+      const updated = response.data.data;
+      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      setFeedback({
+        tone: 'success',
+        title: 'Akun berhasil diperbarui',
+        detail: `Perubahan untuk ${updated.name} telah disimpan dan langsung berlaku.`,
+      });
+      setEditingUser(null);
+    } catch (error) {
+      const problem = normalizeApiError(error, `/api/v1/auth/users/${editingUser.id}`);
+      setEditError(formatProblemMessageId(problem, 'Gagal memperbarui akun.'));
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
+
+  const handleConfirmAction = async () => {
+    if (!confirmAction || isRunningAction) return;
+    setIsRunningAction(true);
+    try {
+      const payload =
+        confirmAction.type === 'unlink'
+          ? { whatsappNumber: null }
+          : { isActive: !confirmAction.target.isActive };
+      const response = await apiClient.patch<ApiSuccess<PublicUser>>(
+        `/v1/auth/users/${confirmAction.target.id}`,
+        payload,
+      );
+      const updated = response.data.data;
+      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      setFeedback({
+        tone: 'success',
+        title:
+          confirmAction.type === 'unlink'
+            ? 'Nomor WhatsApp dicabut'
+            : updated.isActive
+              ? 'Akun diaktifkan kembali'
+              : 'Akun dinonaktifkan',
+        detail:
+          confirmAction.type === 'unlink'
+            ? `${updated.name} tidak lagi terhubung ke chatbot WhatsApp Internal.`
+            : `Status akun ${updated.name} berhasil diperbarui.`,
+      });
+      setConfirmAction(null);
+    } catch (error) {
+      const problem = normalizeApiError(error, `/api/v1/auth/users/${confirmAction.target.id}`);
+      setFeedback({
+        tone: 'error',
+        title: 'Gagal memproses aksi akun',
+        detail: formatProblemMessageId(problem, 'Terjadi kendala saat memperbarui akun.'),
+      });
+      setConfirmAction(null);
+    } finally {
+      setIsRunningAction(false);
+    }
+  };
 
   React.useEffect(() => {
     if (!isCreateOpen) {
@@ -330,6 +440,22 @@ export default function AccountsPage() {
                 <option value="false">Nonaktif</option>
               </select>
 
+              <select
+                aria-label="Filter allowlist WhatsApp"
+                value={whatsappFilter}
+                onChange={(event) => {
+                  setIsLoading(true);
+                  setListError(null);
+                  setPage(1);
+                  setWhatsappFilter(event.target.value as 'ALL' | 'true' | 'false');
+                }}
+                className="min-h-[44px] rounded-lg border border-border bg-white px-3 text-xs font-semibold text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
+              >
+                <option value="ALL">Semua WA</option>
+                <option value="true">Terhubung WA</option>
+                <option value="false">Belum Terhubung WA</option>
+              </select>
+
               <Button
                 type="button"
                 variant="outline"
@@ -409,6 +535,7 @@ export default function AccountsPage() {
                     <th className="px-4 py-3">WhatsApp</th>
                     <th className="px-4 py-3">Status</th>
                     <th className="px-4 py-3">Terdaftar</th>
+                    <th className="px-4 py-3">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#dad9d6]">
@@ -443,7 +570,24 @@ export default function AccountsPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 text-xs text-foreground">
-                        {item.whatsappNumber ?? '—'}
+                        <div>{item.whatsappNumber ?? '—'}</div>
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            'mt-1 text-[10px] font-semibold',
+                            !item.isActive
+                              ? 'border-red-200 bg-red-50 text-red-800'
+                              : item.whatsappNumber
+                                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                : 'border-amber-200 bg-amber-50 text-amber-800',
+                          )}
+                        >
+                          {!item.isActive
+                            ? 'Akses Dicabut'
+                            : item.whatsappNumber
+                              ? 'WA Internal Aktif'
+                              : 'Belum Terhubung WA'}
+                        </Badge>
                       </td>
                       <td className="px-4 py-3">
                         <span
@@ -460,6 +604,30 @@ export default function AccountsPage() {
                       </td>
                       <td className="px-4 py-3 text-xs tabular-nums text-muted-foreground">
                         {formatShortDate(item.createdAt)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="min-h-[44px] px-2.5 text-xs"
+                            onClick={() => openEditModal(item)}
+                          >
+                            Edit / Atur WA
+                          </Button>
+                          {item.whatsappNumber ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="min-h-[44px] border-red-200 px-2.5 text-xs text-red-700 hover:bg-red-50"
+                              onClick={() => setConfirmAction({ type: 'unlink', target: item })}
+                            >
+                              Cabut WA
+                            </Button>
+                          ) : null}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -737,6 +905,134 @@ export default function AccountsPage() {
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Edit User & WhatsApp Allowlist Modal */}
+      {editingUser ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-user-title"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && !isSavingEdit) setEditingUser(null);
+          }}
+        >
+          <div className="w-full max-w-md rounded-2xl border border-border bg-white p-6 shadow-xl">
+            <h2 id="edit-user-title" className="text-lg font-bold text-foreground">
+              Edit Akun &amp; Nomor WhatsApp
+            </h2>
+            <p className="mt-1 text-xs text-muted-foreground">@{editingUser.username}</p>
+            <form onSubmit={(e) => void handleSaveEdit(e)} className="mt-4 space-y-4">
+              {editError ? (
+                <StatusBanner tone="error" title="Gagal menyimpan" detail={editError} />
+              ) : null}
+              <label className="block space-y-1 text-xs font-semibold text-foreground">
+                <span>Nama Lengkap</span>
+                <input
+                  type="text"
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="min-h-[44px] w-full rounded-lg border border-border px-3 text-sm"
+                  required
+                />
+              </label>
+              <label className="block space-y-1 text-xs font-semibold text-foreground">
+                <span>Role</span>
+                <select
+                  value={editRole}
+                  disabled={editingUser.id === currentUser.id}
+                  onChange={(e) => setEditRole(e.target.value as UserRole)}
+                  className="min-h-[44px] w-full rounded-lg border border-border bg-white px-3 text-sm disabled:opacity-60"
+                >
+                  <option value="STAFF">Staf Dapur (STAFF)</option>
+                  <option value="ADMIN">Pengelola (ADMIN)</option>
+                </select>
+              </label>
+              <label className="block space-y-1 text-xs font-semibold text-foreground">
+                <span>Nomor WhatsApp (kosongkan untuk cabut)</span>
+                <input
+                  type="text"
+                  value={editWhatsapp}
+                  onChange={(e) => setEditWhatsapp(e.target.value)}
+                  placeholder="081234567890 atau 6281234567890"
+                  className="min-h-[44px] w-full rounded-lg border border-border px-3 text-sm"
+                />
+              </label>
+              <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
+                <input
+                  type="checkbox"
+                  checked={editIsActive}
+                  disabled={editingUser.id === currentUser.id}
+                  onChange={(e) => setEditIsActive(e.target.checked)}
+                  className="h-4 w-4 accent-[#9e1b32]"
+                />
+                <span>Akun Aktif</span>
+              </label>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-[44px]"
+                  disabled={isSavingEdit}
+                  onClick={() => setEditingUser(null)}
+                >
+                  Batal
+                </Button>
+                <Button type="submit" className="min-h-[44px]" disabled={isSavingEdit}>
+                  {isSavingEdit ? 'Menyimpan...' : 'Simpan Perubahan'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Confirm Unlink / Toggle Active Dialog */}
+      {confirmAction ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && !isRunningAction) setConfirmAction(null);
+          }}
+        >
+          <div className="w-full max-w-md rounded-2xl border border-border bg-white p-6 shadow-xl">
+            <h2 className="text-lg font-bold text-foreground">
+              {confirmAction.type === 'unlink'
+                ? 'Cabut Nomor WhatsApp?'
+                : confirmAction.target.isActive
+                  ? 'Nonaktifkan Akun?'
+                  : 'Aktifkan Kembali Akun?'}
+            </h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {confirmAction.type === 'unlink'
+                ? `Nomor WhatsApp ${confirmAction.target.name} akan langsung kehilangan akses chatbot WhatsApp Internal.`
+                : `Status akun ${confirmAction.target.name} akan diubah dan langsung berlaku.`}
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-[44px]"
+                disabled={isRunningAction}
+                onClick={() => setConfirmAction(null)}
+              >
+                Batal
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                className="min-h-[44px]"
+                disabled={isRunningAction}
+                onClick={() => void handleConfirmAction()}
+              >
+                {isRunningAction ? 'Memproses...' : 'Ya, Lanjutkan'}
+              </Button>
+            </div>
           </div>
         </div>
       ) : null}
