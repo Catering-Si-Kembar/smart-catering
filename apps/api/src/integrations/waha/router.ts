@@ -14,7 +14,9 @@ import {
   sendSuccess,
   type DocsEnvironment,
 } from '../../lib/index.js';
+import { createAiServiceClient } from '../ai-service/client.js';
 import { DEFAULT_WAHA_SESSION, WahaHttpClient } from './client.js';
+import { PrismaWahaChatStore, PrismaWahaUserDirectory } from './prisma-adapters.js';
 import {
   HttpWahaRagClient,
   InMemoryWahaChatLogStore,
@@ -23,6 +25,8 @@ import {
   parseWhitelistUsersFromEnv,
 } from './service.js';
 import type {
+  WahaAgentClientPort,
+  WahaAudience,
   WahaChatLogPort,
   WahaInboundWebhookPayload,
   WahaLogger,
@@ -38,6 +42,10 @@ export interface WhatsappRouterOptions {
   readonly userDirectory?: WahaUserDirectoryPort;
   readonly chatLogStore?: WahaChatLogPort;
   readonly ragClient?: WahaRagClientPort;
+  readonly agentClient?: WahaAgentClientPort;
+  readonly aiV2Enabled?: boolean;
+  readonly externalChatEnabled?: boolean;
+  readonly sessionAudienceOverrides?: Readonly<Record<string, WahaAudience>>;
   readonly logger?: WahaLogger;
 }
 
@@ -118,10 +126,15 @@ function resolveAuthenticatedActorRole(req: Request, env: DocsEnvironment): 'ADM
   throw createForbiddenError('Administrator privileges are required to inspect WhatsApp status.');
 }
 
+function parseBooleanFlag(raw: string | undefined): boolean {
+  return raw?.trim().toLowerCase() === 'true';
+}
+
 function buildDefaultWahaService(
   env: DocsEnvironment,
   options: WhatsappRouterOptions,
 ): WahaIntegrationService {
+  const hasDatabaseUrl = Boolean(env['DATABASE_URL']?.trim());
   const wahaClient =
     options.wahaClient ??
     new WahaHttpClient({
@@ -133,9 +146,13 @@ function buildDefaultWahaService(
 
   const userDirectory =
     options.userDirectory ??
-    new InMemoryWahaUserDirectory(parseWhitelistUsersFromEnv(env['WAHA_WHITELIST_NUMBERS']));
+    (hasDatabaseUrl
+      ? new PrismaWahaUserDirectory()
+      : new InMemoryWahaUserDirectory(parseWhitelistUsersFromEnv(env['WAHA_WHITELIST_NUMBERS'])));
 
-  const chatLogStore = options.chatLogStore ?? new InMemoryWahaChatLogStore();
+  const chatLogStore =
+    options.chatLogStore ??
+    (hasDatabaseUrl ? new PrismaWahaChatStore() : new InMemoryWahaChatLogStore());
 
   const ragClient =
     options.ragClient ??
@@ -144,11 +161,27 @@ function buildDefaultWahaService(
       internalToken: env['INTERNAL_SERVICE_SECRET'] ?? '',
     });
 
+  const agentClient =
+    options.agentClient ??
+    createAiServiceClient({
+      env,
+    });
+
+  const aiV2Enabled = options.aiV2Enabled ?? parseBooleanFlag(env['AI_V2_ENABLED']);
+  const externalChatEnabled =
+    options.externalChatEnabled ?? parseBooleanFlag(env['WAHA_EXTERNAL_CHAT_ENABLED']);
+
   return new WahaIntegrationService({
     wahaClient,
     userDirectory,
     chatLogStore,
     ragClient,
+    agentClient,
+    aiV2Enabled,
+    externalChatEnabled,
+    ...(options.sessionAudienceOverrides
+      ? { sessionAudienceOverrides: options.sessionAudienceOverrides }
+      : {}),
     ...(options.logger ? { logger: options.logger } : {}),
   });
 }

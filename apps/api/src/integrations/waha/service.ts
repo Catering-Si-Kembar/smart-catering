@@ -1,9 +1,20 @@
+import type { AgentChatData, ChatSourceItem } from '@smart-catering/types';
+import { ApiHttpError } from '../../lib/errors.js';
+import {
+  hydrateActiveWorkflow,
+  sanitizeExternalSources,
+  serializeWorkflowState,
+} from '../../modules/chat/workflow-state.js';
 import { maskPhoneForLog, normalizeWhatsappNumber } from './phone.js';
 import type {
   WahaActorRole,
+  WahaAgentClientPort,
+  WahaAudience,
   WahaChatHistoryTurn,
   WahaChatLogEntry,
   WahaChatLogPort,
+  WahaExternalCustomer,
+  WahaGetOrCreateSessionInput,
   WahaInboundWebhookPayload,
   WahaLogger,
   WahaOutboundPort,
@@ -12,6 +23,8 @@ import type {
   WahaRagChatOutput,
   WahaRagClientPort,
   WahaRegisteredUser,
+  WahaResolvedActorRole,
+  WahaSessionRecord,
   WahaStatusResponseData,
   WahaUserDirectoryPort,
   WahaWebhookHandlingResult,
@@ -28,6 +41,9 @@ export const AI_QUOTA_FALLBACK_REPLY =
 
 export const AI_TIMEOUT_FALLBACK_REPLY =
   'Maaf, layanan asisten AI membutuhkan waktu terlalu lama untuk merespons. Fitur operasional utama di aplikasi web tetap berjalan normal. Silakan ulangi pertanyaan Anda beberapa saat lagi.';
+
+export const EXTERNAL_V2_DISABLED_REPLY =
+  'Maaf, asisten otomatis pelanggan Catering Si Kembar sedang dalam pemeliharaan sementara. Silakan hubungi admin kami atau coba kembali beberapa saat lagi.';
 
 const DEFAULT_HISTORY_LIMIT = 6;
 const DEFAULT_RAG_TIMEOUT_MS = 18_000;
@@ -59,8 +75,12 @@ export class AiServiceUpstreamError extends Error {
 
 export class InMemoryWahaUserDirectory implements WahaUserDirectoryPort {
   private readonly users = new Map<string, WahaRegisteredUser>();
+  private readonly externalCustomers = new Map<string, WahaExternalCustomer>();
 
-  public constructor(initialUsers: readonly WahaRegisteredUser[] = []) {
+  public constructor(
+    initialUsers: readonly WahaRegisteredUser[] = [],
+    initialExternalCustomers: readonly WahaExternalCustomer[] = [],
+  ) {
     for (const user of initialUsers) {
       const normalized = normalizeWhatsappNumber(user.whatsappNumber);
       if (!normalized) {
@@ -69,6 +89,16 @@ export class InMemoryWahaUserDirectory implements WahaUserDirectoryPort {
       this.users.set(normalized, {
         ...user,
         whatsappNumber: normalized,
+      });
+    }
+    for (const customer of initialExternalCustomers) {
+      const normalized = normalizeWhatsappNumber(customer.phone);
+      if (!normalized) {
+        continue;
+      }
+      this.externalCustomers.set(normalized, {
+        ...customer,
+        phone: normalized,
       });
     }
   }
@@ -81,8 +111,25 @@ export class InMemoryWahaUserDirectory implements WahaUserDirectoryPort {
     return this.users.get(normalized) ?? null;
   }
 
+  public async findExternalCustomerByPhone(
+    normalizedPhone: string,
+  ): Promise<WahaExternalCustomer | null> {
+    const normalized = normalizeWhatsappNumber(normalizedPhone);
+    if (!normalized) {
+      return null;
+    }
+    return this.externalCustomers.get(normalized) ?? null;
+  }
+
   public async countWhitelistedUsers(): Promise<number> {
     return this.users.size;
+  }
+
+  public removeUserByWhatsappNumber(phone: string): void {
+    const normalized = normalizeWhatsappNumber(phone);
+    if (normalized) {
+      this.users.delete(normalized);
+    }
   }
 }
 
@@ -122,10 +169,50 @@ export function parseWhitelistUsersFromEnv(
 
 export class InMemoryWahaChatLogStore implements WahaChatLogPort {
   private readonly entries: WahaChatLogEntry[] = [];
+  private readonly sessions = new Map<string, WahaSessionRecord>();
   private readonly maxEntries: number;
+  private seq = 0;
 
   public constructor(maxEntries = DEFAULT_MAX_IN_MEMORY_CHAT_LOGS) {
     this.maxEntries = Math.max(1, maxEntries);
+  }
+
+  public async hasProcessedInboundMessage(inboundMessageId: string): Promise<boolean> {
+    const trimmed = inboundMessageId.trim();
+    return this.entries.some((entry) => entry.inboundMessageId === trimmed);
+  }
+
+  public async getOrCreateSession(input: WahaGetOrCreateSessionInput): Promise<WahaSessionRecord> {
+    const key = `${input.audience}:${input.whatsappNumber}`;
+    const existing = this.sessions.get(key);
+    if (existing) {
+      return existing;
+    }
+    this.seq += 1;
+    const sessionId =
+      input.audience === 'INTERNAL' && input.userId
+        ? `wa_${input.userId}`
+        : `wa_${input.audience.toLowerCase()}_${input.whatsappNumber}_${this.seq}`;
+    const created: WahaSessionRecord = Object.freeze({
+      id: sessionId,
+      audience: input.audience,
+      whatsappNumber: input.whatsappNumber,
+      workflowStateJson: null,
+    });
+    this.sessions.set(key, created);
+    return created;
+  }
+
+  public async clearInternalWorkflowStatesForPhone(whatsappNumber: string): Promise<void> {
+    const normalized = normalizeWhatsappNumber(whatsappNumber);
+    if (!normalized) {
+      return;
+    }
+    const key = `INTERNAL:${normalized}`;
+    const existing = this.sessions.get(key);
+    if (existing) {
+      this.sessions.set(key, Object.freeze({ ...existing, workflowStateJson: null }));
+    }
   }
 
   public async recordExchange(entry: WahaChatLogEntry): Promise<void> {
@@ -133,6 +220,18 @@ export class InMemoryWahaChatLogStore implements WahaChatLogPort {
       this.entries.shift();
     }
     this.entries.push(entry);
+
+    if (entry.updateWorkflowState) {
+      for (const [key, session] of this.sessions.entries()) {
+        if (session.id === entry.conversationId) {
+          this.sessions.set(
+            key,
+            Object.freeze({ ...session, workflowStateJson: entry.workflowStateJson ?? null }),
+          );
+          break;
+        }
+      }
+    }
   }
 
   public async getRecentHistory(
@@ -150,6 +249,17 @@ export class InMemoryWahaChatLogStore implements WahaChatLogPort {
 
   public listEntries(): readonly WahaChatLogEntry[] {
     return [...this.entries];
+  }
+
+  public getSessionByAudienceAndPhone(
+    audience: WahaAudience,
+    whatsappNumber: string,
+  ): WahaSessionRecord | undefined {
+    const normalized = normalizeWhatsappNumber(whatsappNumber);
+    if (!normalized) {
+      return undefined;
+    }
+    return this.sessions.get(`${audience}:${normalized}`);
   }
 }
 
@@ -266,6 +376,11 @@ export interface WahaIntegrationServiceDeps {
   readonly userDirectory: WahaUserDirectoryPort;
   readonly chatLogStore: WahaChatLogPort;
   readonly ragClient: WahaRagClientPort;
+  readonly agentClient?: WahaAgentClientPort;
+  readonly aiV2Enabled?: boolean;
+  readonly externalChatEnabled?: boolean;
+  /** Future-ready hook for multi-session (2-number) topologies without changing DB/harness. */
+  readonly sessionAudienceOverrides?: Readonly<Record<string, WahaAudience>>;
   readonly fallbackMode?: 'IN_APP_AND_EMAIL' | 'CLOUD_API_TEST';
   readonly maxProcessedInboundIds?: number;
   readonly logger?: WahaLogger;
@@ -279,11 +394,29 @@ export interface WahaReminderSendInput {
   readonly requestId: string;
 }
 
+function toWahaSourceItems(sources: AgentChatData['sources']): readonly ChatSourceItem[] {
+  return sources.map((source) =>
+    Object.freeze({
+      source: source.source,
+      category: source.category,
+      version: source.version ?? null,
+      validatedAt: source.validated_at ?? null,
+      validationStatus: source.validation_status ?? null,
+      chunkId: source.chunk_id ?? null,
+      referenceId: source.reference_id ?? null,
+    }),
+  );
+}
+
 export class WahaIntegrationService {
   private readonly wahaClient: WahaOutboundPort;
   private readonly userDirectory: WahaUserDirectoryPort;
   private readonly chatLogStore: WahaChatLogPort;
   private readonly ragClient: WahaRagClientPort;
+  private readonly agentClient: WahaAgentClientPort | undefined;
+  private readonly aiV2Enabled: boolean;
+  private readonly externalChatEnabled: boolean;
+  private readonly sessionAudienceOverrides: Readonly<Record<string, WahaAudience>>;
   private readonly fallbackMode: 'IN_APP_AND_EMAIL' | 'CLOUD_API_TEST';
   private readonly maxProcessedInboundIds: number;
   private readonly logger: WahaLogger;
@@ -295,6 +428,10 @@ export class WahaIntegrationService {
     this.userDirectory = deps.userDirectory;
     this.chatLogStore = deps.chatLogStore;
     this.ragClient = deps.ragClient;
+    this.agentClient = deps.agentClient;
+    this.aiV2Enabled = deps.aiV2Enabled ?? false;
+    this.externalChatEnabled = deps.externalChatEnabled ?? false;
+    this.sessionAudienceOverrides = deps.sessionAudienceOverrides ?? {};
     this.fallbackMode = deps.fallbackMode ?? 'IN_APP_AND_EMAIL';
     this.maxProcessedInboundIds = Math.max(
       1,
@@ -328,7 +465,12 @@ export class WahaIntegrationService {
     }
 
     const messageId = webhook.payload.id.trim();
-    if (this.processedInboundIds.has(messageId)) {
+    const isDuplicateInMemory = this.processedInboundIds.has(messageId);
+    const isDuplicateInStore =
+      !isDuplicateInMemory && typeof this.chatLogStore.hasProcessedInboundMessage === 'function'
+        ? await this.chatLogStore.hasProcessedInboundMessage(messageId)
+        : false;
+    if (isDuplicateInMemory || isDuplicateInStore) {
       this.logger.info({
         event: 'waha_webhook_duplicate_skipped',
         eventId: messageId,
@@ -346,20 +488,54 @@ export class WahaIntegrationService {
       return { action: 'ignored', eventId: messageId, isFallback: false };
     }
 
-    const registeredUser = await this.userDirectory.findByWhatsappNumber(normalizedPhone);
-    if (!registeredUser) {
-      this.markInboundProcessed(messageId);
-      this.logger.warn({
-        event: 'waha_unregistered_sender_rejected',
-        sender: maskPhoneForLog(normalizedPhone),
-        eventId: messageId,
-        requestId,
-      });
-      return {
-        action: 'rejected_unregistered',
-        eventId: messageId,
-        isFallback: false,
-      };
+    // Future-ready 2-number hook: sessionAudienceOverrides can force a dedicated session to EXTERNAL.
+    const forcedAudience = this.sessionAudienceOverrides[webhook.session];
+    const registeredUser =
+      forcedAudience === 'EXTERNAL'
+        ? null
+        : await this.userDirectory.findByWhatsappNumber(normalizedPhone);
+
+    let audience: WahaAudience;
+    let resolvedRole: WahaResolvedActorRole;
+    let principalUserId: string | null = null;
+    let externalCustomerId: string | null = null;
+
+    if (registeredUser) {
+      audience = 'INTERNAL';
+      resolvedRole = registeredUser.role;
+      principalUserId = registeredUser.userId;
+    } else {
+      // E13: Immediately clear any stale INTERNAL pending workflow when a number is no longer an active staff User.
+      if (typeof this.chatLogStore.clearInternalWorkflowStatesForPhone === 'function') {
+        await this.chatLogStore.clearInternalWorkflowStatesForPhone(normalizedPhone);
+      }
+
+      if (!this.externalChatEnabled) {
+        this.markInboundProcessed(messageId);
+        this.logger.warn({
+          event: 'waha_unregistered_sender_rejected',
+          sender: maskPhoneForLog(normalizedPhone),
+          eventId: messageId,
+          requestId,
+        });
+        return {
+          action: 'rejected_unregistered',
+          eventId: messageId,
+          isFallback: false,
+        };
+      }
+
+      audience = 'EXTERNAL';
+      const externalCustomer =
+        typeof this.userDirectory.findExternalCustomerByPhone === 'function'
+          ? await this.userDirectory.findExternalCustomerByPhone(normalizedPhone)
+          : null;
+      if (externalCustomer) {
+        resolvedRole = 'CUSTOMER';
+        externalCustomerId = externalCustomer.customerId;
+      } else {
+        resolvedRole = 'GUEST';
+      }
     }
 
     this.markInboundProcessed(messageId);
@@ -368,45 +544,129 @@ export class WahaIntegrationService {
       messageText.length > MAX_RAG_MESSAGE_LENGTH
         ? messageText.slice(0, MAX_RAG_MESSAGE_LENGTH)
         : messageText;
-    const conversationId = `wa_${registeredUser.userId}`;
+
+    const sessionRecord =
+      typeof this.chatLogStore.getOrCreateSession === 'function'
+        ? await this.chatLogStore.getOrCreateSession({
+            audience,
+            whatsappNumber: normalizedPhone,
+            userId: principalUserId,
+            customerId: externalCustomerId,
+            customerPhone: audience === 'EXTERNAL' ? normalizedPhone : null,
+            title: ragMessage,
+          })
+        : null;
+
+    const conversationId =
+      sessionRecord?.id ??
+      (audience === 'INTERNAL' && principalUserId
+        ? `wa_${principalUserId}`
+        : `wa_ext_${normalizedPhone}`);
     const recentHistory = await this.chatLogStore.getRecentHistory(
       conversationId,
       DEFAULT_HISTORY_LIMIT,
     );
 
-    let ragOutput: WahaRagChatOutput;
+    const startedAt = this.nowImpl().getTime();
+    let reply = '';
+    let isRelevant = true;
+    let toolsCalled: readonly string[] = [];
+    let isFallback = false;
     let aiFallbackTriggered = false;
+    let intent: string | null = null;
+    let confidence: number | null = null;
+    let agentId: string | null = null;
+    let skillsUsed: readonly string[] = [];
+    let sources: readonly ChatSourceItem[] = [];
+    let nextWorkflowState: unknown = null;
+    let updateWorkflowState = false;
 
-    try {
-      ragOutput = await this.ragClient.chat({
-        message: ragMessage,
-        conversationId,
-        userId: registeredUser.userId,
-        userRole: registeredUser.role,
-        history: recentHistory,
-        requestId,
-      });
-    } catch (error) {
+    const useV2Agent = this.aiV2Enabled && this.agentClient !== undefined;
+
+    if (useV2Agent && this.agentClient) {
+      const activeWorkflow = hydrateActiveWorkflow(sessionRecord?.workflowStateJson);
+      try {
+        const aiData = await this.agentClient.agentChat(
+          {
+            message: ragMessage,
+            conversation_id: conversationId,
+            actor: {
+              audience: audience === 'INTERNAL' ? 'internal' : 'external',
+              role: resolvedRole,
+              channel: 'whatsapp',
+              principal_id: audience === 'INTERNAL' ? principalUserId : externalCustomerId,
+              verified_phone: audience === 'EXTERNAL' ? normalizedPhone : null,
+              permissions: [],
+            },
+            history: recentHistory,
+            active_workflow: activeWorkflow ?? null,
+          },
+          { requestId, timeoutMs: DEFAULT_RAG_TIMEOUT_MS },
+        );
+        reply = aiData.reply;
+        isRelevant = aiData.status !== 'rejected';
+        toolsCalled = [...aiData.tools_called];
+        isFallback = aiData.is_fallback;
+        intent = aiData.intent_prediction?.intent ?? null;
+        confidence = aiData.intent_prediction?.confidence ?? null;
+        agentId = aiData.agent_id;
+        skillsUsed = [...aiData.selected_skills];
+        const normalizedSources = toWahaSourceItems(aiData.sources);
+        sources =
+          audience === 'EXTERNAL' ? sanitizeExternalSources(normalizedSources) : normalizedSources;
+        nextWorkflowState = serializeWorkflowState(aiData);
+        updateWorkflowState = true;
+      } catch (error) {
+        aiFallbackTriggered = true;
+        isFallback = true;
+        reply = this.selectAiFallbackReply(error);
+        this.logger.error({
+          event: 'waha_ai_service_fallback',
+          audience,
+          userRole: resolvedRole,
+          sender: maskPhoneForLog(normalizedPhone),
+          errorCode: this.classifyErrorCode(error),
+          requestId,
+        });
+      }
+    } else if (audience === 'INTERNAL' && registeredUser) {
+      try {
+        const ragOutput = await this.ragClient.chat({
+          message: ragMessage,
+          conversationId,
+          userId: registeredUser.userId,
+          userRole: registeredUser.role,
+          history: recentHistory,
+          requestId,
+        });
+        reply = ragOutput.reply;
+        isRelevant = ragOutput.isRelevant;
+        toolsCalled = ragOutput.toolsCalled;
+        isFallback = ragOutput.isFallback;
+      } catch (error) {
+        aiFallbackTriggered = true;
+        isFallback = true;
+        reply = this.selectAiFallbackReply(error);
+        this.logger.error({
+          event: 'waha_ai_service_fallback',
+          audience,
+          userId: registeredUser.userId,
+          userRole: registeredUser.role,
+          errorCode: this.classifyErrorCode(error),
+          requestId,
+        });
+      }
+    } else {
+      // Never route EXTERNAL traffic to V1 internal RAG when AI_V2_ENABLED=false.
       aiFallbackTriggered = true;
-      const fallbackReply = this.selectAiFallbackReply(error);
-      this.logger.error({
-        event: 'waha_ai_service_fallback',
-        userId: registeredUser.userId,
-        userRole: registeredUser.role,
-        errorCode: error instanceof AiServiceUpstreamError ? error.code : 'AI_UNAVAILABLE',
-        requestId,
-      });
-      ragOutput = {
-        reply: fallbackReply,
-        isRelevant: true,
-        toolsCalled: [],
-        isFallback: true,
-      };
+      isFallback = true;
+      reply = EXTERNAL_V2_DISABLED_REPLY;
     }
 
+    const latencyMs = Math.max(0, this.nowImpl().getTime() - startedAt);
     const delivery = await this.wahaClient.sendTextMessage({
-      to: registeredUser.whatsappNumber,
-      text: ragOutput.reply,
+      to: normalizedPhone,
+      text: reply,
       idempotencyKey: `wa_reply:${messageId}`,
       session: webhook.session,
       requestId,
@@ -414,16 +674,25 @@ export class WahaIntegrationService {
 
     await this.chatLogStore.recordExchange({
       channel: 'WHATSAPP',
+      audience,
       conversationId,
-      userId: registeredUser.userId,
-      userRole: registeredUser.role,
+      userId: principalUserId,
+      userRole: resolvedRole,
       inboundMessageId: messageId,
       userMessage: messageText,
-      assistantReply: ragOutput.reply,
-      isRelevant: ragOutput.isRelevant,
-      toolsCalled: ragOutput.toolsCalled,
-      isFallback: ragOutput.isFallback || aiFallbackTriggered,
+      assistantReply: reply,
+      isRelevant,
+      intent,
+      confidence,
+      agentId,
+      skillsUsed,
+      toolsCalled,
+      sources,
+      latencyMs,
+      isFallback: isFallback || aiFallbackTriggered,
       deliveryStatus: delivery.status,
+      workflowStateJson: nextWorkflowState,
+      updateWorkflowState,
       requestId,
       createdAt: this.nowImpl().toISOString(),
     });
@@ -432,8 +701,9 @@ export class WahaIntegrationService {
       return {
         action: 'reply_failed_fallback',
         eventId: messageId,
-        userId: registeredUser.userId,
-        userRole: registeredUser.role,
+        audience,
+        ...(principalUserId ? { userId: principalUserId } : {}),
+        userRole: resolvedRole,
         isFallback: true,
         deliveryStatus: delivery.status,
         fallbackChannel: 'IN_APP_EMAIL',
@@ -443,9 +713,10 @@ export class WahaIntegrationService {
     return {
       action: aiFallbackTriggered ? 'replied_with_ai_fallback' : 'replied',
       eventId: messageId,
-      userId: registeredUser.userId,
-      userRole: registeredUser.role,
-      isFallback: ragOutput.isFallback || aiFallbackTriggered,
+      audience,
+      ...(principalUserId ? { userId: principalUserId } : {}),
+      userRole: resolvedRole,
+      isFallback: isFallback || aiFallbackTriggered,
       deliveryStatus: delivery.status,
     };
   }
@@ -503,14 +774,28 @@ export class WahaIntegrationService {
     };
   }
 
-  private selectAiFallbackReply(error: unknown): string {
+  private classifyErrorCode(error: unknown): string {
     if (error instanceof AiServiceUpstreamError) {
-      if (error.code === 'AI_QUOTA_EXCEEDED') {
-        return AI_QUOTA_FALLBACK_REPLY;
+      return error.code;
+    }
+    if (error instanceof ApiHttpError) {
+      if (error.status === 429) {
+        return 'AI_QUOTA_EXCEEDED';
       }
-      if (error.code === 'AI_TIMEOUT') {
-        return AI_TIMEOUT_FALLBACK_REPLY;
+      if (error.status === 504) {
+        return 'AI_TIMEOUT';
       }
+    }
+    return 'AI_UNAVAILABLE';
+  }
+
+  private selectAiFallbackReply(error: unknown): string {
+    const code = this.classifyErrorCode(error);
+    if (code === 'AI_QUOTA_EXCEEDED') {
+      return AI_QUOTA_FALLBACK_REPLY;
+    }
+    if (code === 'AI_TIMEOUT') {
+      return AI_TIMEOUT_FALLBACK_REPLY;
     }
     return AI_UNAVAILABLE_FALLBACK_REPLY;
   }

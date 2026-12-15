@@ -1,5 +1,8 @@
 import type { Request as ExpressRequest } from 'express';
 import type {
+  AgentActorRole,
+  AgentChatData,
+  AgentChatRequest,
   ApiSuccess,
   ChromaIngestData,
   ChromaIngestRequest,
@@ -17,7 +20,6 @@ import type {
   ProblemDetails,
   RagChatData,
   RagChatRequest,
-  RagUserRole,
   RelevanceMetadataData,
   RelevancePredictData,
   RelevancePredictRequest,
@@ -53,7 +55,7 @@ export const DEFAULT_AI_SERVICE_URL = 'http://127.0.0.1:8001';
 export type AiCallContext = Readonly<{
   request?: Request | ExpressRequest | RequestContext;
   requestId?: string;
-  actorRole?: RagUserRole;
+  actorRole?: AgentActorRole;
   actorId?: string | null;
   timeoutMs?: number;
 }>;
@@ -145,7 +147,7 @@ export class AiServiceClient {
   private buildHeaders(
     hasBody: boolean,
     call?: AiCallContext,
-    forcedActorRole?: RagUserRole,
+    forcedActorRole?: AgentActorRole,
   ): Record<string, string> {
     const headers: Record<string, string> = {
       Accept: 'application/json',
@@ -209,7 +211,7 @@ export class AiServiceClient {
     body?: unknown;
     defaultTimeoutMs: number;
     call?: AiCallContext;
-    forcedActorRole?: RagUserRole;
+    forcedActorRole?: AgentActorRole;
   }): Promise<TData> {
     const timeoutMs = input.call?.timeoutMs ?? input.defaultTimeoutMs;
     const hasBody = input.body !== undefined;
@@ -372,6 +374,22 @@ export class AiServiceClient {
         ...call,
         actorRole: payload.user_role,
         ...(payload.user_id !== undefined ? { actorId: payload.user_id } : {}),
+      },
+    });
+  }
+
+  public async agentChat(payload: AgentChatRequest, call?: AiCallContext): Promise<AgentChatData> {
+    return this.requestData<AgentChatData>({
+      method: 'POST',
+      path: '/api/v1/agents/chat',
+      body: payload,
+      defaultTimeoutMs: this.timeouts.ragMs,
+      call: {
+        ...call,
+        actorRole: payload.actor.role,
+        ...(payload.actor.principal_id !== undefined
+          ? { actorId: payload.actor.principal_id }
+          : {}),
       },
     });
   }

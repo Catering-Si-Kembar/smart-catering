@@ -1,10 +1,42 @@
+import type {
+  AgentActorRole,
+  AgentChatData,
+  AgentChatRequest,
+  ChatAudience,
+} from '@smart-catering/types';
+import type { AiCallContext } from '../ai-service/client.js';
+
 export type WahaActorRole = 'ADMIN' | 'STAFF';
+export type WahaAudience = ChatAudience;
+export type WahaResolvedActorRole = AgentActorRole;
 
 export interface WahaRegisteredUser {
   readonly userId: string;
   readonly role: WahaActorRole;
   readonly whatsappNumber: string;
   readonly name?: string;
+}
+
+export interface WahaExternalCustomer {
+  readonly customerId: string;
+  readonly name: string;
+  readonly phone: string;
+}
+
+export interface WahaSessionRecord {
+  readonly id: string;
+  readonly audience: WahaAudience;
+  readonly whatsappNumber: string;
+  readonly workflowStateJson?: unknown;
+}
+
+export interface WahaGetOrCreateSessionInput {
+  readonly audience: WahaAudience;
+  readonly whatsappNumber: string;
+  readonly userId?: string | null;
+  readonly customerId?: string | null;
+  readonly customerPhone?: string | null;
+  readonly title?: string | null;
 }
 
 export interface WahaInboundMessageData {
@@ -82,16 +114,25 @@ export interface WahaRagChatOutput {
 
 export interface WahaChatLogEntry {
   readonly channel: 'WHATSAPP';
+  readonly audience?: WahaAudience;
   readonly conversationId: string;
-  readonly userId: string;
-  readonly userRole: WahaActorRole;
+  readonly userId: string | null;
+  readonly userRole: WahaResolvedActorRole;
   readonly inboundMessageId: string;
   readonly userMessage: string;
   readonly assistantReply: string;
   readonly isRelevant: boolean;
+  readonly intent?: string | null;
+  readonly confidence?: number | null;
+  readonly agentId?: string | null;
+  readonly skillsUsed?: readonly string[];
   readonly toolsCalled: readonly string[];
+  readonly sources?: readonly Readonly<Record<string, unknown>>[];
+  readonly latencyMs?: number;
   readonly isFallback: boolean;
   readonly deliveryStatus: WahaOutboundStatus;
+  readonly workflowStateJson?: unknown;
+  readonly updateWorkflowState?: boolean;
   readonly requestId: string;
   readonly createdAt: string;
 }
@@ -107,8 +148,9 @@ export type WahaWebhookAction =
 export interface WahaWebhookHandlingResult {
   readonly action: WahaWebhookAction;
   readonly eventId?: string;
+  readonly audience?: WahaAudience;
   readonly userId?: string;
-  readonly userRole?: WahaActorRole;
+  readonly userRole?: WahaResolvedActorRole;
   readonly isFallback: boolean;
   readonly deliveryStatus?: WahaOutboundStatus;
   readonly fallbackChannel?: 'IN_APP_EMAIL';
@@ -116,16 +158,24 @@ export interface WahaWebhookHandlingResult {
 
 export interface WahaUserDirectoryPort {
   findByWhatsappNumber(normalizedPhone: string): Promise<WahaRegisteredUser | null>;
+  findExternalCustomerByPhone?(normalizedPhone: string): Promise<WahaExternalCustomer | null>;
   countWhitelistedUsers(): Promise<number>;
 }
 
 export interface WahaChatLogPort {
   recordExchange(entry: WahaChatLogEntry): Promise<void>;
   getRecentHistory(conversationId: string, limit?: number): Promise<readonly WahaChatHistoryTurn[]>;
+  hasProcessedInboundMessage?(inboundMessageId: string): Promise<boolean>;
+  getOrCreateSession?(input: WahaGetOrCreateSessionInput): Promise<WahaSessionRecord>;
+  clearInternalWorkflowStatesForPhone?(whatsappNumber: string): Promise<void>;
 }
 
 export interface WahaRagClientPort {
   chat(input: WahaRagChatInput): Promise<WahaRagChatOutput>;
+}
+
+export interface WahaAgentClientPort {
+  agentChat(payload: AgentChatRequest, call?: AiCallContext): Promise<AgentChatData>;
 }
 
 export interface WahaOutboundPort {

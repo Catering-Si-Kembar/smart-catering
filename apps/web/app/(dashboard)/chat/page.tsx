@@ -28,13 +28,14 @@ import {
   listChatSessionMessages,
   listChatSessions,
   mergeSessionAfterSend,
-  sendChatMessage,
+  sendInternalChatMessage,
   type ChatErrorFeedback,
   type ChatTimelineMessage,
 } from '@/lib/api/chat';
 import { formatTanggalWaktuIndonesia } from '@/lib/formatters';
 import { useSession } from '@/components/shell/session-context';
 import { ChatMarkdown } from '@/components/chat/chat-markdown';
+import { ChatPendingConfirmationCard, ChatV2StatusBadges } from '@/components/chat/chat-v2-meta';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -218,7 +219,7 @@ export default function ChatPage() {
     ]);
 
     try {
-      const response = await sendChatMessage({
+      const response = await sendInternalChatMessage({
         message: trimmed,
         ...(targetSessionId ? { sessionId: targetSessionId } : {}),
       });
@@ -240,6 +241,16 @@ export default function ChatPage() {
           sources: response.sources,
           isFallback: response.isFallback,
           latencyMs: response.latencyMs,
+          ...(response.intent !== undefined ? { intent: response.intent } : {}),
+          ...(response.agentId !== undefined ? { agentId: response.agentId } : {}),
+          ...(response.route !== undefined ? { route: response.route } : {}),
+          ...(response.status !== undefined ? { status: response.status } : {}),
+          ...(response.needsClarification !== undefined
+            ? { needsClarification: response.needsClarification }
+            : {}),
+          ...(response.pendingConfirmation !== undefined
+            ? { pendingConfirmation: response.pendingConfirmation }
+            : {}),
         },
       ]);
 
@@ -545,11 +556,12 @@ export default function ChatPage() {
                   </div>
                 ) : null}
 
-                {messages.map((msg) => {
+                {messages.map((msg, msgIndex) => {
                   const isUser = msg.sender === 'user';
                   const latencyText = formatLatencyLabel(msg.latencyMs);
                   const tools = msg.toolsCalled ?? [];
                   const sources = msg.sources ?? [];
+                  const isLatestMessage = msgIndex === messages.length - 1;
 
                   return (
                     <div
@@ -595,6 +607,15 @@ export default function ChatPage() {
                               Di Luar Konteks Operasional
                             </Badge>
                           ) : null}
+
+                          {!isUser ? (
+                            <ChatV2StatusBadges
+                              agentId={msg.agentId}
+                              intent={msg.intent}
+                              status={msg.status}
+                              needsClarification={msg.needsClarification}
+                            />
+                          ) : null}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium opacity-80">
@@ -612,6 +633,15 @@ export default function ChatPage() {
                       ) : (
                         <ChatMarkdown content={msg.text} />
                       )}
+
+                      {!isUser && isLatestMessage && msg.pendingConfirmation ? (
+                        <ChatPendingConfirmationCard
+                          confirmation={msg.pendingConfirmation}
+                          disabled={isSending || isLoadingHistory || !isOnline}
+                          onConfirm={() => void sendQuestion('Ya, konfirmasi')}
+                          onCancel={() => void sendQuestion('Batal')}
+                        />
+                      ) : null}
 
                       {!isUser && msg.isFallback ? (
                         <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-white/80 p-2.5 text-xs text-amber-950">

@@ -1368,6 +1368,100 @@ export function generateOpenApiDocument(): OpenAPIObject {
           },
         },
       },
+      '/api/v1/chat/internal/messages': {
+        post: {
+          operationId: 'sendInternalChatMessage',
+          summary: 'Send an internal staff/admin chat message (AI V2 / V1 fallback)',
+          description:
+            'Authenticates the caller (ADMIN or STAFF), enforces per-user rate limiting, forwards the message with bounded session history and active workflow state to FastAPI /api/v1/agents/chat when AI_V2_ENABLED=true (or /api/v1/rag/chat when false), persists the turn to an INTERNAL ChatSession/ChatLog, and returns the reply with metadata.',
+          tags: ['Chat'],
+          security: [{ BearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/SendChatMessageRequest',
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'AI assistant reply and validated metadata.',
+              headers: {
+                'X-Request-Id': {
+                  $ref: '#/components/headers/XRequestId',
+                },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    $ref: '#/components/schemas/SendChatMessageResponse',
+                  },
+                },
+              },
+            },
+            '400': { $ref: '#/components/responses/BadRequestProblem' },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '404': { $ref: '#/components/responses/NotFoundProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '429': { $ref: '#/components/responses/TooManyRequestsProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+            '502': { $ref: '#/components/responses/BadGatewayProblem' },
+            '503': { $ref: '#/components/responses/ServiceUnavailableProblem' },
+            '504': { $ref: '#/components/responses/GatewayTimeoutProblem' },
+          },
+        },
+      },
+      '/api/v1/chat/external/messages': {
+        post: {
+          operationId: 'sendExternalChatMessage',
+          summary: 'Send an external customer/guest chat message (public via BFF)',
+          description:
+            'Accepts customer/guest messages without staff JWT (protected by server-to-server X-API-Key and strict rate limiting). Optionally verifies orderNumber + phone against PostgreSQL to establish a server-trusted CUSTOMER principal; never accepts role/audience claims from the request body and strips all internal debug fields from the response.',
+          tags: ['Chat'],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/SendExternalChatMessageRequest',
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Customer-safe AI assistant reply.',
+              headers: {
+                'X-Request-Id': {
+                  $ref: '#/components/headers/XRequestId',
+                },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    $ref: '#/components/schemas/SendExternalChatMessageResponse',
+                  },
+                },
+              },
+            },
+            '400': { $ref: '#/components/responses/BadRequestProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '404': { $ref: '#/components/responses/NotFoundProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '429': { $ref: '#/components/responses/TooManyRequestsProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+            '502': { $ref: '#/components/responses/BadGatewayProblem' },
+            '503': { $ref: '#/components/responses/ServiceUnavailableProblem' },
+            '504': { $ref: '#/components/responses/GatewayTimeoutProblem' },
+          },
+        },
+      },
       '/api/v1/chat/sessions': {
         get: {
           operationId: 'listChatSessions',
@@ -4599,6 +4693,19 @@ export function generateOpenApiDocument(): OpenAPIObject {
             },
             isFallback: { type: 'boolean' },
             latencyMs: { type: 'integer', minimum: 0 },
+            intent: { type: ['string', 'null'] },
+            confidence: { type: ['number', 'null'] },
+            agentId: { type: ['string', 'null'] },
+            route: { type: ['string', 'null'] },
+            status: { type: ['string', 'null'] },
+            skillsUsed: { type: 'array', items: { type: 'string' } },
+            needsClarification: { type: 'boolean' },
+            pendingConfirmation: {
+              oneOf: [
+                { $ref: '#/components/schemas/ChatPendingConfirmationSummary' },
+                { type: 'null' },
+              ],
+            },
           },
           required: [
             'sessionId',
@@ -4609,6 +4716,90 @@ export function generateOpenApiDocument(): OpenAPIObject {
             'isFallback',
             'latencyMs',
           ],
+          additionalProperties: false,
+        },
+        ChatPendingConfirmationSummary: {
+          type: 'object',
+          properties: {
+            workflowType: { type: 'string', example: 'complaint_escalation' },
+            category: { type: ['string', 'null'] },
+            summary: { type: ['string', 'null'] },
+            orderNumber: { type: ['string', 'null'] },
+            expiresAt: { type: ['string', 'null'] },
+          },
+          required: ['workflowType'],
+          additionalProperties: false,
+        },
+        SendExternalChatMessageRequest: {
+          type: 'object',
+          properties: {
+            message: {
+              type: 'string',
+              minLength: 1,
+              maxLength: 2000,
+              example: 'Estimasi biaya 100 porsi nasi box berapa ya?',
+            },
+            sessionId: {
+              type: 'string',
+              minLength: 20,
+              maxLength: 68,
+              pattern: '^ext_[A-Za-z0-9_-]{16,64}$',
+            },
+            verification: {
+              type: 'object',
+              properties: {
+                orderNumber: { type: 'string', minLength: 3, maxLength: 40 },
+                phone: { type: 'string', minLength: 8, maxLength: 24 },
+              },
+              required: ['orderNumber', 'phone'],
+              additionalProperties: false,
+            },
+          },
+          required: ['message'],
+          additionalProperties: false,
+        },
+        SendExternalChatMessageData: {
+          type: 'object',
+          properties: {
+            sessionId: { type: 'string' },
+            reply: { type: 'string' },
+            status: { type: 'string' },
+            needsClarification: { type: 'boolean' },
+            pendingConfirmation: {
+              oneOf: [
+                { $ref: '#/components/schemas/ChatPendingConfirmationSummary' },
+                { type: 'null' },
+              ],
+            },
+            sources: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/ChatSourceItem' },
+            },
+            isFallback: { type: 'boolean' },
+            isCustomerVerified: { type: 'boolean' },
+            verifiedOrderNumber: { type: ['string', 'null'] },
+            verificationNote: { type: ['string', 'null'] },
+          },
+          required: [
+            'sessionId',
+            'reply',
+            'status',
+            'needsClarification',
+            'pendingConfirmation',
+            'sources',
+            'isFallback',
+            'isCustomerVerified',
+            'verifiedOrderNumber',
+          ],
+          additionalProperties: false,
+        },
+        SendExternalChatMessageResponse: {
+          type: 'object',
+          properties: {
+            data: { $ref: '#/components/schemas/SendExternalChatMessageData' },
+            meta: { $ref: '#/components/schemas/ApiMeta' },
+          },
+          required: ['data', 'meta'],
           additionalProperties: false,
         },
         SendChatMessageResponse: {

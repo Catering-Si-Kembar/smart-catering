@@ -17,6 +17,7 @@ import {
   NotificationStatus,
   ComplaintStatus,
   ComplaintCategory,
+  ChatAudience,
 } from './index.js';
 
 describe('packages/db: Database URL resolution', () => {
@@ -120,6 +121,11 @@ describe('packages/db: Schema Model & Enum Validation (FS-02)', () => {
       SENT: 'SENT',
       FAILED: 'FAILED',
     });
+
+    expect(ChatAudience).toEqual({
+      INTERNAL: 'INTERNAL',
+      EXTERNAL: 'EXTERNAL',
+    });
   });
 
   it('contains all 13 required domain models in Prisma ModelName', () => {
@@ -200,6 +206,30 @@ describe('packages/db: Schema Model & Enum Validation (FS-02)', () => {
     expect(schemaContent).toContain('minDpPercentage Decimal       @default(0.60)');
     expect(schemaContent).toContain('dpPaidAt        DateTime?');
     expect(schemaContent).toContain('paidOffAt       DateTime?');
+  });
+
+  it('verifies ChatSession and ChatLog dual-audience and WAHA persistence fields (AI-14)', () => {
+    expect(Prisma.ChatSessionScalarFieldEnum).toMatchObject({
+      audience: 'audience',
+      customerId: 'customerId',
+      customerPhone: 'customerPhone',
+      workflowStateJson: 'workflowStateJson',
+    });
+    expect(Prisma.ChatLogScalarFieldEnum).toMatchObject({
+      intent: 'intent',
+      confidence: 'confidence',
+      agentId: 'agentId',
+      skillsUsed: 'skillsUsed',
+      deliveryStatus: 'deliveryStatus',
+      inboundMessageId: 'inboundMessageId',
+    });
+
+    const schemaPath = resolve(import.meta.dirname, '../prisma/schema.prisma');
+    const schemaContent = readFileSync(schemaPath, 'utf8');
+    expect(schemaContent).toContain('audience          ChatAudience @default(INTERNAL)');
+    expect(schemaContent).toContain('inboundMessageId String?  @unique');
+    expect(schemaContent).toContain('@@index([audience, channel, userId])');
+    expect(schemaContent).toContain('@@index([audience, channel, whatsappNumber])');
   });
 });
 

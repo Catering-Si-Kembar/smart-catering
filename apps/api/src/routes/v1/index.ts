@@ -78,6 +78,7 @@ export interface V1RouterOptions {
   chatRepository?: ChatRepository | undefined;
   chatAiClient?: ChatAiClient | undefined;
   chatRateLimiter?: ChatRateLimiter | undefined;
+  externalChatRateLimiter?: ChatRateLimiter | undefined;
   agentToolsService?: AgentToolsService | undefined;
   agentToolsRepository?: AgentToolsRepository | undefined;
   agentToolsAuditLogger?: SecurityAuditLogger | undefined;
@@ -136,6 +137,8 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
       repository: options.chatRepository,
       aiClient,
       rateLimiter: options.chatRateLimiter,
+      externalRateLimiter: options.externalChatRateLimiter,
+      envOverride: options.envOverride,
     });
 
   const analyticsService =
@@ -204,10 +207,17 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
     '/internal/agent-tools',
     createAgentToolsRouter(agentToolsService, options.envOverride),
   );
+  const resolvedWahaAgentClient =
+    options.whatsapp?.agentClient ??
+    (typeof aiClient.agentChat === 'function'
+      ? { agentChat: aiClient.agentChat.bind(aiClient) }
+      : undefined);
+
   router.use(
     '/integrations/whatsapp',
     createWhatsappIntegrationRouter({
       ...(options.envOverride ? { env: options.envOverride } : {}),
+      ...(resolvedWahaAgentClient ? { agentClient: resolvedWahaAgentClient } : {}),
       ...options.whatsapp,
     }),
   );

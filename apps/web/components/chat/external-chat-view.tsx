@@ -1,0 +1,669 @@
+'use client';
+
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
+import Image from 'next/image';
+import Link from 'next/link';
+import {
+  AlertTriangle,
+  Bot,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  FileText,
+  Loader2,
+  MessageSquarePlus,
+  Send,
+  ShieldCheck,
+  User,
+  WifiOff,
+} from 'lucide-react';
+import {
+  MAX_CHAT_MESSAGE_LENGTH,
+  buildSourceMetadataDisplay,
+  formatChatErrorFeedback,
+  sendExternalChatMessage,
+  type ChatErrorFeedback,
+  type ChatTimelineMessage,
+} from '@/lib/api/chat';
+import { formatTanggalWaktuIndonesia } from '@/lib/formatters';
+import { ChatMarkdown } from '@/components/chat/chat-markdown';
+import { ChatPendingConfirmationCard } from '@/components/chat/chat-v2-meta';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { StatusBanner } from '@/components/ui/status-banner';
+import { cn } from '@/lib/utils';
+
+const EXTERNAL_SESSION_STORAGE_KEY = 'sc_external_chat_session_id';
+
+const CUSTOMER_QUICK_PROMPTS = [
+  'Menu nasi box apa saja yang tersedia beserta harganya?',
+  'Hitung estimasi biaya 100 porsi Nasi Box Ayam Goreng Lengkuas',
+  'Bagaimana aturan DP dan cara pemesanan katering?',
+  'Saya ingin melaporkan kendala pada pesanan saya',
+] as const;
+
+function readStoredSessionId(): string | null {
+  try {
+    const raw = window.sessionStorage.getItem(EXTERNAL_SESSION_STORAGE_KEY)?.trim();
+    if (raw && /^ext_[A-Za-z0-9_-]{16,64}$/.test(raw)) {
+      return raw;
+    }
+  } catch {
+    // Ignore private browsing storage restrictions.
+  }
+  return null;
+}
+
+function writeStoredSessionId(sessionId: string | null): void {
+  try {
+    if (sessionId) {
+      window.sessionStorage.setItem(EXTERNAL_SESSION_STORAGE_KEY, sessionId);
+    } else {
+      window.sessionStorage.removeItem(EXTERNAL_SESSION_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore private browsing storage restrictions.
+  }
+}
+
+function subscribeOnlineStatus(callback: () => void): () => void {
+  window.addEventListener('online', callback);
+  window.addEventListener('offline', callback);
+  return () => {
+    window.removeEventListener('online', callback);
+    window.removeEventListener('offline', callback);
+  };
+}
+
+function getOnlineSnapshot(): boolean {
+  return typeof navigator === 'undefined' ? true : navigator.onLine;
+}
+
+function getServerOnlineSnapshot(): boolean {
+  return true;
+}
+
+export function ExternalChatView() {
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<readonly ChatTimelineMessage[]>([]);
+  const [draft, setDraft] = useState('');
+  const [isSending, setIsSending] = useState(false);
+  const [sendError, setSendError] = useState<ChatErrorFeedback | null>(null);
+  const [lastFailedQuestion, setLastFailedQuestion] = useState<string | null>(null);
+  const [showFallbackNotice, setShowFallbackNotice] = useState(false);
+  const isOnline = useSyncExternalStore(
+    subscribeOnlineStatus,
+    getOnlineSnapshot,
+    getServerOnlineSnapshot,
+  );
+
+  const [verifyPanelOpen, setVerifyPanelOpen] = useState(false);
+  const [orderNumberInput, setOrderNumberInput] = useState('');
+  const [phoneInput, setPhoneInput] = useState('');
+  const [pendingVerification, setPendingVerification] = useState<{
+    readonly orderNumber: string;
+    readonly phone: string;
+  } | null>(null);
+  const [isCustomerVerified, setIsCustomerVerified] = useState(false);
+  const [verifiedOrderNumber, setVerifiedOrderNumber] = useState<string | null>(null);
+  const [verificationFeedback, setVerificationFeedback] = useState<string | null>(null);
+
+  const localMsgSeqRef = useRef(1);
+  const timelineEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (messages.length > 0 || isSending) {
+      timelineEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [messages.length, isSending]);
+
+  const handleResetConversation = () => {
+    setSessionId(null);
+    writeStoredSessionId(null);
+    setMessages([]);
+    setDraft('');
+    setSendError(null);
+    setLastFailedQuestion(null);
+    setShowFallbackNotice(false);
+    setPendingVerification(null);
+    setIsCustomerVerified(false);
+    setVerifiedOrderNumber(null);
+    setVerificationFeedback(null);
+    setOrderNumberInput('');
+    setPhoneInput('');
+  };
+
+  const handleSaveVerification = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const cleanedOrder = orderNumberInput.trim().toUpperCase();
+    const cleanedPhone = phoneInput.trim();
+    if (cleanedOrder.length < 3 || cleanedPhone.length < 8) {
+      setVerificationFeedback(
+        'Masukkan nomor pesanan (contoh: ORD-20261215-001) dan nomor WhatsApp aktif Anda.',
+      );
+      return;
+    }
+    setPendingVerification({ orderNumber: cleanedOrder, phone: cleanedPhone });
+    setVerificationFeedback(
+      'Data verifikasi disimpan. Kirim pertanyaan tentang pesanan Anda untuk memverifikasi ke server.',
+    );
+    setVerifyPanelOpen(false);
+  };
+
+  const handleClearVerification = () => {
+    setPendingVerification(null);
+    setOrderNumberInput('');
+    setPhoneInput('');
+    setVerificationFeedback(null);
+  };
+
+  const sendQuestion = async (questionText: string) => {
+    const trimmed = questionText.trim();
+    if (!trimmed || isSending || !isOnline) {
+      return;
+    }
+
+    if (trimmed.length > MAX_CHAT_MESSAGE_LENGTH) {
+      setSendError({
+        status: 422,
+        tone: 'error',
+        title: 'Pertanyaan terlalu panjang',
+        detail: `Maksimal panjang pertanyaan adalah ${MAX_CHAT_MESSAGE_LENGTH.toLocaleString('id-ID')} karakter.`,
+        retryable: false,
+      });
+      return;
+    }
+
+    const optimisticId = `ext-user-${localMsgSeqRef.current++}`;
+    const sentAtIso = new Date().toISOString();
+
+    setIsSending(true);
+    setSendError(null);
+    setLastFailedQuestion(null);
+    setDraft('');
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: optimisticId,
+        sender: 'user',
+        text: trimmed,
+        createdAt: sentAtIso,
+      },
+    ]);
+
+    try {
+      const effectiveSessionId = sessionId ?? readStoredSessionId();
+      const response = await sendExternalChatMessage({
+        message: trimmed,
+        ...(effectiveSessionId ? { sessionId: effectiveSessionId } : {}),
+        ...(pendingVerification ? { verification: pendingVerification } : {}),
+      });
+
+      const assistantId = `ext-assistant-${localMsgSeqRef.current++}`;
+      const replyTimestamp = new Date().toISOString();
+
+      setSessionId(response.sessionId);
+      writeStoredSessionId(response.sessionId);
+      setShowFallbackNotice(response.isFallback);
+      setIsCustomerVerified(response.isCustomerVerified);
+      if (response.verifiedOrderNumber) {
+        setVerifiedOrderNumber(response.verifiedOrderNumber);
+        setPendingVerification(null);
+      }
+      if (response.verificationNote) {
+        setVerificationFeedback(response.verificationNote);
+      } else if (response.isCustomerVerified) {
+        setVerificationFeedback(null);
+      }
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: assistantId,
+          sender: 'assistant',
+          text: response.reply,
+          createdAt: replyTimestamp,
+          sources: response.sources,
+          isFallback: response.isFallback,
+          status: response.status,
+          needsClarification: response.needsClarification,
+          pendingConfirmation: response.pendingConfirmation,
+          verificationNote: response.verificationNote ?? null,
+        },
+      ]);
+    } catch (error) {
+      const feedback = formatChatErrorFeedback(error, '/api/v1/chat/external/messages');
+      setMessages((prev) => prev.filter((item) => item.id !== optimisticId));
+      setSendError(feedback);
+      setLastFailedQuestion(trimmed);
+      setDraft(trimmed);
+      if (feedback.status === 404) {
+        setSessionId(null);
+        writeStoredSessionId(null);
+      }
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void sendQuestion(draft);
+  };
+
+  const latestAssistantId = [...messages].reverse().find((item) => item.sender === 'assistant')?.id;
+
+  return (
+    <div className="min-h-screen bg-[#faf9f7] text-[#1c1917]">
+      {/* Brand Header */}
+      <header className="sticky top-0 z-20 border-b border-[#dfdcd5] bg-white/95 backdrop-blur-xs">
+        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <Image
+              src="/logo-katering-si-kembar.png"
+              alt="Logo Catering Si Kembar"
+              width={44}
+              height={44}
+              className="h-11 w-11 shrink-0 rounded-full border border-[#dfdcd5] bg-white object-cover"
+              priority
+            />
+            <div className="min-w-0">
+              <h1 className="truncate text-lg font-extrabold tracking-tight text-[#1c1917]">
+                Tanya Catering Si Kembar
+              </h1>
+              <p className="truncate text-xs font-medium text-[#57534e]">
+                Informasi Menu, Estimasi Biaya &amp; Bantuan Pesanan
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleResetConversation}
+              disabled={isSending}
+              className="min-h-[44px] gap-1.5 border-[#dfdcd5] bg-white text-sm font-semibold text-[#1c1917] hover:bg-[#f3f1ed]"
+            >
+              <MessageSquarePlus className="h-4 w-4 text-[#991b1b]" aria-hidden="true" />
+              <span>Percakapan Baru</span>
+            </Button>
+
+            <Link
+              href="/login"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-lg px-3 text-sm font-semibold text-[#57534e] transition hover:bg-[#f3f1ed] hover:text-[#1c1917]"
+            >
+              Masuk Staf
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <main
+        id="konten-utama"
+        tabIndex={-1}
+        className="mx-auto max-w-4xl space-y-4 px-4 py-6 sm:px-6"
+      >
+        {!isOnline ? (
+          <StatusBanner
+            tone="warning"
+            title="Koneksi internet terputus"
+            detail="Periksa jaringan Anda agar dapat mengirim pertanyaan ke asisten Catering Si Kembar."
+          />
+        ) : null}
+
+        {/* Optional Customer Order Verification Drawer */}
+        <Card className="border-[#dfdcd5] bg-white shadow-xs">
+          <CardHeader className="p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#991b1b]" aria-hidden="true" />
+                  <CardTitle className="text-sm font-bold text-[#1c1917]">
+                    Verifikasi Pesanan Pelanggan (Opsional)
+                  </CardTitle>
+                  {isCustomerVerified ? (
+                    <Badge
+                      variant="outline"
+                      className="gap-1 border-[#bbf7d0] bg-[#f0fdf4] text-[11px] font-bold text-[#166534]"
+                    >
+                      <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                      <span>
+                        {verifiedOrderNumber
+                          ? `Terverifikasi (${verifiedOrderNumber})`
+                          : 'Pelanggan Terverifikasi'}
+                      </span>
+                    </Badge>
+                  ) : pendingVerification ? (
+                    <Badge
+                      variant="outline"
+                      className="border-[#f59e0b]/60 bg-[#fef3c7] text-[11px] font-semibold text-[#78350f]"
+                    >
+                      Siap diverifikasi saat kirim pesan
+                    </Badge>
+                  ) : null}
+                </div>
+                <CardDescription className="mt-1 text-xs text-[#57534e]">
+                  Tidak perlu login untuk tanya menu atau estimasi harga. Isi bagian ini hanya jika
+                  ingin cek status pesanan, tagihan, atau membuat tiket keluhan.
+                </CardDescription>
+              </div>
+
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setVerifyPanelOpen((prev) => !prev)}
+                aria-expanded={verifyPanelOpen}
+                className="min-h-[44px] shrink-0 gap-1.5 border-[#dfdcd5] bg-[#faf9f7] text-xs font-semibold text-[#1c1917]"
+              >
+                <span>{verifyPanelOpen ? 'Tutup Form' : 'Verifikasi Pesanan'}</span>
+                {verifyPanelOpen ? (
+                  <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                )}
+              </Button>
+            </div>
+          </CardHeader>
+
+          {verificationFeedback ? (
+            <div className="px-4 pb-3">
+              <StatusBanner
+                tone={isCustomerVerified ? 'info' : 'warning'}
+                title="Status Verifikasi Pesanan"
+                detail={verificationFeedback}
+              />
+            </div>
+          ) : null}
+
+          {verifyPanelOpen ? (
+            <CardContent className="border-t border-[#dfdcd5] p-4">
+              <form
+                onSubmit={handleSaveVerification}
+                className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+                noValidate
+              >
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="verify-order-number"
+                    className="block text-xs font-bold text-[#1c1917]"
+                  >
+                    Nomor Pesanan
+                  </label>
+                  <input
+                    id="verify-order-number"
+                    type="text"
+                    value={orderNumberInput}
+                    onChange={(event) => setOrderNumberInput(event.target.value)}
+                    placeholder="Contoh: ORD-20261215-001"
+                    autoCapitalize="characters"
+                    className="min-h-[44px] w-full rounded-xl border border-[#d6d3cd] bg-white px-3.5 text-sm text-[#1c1917] placeholder:text-[#57534e]/70 focus:border-[#991b1b] focus:outline-none focus:ring-2 focus:ring-[#991b1b]/20"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="verify-phone" className="block text-xs font-bold text-[#1c1917]">
+                    Nomor WhatsApp Pemesan
+                  </label>
+                  <input
+                    id="verify-phone"
+                    type="tel"
+                    inputMode="tel"
+                    value={phoneInput}
+                    onChange={(event) => setPhoneInput(event.target.value)}
+                    placeholder="Contoh: 081234567890"
+                    className="min-h-[44px] w-full rounded-xl border border-[#d6d3cd] bg-white px-3.5 text-sm text-[#1c1917] placeholder:text-[#57534e]/70 focus:border-[#991b1b] focus:outline-none focus:ring-2 focus:ring-[#991b1b]/20"
+                  />
+                </div>
+
+                <div className="flex flex-wrap gap-2 sm:col-span-2">
+                  <Button
+                    type="submit"
+                    className="min-h-[44px] bg-[#991b1b] text-sm font-semibold text-white hover:bg-[#7f1d1d]"
+                  >
+                    Simpan Data Verifikasi
+                  </Button>
+                  {pendingVerification ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleClearVerification}
+                      className="min-h-[44px] border-[#dfdcd5] bg-white text-sm font-semibold text-[#1c1917]"
+                    >
+                      Hapus Data
+                    </Button>
+                  ) : null}
+                </div>
+              </form>
+            </CardContent>
+          ) : null}
+        </Card>
+
+        {/* Quick Prompts */}
+        <Card className="border-[#dfdcd5] bg-white shadow-xs">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base font-bold text-[#1c1917]">Pertanyaan Cepat</CardTitle>
+            <CardDescription className="text-sm text-[#57534e]">
+              Pilih contoh pertanyaan di bawah atau langsung ketik kebutuhan acara Anda.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-2">
+            {CUSTOMER_QUICK_PROMPTS.map((prompt) => (
+              <Button
+                key={prompt}
+                type="button"
+                variant="outline"
+                disabled={isSending || !isOnline}
+                onClick={() => void sendQuestion(prompt)}
+                className="h-auto min-h-[44px] max-w-full whitespace-normal border-[#dfdcd5] bg-[#faf9f7] px-3.5 py-2.5 text-left text-sm font-medium text-[#1c1917] hover:border-[#991b1b]/40 hover:bg-[#fef3c7]/50"
+              >
+                {prompt}
+              </Button>
+            ))}
+          </CardContent>
+        </Card>
+
+        {/* Error & Fallback Notices */}
+        {showFallbackNotice ? (
+          <StatusBanner
+            tone="warning"
+            title="Asisten sedang dalam mode respons cadangan"
+            detail="Layanan AI sedang sibuk sementara. Anda dapat mencoba kembali sebentar lagi atau menghubungi WhatsApp resmi Catering Si Kembar."
+          />
+        ) : null}
+
+        {sendError ? (
+          <StatusBanner
+            tone={sendError.tone}
+            title={sendError.title}
+            detail={sendError.detail}
+            {...(sendError.status === 404
+              ? { actionLabel: 'Mulai Percakapan Baru', onAction: handleResetConversation }
+              : sendError.retryable && lastFailedQuestion
+                ? {
+                    actionLabel: 'Coba Kirim Lagi',
+                    onAction: () => void sendQuestion(lastFailedQuestion),
+                  }
+                : {})}
+          />
+        ) : null}
+
+        {/* Main Chat Thread */}
+        <Card className="border-[#dfdcd5] bg-white shadow-xs">
+          <CardContent className="space-y-4 p-4 sm:p-6">
+            <div
+              className="space-y-4"
+              aria-live="polite"
+              aria-label="Percakapan dengan asisten pelanggan Catering Si Kembar"
+            >
+              {messages.length === 0 && !isSending ? (
+                <div className="rounded-2xl border border-[#dfdcd5] bg-[#faf9f7] p-4 sm:p-5">
+                  <div className="mb-2 flex items-center gap-2 text-xs font-bold text-[#991b1b]">
+                    <Bot className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Asisten Catering Si Kembar</span>
+                  </div>
+                  <p className="text-base leading-relaxed text-[#1c1917]">
+                    Halo, selamat datang di <strong>Catering Si Kembar</strong>. Saya siap membantu
+                    informasi paket menu, estimasi biaya pesanan, aturan DP, pengecekan status
+                    pesanan Anda, hingga pelaporan kendala layanan.
+                  </p>
+                </div>
+              ) : null}
+
+              {messages.map((msg) => {
+                const isUser = msg.sender === 'user';
+                const sources = msg.sources ?? [];
+                const showPendingConfirmation =
+                  !isUser && msg.id === latestAssistantId && msg.pendingConfirmation != null;
+
+                return (
+                  <div
+                    key={msg.id}
+                    className={cn(
+                      'min-w-0 rounded-2xl p-4',
+                      isUser
+                        ? 'ml-auto max-w-full bg-[#991b1b] font-medium text-white shadow-xs sm:max-w-xl'
+                        : msg.isFallback
+                          ? 'mr-auto max-w-full border border-[#f59e0b]/60 bg-[#fef3c7]/50 text-[#1c1917] sm:max-w-3xl'
+                          : 'mr-auto max-w-full border border-[#dfdcd5] bg-[#faf9f7] text-[#1c1917] sm:max-w-3xl',
+                    )}
+                  >
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {isUser ? (
+                          <>
+                            <User className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span>Anda</span>
+                          </>
+                        ) : (
+                          <>
+                            <Bot className="h-4 w-4 shrink-0 text-[#991b1b]" aria-hidden="true" />
+                            <span className="text-[#991b1b]">Asisten Catering Si Kembar</span>
+                          </>
+                        )}
+
+                        {!isUser && msg.isFallback ? (
+                          <Badge
+                            variant="outline"
+                            className="gap-1 border-[#f59e0b] bg-[#fef3c7] text-[11px] font-bold text-[#78350f]"
+                          >
+                            <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                            Respons Cadangan
+                          </Badge>
+                        ) : null}
+                      </div>
+
+                      {msg.createdAt ? (
+                        <span className="text-[11px] font-medium opacity-80">
+                          {formatTanggalWaktuIndonesia(msg.createdAt)}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {isUser ? (
+                      <p className="whitespace-pre-wrap break-words text-base leading-relaxed">
+                        {msg.text}
+                      </p>
+                    ) : (
+                      <ChatMarkdown content={msg.text} />
+                    )}
+
+                    {showPendingConfirmation && msg.pendingConfirmation ? (
+                      <ChatPendingConfirmationCard
+                        confirmation={msg.pendingConfirmation}
+                        disabled={isSending || !isOnline}
+                        onConfirm={() => void sendQuestion('Ya, konfirmasi')}
+                        onCancel={() => void sendQuestion('Batal')}
+                      />
+                    ) : null}
+
+                    {!isUser && sources.length > 0 ? (
+                      <div className="mt-3 border-t border-[#dfdcd5] pt-3">
+                        <div className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-[#57534e]">
+                          <FileText className="h-3.5 w-3.5 shrink-0 text-[#991b1b]" />
+                          <span>Referensi Informasi ({sources.length})</span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {sources.map((src, idx) => {
+                            const meta = buildSourceMetadataDisplay(src);
+                            return (
+                              <Badge
+                                key={`${meta.source}-${idx}`}
+                                variant="outline"
+                                className="border-[#dfdcd5] bg-white text-xs font-medium text-[#57534e]"
+                              >
+                                {meta.source}
+                              </Badge>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+
+              {isSending ? (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="mr-auto max-w-full rounded-2xl border border-[#991b1b]/25 bg-[#fef3c7]/40 p-4 text-[#1c1917] sm:max-w-xl"
+                >
+                  <div className="mb-1.5 flex items-center gap-2 text-xs font-bold text-[#991b1b]">
+                    <Bot className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Asisten Catering Si Kembar</span>
+                  </div>
+                  <div className="flex items-center gap-2.5 text-sm font-medium text-[#78350f]">
+                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+                    <span>Sedang memeriksa katalog dan menyusun jawaban...</span>
+                  </div>
+                </div>
+              ) : null}
+
+              <div ref={timelineEndRef} />
+            </div>
+
+            {/* Message Input Form */}
+            <form onSubmit={handleSubmit} className="space-y-2 border-t border-[#dfdcd5] pt-4">
+              <div className="flex flex-col gap-2.5 sm:flex-row">
+                <label htmlFor="external-chat-input" className="sr-only">
+                  Tulis pertanyaan Anda untuk Catering Si Kembar
+                </label>
+                <input
+                  id="external-chat-input"
+                  type="text"
+                  value={draft}
+                  maxLength={MAX_CHAT_MESSAGE_LENGTH}
+                  disabled={isSending || !isOnline}
+                  onChange={(event) => setDraft(event.target.value)}
+                  placeholder="Tulis pertanyaan tentang menu, harga, estimasi porsi, atau pesanan..."
+                  className="min-h-12 min-w-0 flex-1 rounded-xl border border-[#d6d3cd] bg-white px-4 text-base text-[#1c1917] placeholder:text-[#57534e]/70 focus:border-[#991b1b] focus:outline-none focus:ring-2 focus:ring-[#991b1b]/20 disabled:bg-[#f3f1ed]"
+                />
+                <Button
+                  type="submit"
+                  size="lg"
+                  disabled={isSending || !isOnline || draft.trim().length === 0}
+                  className="min-h-12 shrink-0 gap-2 bg-[#991b1b] text-white hover:bg-[#7f1d1d]"
+                >
+                  {isSending ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : !isOnline ? (
+                    <WifiOff className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Send className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  <span>{isSending ? 'Mengirim...' : 'Kirim'}</span>
+                </Button>
+              </div>
+              <p className="text-xs text-[#57534e]">
+                Jawaban mengacu pada katalog dan kebijakan resmi Catering Si Kembar. Maksimal{' '}
+                {MAX_CHAT_MESSAGE_LENGTH.toLocaleString('id-ID')} karakter per pesan.
+              </p>
+            </form>
+          </CardContent>
+        </Card>
+      </main>
+    </div>
+  );
+}

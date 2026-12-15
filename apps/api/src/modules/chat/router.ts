@@ -1,4 +1,4 @@
-import { Router, type RequestHandler } from 'express';
+import { Router, type Request as ExpressRequest, type RequestHandler } from 'express';
 import { createMethodNotAllowedError } from '../../lib/errors.js';
 import { parsePaginationQuery } from '../../lib/pagination.js';
 import { sendPaginated, sendSuccess } from '../../lib/responses.js';
@@ -15,10 +15,21 @@ import {
   chatPaginationQuerySchema,
   chatSessionParamsSchema,
   sendChatMessageBodySchema,
+  sendExternalChatMessageBodySchema,
   type ChatSessionParams,
   type SendChatMessageInput,
+  type SendExternalChatMessageInput,
 } from './schemas.js';
 import type { ChatService } from './service.js';
+
+function resolveExternalClientKey(req: ExpressRequest): string {
+  const forwardedClientIp = req.header('x-client-ip')?.trim();
+  if (forwardedClientIp && /^[0-9a-fA-F:.]{3,64}$/.test(forwardedClientIp)) {
+    return forwardedClientIp;
+  }
+  const ip = req.ip?.trim() || req.socket.remoteAddress?.trim();
+  return ip && ip.length > 0 ? ip : 'anonymous';
+}
 
 export function createChatRouter(authService: AuthService, chatService: ChatService): Router {
   const router = Router();
@@ -52,24 +63,55 @@ export function createChatRouter(authService: AuthService, chatService: ChatServ
     });
   };
 
+  const handleInternalMessage: RequestHandler = async (req, res) => {
+    const auth = requireAuthContext(req);
+    const payload = getValidatedBody<SendChatMessageInput>(req);
+    const data = await chatService.sendInternalMessage({
+      user: auth.user,
+      message: payload.message,
+      sessionId: payload.sessionId,
+      request: req,
+    });
+    sendSuccess(res, data);
+  };
+
   router
     .route('/messages')
     .post(
       requireAuth,
       requireAnyAuthenticatedRole,
       validateBody(sendChatMessageBodySchema),
-      async (req, res) => {
-        const auth = requireAuthContext(req);
-        const payload = getValidatedBody<SendChatMessageInput>(req);
-        const data = await chatService.sendMessage({
-          user: auth.user,
-          message: payload.message,
-          sessionId: payload.sessionId,
-          request: req,
-        });
-        sendSuccess(res, data);
-      },
+      handleInternalMessage,
     )
+    .all((_req, _res, next) => {
+      next(createMethodNotAllowedError(['POST']));
+    });
+
+  router
+    .route('/internal/messages')
+    .post(
+      requireAuth,
+      requireAnyAuthenticatedRole,
+      validateBody(sendChatMessageBodySchema),
+      handleInternalMessage,
+    )
+    .all((_req, _res, next) => {
+      next(createMethodNotAllowedError(['POST']));
+    });
+
+  router
+    .route('/external/messages')
+    .post(validateBody(sendExternalChatMessageBodySchema), async (req, res) => {
+      const payload = getValidatedBody<SendExternalChatMessageInput>(req);
+      const data = await chatService.sendExternalMessage({
+        message: payload.message,
+        sessionId: payload.sessionId,
+        verification: payload.verification,
+        clientKey: resolveExternalClientKey(req),
+        request: req,
+      });
+      sendSuccess(res, data);
+    })
     .all((_req, _res, next) => {
       next(createMethodNotAllowedError(['POST']));
     });

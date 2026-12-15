@@ -5,7 +5,9 @@ import { apiClient } from './client';
 import {
   CHAT_MESSAGE_TIMEOUT_MS,
   buildSourceMetadataDisplay,
+  formatAgentLabel,
   formatChatErrorFeedback,
+  formatIntentLabel,
   formatLatencyLabel,
   formatToolCalledLabel,
   formatValidatedAtLabel,
@@ -15,6 +17,8 @@ import {
   listChatSessions,
   mergeSessionAfterSend,
   sendChatMessage,
+  sendExternalChatMessage,
+  sendInternalChatMessage,
 } from './chat';
 
 function createAxiosStatusError(status: number, detail = 'Upstream error'): AxiosError {
@@ -392,6 +396,71 @@ describe('chat API service & helpers', () => {
         '2026-12-10T10:06:00.000Z',
       );
       expect(fallbackTitle[0]?.title).toBe('Percakapan Baru');
+    });
+
+    it('supports AI V2 internal & external chat endpoints and label formatters (AI-14)', async () => {
+      const postSpy = vi.spyOn(apiClient, 'post');
+
+      postSpy.mockResolvedValueOnce({
+        data: {
+          data: {
+            sessionId: 'ses-int-1',
+            reply: 'Jadwal besok 100 porsi.',
+            isRelevant: true,
+            toolsCalled: ['get_production_schedule'],
+            sources: [],
+            isFallback: false,
+            latencyMs: 320,
+            intent: 'business_operations',
+            agentId: 'operations_agent',
+            status: 'completed',
+          },
+          meta: { requestId: 'req-int' },
+        },
+      });
+      const intRes = await sendInternalChatMessage({ message: '  Jadwal besok?  ' });
+      expect(postSpy).toHaveBeenCalledWith(
+        '/v1/chat/internal/messages',
+        { message: 'Jadwal besok?' },
+        { timeout: CHAT_MESSAGE_TIMEOUT_MS },
+      );
+      expect(intRes.agentId).toBe('operations_agent');
+
+      postSpy.mockResolvedValueOnce({
+        data: {
+          data: {
+            sessionId: 'ext_abcdef1234567890',
+            reply: 'Estimasi 100 porsi Rp 2.500.000.',
+            status: 'completed',
+            needsClarification: false,
+            pendingConfirmation: null,
+            sources: [],
+            isFallback: false,
+            isCustomerVerified: true,
+            verifiedOrderNumber: 'ORD-20261215-001',
+          },
+          meta: { requestId: 'req-ext' },
+        },
+      });
+      const extRes = await sendExternalChatMessage({
+        message: '  Cek pesanan saya  ',
+        verification: { orderNumber: ' ORD-20261215-001 ', phone: ' 081234567890 ' },
+      });
+      expect(postSpy).toHaveBeenCalledWith(
+        '/v1/chat/external/messages',
+        {
+          message: 'Cek pesanan saya',
+          verification: { orderNumber: 'ORD-20261215-001', phone: '081234567890' },
+        },
+        { timeout: CHAT_MESSAGE_TIMEOUT_MS },
+      );
+      expect(extRes.isCustomerVerified).toBe(true);
+
+      expect(formatAgentLabel('transaction_agent')).toBe('Agen Transaksi & Pesanan');
+      expect(formatAgentLabel(null)).toBeNull();
+      expect(formatIntentLabel('complaint')).toBe('Keluhan Pelanggan');
+      expect(formatIntentLabel(undefined)).toBeNull();
+      expect(formatToolCalledLabel('estimate_order_price')).toBe('Kalkulator Estimasi Harga');
     });
   });
 });
