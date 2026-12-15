@@ -514,11 +514,35 @@ export default function ChatPage() {
         </div>
       </div>
 
-      {/* Mobile Collapsible Sessions Panel */}
+      {/* Mobile Slide-Over Sessions Sidebar */}
       {mobileSessionsOpen ? (
-        <Card className="max-h-[45dvh] overflow-y-auto border-[#dad9d6] lg:hidden">
-          <CardContent className="p-4">{renderSessionList()}</CardContent>
-        </Card>
+        <div
+          className="fixed inset-0 z-50 flex lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Riwayat Sesi Percakapan"
+        >
+          <div
+            className="fixed inset-0 bg-black/40"
+            onClick={() => setMobileSessionsOpen(false)}
+            aria-hidden="true"
+          />
+          <aside className="relative z-10 flex h-full w-80 max-w-[85vw] flex-col border-r border-[#dad9d6] bg-white p-4 shadow-xl">
+            <div className="mb-3 flex items-center justify-between border-b border-[#dad9d6] pb-2">
+              <span className="text-sm font-bold text-[#21201c]">Riwayat Percakapan</span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setMobileSessionsOpen(false)}
+                className="min-h-[44px] px-3 text-xs"
+              >
+                Tutup
+              </Button>
+            </div>
+            <div className="flex-1 overflow-y-auto">{renderSessionList()}</div>
+          </aside>
+        </div>
       ) : null}
 
       {sessionStatusMessage ? (
