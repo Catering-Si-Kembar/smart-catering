@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from typing import Any
 
@@ -119,4 +120,62 @@ class ScopedToolExecutor:
             request_id=request_id,
             history=[],
         )
-        return await self._registry.execute(tool_name, raw_arguments, context)
+        outcome = await self._registry.execute(tool_name, raw_arguments, context)
+        if (
+            actor.audience == "external"
+            and tool_name == "search_catering_knowledge"
+            and outcome.status == "ok"
+        ):
+            return self._strip_internal_sop_chunks_for_external(outcome)
+        return outcome
+
+    @staticmethod
+    def _strip_internal_sop_chunks_for_external(
+        outcome: ToolExecutionOutcome,
+    ) -> ToolExecutionOutcome:
+        """Defense-in-depth: never expose internal `sop` KB chunks to external callers."""
+        public_sources = [src for src in outcome.sources if src.category.lower() != "sop"]
+        if len(public_sources) == len(outcome.sources):
+            return outcome
+
+        if not public_sources:
+            return ToolExecutionOutcome(
+                tool_name=outcome.tool_name,
+                content_for_llm=wrap_tool_output(
+                    "chromadb",
+                    {
+                        "status": "not_found",
+                        "message": "Tidak ada dokumen publik tervalidasi yang relevan ditemukan.",
+                        "results": [],
+                    },
+                ),
+                sources=[],
+                status="not_found",
+                not_found=True,
+            )
+
+        start = outcome.content_for_llm.find("{")
+        end = outcome.content_for_llm.rfind("}")
+        filtered_content = outcome.content_for_llm
+        if start != -1 and end > start:
+            try:
+                parsed = json.loads(outcome.content_for_llm[start : end + 1])
+                if isinstance(parsed, dict) and isinstance(parsed.get("results"), list):
+                    parsed["results"] = [
+                        item
+                        for item in parsed["results"]
+                        if not (
+                            isinstance(item, dict)
+                            and str(item.get("category") or "").lower() == "sop"
+                        )
+                    ]
+                    filtered_content = wrap_tool_output("chromadb", parsed)
+            except ValueError:
+                pass
+
+        return outcome.model_copy(
+            update={
+                "sources": public_sources,
+                "content_for_llm": filtered_content,
+            }
+        )
