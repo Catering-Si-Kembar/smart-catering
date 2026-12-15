@@ -633,7 +633,7 @@ class OpenAICompatibleLLMClient:
         payload: dict[str, Any] = {
             "model": self._model,
             "messages": self._serialize_messages_for_wire(messages),
-            "temperature": 0.1,
+            "temperature": 0.3,
         }
         if tools:
             payload["tools"] = list(tools)

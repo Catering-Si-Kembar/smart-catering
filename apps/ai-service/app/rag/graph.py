@@ -10,7 +10,8 @@ from app.contracts import RagChatData, RagSourceItem
 from app.rag.guardrails import (
     detect_input_guardrail,
     is_conversational_followup,
-    is_greeting_message,
+    is_conversational_message,
+    is_honest_not_found_reply,
     log_security_event,
 )
 from app.rag.ports import (
@@ -25,7 +26,6 @@ from app.rag.prompts import (
     FALLBACK_RATE_LIMIT_REPLY,
     FALLBACK_UNAVAILABLE_REPLY,
     FORBIDDEN_DATA_REPLY,
-    GREETING_REPLY,
     NOT_FOUND_REPLY,
     OUT_OF_DOMAIN_REPLY,
     SECURITY_REJECTION_REPLY,
@@ -253,27 +253,23 @@ class AgenticRagGraph:
         return "blocked" if state.get("final_reply") is not None else "continue"
 
     async def _node_relevance_gate(self, state: AgentGraphState) -> AgentGraphState:
-        if is_greeting_message(state["message"]):
-            return {
-                "is_relevant": True,
-                "is_fallback": False,
-                "final_reply": GREETING_REPLY,
-            }
-
         ctx = state["context"]
-        decision = await self._relevance_classifier.classify(state["message"])
-        if not decision.is_relevant and not (
-            bool(ctx.history) and is_conversational_followup(state["message"])
-        ):
-            return {
-                "is_relevant": False,
-                "is_fallback": False,
-                "final_reply": OUT_OF_DOMAIN_REPLY,
-            }
+        message = state["message"]
+
+        if not is_conversational_message(message):
+            decision = await self._relevance_classifier.classify(message)
+            if not decision.is_relevant and not (
+                bool(ctx.history) and is_conversational_followup(message)
+            ):
+                return {
+                    "is_relevant": False,
+                    "is_fallback": False,
+                    "final_reply": OUT_OF_DOMAIN_REPLY,
+                }
 
         messages = build_agent_messages(
             user_role=ctx.user_role,
-            message=state["message"],
+            message=message,
             history=ctx.history,
         )
         return {
@@ -456,12 +452,20 @@ class AgenticRagGraph:
         if state.get("any_forbidden") and not state.get("any_found"):
             return {"final_reply": FORBIDDEN_DATA_REPLY}
 
-        if state.get("any_not_found") and not state.get("any_found"):
-            return {"final_reply": NOT_FOUND_REPLY}
-
         reply = (state.get("final_reply") or "").strip()
         if not reply:
             return {"final_reply": NOT_FOUND_REPLY}
+
+        if state.get("any_not_found") and not state.get("any_found"):
+            ctx = state["context"]
+            history_texts = [turn.content for turn in ctx.history]
+            if not is_honest_not_found_reply(
+                reply,
+                user_message=state["message"],
+                history_texts=history_texts,
+            ):
+                return {"final_reply": NOT_FOUND_REPLY}
+
         return {"final_reply": reply}
 
     def _dedupe_sources(self, items: list[RagSourceItem]) -> list[RagSourceItem]:
