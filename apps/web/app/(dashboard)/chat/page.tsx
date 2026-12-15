@@ -495,11 +495,6 @@ export default function ChatPage() {
           >
             <History className="h-4 w-4 text-[#5c3271]" aria-hidden="true" />
             <span>Riwayat ({sessions.length})</span>
-            {mobileSessionsOpen ? (
-              <ChevronUp className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <ChevronDown className="h-4 w-4" aria-hidden="true" />
-            )}
           </Button>
 
           <Button
