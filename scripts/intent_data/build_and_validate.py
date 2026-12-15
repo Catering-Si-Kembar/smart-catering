@@ -42,9 +42,11 @@ MANIFEST_JSON = INTENT_DIR / "raw_manifest.json"
 REPORT_JSON = INTENT_DIR / "quality_report.json"
 DEFAULT_MASSIVE = REPO_ROOT / "data" / "raw" / "massive" / "id-ID.jsonl"
 
-DATASET_VERSION = "2.1.0"
-# Rows keep the version they entered with, so v2.0 rows stay byte-identical in v2.1.
+DATASET_VERSION = "2.2.0"
+# Rows keep the version they entered with. v2.2 adds no rows: it only applies the human review of
+# the legacy relabel, so every id stays in its v2.1 split.
 BASE_ROW_VERSION = "2.0.0"
+V21_ROW_VERSION = "2.1.0"
 SEED = 42
 SPLITS = ("train", "validation", "test")
 SPLIT_RATIOS = {"train": 0.8, "validation": 0.1, "test": 0.1}
@@ -306,6 +308,19 @@ def load_legacy(csv_path: Path = LEGACY_CSV, relabel_path: Path = LEGACY_RELABEL
     return rows
 
 
+def legacy_split_labels(relabel_path: Path = LEGACY_RELABEL) -> dict[str, str]:
+    """Labels that decide the split of legacy rows: the draft label from before human review.
+
+    Splits are balanced per intent, so using the reviewed label would reshuffle unrelated groups
+    and move locked test rows into train every time a reviewer corrects a label.
+    """
+    with relabel_path.open(encoding="utf-8", newline="") as handle:
+        return {
+            f"leg-{r['legacy_id']}": r["draft_intent"] or r["intent"]
+            for r in csv.DictReader(handle)
+        }
+
+
 def load_massive(jsonl_path: Path) -> list[Row]:
     by_intent: dict[str, list[dict[str, Any]]] = defaultdict(list)
     with jsonl_path.open(encoding="utf-8") as handle:
@@ -387,7 +402,7 @@ def load_supplement(
 
 
 def load_supplement_v21(csv_path: Path = SUPPLEMENT_V21_CSV) -> list[Row]:
-    return load_supplement(csv_path, "sup21", "SUP21", DATASET_VERSION)
+    return load_supplement(csv_path, "sup21", "SUP21", V21_ROW_VERSION)
 
 
 def read_rows(path: Path) -> list[Row]:
@@ -495,15 +510,19 @@ def assign_groups(base: list[Row], new_rows: list[Row]) -> None:
             new_rows[position]["split"] = split
 
 
-def assign_splits(rows: list[Row]) -> None:
-    """Group-aware ~80/10/10 split per majority intent for rows without a locked split."""
+def assign_splits(rows: list[Row], split_labels: Mapping[str, str] | None = None) -> None:
+    """Group-aware ~80/10/10 split per majority intent for rows without a locked split.
+
+    ``split_labels`` overrides the intent used for balancing (by row id), never the gold label.
+    """
+    labels = split_labels or {}
     groups: dict[str, list[Row]] = defaultdict(list)
     for row in rows:
         if not row["split"]:
             groups[row["group_id"]].append(row)
     by_intent: dict[str, list[str]] = defaultdict(list)
     for group_id, members in groups.items():
-        majority = Counter(r["intent"] for r in members).most_common(1)[0][0]
+        majority = Counter(labels.get(r["id"], r["intent"]) for r in members).most_common(1)[0][0]
         by_intent[majority].append(group_id)
     for intent in sorted(by_intent):
         group_ids = sorted(by_intent[intent], key=stable_rank)
@@ -753,9 +772,9 @@ def build_manifest(massive_path: Path, challenge: Sequence[Row]) -> dict[str, An
                 "relabel_map_sha256": sha256_file(LEGACY_RELABEL),
                 "license": "internal-synthetic",
                 "transform": (
-                    "binary label relabelled to 6 intents (AI draft; DS review recorded per row "
-                    "in annotation_status/reviewer_id); exact duplicates against v1 dropped; "
-                    "near-duplicates grouped"
+                    "binary label relabelled to 6 intents (AI draft; human review recorded per "
+                    "row in annotation_status/reviewer_id, draft label kept in draft_intent); "
+                    "exact duplicates against v1 dropped; near-duplicates grouped"
                 ),
                 "review_status": legacy_review_status(),
             },
@@ -896,7 +915,11 @@ def run_validation(require_frozen: bool = False) -> list[str]:
     return errors
 
 
-def group_and_split(base: list[Row], stages: Sequence[list[Row]]) -> None:
+def group_and_split(
+    base: list[Row],
+    stages: Sequence[list[Row]],
+    split_labels: Mapping[str, str] | None = None,
+) -> None:
     """Group and split each stage in turn, so earlier stages never move when data is added.
 
     A later stage may attach near-duplicates to an earlier group (inheriting its split);
@@ -905,7 +928,7 @@ def group_and_split(base: list[Row], stages: Sequence[list[Row]]) -> None:
     locked = list(base)
     for stage in stages:
         assign_groups(locked, stage)
-        assign_splits(stage)
+        assign_splits(stage, split_labels)
         locked += stage
 
 
@@ -932,6 +955,7 @@ def run_build(massive_path: Path) -> dict[str, Any]:
             [r for r in new_rows if r["id"] not in v21_ids],
             [r for r in new_rows if r["id"] in v21_ids],
         ],
+        legacy_split_labels(),
     )
     rows = sorted(v1 + new_rows, key=lambda r: r["id"])
     tables = {s: [r for r in rows if r["split"] == s] for s in SPLITS}
