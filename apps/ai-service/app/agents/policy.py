@@ -6,12 +6,14 @@ from typing import Final, cast
 from app.agents.configs import AGENT_CONFIGS, SPECIALIZED_AGENT_ROUTES, AgentConfig
 from app.contracts import AgentActorRole, AgentRoute, AgentTrustedActor, SpecializedAgentId
 
-# Default tool allowlists per server-verified role (M3 safe boundary: external callers never
-# touch internal Express endpoints until M4 adds customer-ownership scoping on Express).
+# Default tool allowlists per server-verified role (M4: includes get_menu_catalog,
+# calculate_order_estimate, and ownership-scoped order/invoice lookup for verified CUSTOMER).
 _DEFAULT_ROLE_TOOLS: Final[Mapping[AgentActorRole, frozenset[str]]] = {
     "ADMIN": frozenset(
         {
             "search_catering_knowledge",
+            "get_menu_catalog",
+            "calculate_order_estimate",
             "get_order_details",
             "get_production_schedule",
             "get_invoice_and_payment_status",
@@ -21,29 +23,55 @@ _DEFAULT_ROLE_TOOLS: Final[Mapping[AgentActorRole, frozenset[str]]] = {
     "STAFF": frozenset(
         {
             "search_catering_knowledge",
+            "get_menu_catalog",
+            "calculate_order_estimate",
             "get_order_details",
             "get_production_schedule",
             "calculate_menu_ingredients",
         }
     ),
-    "CUSTOMER": frozenset({"search_catering_knowledge"}),
-    "GUEST": frozenset({"search_catering_knowledge"}),
+    "CUSTOMER": frozenset(
+        {
+            "search_catering_knowledge",
+            "get_menu_catalog",
+            "calculate_order_estimate",
+        }
+    ),
+    "GUEST": frozenset(
+        {
+            "search_catering_knowledge",
+            "get_menu_catalog",
+            "calculate_order_estimate",
+        }
+    ),
 }
+
+_VERIFIED_CUSTOMER_OWNERSHIP_TOOLS: Final[frozenset[str]] = frozenset(
+    {
+        "get_order_details",
+        "get_invoice_and_payment_status",
+    }
+)
 
 # Mapping of explicit server-issued permission tokens -> permitted tool names.
 _PERMISSION_TO_TOOLS: Final[Mapping[str, frozenset[str]]] = {
     "knowledge:read": frozenset({"search_catering_knowledge"}),
     "knowledge:read_public": frozenset({"search_catering_knowledge"}),
     "knowledge:read_internal": frozenset({"search_catering_knowledge"}),
+    "menus:read": frozenset({"get_menu_catalog"}),
+    "estimate:read": frozenset({"calculate_order_estimate"}),
     "orders:read": frozenset({"get_order_details"}),
     "orders:read_all": frozenset({"get_order_details"}),
+    "orders:read_own": frozenset({"get_order_details"}),
     "schedule:read": frozenset({"get_production_schedule"}),
     "ingredients:read": frozenset({"calculate_menu_ingredients"}),
     "invoices:read": frozenset({"get_invoice_and_payment_status"}),
+    "invoices:read_own": frozenset({"get_invoice_and_payment_status"}),
     "finance:read": frozenset({"get_invoice_and_payment_status"}),
     "operations:read": frozenset(
         {
             "search_catering_knowledge",
+            "get_menu_catalog",
             "get_production_schedule",
             "calculate_menu_ingredients",
             "get_order_details",
@@ -108,22 +136,34 @@ class PolicyEngine:
         actor: AgentTrustedActor,
         config: AgentConfig,
         available_tools: Iterable[str],
+        skill_tool_candidates: Iterable[str] | None = None,
     ) -> list[str]:
-        """Compute strict intersection: agent allowlist & role & permissions & registered tools."""
+        """Compute strict intersection: agent & skill & role & permissions & registered tools."""
         registered = frozenset(available_tools)
-        role_allowed = _DEFAULT_ROLE_TOOLS.get(actor.role, frozenset())
+        role_allowed = set(_DEFAULT_ROLE_TOOLS.get(actor.role, frozenset()))
 
-        if actor.audience != "internal":
-            # External callers can never access internal Express DB tools in M3.
-            role_allowed = role_allowed & frozenset({"search_catering_knowledge"})
+        if actor.audience == "external":
+            has_verified_customer_identity = actor.role == "CUSTOMER" and bool(
+                (actor.principal_id and actor.principal_id.strip())
+                or (actor.verified_phone and actor.verified_phone.strip())
+            )
+            if has_verified_customer_identity:
+                role_allowed.update(_VERIFIED_CUSTOMER_OWNERSHIP_TOOLS)
+            else:
+                role_allowed.difference_update(_VERIFIED_CUSTOMER_OWNERSHIP_TOOLS)
 
         if actor.permissions:
             perm_tools: set[str] = set()
             for perm in actor.permissions:
                 perm_tools.update(_PERMISSION_TO_TOOLS.get(perm, frozenset()))
-            effective_actor_tools = role_allowed & frozenset(perm_tools)
+            effective_actor_tools = frozenset(role_allowed) & frozenset(perm_tools)
         else:
-            effective_actor_tools = role_allowed
+            effective_actor_tools = frozenset(role_allowed)
+
+        if skill_tool_candidates is not None:
+            skill_set = frozenset(skill_tool_candidates)
+            if skill_set:
+                effective_actor_tools = effective_actor_tools & skill_set
 
         return [
             tool_name

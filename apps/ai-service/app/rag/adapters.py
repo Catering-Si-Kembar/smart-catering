@@ -268,17 +268,26 @@ class ExpressReadOnlyToolsAdapter:
     def _build_headers(
         self,
         *,
-        actor_role: RagUserRole,
+        actor_role: str,
         actor_id: str | None,
         request_id: str,
+        actor_audience: str | None = None,
+        customer_id: str | None = None,
+        verified_phone: str | None = None,
     ) -> dict[str, str]:
         headers: dict[str, str] = {
             "Accept": "application/json",
             "X-Actor-Role": actor_role,
             "X-Request-Id": request_id,
         }
+        if actor_audience:
+            headers["X-Actor-Audience"] = actor_audience
         if actor_id:
             headers["X-Actor-Id"] = actor_id
+        if customer_id:
+            headers["X-Customer-Id"] = customer_id
+        if verified_phone:
+            headers["X-Verified-Phone"] = verified_phone
         if self._internal_secret:
             headers["X-Internal-Token"] = self._internal_secret
         return headers
@@ -290,23 +299,34 @@ class ExpressReadOnlyToolsAdapter:
         source_label: str,
         path: str,
         params: Mapping[str, str],
-        actor_role: RagUserRole,
+        actor_role: str,
         actor_id: str | None,
         request_id: str,
         reference_hint: str | None = None,
+        method: str = "GET",
+        json_body: dict[str, Any] | None = None,
+        actor_audience: str | None = None,
+        customer_id: str | None = None,
+        verified_phone: str | None = None,
     ) -> OperationalToolResult:
         url = f"{self._base_url}{path}"
         headers = self._build_headers(
             actor_role=actor_role,
             actor_id=actor_id,
             request_id=request_id,
+            actor_audience=actor_audience,
+            customer_id=customer_id,
+            verified_phone=verified_phone,
         )
+        if json_body is not None:
+            headers["Content-Type"] = "application/json"
         try:
             status_code, body = await _http_request_json(
-                method="GET",
+                method=method,
                 url=url,
                 headers=headers,
-                params=params,
+                json_body=json_body,
+                params=params or None,
                 timeout_seconds=self._timeout_seconds,
             )
         except RagTimeoutError:
@@ -402,9 +422,12 @@ class ExpressReadOnlyToolsAdapter:
         query: str | None = None,
         status: str | None = None,
         limit: int = 5,
-        actor_role: RagUserRole,
+        actor_role: str,
         actor_id: str | None,
         request_id: str,
+        actor_audience: str | None = None,
+        customer_id: str | None = None,
+        verified_phone: str | None = None,
     ) -> OperationalToolResult:
         params: dict[str, str] = {"limit": str(max(1, min(20, limit)))}
         cleaned_query = query.strip() if query else ""
@@ -421,6 +444,9 @@ class ExpressReadOnlyToolsAdapter:
             actor_id=actor_id,
             request_id=request_id,
             reference_hint=cleaned_query or "orders:latest",
+            actor_audience=actor_audience,
+            customer_id=customer_id,
+            verified_phone=verified_phone,
         )
 
     async def get_production_schedule(
@@ -457,9 +483,12 @@ class ExpressReadOnlyToolsAdapter:
         query: str | None = None,
         payment_status: str | None = None,
         limit: int = 5,
-        actor_role: RagUserRole,
+        actor_role: str,
         actor_id: str | None,
         request_id: str,
+        actor_audience: str | None = None,
+        customer_id: str | None = None,
+        verified_phone: str | None = None,
     ) -> OperationalToolResult:
         params: dict[str, str] = {"limit": str(max(1, min(20, limit)))}
         cleaned_query = query.strip() if query else ""
@@ -476,6 +505,71 @@ class ExpressReadOnlyToolsAdapter:
             actor_id=actor_id,
             request_id=request_id,
             reference_hint=cleaned_query or "invoices:latest",
+            actor_audience=actor_audience,
+            customer_id=customer_id,
+            verified_phone=verified_phone,
+        )
+
+    async def get_menu_catalog(
+        self,
+        *,
+        query: str | None = None,
+        category: str | None = None,
+        is_active: bool = True,
+        limit: int = 10,
+        actor_role: str,
+        actor_audience: str,
+        actor_id: str | None,
+        request_id: str,
+    ) -> OperationalToolResult:
+        params: dict[str, str] = {
+            "limit": str(max(1, min(30, limit))),
+            "isActive": "true" if is_active else "false",
+        }
+        cleaned_query = query.strip() if query else ""
+        if cleaned_query:
+            params["q"] = cleaned_query
+        cleaned_category = category.strip() if category else ""
+        if cleaned_category:
+            params["category"] = cleaned_category
+        return await self._call_read_only_endpoint(
+            tool_name="get_menu_catalog",
+            source_label="postgresql:menus",
+            path="/api/v1/internal/agent-tools/menus",
+            params=params,
+            actor_role=actor_role,
+            actor_id=actor_id,
+            request_id=request_id,
+            reference_hint=cleaned_query or cleaned_category or "menus:active",
+            actor_audience=actor_audience,
+        )
+
+    async def calculate_order_estimate(
+        self,
+        *,
+        items: Sequence[Mapping[str, Any]],
+        min_dp_percentage: int = 60,
+        actor_role: str,
+        actor_audience: str,
+        actor_id: str | None,
+        request_id: str,
+    ) -> OperationalToolResult:
+        payload: dict[str, Any] = {
+            "items": [dict(item) for item in items],
+            "minDpPercentage": min_dp_percentage,
+        }
+        return await self._call_read_only_endpoint(
+            tool_name="calculate_order_estimate",
+            source_label="postgresql:order_estimate",
+            path="/api/v1/internal/agent-tools/order-estimate",
+            params={},
+            actor_role=actor_role,
+            actor_id=actor_id,
+            request_id=request_id,
+            reference_hint="estimate:read_only",
+            method="POST",
+            json_body=payload,
+            actor_audience=actor_audience,
         )
 
     async def calculate_menu_ingredients(

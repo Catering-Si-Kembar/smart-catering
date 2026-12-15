@@ -13,16 +13,21 @@ import {
 } from '../auth/index.js';
 import {
   PrismaAgentToolsRepository,
+  buildIndonesianPhoneVariants,
   type AgentIngredientCalculationDto,
   type AgentInvoiceDto,
+  type AgentMenuCatalogItemDto,
   type AgentOrderDto,
+  type AgentOrderEstimateDto,
   type AgentScheduleItemDto,
   type AgentToolsRepository,
   type InvoiceToolRecord,
+  type MenuCatalogToolRecord,
   type MenuRecipeToolRecord,
   type OrderToolRecord,
   type QueryIngredientsFilter,
   type QueryInvoicesFilter,
+  type QueryMenuCatalogFilter,
   type QueryOrdersFilter,
   type QueryScheduleFilter,
   type SecurityAuditEvent,
@@ -31,7 +36,7 @@ import {
 const mockPrismaAgent = {
   order: { findMany: vi.fn() },
   invoice: { findMany: vi.fn() },
-  menu: { findMany: vi.fn() },
+  menu: { findMany: vi.fn(), findFirst: vi.fn() },
 };
 
 vi.mock('@smart-catering/db', async (importOriginal) => {
@@ -196,9 +201,71 @@ const SEED_MENUS: readonly MenuRecipeToolRecord[] = [
   },
 ];
 
+const SEED_ORDER_OWNERSHIP: Readonly<
+  Record<string, Readonly<{ customerId: string; phone: string }>>
+> = {
+  ord_1: { customerId: 'cust_maju', phone: '081234567890' },
+  ord_2: { customerId: 'cust_ratna', phone: '+6285611122233' },
+  ord_past: { customerId: 'cust_kemarin', phone: '081111111111' },
+  ord_future: { customerId: 'cust_depan', phone: '082222222222' },
+};
+
+const SEED_CATALOG_MENUS: readonly MenuCatalogToolRecord[] = [
+  {
+    id: 'menu_ayam_lengkuas',
+    name: 'Nasi Box Ayam Goreng Lengkuas',
+    category: 'Nasi Box',
+    price: 25_000,
+    description: 'Nasi putih, ayam goreng lengkuas, lalapan, sambal',
+    isActive: true,
+    recipeConfirmedByPic: true,
+    isSynthetic: true,
+  },
+  {
+    id: 'menu_rendang',
+    name: 'Nasi Box Rendang Daging Sapi',
+    category: 'Nasi Box',
+    price: 35_000,
+    description: 'Nasi putih, rendang daging sapi, sayur nangka',
+    isActive: true,
+    recipeConfirmedByPic: true,
+    isSynthetic: true,
+  },
+  {
+    id: 'menu_archived',
+    name: 'Paket Promo Lama',
+    category: 'Snack Box',
+    price: 15_000,
+    description: 'Sudah nonaktif',
+    isActive: false,
+    recipeConfirmedByPic: false,
+    isSynthetic: true,
+  },
+];
+
+function matchesSeedOwnership(
+  orderId: string,
+  customerId?: string,
+  phoneVariants?: readonly string[],
+): boolean {
+  if (!customerId && (!phoneVariants || phoneVariants.length === 0)) {
+    return true;
+  }
+  const owner = SEED_ORDER_OWNERSHIP[orderId];
+  if (!owner) {
+    return false;
+  }
+  const byId = customerId !== undefined && owner.customerId === customerId;
+  const byPhone = phoneVariants !== undefined && phoneVariants.includes(owner.phone);
+  return byId || byPhone;
+}
+
 class InMemoryAgentToolsRepository implements AgentToolsRepository {
   public async findOrders(filter: QueryOrdersFilter): Promise<readonly OrderToolRecord[]> {
     return SEED_ORDERS.filter((order) => {
+      if (!matchesSeedOwnership(order.id, filter.customerId, filter.verifiedPhoneVariants)) {
+        return false;
+      }
       if (filter.q) {
         const term = filter.q.toLowerCase();
         if (
@@ -242,6 +309,9 @@ class InMemoryAgentToolsRepository implements AgentToolsRepository {
 
   public async findInvoices(filter: QueryInvoicesFilter): Promise<readonly InvoiceToolRecord[]> {
     return SEED_INVOICES.filter((inv) => {
+      if (!matchesSeedOwnership(inv.orderId, filter.customerId, filter.verifiedPhoneVariants)) {
+        return false;
+      }
       if (filter.q) {
         const term = filter.q.toLowerCase();
         if (
@@ -266,6 +336,45 @@ class InMemoryAgentToolsRepository implements AgentToolsRepository {
     return SEED_MENUS.filter((menu) => menu.name.toLowerCase().includes(term)).slice(
       0,
       filter.limit,
+    );
+  }
+
+  public async findMenuCatalog(
+    filter: QueryMenuCatalogFilter,
+  ): Promise<readonly MenuCatalogToolRecord[]> {
+    return SEED_CATALOG_MENUS.filter((menu) => {
+      if (filter.isActive !== undefined && menu.isActive !== filter.isActive) {
+        return false;
+      }
+      if (filter.category && !menu.category.toLowerCase().includes(filter.category.toLowerCase())) {
+        return false;
+      }
+      if (filter.q) {
+        const term = filter.q.toLowerCase();
+        const hit =
+          menu.name.toLowerCase().includes(term) ||
+          menu.category.toLowerCase().includes(term) ||
+          (menu.description ?? '').toLowerCase().includes(term);
+        if (!hit) {
+          return false;
+        }
+      }
+      return true;
+    }).slice(0, filter.limit);
+  }
+
+  public async findActiveMenuByIdOrQuery(
+    params: Readonly<{ menuId?: string | undefined; menuQuery?: string | undefined }>,
+  ): Promise<MenuCatalogToolRecord | null> {
+    if (params.menuId) {
+      return SEED_CATALOG_MENUS.find((m) => m.isActive && m.id === params.menuId) ?? null;
+    }
+    const term = params.menuQuery?.trim().toLowerCase() ?? '';
+    if (!term) {
+      return null;
+    }
+    return (
+      SEED_CATALOG_MENUS.find((m) => m.isActive && m.name.toLowerCase().includes(term)) ?? null
     );
   }
 }
@@ -804,5 +913,174 @@ describe('PrismaAgentToolsRepository unit tests', () => {
       },
     );
     expect(methodNotAllowed.status).toBe(405);
+  });
+
+  it('serves /menus read-only and /order-estimate deterministically with 60% DP (AI-12 M4)', async () => {
+    const auditEvents: SecurityAuditEvent[] = [];
+    const origin = await startAgentToolsApi(auditEvents);
+
+    // EXTERNAL GUEST can read active menus only (isActive=false is forced to true for EXTERNAL)
+    const guestMenusRes = await fetch(
+      `${origin}/api/v1/internal/agent-tools/menus?isActive=false`,
+      {
+        headers: {
+          'X-Internal-Token': INTERNAL_SECRET,
+          'X-Actor-Audience': 'EXTERNAL',
+          'X-Actor-Role': 'GUEST',
+        },
+      },
+    );
+    expect(guestMenusRes.status).toBe(200);
+    const guestMenus = (await guestMenusRes.json()) as ApiSuccess<
+      readonly AgentMenuCatalogItemDto[]
+    >;
+    expect(guestMenus.data.every((m) => m.isActive)).toBe(true);
+    expect(guestMenus.data).toHaveLength(2);
+
+    // POST /order-estimate calculates deterministic subtotal, total, and 60% DP without writing DB
+    const estimateRes = await fetch(`${origin}/api/v1/internal/agent-tools/order-estimate`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Internal-Token': INTERNAL_SECRET,
+        'X-Actor-Audience': 'EXTERNAL',
+        'X-Actor-Role': 'CUSTOMER',
+      },
+      body: JSON.stringify({
+        items: [
+          { menuQuery: 'Ayam Goreng Lengkuas', portions: 100 },
+          { menuQuery: 'Rendang Daging Sapi', portions: 20 },
+          { menuQuery: 'Sushi Jepang', portions: 10 },
+        ],
+      }),
+    });
+    expect(estimateRes.status).toBe(200);
+    const estimateBody = (await estimateRes.json()) as ApiSuccess<AgentOrderEstimateDto>;
+    expect(estimateBody.data.isReadOnlyEstimate).toBe(true);
+    expect(estimateBody.data.totalPortions).toBe(120);
+    expect(estimateBody.data.totalAmount).toBe(3_200_000);
+    expect(estimateBody.data.minDpPercentage).toBe(60);
+    expect(estimateBody.data.minDpAmount).toBe(1_920_000);
+    expect(estimateBody.data.remainingAmount).toBe(1_280_000);
+    expect(estimateBody.data.unmatchedItems).toHaveLength(1);
+    expect(estimateBody.data.unmatchedItems[0]?.menuQuery).toBe('Sushi Jepang');
+
+    // Invalid estimate payload -> 422
+    const invalidEst = await fetch(`${origin}/api/v1/internal/agent-tools/order-estimate`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Internal-Token': INTERNAL_SECRET,
+        'X-Actor-Audience': 'EXTERNAL',
+        'X-Actor-Role': 'GUEST',
+      },
+      body: JSON.stringify({ items: [{ portions: 50 }] }),
+    });
+    expect(invalidEst.status).toBe(422);
+  });
+
+  it('enforces strict CUSTOMER ownership on /orders and /invoices including latest (q omitted) and blocks GUEST (AI-12 M4)', async () => {
+    const auditEvents: SecurityAuditEvent[] = [];
+    const origin = await startAgentToolsApi(auditEvents);
+
+    // Indonesian phone variant normalization (+62812... <-> 0812... <-> 62812...)
+    const variants = buildIndonesianPhoneVariants('+62 812-3456-7890');
+    expect(variants).toContain('081234567890');
+    expect(variants).toContain('6281234567890');
+    expect(variants).toContain('+6281234567890');
+
+    // Verified CUSTOMER querying latest orders (q omitted) receives ONLY their own order
+    const ownLatestOrders = await fetch(`${origin}/api/v1/internal/agent-tools/orders`, {
+      headers: {
+        'X-Internal-Token': INTERNAL_SECRET,
+        'X-Actor-Audience': 'EXTERNAL',
+        'X-Actor-Role': 'CUSTOMER',
+        'X-Verified-Phone': '+62 812-3456-7890',
+      },
+    });
+    expect(ownLatestOrders.status).toBe(200);
+    const ownOrdersBody = (await ownLatestOrders.json()) as ApiSuccess<readonly AgentOrderDto[]>;
+    expect(ownOrdersBody.data.map((o) => o.orderNumber)).toEqual(['ORD-202612-0001']);
+
+    // Verified CUSTOMER querying ANOTHER customer's order number receives 0 rows (no private leak)
+    const otherOrderRes = await fetch(
+      `${origin}/api/v1/internal/agent-tools/orders?q=ORD-202612-0002`,
+      {
+        headers: {
+          'X-Internal-Token': INTERNAL_SECRET,
+          'X-Actor-Audience': 'EXTERNAL',
+          'X-Actor-Role': 'CUSTOMER',
+          'X-Customer-Id': 'cust_maju',
+        },
+      },
+    );
+    expect(otherOrderRes.status).toBe(200);
+    const otherOrderBody = (await otherOrderRes.json()) as ApiSuccess<readonly AgentOrderDto[]>;
+    expect(otherOrderBody.data).toHaveLength(0);
+
+    // Verified CUSTOMER receives own invoice on /invoices
+    const ownInvoiceRes = await fetch(
+      `${origin}/api/v1/internal/agent-tools/invoices?q=INV-202612-0001`,
+      {
+        headers: {
+          'X-Internal-Token': INTERNAL_SECRET,
+          'X-Actor-Audience': 'EXTERNAL',
+          'X-Actor-Role': 'CUSTOMER',
+          'X-Customer-Id': 'cust_maju',
+        },
+      },
+    );
+    expect(ownInvoiceRes.status).toBe(200);
+    const ownInvoiceBody = (await ownInvoiceRes.json()) as ApiSuccess<readonly AgentInvoiceDto[]>;
+    expect(ownInvoiceBody.data).toHaveLength(1);
+    expect(ownInvoiceBody.data[0]?.invoiceNumber).toBe('INV-202612-0001');
+
+    // Another CUSTOMER querying INV-202612-0001 receives 0 rows
+    const otherInvRes = await fetch(
+      `${origin}/api/v1/internal/agent-tools/invoices?q=INV-202612-0001`,
+      {
+        headers: {
+          'X-Internal-Token': INTERNAL_SECRET,
+          'X-Actor-Audience': 'EXTERNAL',
+          'X-Actor-Role': 'CUSTOMER',
+          'X-Customer-Id': 'cust_ratna',
+        },
+      },
+    );
+    expect(otherInvRes.status).toBe(200);
+    const otherInvBody = (await otherInvRes.json()) as ApiSuccess<readonly AgentInvoiceDto[]>;
+    expect(otherInvBody.data).toHaveLength(0);
+
+    // Unverified CUSTOMER (no X-Customer-Id and no X-Verified-Phone) -> 403 Forbidden
+    const unverifiedRes = await fetch(`${origin}/api/v1/internal/agent-tools/orders`, {
+      headers: {
+        'X-Internal-Token': INTERNAL_SECRET,
+        'X-Actor-Audience': 'EXTERNAL',
+        'X-Actor-Role': 'CUSTOMER',
+      },
+    });
+    expect(unverifiedRes.status).toBe(403);
+
+    // GUEST attempting /orders, /invoices, or /schedule -> 403 Forbidden
+    for (const restrictedPath of ['/orders', '/invoices', '/schedule']) {
+      const guestRes = await fetch(`${origin}/api/v1/internal/agent-tools${restrictedPath}`, {
+        headers: {
+          'X-Internal-Token': INTERNAL_SECRET,
+          'X-Actor-Audience': 'EXTERNAL',
+          'X-Actor-Role': 'GUEST',
+        },
+      });
+      expect(guestRes.status).toBe(403);
+    }
+
+    // Mismatched X-Actor-Audience + X-Actor-Role -> 403 Forbidden
+    const mismatchRes = await fetch(`${origin}/api/v1/internal/agent-tools/menus`, {
+      headers: {
+        'X-Internal-Token': INTERNAL_SECRET,
+        'X-Actor-Audience': 'EXTERNAL',
+        'X-Actor-Role': 'ADMIN',
+      },
+    });
+    expect(mismatchRes.status).toBe(403);
   });
 });

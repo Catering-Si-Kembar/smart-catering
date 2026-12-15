@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import cast
 
-from app.chroma.schemas import ChunkMetadataRecord, KnowledgeChunkRecord
+from app.chroma.schemas import ChunkMetadataRecord, KnowledgeChunkRecord, KnowledgeVisibility
 
 
 def parse_markdown_document(path: Path) -> tuple[ChunkMetadataRecord, str]:
@@ -49,6 +50,17 @@ def parse_markdown_document(path: Path) -> tuple[ChunkMetadataRecord, str]:
             raise ValueError(f"Missing required metadata field '{field_name}' in {path.name}")
 
     is_verified_bool = raw_meta["is_verified"].lower() in {"true", "1", "yes"}
+    raw_visibility = raw_meta.get("visibility", "").strip().lower()
+    if not raw_visibility:
+        visibility: KnowledgeVisibility = (
+            "internal" if raw_meta["category"].strip().lower() == "sop" else "public"
+        )
+    elif raw_visibility in {"public", "internal"}:
+        visibility = cast(KnowledgeVisibility, raw_visibility)
+    else:
+        raise ValueError(
+            f"Invalid visibility '{raw_visibility}' in {path.name}; expected 'public' or 'internal'"
+        )
 
     metadata = ChunkMetadataRecord(
         doc_id=raw_meta["doc_id"],
@@ -58,6 +70,7 @@ def parse_markdown_document(path: Path) -> tuple[ChunkMetadataRecord, str]:
         validated_at=raw_meta["validated_at"],
         validation_status=raw_meta["validation_status"],
         is_verified=is_verified_bool,
+        visibility=visibility,
     )
 
     body = "\n".join(lines[closing_idx + 1 :]).strip()

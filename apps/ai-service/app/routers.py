@@ -546,6 +546,7 @@ async def post_chroma_query(
             payload.query,
             top_k=payload.top_k,
             category=payload.category,
+            visibility=payload.visibility,
         )
     except ChromaCollectionNotFoundError as exc:
         logger.warning("chroma_collection_not_found request_id=%s", get_request_id(request))
@@ -575,6 +576,7 @@ async def post_chroma_query(
                 if hit.metadata.validation_status == "verified"
                 else "draft",
                 is_verified=hit.metadata.is_verified,
+                visibility=hit.metadata.visibility,
             ),
         )
         for hit in hits

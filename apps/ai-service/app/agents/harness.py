@@ -15,6 +15,7 @@ from app.agents.handlers import (
     build_general_reply,
     build_rejection_reply,
 )
+from app.agents.policy import PolicyEngine
 from app.agents.prompts import build_specialized_agent_messages
 from app.agents.router import DeterministicRoleAwareRouter, resolve_context
 from app.agents.state import AgentState, IntentClassifierPort, ToolResultRecord
@@ -42,6 +43,7 @@ from app.rag.prompts import (
     FORBIDDEN_DATA_REPLY,
     NOT_FOUND_REPLY,
 )
+from app.skills.registry import SkillRegistry
 
 agents_logger = logging.getLogger("smart_catering.ai_service.agents")
 
@@ -104,15 +106,21 @@ class SharedAgentHarness:
         router: DeterministicRoleAwareRouter,
         tool_executor: ScopedToolExecutor,
         llm_client: LLMClientPort,
+        skill_registry: SkillRegistry | None = None,
+        policy_engine: PolicyEngine | None = None,
         timeout_seconds: float = 15.0,
         max_tool_iterations: int = 3,
+        max_skill_budget_chars: int = 4800,
     ) -> None:
         self._intent_classifier = intent_classifier
         self._router = router
         self._tool_executor = tool_executor
         self._llm_client = llm_client
+        self._skill_registry = skill_registry if skill_registry is not None else SkillRegistry()
+        self._policy_engine = policy_engine if policy_engine is not None else PolicyEngine()
         self._timeout_seconds = timeout_seconds
         self._max_tool_iterations = max_tool_iterations
+        self._max_skill_budget_chars = max_skill_budget_chars
         self._compiled_graph: Any = self._build_langgraph()
 
     def _build_langgraph(self) -> Any:
@@ -268,6 +276,7 @@ class SharedAgentHarness:
                     "agentId": result.agent_id,
                     "overrideReason": result.override_reason,
                     "status": result.status,
+                    "selectedSkills": result.selected_skills,
                     "toolsCalledCount": len(result.tools_called),
                     "sourcesCount": len(result.sources),
                     "tokensUsed": result.tokens_used,
@@ -457,14 +466,58 @@ class SharedAgentHarness:
         agent_id = state["agent_id"]
         assert agent_id is not None
         config = get_agent_config(agent_id)
+        actor = state["actor"]
+        base_allowed_tools = list(state.get("allowed_tools", []))
+
+        selected_manifests = self._skill_registry.select_skills_for_turn(
+            agent_id=agent_id,
+            message=state["message"],
+            allowed_tools=base_allowed_tools,
+        )
+        selected_skills: list[str] = []
+        skill_bodies: list[str] = []
+        skill_tool_union: list[str] = []
+        remaining_budget = self._max_skill_budget_chars
+
+        for manifest in selected_manifests:
+            if remaining_budget <= 200:
+                break
+            loaded = self._skill_registry.load_body(
+                manifest.name,
+                allowed_agent=agent_id,
+                max_chars=min(2400, remaining_budget),
+            )
+            selected_skills.append(loaded.manifest.versioned_id)
+            skill_bodies.append(f"### Skill: {loaded.manifest.versioned_id}\n{loaded.body}")
+            remaining_budget -= len(loaded.body)
+            for candidate in loaded.manifest.tool_candidates:
+                if candidate not in skill_tool_union:
+                    skill_tool_union.append(candidate)
+
+        effective_allowed_tools = (
+            self._policy_engine.resolve_allowed_tools(
+                actor=actor,
+                config=config,
+                available_tools=self._tool_executor.registered_tools,
+                skill_tool_candidates=skill_tool_union,
+            )
+            if skill_tool_union
+            else base_allowed_tools
+        )
+
         messages = build_specialized_agent_messages(
             config=config,
-            actor=state["actor"],
+            actor=actor,
             message=state["message"],
             history=state.get("history", []),
             context_summary=state.get("context_summary", ""),
+            selected_skill_bodies=skill_bodies,
         )
-        return {"messages": messages}
+        return {
+            "messages": messages,
+            "selected_skills": selected_skills,
+            "allowed_tools": effective_allowed_tools,
+        }
 
     async def _node_agent_reason(self, state: AgentState) -> AgentState:
         iterations = state.get("iteration_count", 0)

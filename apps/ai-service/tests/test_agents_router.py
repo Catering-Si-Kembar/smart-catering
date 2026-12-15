@@ -728,14 +728,14 @@ def test_shared_harness_executes_scoped_tools_and_blocks_hallucinated_forbidden_
 
     assert result.route == "knowledge_agent"
     assert result.status == "completed"
-    assert result.allowed_tools == ["search_catering_knowledge"]
+    assert result.allowed_tools == ["search_catering_knowledge", "get_menu_catalog"]
     assert result.tools_called == ["search_catering_knowledge"]
     assert len(kb.calls) == 1
     assert backend.calls == []
     assert len(result.sources) == 1
     assert result.sources[0].source == "menus.md"
     assert result.tokens_used == 175
-    assert llm.calls[0]["tool_names"] == ["search_catering_knowledge"]
+    assert llm.calls[0]["tool_names"] == ["search_catering_knowledge", "get_menu_catalog"]
 
     # Telemetry log must exist and contain zero raw user message / PII.
     completed_logs = [
