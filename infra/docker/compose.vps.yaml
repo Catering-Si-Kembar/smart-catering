@@ -147,7 +147,7 @@ services:
       HOSTNAME: '0.0.0.0'
       DATABASE_URL: ${VPS_DATABASE_URL:?VPS_DATABASE_URL must use internal postgres host and URL-encoded credentials}
       AI_SERVICE_URL: 'http://ai-service:8001'
-      WAHA_BASE_URL: 'http://waha:3000'
+      WAHA_BASE_URL: ${WAHA_BASE_URL:-http://waha:3000}
       WAHA_API_KEY: ${WAHA_API_KEY:-}
       WAHA_WEBHOOK_SECRET: ${WAHA_WEBHOOK_SECRET:-}
       WAHA_SESSION_NAME: ${WAHA_SESSION_NAME:-default}
