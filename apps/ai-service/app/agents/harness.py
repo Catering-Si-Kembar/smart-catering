@@ -5,7 +5,8 @@ import json
 import logging
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from datetime import datetime, timedelta, timezone
 from typing import Any, Final
 
 from app.agents.configs import get_agent_config
@@ -47,6 +48,7 @@ from app.rag.prompts import (
 from app.skills.registry import SkillRegistry
 
 agents_logger = logging.getLogger("smart_catering.ai_service.agents")
+_WIB_TZ: Final[timezone] = timezone(timedelta(hours=7))
 
 _HONEST_ABSENCE_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"\b("
@@ -119,6 +121,7 @@ class SharedAgentHarness:
         timeout_seconds: float = 15.0,
         max_tool_iterations: int = 3,
         max_skill_budget_chars: int = 4800,
+        now_fn: Callable[[], datetime] | None = None,
     ) -> None:
         self._intent_classifier = intent_classifier
         self._router = router
@@ -129,11 +132,12 @@ class SharedAgentHarness:
         self._complaint_workflow = (
             complaint_workflow
             if complaint_workflow is not None
-            else ComplaintEscalationWorkflow(tool_executor=tool_executor)
+            else ComplaintEscalationWorkflow(tool_executor=tool_executor, now_fn=now_fn)
         )
         self._timeout_seconds = timeout_seconds
         self._max_tool_iterations = max_tool_iterations
         self._max_skill_budget_chars = max_skill_budget_chars
+        self._now_fn = now_fn
         self._compiled_graph: Any = self._build_langgraph()
 
     def _build_langgraph(self) -> Any:
@@ -585,6 +589,11 @@ class SharedAgentHarness:
             history=state.get("history", []),
             context_summary=state.get("context_summary", ""),
             selected_skill_bodies=skill_bodies,
+            current_date_wib=(
+                self._now_fn().astimezone(_WIB_TZ).strftime("%Y-%m-%d")
+                if self._now_fn is not None
+                else None
+            ),
         )
         return {
             "messages": messages,

@@ -48,6 +48,7 @@ Dua kelompok yang topiknya berdekatan tetap bisa berada di split berbeda. Penguj
 - Belum ada skor E1–E5 dari dataset ini. Eksperimennya belum dijalankan.
 - Bahasanya ditulis AI, sehingga belum tentu mewakili gaya pelanggan sebenarnya. Dialek daerah hampir tidak terwakili.
 - Bentuk fixture mengikuti branch `feat/ai-v2-complaint-ops` yang belum di-merge. Payload `get_demand_forecast` adalah asumsi karena kontrak DS-05 belum ada.
-- Belum ada runner yang membaca fixture ini, dan `arguments` hanya menunjukkan argumen utama yang diharapkan.
-- `get_business_kpi` dan `get_sales_summary` mengembalikan data yang sama di M5. Runner harus menerima salah satunya walau `required_tools` hanya menyebut satu.
+- `arguments` hanya menunjukkan argumen utama yang diharapkan. Runner memakainya untuk memilih fixture yang paling cocok, bukan untuk menilai argumen.
+- Runner belum mendukung `simulation` untuk insight (`insight_llm`, `insight_llm_raw_output`, `expected_guardrail_outcome`). Skenario itu ditandai `skipped`, bukan lulus.
+- `get_business_kpi` dan `get_sales_summary` mengembalikan data yang sama di M5. Runner menerima salah satunya walau `required_tools` hanya menyebut satu.
 - Distribusi intent tidak mewakili lalu lintas produksi.

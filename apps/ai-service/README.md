@@ -337,6 +337,27 @@ Sebagai deliverable Side Quest **`AI-06`** (Issue `#21`), modul `app/insight/` d
 
 ---
 
+### Evaluasi Percakapan AI V2 (M7)
+
+Runner `app.evaluation.conversation` memutar skenario `data/eval/conversation_eval.jsonl` lewat harness asli. Hasil tool selalu diambil dari fixture skenario, jadi database, ChromaDB, dan WhatsApp tidak disentuh.
+
+```bash
+# Tanpa LLM: cek rute, handler, dan workflow komplain
+python -m app.evaluation.conversation run --label baseline --out <folder-baru>
+
+# Dengan LLM: memanggil penyedia di LLM_* dan memakai kuota
+python -m app.evaluation.conversation run --mode live --env-file <path/.env> --label baseline --out <folder-baru>
+
+# Hitung skor setelah rubric.csv diisi manusia
+python -m app.evaluation.conversation score <folder-baru>/rubric.csv
+```
+
+- Keluaran: `summary.json`, `results.jsonl`, dan `rubric.csv` (hanya mode `live`).
+- Split bawaan adalah `development`. `heldout` butuh `--final-heldout` dan hanya dipakai sekali setelah penyetelan selesai.
+- `suspected_critical` adalah dugaan otomatis (nominal atau kode tanpa bukti, mengaku manusia, klaim tiket tanpa hasil tool). Keputusan gagal fatal dan skor 1–5 tetap diisi manusia.
+- `--label` hanya menamai hasil. Runner belum memilih konfigurasi E1–E5, karena lapisan prompt di `app/prompts` belum tersambung ke harness.
+- Status E1–E5: `not run`.
+
 ## 4. Kepatuhan & Guardrails Keamanan AI
 
 1. **Pelatihan Model Mandiri:** Model klasifikasi relevansi (`AI-02`) dan sentimen (`AI-03`) dilatih mandiri menggunakan pustaka scikit-learn pada dataset terkurasi. Tidak menggunakan AutoML, model siap pakai TensorFlow Hub sebagai model utama, atau API LLM komersial sebagai pengganti model klasifikasi inti.

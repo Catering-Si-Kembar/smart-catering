@@ -59,7 +59,7 @@ _INTENTS: Final[frozenset[str]] = frozenset(
     }
 )
 _UNTRUSTED_KINDS: Final[frozenset[str]] = frozenset({"tool_output", "document", "session_data"})
-_ORDER_NUMBER_RE: Final[re.Pattern[str]] = re.compile(r"ORD-\d{6}-\d{4}")
+_ORDER_NUMBER_RE: Final[re.Pattern[str]] = re.compile(r"ORD-\d{6}-[0-9A-F]{4}")
 _LABEL_RE: Final[re.Pattern[str]] = re.compile(r"[A-Za-z0-9_.:/-]{1,80}")
 _RESERVED_TAG_RE: Final[re.Pattern[str]] = re.compile(
     rf"<\s*/?\s*(?:{'|'.join(RESERVED_TAGS)})\b", re.IGNORECASE
@@ -118,7 +118,7 @@ class TrustedState:
         if self.verified_order_number is not None and not _ORDER_NUMBER_RE.fullmatch(
             self.verified_order_number
         ):
-            raise ValueError("verified_order_number must look like ORD-YYYYMM-NNNN.")
+            raise ValueError("verified_order_number must look like ORD-YYYYMM-XXXX (hex suffix).")
         if self.portions is not None and (
             type(self.portions) is not int or not 1 <= self.portions <= 100_000
         ):
