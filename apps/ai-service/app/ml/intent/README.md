@@ -45,4 +45,5 @@ uv run --extra ml python -m app.ml.intent.train evaluate-final  # hanya setelah 
 ## Catatan
 
 - Model ini text-only. Baris follow-up yang butuh `context` tidak dipakai untuk training. Follow-up ditangani router lewat state percakapan.
-- Data training sebagian besar sintetis. Lihat `data/intent/README.md` dan angka validation di `apps/ai-service/README.md`, termasuk recall `complaint` yang belum mencapai target.
+- Data training sebagian besar sintetis. Lihat `data/intent/README.md` dan evaluasi final di `apps/ai-service/README.md`.
+- Di challenge set independen, macro-F1 0.779 dan recall `complaint` 0.55. Model cenderung membaca keluhan yang tidak biasa sebagai `out_of_domain`. Router jangan menolak hanya berdasarkan label ini.

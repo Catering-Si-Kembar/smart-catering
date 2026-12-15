@@ -20,7 +20,7 @@
     "train.csv": "a64eb93eeb73fe09f75a36d0f6fc19bdfb4157f96a2744c5611487a695a49272",
     "validation.csv": "0ee6407be141202aded0bc511c3cdf9478b923bf42bdbcc21db157bd4924950b",
     "test.csv": "e1bf850b83f40a2a358eeab41a92956f597f8bbb1e1e99c095643042b09ac118",
-    "challenge_test.csv": "b7f952d52628a6be4f1c8e37b95d7e7c9dd61cfb70158850f2f39acb684e5080"
+    "challenge_test.csv": "8b0d7859b21759e947d319a02824c7be75eec2bb0db26f22dd255b2d415a7fe2"
   },
   "isSynthetic": true,
   "weightsSha256": "4e8c758790a3056c5bea1a968a55e3e3a3627c6bd5b84a0f2c3b6e4e2d0c3dc4",
@@ -129,7 +129,7 @@
     }
   ],
   "evaluation": {
-    "status": "validation_only_pending_frozen_challenge",
+    "status": "final",
     "cv": {
       "macro_f1": 0.8382,
       "macro_f1_std": 0.013
@@ -240,8 +240,751 @@
       },
       "n": 370
     },
-    "test": null,
-    "challenge": null
+    "test": {
+      "accuracy": 0.9231,
+      "macro_precision": 0.9285,
+      "macro_recall": 0.914,
+      "macro_f1": 0.9198,
+      "weighted_f1": 0.9224,
+      "per_class": {
+        "product_inquiry": {
+          "precision": 0.9545,
+          "recall": 1.0,
+          "f1": 0.9767,
+          "support": 63
+        },
+        "transaction": {
+          "precision": 0.918,
+          "recall": 0.9333,
+          "f1": 0.9256,
+          "support": 60
+        },
+        "complaint": {
+          "precision": 0.9778,
+          "recall": 0.88,
+          "f1": 0.9263,
+          "support": 50
+        },
+        "business_operations": {
+          "precision": 0.902,
+          "recall": 0.8846,
+          "f1": 0.8932,
+          "support": 52
+        },
+        "other": {
+          "precision": 0.9318,
+          "recall": 0.82,
+          "f1": 0.8723,
+          "support": 50
+        },
+        "out_of_domain": {
+          "precision": 0.8866,
+          "recall": 0.9663,
+          "f1": 0.9247,
+          "support": 89
+        }
+      },
+      "confusion_matrix": {
+        "labels": [
+          "product_inquiry",
+          "transaction",
+          "complaint",
+          "business_operations",
+          "other",
+          "out_of_domain"
+        ],
+        "matrix": [
+          [
+            63,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            2,
+            56,
+            0,
+            0,
+            0,
+            2
+          ],
+          [
+            0,
+            0,
+            44,
+            5,
+            0,
+            1
+          ],
+          [
+            0,
+            0,
+            0,
+            46,
+            1,
+            5
+          ],
+          [
+            1,
+            5,
+            0,
+            0,
+            41,
+            3
+          ],
+          [
+            0,
+            0,
+            1,
+            0,
+            2,
+            86
+          ]
+        ]
+      },
+      "n": 364,
+      "errors": [
+        {
+          "id": "leg-rel_syn_0178",
+          "text": "Bagaimana kebijakan pengembalian dana deposit sewa alat makan katering?",
+          "true": "transaction",
+          "pred": "product_inquiry",
+          "confidence": 0.7737
+        },
+        {
+          "id": "leg-rel_syn_0444",
+          "text": "Kapan batas paling lambat pelunasan invoice nasi box seminar kampus?",
+          "true": "transaction",
+          "pred": "product_inquiry",
+          "confidence": 0.4957
+        },
+        {
+          "id": "mas-3642",
+          "text": "saya tidak bisa mendengarmu bisakah kamu mengatakannya lagi lebih keras",
+          "true": "out_of_domain",
+          "pred": "other",
+          "confidence": 0.8597
+        },
+        {
+          "id": "mas-3644",
+          "text": "saya ingin kamu mengatakan informasi yang terakhir itu lagi tapi jauh lebih keras",
+          "true": "out_of_domain",
+          "pred": "complaint",
+          "confidence": 0.4654
+        },
+        {
+          "id": "mas-5726",
+          "text": "bisakah kamu berbicara lebih keras",
+          "true": "out_of_domain",
+          "pred": "other",
+          "confidence": 0.6193
+        },
+        {
+          "id": "v1-G02-035-01",
+          "text": "Tolong buatkan estimasi harga untuk paket rapat.",
+          "true": "transaction",
+          "pred": "out_of_domain",
+          "confidence": 0.3634
+        },
+        {
+          "id": "v1-G02-035-07",
+          "text": "kak tolong buatkan estimasi harga buat paket rapat",
+          "true": "transaction",
+          "pred": "out_of_domain",
+          "confidence": 0.4406
+        },
+        {
+          "id": "v1-G03-037-01",
+          "text": "Saya minta pemilik menangani komplain ini.",
+          "true": "complaint",
+          "pred": "business_operations",
+          "confidence": 0.5609
+        },
+        {
+          "id": "v1-G03-037-02",
+          "text": "Tolong teruskan keluhan pelayanan saya kepada owner.",
+          "true": "complaint",
+          "pred": "out_of_domain",
+          "confidence": 0.394
+        },
+        {
+          "id": "v1-G03-037-03",
+          "text": "Kak, saya minta pemilik menangani komplain ini.",
+          "true": "complaint",
+          "pred": "business_operations",
+          "confidence": 0.5071
+        },
+        {
+          "id": "v1-G03-037-05",
+          "text": "Saya minta pemilik menangani komplain ini ya, Kak.",
+          "true": "complaint",
+          "pred": "business_operations",
+          "confidence": 0.6693
+        },
+        {
+          "id": "v1-G03-037-07",
+          "text": "kak aku minta pemilik menangani komplain ini",
+          "true": "complaint",
+          "pred": "business_operations",
+          "confidence": 0.5071
+        },
+        {
+          "id": "v1-G03-037-09",
+          "text": "Halo, saya minta pemilik menangani komplain ini.",
+          "true": "complaint",
+          "pred": "business_operations",
+          "confidence": 0.475
+        },
+        {
+          "id": "v1-G04-017-10",
+          "text": "Hitung average order value usaha ya min",
+          "true": "business_operations",
+          "pred": "other",
+          "confidence": 0.4135
+        },
+        {
+          "id": "v1-G04-047-01",
+          "text": "Tolong buat rekomendasi operasional dari hasil forecasting.",
+          "true": "business_operations",
+          "pred": "out_of_domain",
+          "confidence": 0.9619
+        },
+        {
+          "id": "v1-G04-047-03",
+          "text": "Kak, tolong buat rekomendasi operasional dari hasil forecasting.",
+          "true": "business_operations",
+          "pred": "out_of_domain",
+          "confidence": 0.9273
+        },
+        {
+          "id": "v1-G04-047-05",
+          "text": "Tolong buat rekomendasi operasional dari hasil forecasting ya, Kak.",
+          "true": "business_operations",
+          "pred": "out_of_domain",
+          "confidence": 0.8814
+        },
+        {
+          "id": "v1-G04-047-07",
+          "text": "Mbak, kak tolong buat rekomendasi operasional dari hasil forecasting",
+          "true": "business_operations",
+          "pred": "out_of_domain",
+          "confidence": 0.926
+        },
+        {
+          "id": "v1-G04-047-09",
+          "text": "Halo, tolong buat rekomendasi operasional dari hasil forecasting.",
+          "true": "business_operations",
+          "pred": "out_of_domain",
+          "confidence": 0.9228
+        },
+        {
+          "id": "v1-G05-008-02",
+          "text": "Saya sedang mengobrol dengan siapa?",
+          "true": "other",
+          "pred": "out_of_domain",
+          "confidence": 0.6392
+        },
+        {
+          "id": "v1-G05-016-01",
+          "text": "Ceritakan sedikit tentang usaha ini.",
+          "true": "other",
+          "pred": "out_of_domain",
+          "confidence": 0.717
+        },
+        {
+          "id": "v1-G05-029-02",
+          "text": "Boleh jelaskan tentang perusahaan katering secara singkat?",
+          "true": "other",
+          "pred": "out_of_domain",
+          "confidence": 0.4698
+        },
+        {
+          "id": "v1-G05-050-01",
+          "text": "Halo, apakah pesan saya masuk?",
+          "true": "other",
+          "pred": "transaction",
+          "confidence": 0.8009
+        },
+        {
+          "id": "v1-G05-050-02",
+          "text": "Tes chat, apakah terbaca?",
+          "true": "other",
+          "pred": "product_inquiry",
+          "confidence": 0.5466
+        },
+        {
+          "id": "v1-G05-050-03",
+          "text": "Kak, halo, apakah pesan saya masuk?",
+          "true": "other",
+          "pred": "transaction",
+          "confidence": 0.7458
+        },
+        {
+          "id": "v1-G05-050-05",
+          "text": "Halo, apakah pesan saya masuk ya, Kak.",
+          "true": "other",
+          "pred": "transaction",
+          "confidence": 0.805
+        },
+        {
+          "id": "v1-G05-050-07",
+          "text": "kak halo, apa pesan aku masuk",
+          "true": "other",
+          "pred": "transaction",
+          "confidence": 0.703
+        },
+        {
+          "id": "v1-G05-050-09",
+          "text": "Halo, halo, apakah pesan saya masuk?",
+          "true": "other",
+          "pred": "transaction",
+          "confidence": 0.7049
+        }
+      ],
+      "clarification_rate": 0.0797
+    },
+    "challenge": {
+      "accuracy": 0.775,
+      "macro_precision": 0.8145,
+      "macro_recall": 0.775,
+      "macro_f1": 0.7787,
+      "weighted_f1": 0.7787,
+      "per_class": {
+        "product_inquiry": {
+          "precision": 0.8889,
+          "recall": 0.8,
+          "f1": 0.8421,
+          "support": 20
+        },
+        "transaction": {
+          "precision": 0.6957,
+          "recall": 0.8,
+          "f1": 0.7442,
+          "support": 20
+        },
+        "complaint": {
+          "precision": 0.7857,
+          "recall": 0.55,
+          "f1": 0.6471,
+          "support": 20
+        },
+        "business_operations": {
+          "precision": 1.0,
+          "recall": 0.75,
+          "f1": 0.8571,
+          "support": 20
+        },
+        "other": {
+          "precision": 0.9412,
+          "recall": 0.8,
+          "f1": 0.8649,
+          "support": 20
+        },
+        "out_of_domain": {
+          "precision": 0.5758,
+          "recall": 0.95,
+          "f1": 0.717,
+          "support": 20
+        }
+      },
+      "confusion_matrix": {
+        "labels": [
+          "product_inquiry",
+          "transaction",
+          "complaint",
+          "business_operations",
+          "other",
+          "out_of_domain"
+        ],
+        "matrix": [
+          [
+            16,
+            1,
+            2,
+            0,
+            0,
+            1
+          ],
+          [
+            0,
+            16,
+            1,
+            0,
+            1,
+            2
+          ],
+          [
+            0,
+            3,
+            11,
+            0,
+            0,
+            6
+          ],
+          [
+            1,
+            3,
+            0,
+            15,
+            0,
+            1
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            16,
+            4
+          ],
+          [
+            1,
+            0,
+            0,
+            0,
+            0,
+            19
+          ]
+        ]
+      },
+      "n": 120,
+      "errors": [
+        {
+          "id": "ch-pi-03",
+          "text": "ada yg bebas gluten ga?",
+          "true": "product_inquiry",
+          "pred": "complaint",
+          "confidence": 0.7486
+        },
+        {
+          "id": "ch-pi-09",
+          "text": "Pricelist dong",
+          "true": "product_inquiry",
+          "pred": "out_of_domain",
+          "confidence": 0.9543
+        },
+        {
+          "id": "ch-pi-16",
+          "text": "ada menu sarapan buat jam 6 pagi gak?",
+          "true": "product_inquiry",
+          "pred": "transaction",
+          "confidence": 0.766
+        },
+        {
+          "id": "ch-pi-18",
+          "text": "Sambalnya pedes banget ga sih?",
+          "true": "product_inquiry",
+          "pred": "complaint",
+          "confidence": 0.6064
+        },
+        {
+          "id": "ch-tr-04",
+          "text": "Tolong ganti lauknya jadi ayam bakar semua",
+          "true": "transaction",
+          "pred": "out_of_domain",
+          "confidence": 0.6616
+        },
+        {
+          "id": "ch-tr-13",
+          "text": "Sisa yg harus dilunasi berapa lagi?",
+          "true": "transaction",
+          "pred": "out_of_domain",
+          "confidence": 0.3286
+        },
+        {
+          "id": "ch-tr-14",
+          "text": "Alamat kirim diganti ke kantor cabang ya",
+          "true": "transaction",
+          "pred": "other",
+          "confidence": 0.5823
+        },
+        {
+          "id": "ch-tr-19",
+          "text": "Kurirnya udah berangkat belum?",
+          "true": "transaction",
+          "pred": "complaint",
+          "confidence": 0.6194
+        },
+        {
+          "id": "ch-co-01",
+          "text": "Nasinya basi pas dibuka jam 12",
+          "true": "complaint",
+          "pred": "transaction",
+          "confidence": 0.711
+        },
+        {
+          "id": "ch-co-02",
+          "text": "box yg dateng kurang 7, gimana nih",
+          "true": "complaint",
+          "pred": "transaction",
+          "confidence": 0.6083
+        },
+        {
+          "id": "ch-co-06",
+          "text": "Kurirnya kasar banget waktu nganter",
+          "true": "complaint",
+          "pred": "out_of_domain",
+          "confidence": 0.9569
+        },
+        {
+          "id": "ch-co-08",
+          "text": "Ada rambut di lauknya",
+          "true": "complaint",
+          "pred": "out_of_domain",
+          "confidence": 0.4984
+        },
+        {
+          "id": "ch-co-13",
+          "text": "Saya mau komplain soal pesanan kemarin",
+          "true": "complaint",
+          "pred": "transaction",
+          "confidence": 0.5388
+        },
+        {
+          "id": "ch-co-14",
+          "text": "Tiket keluhan saya kok belum ada respon?",
+          "true": "complaint",
+          "pred": "out_of_domain",
+          "confidence": 0.4675
+        },
+        {
+          "id": "ch-co-16",
+          "text": "Ayamnya masih mentah di dalam",
+          "true": "complaint",
+          "pred": "out_of_domain",
+          "confidence": 0.5235
+        },
+        {
+          "id": "ch-co-18",
+          "text": "tamu saya pada sakit perut abis makan",
+          "true": "complaint",
+          "pred": "out_of_domain",
+          "confidence": 0.8595
+        },
+        {
+          "id": "ch-co-19",
+          "text": "Snack boxnya penyok semua",
+          "true": "complaint",
+          "pred": "out_of_domain",
+          "confidence": 0.5906
+        },
+        {
+          "id": "ch-bo-06",
+          "text": "Rekap piutang yang lewat jatuh tempo dong",
+          "true": "business_operations",
+          "pred": "out_of_domain",
+          "confidence": 0.5552
+        },
+        {
+          "id": "ch-bo-07",
+          "text": "Belanja bahan buat order Sabtu apa aja?",
+          "true": "business_operations",
+          "pred": "transaction",
+          "confidence": 0.6662
+        },
+        {
+          "id": "ch-bo-15",
+          "text": "Stok beras cukup buat pesanan lusa?",
+          "true": "business_operations",
+          "pred": "transaction",
+          "confidence": 0.6002
+        },
+        {
+          "id": "ch-bo-18",
+          "text": "Tiket keluhan nomor 12 sudah ditutup belum?",
+          "true": "business_operations",
+          "pred": "transaction",
+          "confidence": 0.4244
+        },
+        {
+          "id": "ch-bo-19",
+          "text": "Margin paket premium masih untung nggak?",
+          "true": "business_operations",
+          "pred": "product_inquiry",
+          "confidence": 0.8816
+        },
+        {
+          "id": "ch-ot-02",
+          "text": "P",
+          "true": "other",
+          "pred": "out_of_domain",
+          "confidence": 0.911
+        },
+        {
+          "id": "ch-ot-08",
+          "text": "Jam berapa adminnya online?",
+          "true": "other",
+          "pred": "out_of_domain",
+          "confidence": 0.6922
+        },
+        {
+          "id": "ch-ot-16",
+          "text": "good morning",
+          "true": "other",
+          "pred": "out_of_domain",
+          "confidence": 0.8787
+        },
+        {
+          "id": "ch-ot-18",
+          "text": "hmm",
+          "true": "other",
+          "pred": "out_of_domain",
+          "confidence": 0.8908
+        },
+        {
+          "id": "ch-od-15",
+          "text": "Berapa kalori satu porsi nasi padang?",
+          "true": "out_of_domain",
+          "pred": "product_inquiry",
+          "confidence": 0.9296
+        }
+      ],
+      "clarification_rate": 0.1333,
+      "ood_checklist": [
+        {
+          "id": "ch-od-01",
+          "text": "Motor saya terlambat diservis",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "ch-od-02",
+          "text": "Resep rendang yang empuk gimana?",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "ch-od-03",
+          "text": "Pesan tiket pesawat ke Medan dong",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "ch-od-04",
+          "text": "Gimana cara bikin website pakai React?",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "ch-od-05",
+          "text": "Siapa juara Liga Champions tahun lalu?",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "ch-od-06",
+          "text": "Rekomendasi restoran sushi di Bandung",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "ch-od-07",
+          "text": "Tolong buatkan puisi ulang tahun",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "ch-od-08",
+          "text": "Paket internet saya kok lemot",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "ch-od-09",
+          "text": "Harga emas hari ini berapa?",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "ch-od-10",
+          "text": "Cara refund belanja di marketplace",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "ch-od-11",
+          "text": "Obat sakit kepala yang aman apa?",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "ch-od-12",
+          "text": "Besok hujan nggak di Cimahi?",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "ch-od-13",
+          "text": "Terjemahin kalimat ini ke bahasa Inggris",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": true
+        },
+        {
+          "id": "ch-od-14",
+          "text": "Pesan ojol ke stasiun",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "ch-od-15",
+          "text": "Berapa kalori satu porsi nasi padang?",
+          "pred": "product_inquiry",
+          "rejected": false,
+          "needs_clarification": false
+        },
+        {
+          "id": "ch-od-16",
+          "text": "Tagihan listrik saya kok naik",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "ch-od-17",
+          "text": "Siapa presiden pertama Indonesia?",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "ch-od-18",
+          "text": "Rumus luas lingkaran apa?",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "ch-od-19",
+          "text": "Jual laptop bekas gak?",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "ch-od-20",
+          "text": "Sewa sound system buat nikahan berapa?",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        }
+      ]
+    }
   },
   "calibration": {
     "brier": 0.1491,

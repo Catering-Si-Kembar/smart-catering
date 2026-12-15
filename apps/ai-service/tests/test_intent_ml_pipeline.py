@@ -162,7 +162,11 @@ def test_write_notebook_renders_pending_and_final_reports(
 ) -> None:
     path = tmp_path / "nb.ipynb"
     monkeypatch.setattr(intent_train, "NOTEBOOK_PATH", path)
-    intent_train.write_notebook(METADATA)
+    pending_metadata: dict[str, Any] = json.loads(json.dumps(METADATA))
+    pending_metadata["evaluation"].update(
+        status="validation_only_pending_frozen_challenge", test=None, challenge=None
+    )
+    intent_train.write_notebook(pending_metadata)
     pending = json.loads(path.read_text(encoding="utf-8"))
     assert pending["nbformat"] == 4
     assert "Belum dievaluasi" in "".join(pending["cells"][-1]["source"])

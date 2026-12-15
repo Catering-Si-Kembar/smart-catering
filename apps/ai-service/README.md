@@ -166,7 +166,7 @@ Modul relevansi menyaring pertanyaan pelanggan ke dalam dua kelas: `relevant` (d
 
 Classifier intent V2 menggantikan relevance gate biner untuk router V2. Kelasnya `product_inquiry`, `transaction`, `complaint`, `business_operations`, `other`, dan `out_of_domain`. Dataset berasal dari `data/intent/` versi `2.0.0` (AI-09): 3.004 baris train dan 370 baris validation. 9 baris follow-up yang butuh konteks dikeluarkan karena model ini text-only. Detail modul ada di [`app/ml/intent/README.md`](app/ml/intent/README.md), dan laporan eksperimen di `notebooks/06_intent_classification_v2.ipynb`.
 
-> **Status evaluasi:** baru **CV dan validation**. Evaluasi `test.csv` dan `challenge_test.csv` sengaja belum dijalankan dan menunggu challenge set dibekukan (AI-09). Setelah itu jalankan `uv run --extra ml python -m app.ml.intent.train evaluate-final`, lalu perbarui tabel di bawah.
+> **Status evaluasi: final.** Model dipilih hanya dari CV dan validation. Evaluasi `test.csv` dan `challenge_test.csv` dijalankan sekali setelah challenge set dibekukan (AI-09, 120 prompt yang direview manusia). Bobot model tidak diubah setelah melihat skor test dan challenge.
 
 #### Perbandingan model (`StratifiedGroupKFold(5)` pada train; TF-IDF di-fit di dalam fold)
 
@@ -192,11 +192,40 @@ B3 dipilih karena CV macro-F1-nya tertinggi. B4 hanya pembanding: model SVC terk
 
 Macro-F1 0.8836, weighted-F1 0.8887, accuracy 0.8892.
 
-**Dibandingkan target desain internal:**
+#### Evaluasi final: test vs challenge set
 
-- Target macro-F1 ≥ 0,90 dan recall `complaint` ≥ 0,95 **belum tercapai di validation**. Kesalahan terbesar ada pada complaint yang terbaca sebagai `transaction` atau `product_inquiry`.
-- Sesuai protokol, perbaikannya lewat iterasi dataset atau model yang terversi, bukan tuning di test.
-- Target OOD checklist 10/10 baru bisa diukur di challenge set.
+| Set                                  | N   | Accuracy  | Macro-F1  | Recall `complaint` | Coverage* | Akurasi saat yakin* |
+| ------------------------------------ | --- | --------- | --------- | ------------------ | --------- | ------------------- |
+| Validation                           | 370 | 0.889     | 0.884     | 0.780              | 0.873     | 0.951               |
+| Test (`test.csv`)                    | 364 | 0.923     | 0.920     | 0.880              | 0.920     | 0.949               |
+| **Challenge (`challenge_test.csv`)** | 120 | **0.775** | **0.779** | **0.550**          | 0.867     | **0.798**           |
+
+\* _Coverage_ adalah porsi pesan yang tidak diminta klarifikasi (confidence ≥ 0,55 dan margin ≥ 0,20). _Akurasi saat yakin_ dihitung hanya pada pesan yang lolos itu.
+
+Challenge per kelas (P/R/F1, 20 prompt per kelas):
+
+| Kelas                 | Precision | Recall    | F1    |
+| --------------------- | --------- | --------- | ----- |
+| `product_inquiry`     | 0.889     | 0.800     | 0.842 |
+| `transaction`         | 0.696     | 0.800     | 0.744 |
+| `complaint`           | 0.786     | **0.550** | 0.647 |
+| `business_operations` | 1.000     | 0.750     | 0.857 |
+| `other`               | 0.941     | 0.800     | 0.865 |
+| `out_of_domain`       | **0.576** | 0.950     | 0.717 |
+
+**Temuan utama (dibaca jujur):**
+
+- **Skor test terlalu optimistis.** Test macro-F1 0.920 jatuh ke 0.779 di challenge set. Data train, validation, dan test berasal dari template yang sama (AI-09), sedangkan challenge ditulis terpisah dengan gaya chat asli. Angka challenge yang dipakai sebagai acuan kemampuan model.
+- **Model terlalu cepat menolak pesan in-domain.** Precision `out_of_domain` hanya 0.576: 14 prompt in-domain dibaca sebagai OOD, 10 di antaranya dengan confidence di atas threshold.
+- **Paling berisiko: keluhan ditolak.** 6 dari 20 keluhan dibaca sebagai OOD, misalnya "Ayamnya masih mentah di dalam", "tamu saya pada sakit perut abis makan", dan "Kurirnya kasar banget waktu nganter".
+- **OOD sungguhan tertangkap dengan baik:** 19/20 ditolak. Satu yang lolos adalah hard negative "Berapa kalori satu porsi nasi padang?", yang terbaca sebagai `product_inquiry`.
+- **Target desain belum tercapai:** macro-F1 ≥ 0,90 dan recall `complaint` ≥ 0,95.
+
+**Implikasi untuk router (M3) dan iterasi berikutnya:**
+
+- Router **tidak boleh** langsung menolak hanya karena prediksi `out_of_domain` dengan confidence menengah. Kombinasikan dengan klarifikasi, atau minimal jangan menolak bila ada sinyal keluhan.
+- Perbaikan dilakukan lewat **dataset versi berikutnya**: tambah keluhan beragam (makanan mentah atau kotor, sakit setelah makan, kurir, kemasan rusak), ungkapan in-domain pendek ("Pricelist dong", "P"), dan sapaan bahasa Inggris.
+- Challenge set ini **tidak boleh** dipakai untuk tuning, few-shot, atau sebagai sumber contoh. Iterasi berikutnya butuh challenge set baru yang ditulis terpisah.
 
 #### Kalibrasi & threshold (dipilih di validation, bukan menyalin 0,60 dari V1)
 

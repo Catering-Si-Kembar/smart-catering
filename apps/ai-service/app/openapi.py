@@ -188,12 +188,12 @@ _V1_EXAMPLES: Final[dict[str, dict[str, Any]]] = {
             "isSynthetic": True,
             "backend": "portable_json",
             "evaluation": {
-                "status": "validation_only_pending_frozen_challenge",
+                "status": "final",
                 "cvMacroF1": 0.8382,
                 "validationMacroF1": 0.8836,
                 "validationAccuracy": 0.8892,
-                "testMacroF1": None,
-                "challengeMacroF1": None,
+                "testMacroF1": 0.9198,
+                "challengeMacroF1": 0.7787,
             },
             "comparison": [
                 {
