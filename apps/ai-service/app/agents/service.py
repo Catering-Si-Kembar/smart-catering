@@ -1,0 +1,105 @@
+from __future__ import annotations
+
+from app.agents.harness import SharedAgentHarness
+from app.agents.policy import PolicyEngine
+from app.agents.router import DeterministicRoleAwareRouter, IntentClassifierAdapter
+from app.agents.state import IntentClassifierPort
+from app.agents.tools import ScopedToolExecutor
+from app.config import AppSettings
+from app.contracts import AgentChatData, AgentChatRequest
+from app.ml.intent.inference import IntentClassifierService
+from app.rag.adapters import ExpressReadOnlyToolsAdapter, OpenAICompatibleLLMClient
+from app.rag.ports import KnowledgeBasePort, LLMClientPort, OperationalBackendPort
+from app.rag.tools import ToolRegistry
+
+
+class AgentOrchestratorService:
+    """Application service facade for AI V2 role-aware routing & shared agent harness."""
+
+    def __init__(
+        self,
+        *,
+        intent_classifier: IntentClassifierPort,
+        knowledge_base: KnowledgeBasePort,
+        operational_backend: OperationalBackendPort,
+        llm_client: LLMClientPort,
+        timeout_seconds: float = 15.0,
+        max_tool_iterations: int = 3,
+        router: DeterministicRoleAwareRouter | None = None,
+    ) -> None:
+        self._tool_registry = ToolRegistry(
+            knowledge_base=knowledge_base,
+            operational_backend=operational_backend,
+        )
+        self._tool_executor = ScopedToolExecutor(self._tool_registry)
+        self._router = router or DeterministicRoleAwareRouter(policy_engine=PolicyEngine())
+        self._harness = SharedAgentHarness(
+            intent_classifier=intent_classifier,
+            router=self._router,
+            tool_executor=self._tool_executor,
+            llm_client=llm_client,
+            timeout_seconds=timeout_seconds,
+            max_tool_iterations=max_tool_iterations,
+        )
+
+    @property
+    def router(self) -> DeterministicRoleAwareRouter:
+        return self._router
+
+    @property
+    def tool_executor(self) -> ScopedToolExecutor:
+        return self._tool_executor
+
+    async def chat(self, payload: AgentChatRequest, *, request_id: str) -> AgentChatData:
+        return await self._harness.run(
+            message=payload.message,
+            conversation_id=payload.conversation_id,
+            actor=payload.actor,
+            request_id=request_id,
+            history=payload.history,
+            active_workflow=payload.active_workflow,
+        )
+
+
+def build_default_agent_service(
+    settings: AppSettings,
+    *,
+    intent_service: IntentClassifierService | None = None,
+    knowledge_base: KnowledgeBasePort | None = None,
+    operational_backend: OperationalBackendPort | None = None,
+    llm_client: LLMClientPort | None = None,
+) -> AgentOrchestratorService:
+    """Assemble default AgentOrchestratorService from isolated AppSettings & shared singletons."""
+    resolved_intent = intent_service if intent_service is not None else IntentClassifierService()
+    if knowledge_base is not None:
+        resolved_kb: KnowledgeBasePort = knowledge_base
+    else:
+        from app.chroma.client import build_default_chroma_service
+
+        resolved_kb = build_default_chroma_service(settings)
+
+    resolved_backend: OperationalBackendPort = (
+        operational_backend
+        if operational_backend is not None
+        else ExpressReadOnlyToolsAdapter(
+            backend_api_url=settings.backend_api_url,
+            internal_service_secret=settings.internal_service_secret,
+            timeout_seconds=settings.rag_timeout_seconds,
+        )
+    )
+    resolved_llm: LLMClientPort = (
+        llm_client
+        if llm_client is not None
+        else OpenAICompatibleLLMClient(
+            api_key=settings.llm_api_key,
+            base_url=settings.llm_base_url,
+            model=settings.llm_model,
+        )
+    )
+    return AgentOrchestratorService(
+        intent_classifier=IntentClassifierAdapter(resolved_intent),
+        knowledge_base=resolved_kb,
+        operational_backend=resolved_backend,
+        llm_client=resolved_llm,
+        timeout_seconds=settings.rag_timeout_seconds,
+    )

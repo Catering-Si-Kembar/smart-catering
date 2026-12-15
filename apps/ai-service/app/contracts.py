@@ -742,6 +742,10 @@ class ReadinessData(BaseModel):
             "the V2 router is enabled; it does not change the overall readiness status."
         ),
     )
+    ai_v2_enabled: bool = Field(
+        default=False,
+        description="Whether AI V2 agent orchestrator (/api/v1/agents/chat) is enabled.",
+    )
     chroma_reachable: bool = Field(
         description="Whether ChromaDB responded to a collection check.",
     )
@@ -758,4 +762,189 @@ class ReadinessResponse(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     data: ReadinessData
+    meta: ApiMeta
+
+
+# AI-11: V2 Shared LangGraph Harness & Role-Aware Multi-Agent Chat
+AgentAudience = Literal["internal", "external"]
+AgentActorRole = Literal["ADMIN", "STAFF", "CUSTOMER", "GUEST"]
+AgentChannel = Literal["web", "whatsapp"]
+SpecializedAgentId = Literal[
+    "knowledge_agent",
+    "transaction_agent",
+    "complaint_agent",
+    "operations_agent",
+]
+AgentRoute = Literal[
+    "knowledge_agent",
+    "transaction_agent",
+    "complaint_agent",
+    "operations_agent",
+    "general_handler",
+    "rejection_handler",
+    "clarification",
+    "access_denied",
+]
+AgentStatus = Literal[
+    "completed",
+    "clarification",
+    "rejected",
+    "access_denied",
+    "fallback",
+]
+EntityScalar = str | int | float | bool
+
+
+class AgentTrustedActor(BaseModel):
+    """Server-verified caller identity forwarded by Express (never authored by the LLM)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    audience: AgentAudience = Field(
+        description="Caller profile scope: 'internal' (owner/staff) or 'external' (customer/guest)."
+    )
+    role: AgentActorRole = Field(description="Server-verified role aligned with audience.")
+    channel: AgentChannel = Field(
+        default="web",
+        description="Originating messaging channel ('web' or 'whatsapp').",
+    )
+    principal_id: str | None = Field(
+        default=None,
+        max_length=128,
+        description="Authenticated user/customer identifier resolved by Express, if available.",
+    )
+    permissions: list[NonEmptyShortText] = Field(
+        default_factory=list,
+        max_length=32,
+        description=(
+            "Explicit server-granted permission scopes (empty falls back to role defaults)."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def validate_audience_role_alignment(self) -> AgentTrustedActor:
+        if self.audience == "internal" and self.role not in {"ADMIN", "STAFF"}:
+            raise ValueError("Internal audience requires role ADMIN or STAFF.")
+        if self.audience == "external" and self.role not in {"CUSTOMER", "GUEST"}:
+            raise ValueError("External audience requires role CUSTOMER or GUEST.")
+        return self
+
+
+class ActiveWorkflowState(BaseModel):
+    """Verified pending workflow metadata carried across turns for safe follow-up routing."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    workflow_type: NonEmptyShortText = Field(
+        description="Identifier of the active multi-turn workflow (e.g. 'order_consultation').",
+    )
+    agent_id: SpecializedAgentId = Field(
+        description="Specialized agent owning the active workflow.",
+    )
+    step: NonEmptyShortText = Field(
+        description="Current step in the pending workflow.",
+    )
+    pending_confirmation: bool = Field(
+        default=False,
+        description="True when the workflow is waiting for explicit user confirmation.",
+    )
+    verified_entities: dict[str, EntityScalar] = Field(
+        default_factory=dict,
+        description="Server-verified structured entities bound to the current session.",
+    )
+
+
+class AgentChatRequest(BaseModel):
+    """Request contract for POST /api/v1/agents/chat (AI-11)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    message: NonEmptyText = Field(
+        description="Latest message from the user.",
+    )
+    conversation_id: NonEmptyShortText = Field(
+        description="Session/conversation identifier scoped by Express.",
+    )
+    actor: AgentTrustedActor = Field(
+        description="Server-verified identity and RBAC context.",
+    )
+    history: list[RagChatHistoryItem] = Field(
+        default_factory=list,
+        max_length=20,
+        description="Bounded recent conversation turns treated strictly as DATA.",
+    )
+    active_workflow: ActiveWorkflowState | None = Field(
+        default=None,
+        description="Optional verified pending workflow state from the prior turn.",
+    )
+
+
+class AgentChatData(BaseModel):
+    """Structured response contract returned by the AI V2 shared harness."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    reply: str = Field(description="Grounded Indonesian response or deterministic handler message.")
+    route: AgentRoute = Field(
+        description="Final deterministic route selected by the role-aware router."
+    )
+    agent_id: SpecializedAgentId | None = Field(
+        default=None,
+        description="Specialized agent executed, or null when handled deterministically.",
+    )
+    status: AgentStatus = Field(
+        description=(
+            "Outcome status ('completed', 'clarification', 'rejected', "
+            "'access_denied', 'fallback')."
+        )
+    )
+    intent_prediction: IntentPredictData | None = Field(
+        default=None,
+        description="Raw 6-class ML intent prediction from AI-10, if executed.",
+    )
+    override_reason: str | None = Field(
+        default=None,
+        description=(
+            "Audit reason when router overrode raw ML label "
+            "(e.g. followup, topic switch, safety net)."
+        ),
+    )
+    selected_skills: list[str] = Field(
+        default_factory=list,
+        description="Skill IDs selected for this turn (populated dynamically in M4).",
+    )
+    allowed_tools: list[str] = Field(
+        default_factory=list,
+        description="Authorized tool allowlist computed from agent config, role, and permissions.",
+    )
+    tools_called: list[str] = Field(
+        default_factory=list,
+        description="Deduplicated list of tools actually invoked during this turn.",
+    )
+    sources: list[RagSourceItem] = Field(
+        default_factory=list,
+        description="Verified evidence sources from ChromaDB or Express backend tools.",
+    )
+    pending_confirmation: dict[str, EntityScalar] | None = Field(
+        default=None,
+        description="Optional pending confirmation state for multi-turn workflows.",
+    )
+    tokens_used: int | None = Field(
+        default=None,
+        ge=0,
+        description="Total LLM tokens consumed, or null for deterministic handlers.",
+    )
+    is_fallback: bool = Field(
+        default=False,
+        description="True when a safe fallback occurred due to classifier/LLM/tool failure.",
+    )
+    trace_id: str = Field(
+        description="Correlation trace identifier for non-PII observability logs.",
+    )
+
+
+class AgentChatResponse(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    data: AgentChatData
     meta: ApiMeta
