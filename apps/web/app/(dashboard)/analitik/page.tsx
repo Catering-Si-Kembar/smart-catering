@@ -486,7 +486,22 @@ export default function AnalyticsPage() {
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+              <select
+                aria-label="Status pembayaran"
+                value={paymentStatus}
+                onChange={(event) =>
+                  setPaymentStatus(event.target.value as '' | AnalyticsPaymentStatusFilter)
+                }
+                className="min-h-[44px] w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary sm:w-auto"
+              >
+                {PAYMENT_FILTER_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+
               <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
                 <input
                   type="checkbox"
@@ -512,7 +527,7 @@ export default function AnalyticsPage() {
 
           <div
             className={cn(
-              'grid gap-3 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-end',
+              'grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end',
               !showAdvancedFilters && 'hidden sm:grid',
             )}
           >
@@ -533,22 +548,6 @@ export default function AnalyticsPage() {
                 onChange={(event) => setCustomTo(event.target.value)}
                 className="min-h-[44px] w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
               />
-            </label>
-            <label className="space-y-1 text-xs font-semibold text-foreground sm:text-sm">
-              <span>Status bayar</span>
-              <select
-                value={paymentStatus}
-                onChange={(event) =>
-                  setPaymentStatus(event.target.value as '' | AnalyticsPaymentStatusFilter)
-                }
-                className="min-h-[44px] w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary sm:w-auto"
-              >
-                {PAYMENT_FILTER_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
             </label>
             <Button
               type="button"
