@@ -11,6 +11,7 @@ import {
   FileText,
   History,
   Loader2,
+  Menu,
   MessageSquarePlus,
   RefreshCw,
   Send,
@@ -493,7 +494,7 @@ export default function ChatPage() {
             aria-expanded={mobileSessionsOpen}
             className="min-h-[44px] gap-2 border-[#dad9d6] bg-white lg:hidden"
           >
-            <History className="h-4 w-4 text-[#5c3271]" aria-hidden="true" />
+            <Menu className="h-4 w-4 text-[#5c3271]" aria-hidden="true" />
             <span>Riwayat ({sessions.length})</span>
           </Button>
 
