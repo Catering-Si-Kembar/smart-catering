@@ -677,7 +677,6 @@ function OrdersPageContent() {
               const next = event.target.value as typeof filterStatus;
               if (filterStatus === next) return;
               setIsLoading(true);
-              setErrorMessage(null);
               setPage(1);
               setFilterStatus(next);
             }}
