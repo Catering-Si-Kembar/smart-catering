@@ -587,7 +587,7 @@ export default function ChatPage() {
               </CardContent>
             </Card>
           ) : (
-            <div className="hidden items-center gap-1.5 overflow-x-auto pb-1 sm:flex">
+            <div className="hidden flex-wrap items-center gap-1.5 sm:flex">
               {QUICK_PROMPTS.map((prompt) => (
                 <button
                   key={prompt}
