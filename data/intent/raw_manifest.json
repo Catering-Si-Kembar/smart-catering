@@ -69,13 +69,24 @@
     "train.csv": "a64eb93eeb73fe09f75a36d0f6fc19bdfb4157f96a2744c5611487a695a49272",
     "validation.csv": "0ee6407be141202aded0bc511c3cdf9478b923bf42bdbcc21db157bd4924950b",
     "test.csv": "e1bf850b83f40a2a358eeab41a92956f597f8bbb1e1e99c095643042b09ac118",
-    "challenge_test.csv": "8b0d7859b21759e947d319a02824c7be75eec2bb0db26f22dd255b2d415a7fe2"
+    "challenge_test.csv": "18ee3d503395f611705aa5071641d6d6b9708db281c6ea0973e3462d308ee533",
+    "archive/challenge_test_v1_seen.csv": "8b0d7859b21759e947d319a02824c7be75eec2bb0db26f22dd255b2d415a7fe2"
   },
   "challenge_set": {
     "path": "data/intent/challenge_test.csv",
     "rows": 120,
-    "human_reviewed": true,
-    "frozen": true,
+    "human_reviewed": false,
+    "frozen": false,
+    "version": 2,
+    "authoring": "AI-drafted from guideline coverage, human-reviewed before freezing",
     "note": "Frozen only when every row is human_reviewed with reviewer_id. Never tune, few-shot or regenerate from this file."
-  }
+  },
+  "seen_challenge_sets": [
+    {
+      "path": "data/intent/archive/challenge_test_v1_seen.csv",
+      "rows": 120,
+      "status": "seen",
+      "note": "Frozen v1 challenge whose errors were inspected after evaluating intent_v2.0.0. Diagnostic only: not a reference score, never a data source."
+    }
+  ]
 }

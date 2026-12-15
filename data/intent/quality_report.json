@@ -85,11 +85,11 @@
         "synthetic": 120
       },
       "audience": {
-        "both": 64,
-        "external": 36,
+        "both": 40,
+        "external": 60,
         "internal": 20
       },
-      "ambiguous": 3
+      "ambiguous": 7
     }
   },
   "dropped_exact_duplicates": [
@@ -136,49 +136,13 @@
   },
   "challenge_vs_splits": {
     "threshold_jaccard": 0.5,
-    "prompts_at_or_above": 5,
-    "examples": [
-      {
-        "challenge_id": "ch-co-07",
-        "challenge_text": "Kok ditagih dua kali ya?",
-        "neighbour_id": "v1-G03-017-10",
-        "neighbour_text": "Invoice order saya ditagih dua kali ya min",
-        "neighbour_split": "train",
-        "jaccard": 0.5
-      },
-      {
-        "challenge_id": "ch-ot-01",
-        "challenge_text": "halo kak",
-        "neighbour_id": "mas-720",
-        "neighbour_text": "halo",
-        "neighbour_split": "train",
-        "jaccard": 0.5
-      },
-      {
-        "challenge_id": "ch-ot-10",
-        "challenge_text": "oke deh",
-        "neighbour_id": "sup-thanks-05",
-        "neighbour_text": "oke siap",
-        "neighbour_split": "train",
-        "jaccard": 0.5
-      },
-      {
-        "challenge_id": "ch-ot-15",
-        "challenge_text": "Kamu bisa bantu apa?",
-        "neighbour_id": "sup-ident-03",
-        "neighbour_text": "bisa bantu apa saja?",
-        "neighbour_split": "train",
-        "jaccard": 0.5
-      },
-      {
-        "challenge_id": "ch-pi-06",
-        "challenge_text": "Kalau prasmanan, minimal ambil berapa porsi?",
-        "neighbour_id": "sup-fu-07",
-        "neighbour_text": "minimal berapa porsi?",
-        "neighbour_split": "train",
-        "jaccard": 0.5
-      }
-    ]
+    "prompts_at_or_above": 0,
+    "examples": []
+  },
+  "challenge_vs_seen_v1": {
+    "threshold_jaccard": 0.5,
+    "prompts_at_or_above": 0,
+    "examples": []
   },
   "gate_errors": []
 }

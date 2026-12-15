@@ -4,17 +4,18 @@ Dataset klasifikasi intent 6 kelas untuk router V2 (`AI-10` / M2). Versi `2.0.0`
 
 ## Isi folder
 
-| File                         | Isi                                                                                    |
-| ---------------------------- | -------------------------------------------------------------------------------------- |
-| `train.csv`                  | 3.012 baris, 539 grup                                                                  |
-| `validation.csv`             | 371 baris, 69 grup                                                                     |
-| `test.csv`                   | 365 baris, 68 grup (grup test v1 tetap terkunci di test)                               |
-| `challenge_test.csv`         | 120 prompt baru (20 per kelas), terpisah dari seluruh split                            |
-| `raw_manifest.json`          | Provenance, lisensi, SHA256 sumber, dan SHA256 output (dibuat otomatis)                |
-| `quality_report.json`        | Distribusi, duplikat yang dibuang, audit template v1, near-duplicate (dibuat otomatis) |
-| `annotation_guideline.md`    | Definisi label, aturan batas, negasi, `ambiguity_flag`                                 |
-| `sources/legacy_relabel.csv` | Peta relabel 481 baris legacy AI-02 ke 6 intent                                        |
-| `sources/supplement_v2.csv`  | Sapaan pendek dan follow-up dengan konteks (pola PR #99/#100)                          |
+| File                                 | Isi                                                                                    |
+| ------------------------------------ | -------------------------------------------------------------------------------------- |
+| `train.csv`                          | 3.012 baris, 539 grup                                                                  |
+| `validation.csv`                     | 371 baris, 69 grup                                                                     |
+| `test.csv`                           | 365 baris, 68 grup (grup test v1 tetap terkunci di test)                               |
+| `challenge_test.csv`                 | Challenge **v2**: 120 prompt (20 per kelas), terpisah dari seluruh split dan dari v1   |
+| `archive/challenge_test_v1_seen.csv` | Challenge v1 yang sudah "terlihat". Hanya untuk diagnosis, bukan acuan skor            |
+| `raw_manifest.json`                  | Provenance, lisensi, SHA256 sumber, dan SHA256 output (dibuat otomatis)                |
+| `quality_report.json`                | Distribusi, duplikat yang dibuang, audit template v1, near-duplicate (dibuat otomatis) |
+| `annotation_guideline.md`            | Definisi label, aturan batas, negasi, `ambiguity_flag`                                 |
+| `sources/legacy_relabel.csv`         | Peta relabel 481 baris legacy AI-02 ke 6 intent                                        |
+| `sources/supplement_v2.csv`          | Sapaan pendek dan follow-up dengan konteks (pola PR #99/#100)                          |
 
 ## Reproduksi
 
@@ -97,13 +98,15 @@ Laporan near-duplicate (Jaccard token inti ≥ 0,8, tanpa kata sapaan atau pengi
 
 - 0 pasangan lintas split.
 - 0 pasangan near-duplicate dengan label berbeda.
-- Challenge vs seluruh split: 6 prompt punya tetangga dengan Jaccard tepat 0,5 (tidak ada yang lebih tinggi), misalnya "Kok ditagih dua kali ya?" dan "Invoice order saya ditagih dua kali ya min". Daftarnya ada di `quality_report.json`.
+- Challenge v2 vs seluruh split dan vs challenge v1: 0 prompt dengan Jaccard ≥ 0,5 (`challenge_vs_splits` dan `challenge_vs_seen_v1` di `quality_report.json`).
 
 ## Keterbatasan (baca sebelum melaporkan skor)
 
 - **Template v1.** Setiap grup v1 terdiri dari 2 kalimat dasar × 5 template permukaan ("Kak, …", "… ya min", versi singkatan). Template yang sama dipakai di semua split. Gate near-duplicate tidak menangkap kemiripan semantik, jadi skor test v1 cenderung terlalu optimistis. Laporkan skor `challenge_test.csv` berdampingan dengan skor test.
 - **Sebagian besar data sintetis.** Data berasal dari generator, dan hanya subset MASSIVE yang ditulis manusia (data publik, bukan domain katering). Belum ada data primer UMKM. Distribusi kelas tidak mencerminkan distribusi produksi.
 - **Label legacy masih draft.** Relabel dibuat dengan aturan kategori dan koreksi manual oleh asisten AI. Label ini harus direview DS (@Andrian206, @cha-schrodinger) sebelum M2 dianggap final, terutama 73 baris ber-flag.
-- **Challenge set belum beku.** 120 prompt saat ini adalah draft (`draft_pending_human_review`) dan wajib ditulis ulang atau direview manusia. Setelah review, isi `annotation_status=human_reviewed` dan `reviewer_id`, lalu jalankan build. Manifest akan mencatat `frozen: true`, dan sejak itu file tidak boleh diubah untuk mengejar skor.
+- **Challenge v1 sudah "terlihat".** v1 dibekukan setelah direview manusia, lalu dipakai mengevaluasi `intent_v2.0.0` (macro-F1 0,779). Kesalahan model pada set itu sempat dianalisis, sehingga skor apa pun di v1 tidak lagi independen. File dipindah ke `archive/` tanpa diubah (hash tetap tercatat). Set ini tidak boleh dipakai untuk tuning atau sebagai sumber data, dan teksnya diblokir dari seluruh split.
+- **Challenge v2 ditulis oleh pihak yang sama dengan penyusun data sintetis.** Cakupan sub-topik per kelas ditetapkan dari guideline sebelum penulisan, model tidak dijalankan pada set ini sebelum beku, dan kemiripan leksikal terhadap semua split dan v1 di bawah 0,5. Meski begitu, kesamaan gaya penulis tetap mungkin membuat skor optimistis. Validasi dengan chat nyata (pilot) tetap diperlukan.
+- **Urutan v2.** Challenge v2 dibekukan **sebelum** data train tambahan v2.1 ditulis. Urutan ini bisa dicek di riwayat git.
 - **Follow-up.** Hanya 10 baris supplement memuat konteks (4 follow-up lain sengaja tanpa konteks). Evaluasi multi-turn tetap memakai skenario E2E (M8).
 - **Atribusi MASSIVE.** FitzGerald et al., 2022, _MASSIVE: A 1M-Example Multilingual Natural Language Understanding Dataset with 51 Typologically-Diverse Languages_. Lisensi CC BY 4.0, © Amazon.com Inc. or its affiliates. Baris turunannya tetap berlisensi CC BY 4.0.

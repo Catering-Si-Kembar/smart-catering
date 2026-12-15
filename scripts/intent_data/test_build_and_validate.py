@@ -13,6 +13,7 @@ from scripts.intent_data.build_and_validate import (
     LEGACY_CSV,
     LEGACY_RELABEL,
     MANIFEST_JSON,
+    SEEN_CHALLENGE_CSV,
     Row,
     assign_groups,
     assign_splits,
@@ -99,9 +100,13 @@ def test_validate_rows_reports_schema_label_route_and_review_errors() -> None:
     wrong_route = _row("b", "omzet bulan ini", intent="business_operations")
     wrong_route["expected_route"] = "knowledge_agent"
     missing = _row("c", "   ")
-    unreviewed = _row("d", "cek pesanan", intent="transaction", annotation_status="human_reviewed")
+    unreviewed = _row(
+        "d", "cek pesanan", intent="transaction", annotation_status="human_reviewed"
+    )
     pii = _row("e", "nomor saya 081234567890")
-    errors = "\n".join(validate_rows([bad_label, wrong_route, missing, unreviewed, pii], "train"))
+    errors = "\n".join(
+        validate_rows([bad_label, wrong_route, missing, unreviewed, pii], "train")
+    )
     assert "invalid intent 'greeting'" in errors
     assert "b: expected_route does not match intent" in errors
     assert "c: missing required ['text']" in errors
@@ -129,18 +134,29 @@ def test_cross_table_errors_catch_normalized_duplicates_and_group_overlap() -> N
 
 def test_deduplicate_drops_rows_matching_locked_base() -> None:
     base = [_row("v1", "Halo, selamat pagi.")]
-    kept, dropped = deduplicate(base, [_row("n1", "halo selamat pagi"), _row("n2", "omzet")])
+    kept, dropped = deduplicate(
+        base, [_row("n1", "halo selamat pagi"), _row("n2", "omzet")]
+    )
     assert [r["id"] for r in kept] == ["n2"]
     assert dropped == [{"id": "n1", "text": "halo selamat pagi", "duplicate_of": "v1"}]
 
 
 def test_grouping_similarity_requires_identity_for_short_texts() -> None:
-    assert grouping_similarity(content_tokens("halo"), content_tokens("halo apa")) == 0.0
-    assert grouping_similarity(content_tokens("kamu siapa"), content_tokens("siapa kamu")) == 1.0
+    assert (
+        grouping_similarity(content_tokens("halo"), content_tokens("halo apa")) == 0.0
+    )
+    assert (
+        grouping_similarity(content_tokens("kamu siapa"), content_tokens("siapa kamu"))
+        == 1.0
+    )
 
 
 def test_assign_groups_inherits_locked_v1_split_for_near_duplicate() -> None:
-    base = [_row("v1", "Kak, berapa harga paket nasi box ayam?", group_id="G01", split="test")]
+    base = [
+        _row(
+            "v1", "Kak, berapa harga paket nasi box ayam?", group_id="G01", split="test"
+        )
+    ]
     new = [
         _row("n1", "berapa harga paket nasi box ayam", group_id="", split=""),
         _row("n2", "jadwal produksi besok pagi apa saja", group_id="", split=""),
@@ -161,7 +177,9 @@ def test_assign_splits_keeps_groups_whole_and_near_80_10_10() -> None:
     for row in rows:
         split_by_group.setdefault(row["group_id"], set()).add(row["split"])
     assert all(len(splits) == 1 for splits in split_by_group.values())
-    counts = {s: sum(r["split"] == s for r in rows) for s in ("train", "validation", "test")}
+    counts = {
+        s: sum(r["split"] == s for r in rows) for s in ("train", "validation", "test")
+    }
     assert counts == {"train": 240, "validation": 30, "test": 30}
 
 
@@ -206,9 +224,25 @@ def test_sha256_file_ignores_crlf_line_endings(tmp_path: Path) -> None:
 def test_legacy_v1_source_is_unchanged_since_build() -> None:
     manifest = json.loads(MANIFEST_JSON.read_text(encoding="utf-8"))
     legacy = next(
-        s for s in manifest["sources"] if s.get("path") == "data/synthetic/relevance_dataset.csv"
+        s
+        for s in manifest["sources"]
+        if s.get("path") == "data/synthetic/relevance_dataset.csv"
     )
     assert legacy["sha256"] == sha256_file(LEGACY_CSV)
+
+
+def test_seen_challenge_is_archived_hashed_and_kept_out_of_every_table() -> None:
+    manifest = json.loads(MANIFEST_JSON.read_text(encoding="utf-8"))
+    seen = manifest["seen_challenge_sets"][0]
+    assert seen["status"] == "seen"
+    assert manifest["outputs_sha256"][
+        "archive/challenge_test_v1_seen.csv"
+    ] == sha256_file(SEEN_CHALLENGE_CSV)
+    assert manifest["challenge_set"]["version"] == 2
+    seen_ids = {
+        row["id"] for row in csv.DictReader(SEEN_CHALLENGE_CSV.open(encoding="utf-8"))
+    }
+    assert seen["rows"] == len(seen_ids) == 120
 
 
 def test_manifest_states_honest_status_for_every_candidate_source() -> None:

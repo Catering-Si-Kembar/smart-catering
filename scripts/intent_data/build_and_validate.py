@@ -27,12 +27,17 @@ Row = dict[str, str]
 REPO_ROOT = Path(__file__).resolve().parents[2]
 INTENT_DIR = REPO_ROOT / "data" / "intent"
 SOURCES_DIR = INTENT_DIR / "sources"
-V1_ZIP = REPO_ROOT / "docs" / "ai-v2" / "assets" / "smart_catering_intent_dataset_v1.zip"
+V1_ZIP = (
+    REPO_ROOT / "docs" / "ai-v2" / "assets" / "smart_catering_intent_dataset_v1.zip"
+)
 V1_MEMBER = "smart_catering_intent_v1/intent_dataset.csv"
 LEGACY_CSV = REPO_ROOT / "data" / "synthetic" / "relevance_dataset.csv"
 LEGACY_RELABEL = SOURCES_DIR / "legacy_relabel.csv"
 SUPPLEMENT_CSV = SOURCES_DIR / "supplement_v2.csv"
 CHALLENGE_CSV = INTENT_DIR / "challenge_test.csv"
+# Challenge v1 was frozen, then its errors were inspected after evaluating intent_v2.0.0.
+# It is kept read-only for diagnostics; it is never a reference score or a data source.
+SEEN_CHALLENGE_CSV = INTENT_DIR / "archive" / "challenge_test_v1_seen.csv"
 MANIFEST_JSON = INTENT_DIR / "raw_manifest.json"
 REPORT_JSON = INTENT_DIR / "quality_report.json"
 DEFAULT_MASSIVE = REPO_ROOT / "data" / "raw" / "massive" / "id-ID.jsonl"
@@ -269,7 +274,9 @@ def legacy_template_key(category: str, text: str) -> str:
     return f"LEG-{category}-{'-'.join(words)}"
 
 
-def load_legacy(csv_path: Path = LEGACY_CSV, relabel_path: Path = LEGACY_RELABEL) -> list[Row]:
+def load_legacy(
+    csv_path: Path = LEGACY_CSV, relabel_path: Path = LEGACY_RELABEL
+) -> list[Row]:
     with relabel_path.open(encoding="utf-8", newline="") as handle:
         relabel = {r["legacy_id"]: r for r in csv.DictReader(handle)}
     rows = []
@@ -277,7 +284,9 @@ def load_legacy(csv_path: Path = LEGACY_CSV, relabel_path: Path = LEGACY_RELABEL
         for record in csv.DictReader(handle):
             mapping = relabel.get(record["id"])
             if mapping is None:
-                raise ValueError(f"legacy row {record['id']} has no entry in {relabel_path.name}")
+                raise ValueError(
+                    f"legacy row {record['id']} has no entry in {relabel_path.name}"
+                )
             rows.append(
                 make_row(
                     id=f"leg-{record['id']}",
@@ -304,7 +313,10 @@ def load_massive(jsonl_path: Path) -> list[Row]:
         for line in handle:
             record = json.loads(line)
             scenario, intent = record["scenario"], record["intent"]
-            if scenario not in MASSIVE_OOD_SCENARIOS and intent not in MASSIVE_OTHER_INTENTS:
+            if (
+                scenario not in MASSIVE_OOD_SCENARIOS
+                and intent not in MASSIVE_OTHER_INTENTS
+            ):
                 continue
             if str(record["id"]) in MASSIVE_EXCLUDE_IDS:
                 continue
@@ -434,7 +446,9 @@ def assign_groups(base: list[Row], new_rows: list[Row]) -> None:
     base_index = _candidate_index(base_tokens)
     new_tokens = [content_tokens(r["text"]) for r in new_rows]
     finder = _UnionFind(len(new_rows))
-    for left, right, _ in similar_pairs(new_tokens, GROUP_MERGE_THRESHOLD, grouping_similarity):
+    for left, right, _ in similar_pairs(
+        new_tokens, GROUP_MERGE_THRESHOLD, grouping_similarity
+    ):
         finder.union(left, right)
     keyed: dict[str, int] = {}
     for position, row in enumerate(new_rows):
@@ -457,7 +471,9 @@ def assign_groups(base: list[Row], new_rows: list[Row]) -> None:
     for position in range(len(new_rows)):
         clusters[finder.find(position)].append(position)
     legacy_counter = 0
-    for root in sorted(clusters, key=lambda r: min(new_rows[p]["id"] for p in clusters[r])):
+    for root in sorted(
+        clusters, key=lambda r: min(new_rows[p]["id"] for p in clusters[r])
+    ):
         members = clusters[root]
         anchor = attached.get(root)
         if anchor is not None:
@@ -496,13 +512,17 @@ def assign_splits(rows: list[Row]) -> None:
                 row["split"] = target
 
 
-def deduplicate(base: list[Row], new_rows: list[Row]) -> tuple[list[Row], list[dict[str, str]]]:
+def deduplicate(
+    base: list[Row], new_rows: list[Row]
+) -> tuple[list[Row], list[dict[str, str]]]:
     seen = {normalize_text(r["text"]): r["id"] for r in base}
     kept, dropped = [], []
     for row in new_rows:
         norm = normalize_text(row["text"])
         if norm in seen:
-            dropped.append({"id": row["id"], "text": row["text"], "duplicate_of": seen[norm]})
+            dropped.append(
+                {"id": row["id"], "text": row["text"], "duplicate_of": seen[norm]}
+            )
             continue
         seen[norm] = row["id"]
         kept.append(row)
@@ -538,8 +558,13 @@ def validate_rows(rows: Sequence[Row], expected_split: str | None = None) -> lis
         if row["source"] not in SOURCES:
             errors.append(f"{rid}: invalid source {row['source']!r}")
         if row["annotation_status"] not in ANNOTATION_STATUSES:
-            errors.append(f"{rid}: invalid annotation_status {row['annotation_status']!r}")
-        if row["annotation_status"] == "human_reviewed" and not row["reviewer_id"].strip():
+            errors.append(
+                f"{rid}: invalid annotation_status {row['annotation_status']!r}"
+            )
+        if (
+            row["annotation_status"] == "human_reviewed"
+            and not row["reviewer_id"].strip()
+        ):
             errors.append(f"{rid}: human_reviewed row needs reviewer_id")
         if row["ambiguity_flag"] not in {"0", "1"}:
             errors.append(f"{rid}: ambiguity_flag must be 0 or 1")
@@ -566,7 +591,9 @@ def cross_table_errors(tables: Mapping[str, Sequence[Row]]) -> list[str]:
                 owner_text[norm] = (row["id"], name)
             group_owner = owner_group.setdefault(row["group_id"], name)
             if group_owner != name:
-                errors.append(f"group overlap: {row['group_id']} in {group_owner} and {name}")
+                errors.append(
+                    f"group overlap: {row['group_id']} in {group_owner} and {name}"
+                )
     return sorted(set(errors))
 
 
@@ -583,7 +610,9 @@ def challenge_errors(rows: Sequence[Row]) -> list[str]:
     return errors
 
 
-def near_duplicate_report(tables: Mapping[str, Sequence[Row]], limit: int = 40) -> dict[str, Any]:
+def near_duplicate_report(
+    tables: Mapping[str, Sequence[Row]], limit: int = 40
+) -> dict[str, Any]:
     flat = [(name, row) for name, rows in tables.items() for row in rows]
     tokens = [content_tokens(row["text"]) for _, row in flat]
     cross_split: list[dict[str, Any]] = []
@@ -602,7 +631,9 @@ def near_duplicate_report(tables: Mapping[str, Sequence[Row]], limit: int = 40) 
         if left_name != right_name:
             cross_split.append(pair)
         if a["intent"] != b["intent"]:
-            label_conflicts.append({**pair, "a_intent": a["intent"], "b_intent": b["intent"]})
+            label_conflicts.append(
+                {**pair, "a_intent": a["intent"], "b_intent": b["intent"]}
+            )
     cross_split.sort(key=lambda p: (-float(p["jaccard"]), str(p["a"])))
     label_conflicts.sort(key=lambda p: (-float(p["jaccard"]), str(p["a"])))
     by_pair = Counter(f"{p['a_split']}~{p['b_split']}" for p in cross_split)
@@ -618,7 +649,9 @@ def near_duplicate_report(tables: Mapping[str, Sequence[Row]], limit: int = 40) 
 
 
 def challenge_overlap(
-    tables: Mapping[str, Sequence[Row]], challenge: Sequence[Row], threshold: float = 0.5
+    tables: Mapping[str, Sequence[Row]],
+    challenge: Sequence[Row],
+    threshold: float = 0.5,
 ) -> dict[str, Any]:
     """Closest training-pool neighbour of every challenge prompt (independence evidence)."""
     pool = [(content_tokens(r["text"]), r) for rows in tables.values() for r in rows]
@@ -627,7 +660,9 @@ def challenge_overlap(
     for row in challenge:
         tokens = content_tokens(row["text"])
         candidates = {p for token in tokens for p in index.get(token, [])}
-        best = max(((jaccard(tokens, pool[p][0]), p) for p in candidates), default=(0.0, -1))
+        best = max(
+            ((jaccard(tokens, pool[p][0]), p) for p in candidates), default=(0.0, -1)
+        )
         if best[0] >= threshold:
             neighbour = pool[best[1]][1]
             close.append(
@@ -641,7 +676,11 @@ def challenge_overlap(
                 }
             )
     close.sort(key=lambda c: (-float(c["jaccard"]), str(c["challenge_id"])))
-    return {"threshold_jaccard": threshold, "prompts_at_or_above": len(close), "examples": close}
+    return {
+        "threshold_jaccard": threshold,
+        "prompts_at_or_above": len(close),
+        "examples": close,
+    }
 
 
 def template_audit(v1_rows: Sequence[Row]) -> dict[str, Any]:
@@ -681,8 +720,13 @@ def distribution(tables: Mapping[str, Sequence[Row]]) -> dict[str, Any]:
 
 
 def output_hashes() -> dict[str, str]:
-    names = [f"{s}.csv" for s in SPLITS] + [CHALLENGE_CSV.name]
-    return {name: sha256_file(INTENT_DIR / name) for name in names}
+    paths = [INTENT_DIR / f"{s}.csv" for s in SPLITS] + [
+        CHALLENGE_CSV,
+        SEEN_CHALLENGE_CSV,
+    ]
+    return {
+        path.relative_to(INTENT_DIR).as_posix(): sha256_file(path) for path in paths
+    }
 
 
 def build_manifest(massive_path: Path, challenge: Sequence[Row]) -> dict[str, Any]:
@@ -779,11 +823,24 @@ def build_manifest(massive_path: Path, challenge: Sequence[Row]) -> dict[str, An
             "rows": len(challenge),
             "human_reviewed": reviewed,
             "frozen": reviewed,
+            "version": 2,
+            "authoring": "AI-drafted from guideline coverage, human-reviewed before freezing",
             "note": (
                 "Frozen only when every row is human_reviewed with reviewer_id. Never tune, "
                 "few-shot or regenerate from this file."
             ),
         },
+        "seen_challenge_sets": [
+            {
+                "path": "data/intent/archive/challenge_test_v1_seen.csv",
+                "rows": len(read_rows(SEEN_CHALLENGE_CSV)),
+                "status": "seen",
+                "note": (
+                    "Frozen v1 challenge whose errors were inspected after evaluating "
+                    "intent_v2.0.0. Diagnostic only: not a reference score, never a data source."
+                ),
+            }
+        ],
     }
 
 
@@ -797,16 +854,22 @@ def load_split_tables() -> dict[str, list[Row]]:
 def run_validation() -> list[str]:
     tables: dict[str, list[Row]] = load_split_tables()
     challenge = read_rows(CHALLENGE_CSV)
+    seen = read_rows(SEEN_CHALLENGE_CSV)
     errors = []
     for split, rows in tables.items():
         errors += validate_rows(rows, split)
     errors += validate_rows(challenge, "challenge")
+    errors += validate_rows(seen, "challenge")
     errors += challenge_errors(challenge)
-    errors += cross_table_errors({**tables, "challenge": challenge})
+    errors += cross_table_errors(
+        {**tables, "challenge": challenge, "challenge_v1_seen": seen}
+    )
     manifest = json.loads(MANIFEST_JSON.read_text(encoding="utf-8"))
     for name, digest in output_hashes().items():
         if manifest["outputs_sha256"].get(name) != digest:
-            errors.append(f"{name}: sha256 differs from raw_manifest.json (rebuild or re-freeze)")
+            errors.append(
+                f"{name}: sha256 differs from raw_manifest.json (rebuild or re-freeze)"
+            )
     return errors
 
 
@@ -820,9 +883,12 @@ def run_build(massive_path: Path) -> dict[str, Any]:
     candidates = load_legacy() + load_supplement() + load_massive(massive_path)
     new_rows, dropped = deduplicate(v1, candidates)
     challenge = read_rows(CHALLENGE_CSV)
-    challenge_norms = {normalize_text(r["text"]) for r in challenge}
+    seen = read_rows(SEEN_CHALLENGE_CSV)
+    challenge_norms = {normalize_text(r["text"]) for r in challenge + seen}
     leaked = [r for r in new_rows if normalize_text(r["text"]) in challenge_norms]
-    dropped += [{"id": r["id"], "text": r["text"], "duplicate_of": "challenge"} for r in leaked]
+    dropped += [
+        {"id": r["id"], "text": r["text"], "duplicate_of": "challenge"} for r in leaked
+    ]
     new_rows = [r for r in new_rows if r not in leaked]
     assign_groups(v1, new_rows)
     assign_splits(new_rows)
@@ -831,7 +897,10 @@ def run_build(massive_path: Path) -> dict[str, Any]:
     for split, split_rows in tables.items():
         write_rows(INTENT_DIR / f"{split}.csv", split_rows)
     MANIFEST_JSON.write_text(
-        json.dumps(build_manifest(massive_path, challenge), indent=2, ensure_ascii=False) + "\n",
+        json.dumps(
+            build_manifest(massive_path, challenge), indent=2, ensure_ascii=False
+        )
+        + "\n",
         encoding="utf-8",
         newline="\n",
     )
@@ -842,16 +911,23 @@ def run_build(massive_path: Path) -> dict[str, Any]:
         "v1_template_audit": template_audit(v1),
         "near_duplicates": near_duplicate_report({**tables, "challenge": challenge}),
         "challenge_vs_splits": challenge_overlap(tables, challenge),
+        "challenge_vs_seen_v1": challenge_overlap(
+            {"challenge_v1_seen": seen}, challenge
+        ),
         "gate_errors": run_validation(),
     }
     REPORT_JSON.write_text(
-        json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
+        json.dumps(report, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
     )
     return report
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
+    parser = argparse.ArgumentParser(
+        description=__doc__.splitlines()[0] if __doc__ else None
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     build = sub.add_parser("build", help="rebuild splits, manifest and quality report")
     build.add_argument("--massive", type=Path, default=DEFAULT_MASSIVE)
