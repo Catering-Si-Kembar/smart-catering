@@ -26,6 +26,7 @@ from scripts.intent_data.build_and_validate import (
     frozen_errors,
     group_and_split,
     grouping_similarity,
+    legacy_split_labels,
     legacy_template_key,
     load_legacy,
     load_supplement,
@@ -169,6 +170,43 @@ def test_assign_splits_keeps_groups_whole_and_near_80_10_10() -> None:
     assert all(len(splits) == 1 for splits in split_by_group.values())
     counts = {s: sum(r["split"] == s for r in rows) for s in ("train", "validation", "test")}
     assert counts == {"train": 240, "validation": 30, "test": 30}
+
+
+def test_reviewed_labels_never_move_rows_between_splits() -> None:
+    def build(reviewed: bool) -> list[Row]:
+        rows = [
+            _row(f"r{g}-{i}", f"teks {g} {i}", intent, group_id=f"G{intent}{g:03d}", split="")
+            for intent in ("product_inquiry", "transaction")
+            for g in range(40)
+            for i in range(2)
+        ]
+        for index, row in enumerate(rows):
+            row["id"] = f"row-{index}"
+        draft = {r["id"]: r["intent"] for r in rows}
+        if reviewed:
+            for row in rows[:30]:
+                row["intent"] = "transaction"
+        assign_splits(rows, draft)
+        return rows
+
+    before, after = build(False), build(True)
+    assert [r["split"] for r in before] == [r["split"] for r in after]
+    assert [r["intent"] for r in before] != [r["intent"] for r in after]
+
+
+def test_legacy_relabel_records_draft_label_and_review_changes() -> None:
+    with LEGACY_RELABEL.open(encoding="utf-8", newline="") as handle:
+        relabel = list(csv.DictReader(handle))
+    assert {r["draft_intent"] for r in relabel} <= set(INTENTS)
+    changed = [r for r in relabel if r["intent"] != r["draft_intent"]]
+    assert changed
+    assert all(r["annotation_status"] == "human_reviewed" for r in changed)
+    # Every row still flagged ambiguous went through human review, not just the AI draft.
+    assert all(
+        r["annotation_status"] == "human_reviewed" for r in relabel if r["ambiguity_flag"] == "1"
+    )
+    labels = legacy_split_labels()
+    assert labels == {f"leg-{r['legacy_id']}": r["draft_intent"] for r in relabel}
 
 
 def test_legacy_template_key_groups_by_category_and_opening() -> None:
