@@ -147,7 +147,11 @@ function SentimentSummary(props: {
   const useSynthetic = props.primary.total === 0 && (props.synthetic?.total ?? 0) > 0;
   const group = useSynthetic && props.synthetic ? props.synthetic : props.primary;
   if (group.total === 0) {
-    return <p className="text-base text-muted-foreground">Belum ada ulasan berlabel sentimen.</p>;
+    return (
+      <p className="text-base text-muted-foreground">
+        Belum ada ulasan pelanggan riil pada periode ini.
+      </p>
+    );
   }
   return (
     <div className="space-y-3">
@@ -295,6 +299,7 @@ export default function AnalyticsPage() {
   const [includeSynthetic, setIncludeSynthetic] = React.useState(false);
   const [showAdvancedFilters, setShowAdvancedFilters] = React.useState(false);
   const [showUploadCard, setShowUploadCard] = React.useState(false);
+  const [activeSection, setActiveSection] = React.useState<'ai' | 'menu' | 'payment'>('ai');
 
   const [overview, setOverview] = React.useState<AnalyticsOverviewDto | null>(null);
   const [isLoading, setIsLoading] = React.useState(true);
@@ -461,7 +466,11 @@ export default function AnalyticsPage() {
       <Card>
         <CardContent className="space-y-3 p-4 sm:space-y-4 sm:p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Pilih periode">
+            <div
+              className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
+              role="group"
+              aria-label="Pilih periode"
+            >
               {ANALYTICS_PERIOD_PRESETS.map((option) => (
                 <Button
                   key={option.key}
@@ -470,7 +479,7 @@ export default function AnalyticsPage() {
                   variant={preset === option.key ? 'default' : 'outline'}
                   aria-pressed={preset === option.key}
                   onClick={() => setPreset(option.key)}
-                  className="min-h-[40px]"
+                  className="min-h-[44px]"
                 >
                   {option.label}
                 </Button>
@@ -478,7 +487,7 @@ export default function AnalyticsPage() {
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="flex min-h-[40px] cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
+              <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
                 <input
                   type="checkbox"
                   checked={includeSynthetic}
@@ -494,7 +503,7 @@ export default function AnalyticsPage() {
                 variant="outline"
                 onClick={() => setShowAdvancedFilters((prev) => !prev)}
                 aria-expanded={showAdvancedFilters}
-                className="min-h-[40px] sm:hidden"
+                className="min-h-[44px] sm:hidden"
               >
                 {showAdvancedFilters ? 'Tutup Filter' : 'Filter Lanjutan'}
               </Button>
@@ -618,6 +627,37 @@ export default function AnalyticsPage() {
             />
           </div>
 
+          {/* Segmented Section Tabs */}
+          <div
+            className="grid grid-cols-3 gap-1.5 rounded-xl border border-[#dad9d6] bg-[#f9f9f8] p-1"
+            role="tablist"
+            aria-label="Bagian analitik"
+          >
+            {(
+              [
+                { id: 'ai', label: 'Ringkasan & AI' },
+                { id: 'menu', label: 'Menu & Tren' },
+                { id: 'payment', label: 'Bayar & Ulasan' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={activeSection === tab.id}
+                onClick={() => setActiveSection(tab.id)}
+                className={cn(
+                  'min-h-[44px] rounded-lg px-2 text-xs font-semibold transition sm:text-sm',
+                  activeSection === tab.id
+                    ? 'bg-white text-[#21201c] shadow-xs'
+                    : 'text-[#63635e] hover:text-[#21201c]',
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
           <div className="grid gap-5 lg:grid-cols-2">
             <Card>
               <CardHeader>
@@ -695,6 +735,37 @@ export default function AnalyticsPage() {
             </Card>
           </div>
 
+          {/* Segmented Section Tabs */}
+          <div
+            className="grid grid-cols-3 gap-1.5 rounded-xl border border-[#dad9d6] bg-[#f9f9f8] p-1"
+            role="tablist"
+            aria-label="Bagian analitik"
+          >
+            {(
+              [
+                { id: 'ai', label: 'Ringkasan & AI' },
+                { id: 'menu', label: 'Menu & Tren' },
+                { id: 'payment', label: 'Bayar & Ulasan' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={activeSection === tab.id}
+                onClick={() => setActiveSection(tab.id)}
+                className={cn(
+                  'min-h-[44px] rounded-lg px-2 text-xs font-semibold transition sm:text-sm',
+                  activeSection === tab.id
+                    ? 'bg-white text-[#21201c] shadow-xs'
+                    : 'text-[#63635e] hover:text-[#21201c]',
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
           <div className="grid gap-5 lg:grid-cols-2">
             <Card>
               <CardHeader>
@@ -714,6 +785,37 @@ export default function AnalyticsPage() {
                 <TopMenuList menus={kpis.topMenus.byOrderCount} by="orders" />
               </CardContent>
             </Card>
+          </div>
+
+          {/* Segmented Section Tabs */}
+          <div
+            className="grid grid-cols-3 gap-1.5 rounded-xl border border-[#dad9d6] bg-[#f9f9f8] p-1"
+            role="tablist"
+            aria-label="Bagian analitik"
+          >
+            {(
+              [
+                { id: 'ai', label: 'Ringkasan & AI' },
+                { id: 'menu', label: 'Menu & Tren' },
+                { id: 'payment', label: 'Bayar & Ulasan' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={activeSection === tab.id}
+                onClick={() => setActiveSection(tab.id)}
+                className={cn(
+                  'min-h-[44px] rounded-lg px-2 text-xs font-semibold transition sm:text-sm',
+                  activeSection === tab.id
+                    ? 'bg-white text-[#21201c] shadow-xs'
+                    : 'text-[#63635e] hover:text-[#21201c]',
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
 
           <div className="grid gap-5 lg:grid-cols-2">
@@ -792,7 +894,7 @@ export default function AnalyticsPage() {
                       setPreset('all');
                       setIncludeSynthetic(true);
                     }}
-                    className="shrink-0"
+                    className="min-h-[44px] shrink-0"
                   >
                     Lihat Semua + Simulasi
                   </Button>

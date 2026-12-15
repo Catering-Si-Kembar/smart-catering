@@ -190,10 +190,7 @@ export function renderAnalyticsReportPdf(input: AnalyticsReportInput): Promise<B
     heading('Sentimen Pelanggan');
     paragraph(describeSentiment(overview.sentiment.primary, 'Ulasan pelanggan'));
     if (overview.sentiment.synthetic.total > 0) {
-      paragraph(
-        describeSentiment(overview.sentiment.synthetic, 'Data simulasi (is_synthetic = true)'),
-        MUTED,
-      );
+      paragraph(describeSentiment(overview.sentiment.synthetic, 'Data simulasi'), MUTED);
     }
 
     // AI-06
