@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import logging
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
@@ -117,3 +119,28 @@ def test_openapi_documents_intent_routes(
     assert "post" in document["paths"][INTENT_URL]
     assert "get" in document["paths"][METADATA_URL]
     assert "Intent" in {tag["name"] for tag in document["tags"]}
+
+
+def test_predict_intent_logs_prediction_without_raw_text(
+    make_client: Callable[[Mapping[str, str | None] | None], TestClient],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    secret_text = "pesanan atas nama Budi Santoso belum datang"
+    with caplog.at_level(logging.INFO):
+        response = make_client({"APP_ENV": "test"}).post(INTENT_URL, json={"text": secret_text})
+    assert response.status_code == 200
+    lines = [
+        r.getMessage() for r in caplog.records if '"event":"intent_prediction"' in r.getMessage()
+    ]
+    assert len(lines) == 1
+    logged = json.loads(lines[0])
+    assert set(logged) == {
+        "event",
+        "requestId",
+        "modelVersion",
+        "intent",
+        "confidence",
+        "needsClarification",
+    }
+    assert logged["intent"] == response.json()["data"]["intent"]
+    assert "Budi" not in caplog.text

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
+import logging
 import shutil
 import time
 from pathlib import Path
@@ -9,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from app.ml.intent import inference as intent_inference
 from app.ml.intent import train as intent_train
 from app.ml.intent.inference import (
     ARTIFACTS_DIR,
@@ -17,6 +20,7 @@ from app.ml.intent.inference import (
     IntentClassifierService,
     PortableIntentModel,
     decide_clarification,
+    sha256_binary_file,
     sha256_text_file,
     softmax,
 )
@@ -309,3 +313,110 @@ def test_portable_inference_latency_budget() -> None:
         service.predict(text)
         samples.append((time.perf_counter() - start) * 1000.0)
     assert percentile(samples, 0.95) < 50.0
+
+
+# ---------------------------------------------------------------- joblib integrity gate
+
+
+class _FakePipeline:
+    def __init__(self, classes: list[str]) -> None:
+        self.classes_ = classes
+
+    def predict_proba(self, texts: list[str]) -> list[list[float]]:
+        return [[0.9] + [0.02] * (len(self.classes_) - 1) for _ in texts]
+
+
+class _FakeJoblib:
+    def __init__(self, pipeline: Any = None, error: Exception | None = None) -> None:
+        self.pipeline, self.error, self.loads = pipeline, error, 0
+
+    def load(self, path: Path) -> Any:
+        self.loads += 1
+        if self.error is not None:
+            raise self.error
+        return self.pipeline
+
+
+FAKE_JOBLIB_BYTES = b"fake-joblib-pipeline"
+FAKE_JOBLIB_SHA = hashlib.sha256(FAKE_JOBLIB_BYTES).hexdigest()
+
+
+def _artifacts_with_joblib(tmp_path: Path, recorded_sha: str | None) -> Path:
+    artifacts = _copy_artifacts(tmp_path)
+    (artifacts / "intent_model.joblib").write_bytes(FAKE_JOBLIB_BYTES)
+    metadata_path = artifacts / "intent_metadata.json"
+    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    metadata.pop("joblibSha256", None)
+    if recorded_sha is not None:
+        metadata["joblibSha256"] = recorded_sha
+    metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+    return artifacts
+
+
+def _install_fake_joblib(monkeypatch: pytest.MonkeyPatch, fake: _FakeJoblib) -> None:
+    monkeypatch.setattr(intent_inference, "import_joblib", lambda: fake)
+
+
+def test_joblib_is_served_only_when_checksum_matches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = _FakeJoblib(_FakePipeline(list(WEIGHTS["classes"])))
+    _install_fake_joblib(monkeypatch, fake)
+    artifacts = _artifacts_with_joblib(tmp_path, recorded_sha=FAKE_JOBLIB_SHA)
+    assert sha256_binary_file(artifacts / "intent_model.joblib") == FAKE_JOBLIB_SHA
+    service = IntentClassifierService(artifacts_dir=artifacts)
+    assert service.backend == "joblib" and fake.loads == 1
+    assert service.predict("halo").intent == WEIGHTS["classes"][0]
+
+
+@pytest.mark.parametrize(
+    ("recorded", "reason"), [(None, "missing_checksum"), ("0" * 64, "checksum_mismatch")]
+)
+def test_stale_or_unverified_joblib_is_never_unpickled(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    recorded: str | None,
+    reason: str,
+) -> None:
+    fake = _FakeJoblib(_FakePipeline(list(WEIGHTS["classes"])))
+    _install_fake_joblib(monkeypatch, fake)
+    with caplog.at_level(logging.WARNING, logger="smart_catering.ai_service"):
+        service = IntentClassifierService(artifacts_dir=_artifacts_with_joblib(tmp_path, recorded))
+    assert service.backend == "portable_json"
+    assert fake.loads == 0
+    assert f'"reason":"{reason}"' in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("fake", "reason"),
+    [
+        (_FakeJoblib(error=ValueError("corrupt pickle")), "load_failed"),
+        (_FakeJoblib(_FakePipeline(["a", "b", "c", "d", "e", "f"])), "class_mismatch"),
+    ],
+)
+def test_joblib_with_valid_checksum_still_falls_back_when_unusable(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    fake: _FakeJoblib,
+    reason: str,
+) -> None:
+    _install_fake_joblib(monkeypatch, fake)
+    artifacts = _artifacts_with_joblib(tmp_path, recorded_sha=FAKE_JOBLIB_SHA)
+    with caplog.at_level(logging.WARNING, logger="smart_catering.ai_service"):
+        service = IntentClassifierService(artifacts_dir=artifacts)
+    assert service.backend == "portable_json"
+    assert f'"reason":"{reason}"' in caplog.text
+
+
+def test_committed_metadata_records_joblib_checksum_and_environment() -> None:
+    assert len(METADATA["joblibSha256"]) == 64
+    environment = METADATA["runtime"]["environment"]
+    assert environment["python"] and environment["cpu_count"]
+
+
+def test_environment_info_reports_python_and_platform() -> None:
+    info = intent_train.environment_info()
+    assert info["python"].count(".") == 2
+    assert {"scikit_learn", "numpy", "platform", "machine", "processor", "cpu_count"} <= set(info)

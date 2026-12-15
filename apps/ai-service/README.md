@@ -177,7 +177,7 @@ Classifier intent V2 menggantikan relevance gate biner untuk router V2. Kelasnya
 | **B3** | **Word (1-2) + Char_wb (3-5) TF-IDF + `LogisticRegression`** | **C = 64** | **0.8382 ± 0.0130** | **0.8836**   | **0.8892**   |
 | B4     | Word + Char_wb TF-IDF + `LinearSVC` (sigmoid-calibrated)     | C = 0.5    | 0.8327 ± 0.0195     | 0.8831       | 0.8892       |
 
-B3 dipilih karena CV macro-F1-nya tertinggi. B4 hanya pembanding: model SVC terkalibrasi tidak bisa diekspor ke bobot JSON portable.
+B3 dipilih karena CV macro-F1-nya tertinggi. B4 hanya pembanding: model SVC terkalibrasi tidak bisa diekspor ke bobot JSON portable. Catatan: angka B4 di tabel ini berasal dari kalibrasi `cv=3` yang belum group-aware, sehingga variasi template yang sama bisa masuk ke fold kalibrasi. Kode training sudah memakai `StratifiedGroupKFold(3)` untuk kalibrasi B4, dan angkanya akan diperbarui pada training ulang dataset v2.1.
 
 #### Validation per kelas (B3)
 
@@ -239,7 +239,11 @@ Challenge per kelas (P/R/F1, 20 prompt per kelas):
 - **`intent_model.joblib`** (1,26 MB, git-ignored). Latensi p50/p95 adalah 3,8 / 5,0 ms.
 - **`intent_model_weights.json`** (1,62 MB, di-commit). Inferensi pure-Python, tanpa `--extra ml`. Latensi p50/p95 adalah 0,39 / 0,79 ms.
 - **Parity:** selisih probabilitas joblib dan JSON maksimum 6,2e-8 pada seluruh validation, di bawah batas 1e-4. CI menguji parity lewat `parityFixtures` di `intent_metadata.json`.
-- **Integritas:** checksum SHA256 bobot dan label kelas divalidasi saat startup. Artifact yang hilang atau rusak membuat endpoint mengembalikan `503`, bukan menebak.
+- **Integritas:**
+  - Checksum SHA256 bobot JSON dan label kelas divalidasi saat startup. Artifact yang hilang atau rusak membuat endpoint mengembalikan `503`, bukan menebak.
+  - `.joblib` hanya dimuat bila hash biner-nya sama dengan `joblibSha256` di metadata. File lama atau asing tidak pernah di-unpickle; service tetap memakai JSON portable dan mencatat log `intent_joblib_rejected`.
+- **Log prediksi:** setiap prediksi mencatat satu baris JSON `intent_prediction` (`requestId`, `modelVersion`, `intent`, `confidence`, `needsClarification`). Teks pesan tidak pernah di-log.
+- **Environment benchmark:** versi Python/scikit-learn/NumPy dan info CPU disimpan di `runtime.environment` pada metadata.
 - Training model terpilih butuh 1,6 detik. Seluruh eksperimen B1–B4 dengan CV butuh kurang dari 1 menit.
 
 ---

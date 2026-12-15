@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import hmac
+import json
 import logging
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -335,6 +336,16 @@ async def predict_intent(
             status_code=503,
             detail="Intent classification model artifacts are unavailable.",
         ) from exc
+    # Minimal prediction log for monitoring; the raw text is never logged (may contain PII).
+    prediction_log = {
+        "event": "intent_prediction",
+        "requestId": get_request_id(request),
+        "modelVersion": result.model_version,
+        "intent": result.intent,
+        "confidence": result.confidence,
+        "needsClarification": result.needs_clarification,
+    }
+    logger.info(json.dumps(prediction_log, separators=(",", ":")))
     return create_success_response(request, result)
 
 

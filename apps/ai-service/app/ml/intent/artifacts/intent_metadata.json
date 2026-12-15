@@ -24,6 +24,7 @@
   },
   "isSynthetic": true,
   "weightsSha256": "4e8c758790a3056c5bea1a968a55e3e3a3627c6bd5b84a0f2c3b6e4e2d0c3dc4",
+  "joblibSha256": "204ae252a618fc9bfa77980665ace3fea74e07bb71d384d955e127da3ce2cea4",
   "trainingData": {
     "train_rows": 3004,
     "validation_rows": 370,
@@ -1713,7 +1714,16 @@
     },
     "weights_bytes": 1619352,
     "joblib_bytes": 1261276,
-    "portable_max_abs_diff_validation": 6.247845285578535e-08
+    "portable_max_abs_diff_validation": 6.247845285578535e-08,
+    "environment": {
+      "python": "3.12.6",
+      "scikit_learn": "1.9.1",
+      "numpy": "2.5.4",
+      "platform": "Windows-11-10.0.26300-SP0",
+      "machine": "AMD64",
+      "processor": "AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD",
+      "cpu_count": 12
+    }
   },
   "parityFixtures": [
     {

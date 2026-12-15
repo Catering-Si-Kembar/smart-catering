@@ -16,10 +16,13 @@ import csv
 import importlib
 import json
 import math
+import os
+import platform
 import statistics
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
+from importlib import metadata as importlib_metadata
 from pathlib import Path
 from typing import Any, Final
 
@@ -28,6 +31,7 @@ from app.ml.intent.inference import (
     WEIGHTS_FORMAT,
     PortableIntentModel,
     decide_clarification,
+    sha256_binary_file,
     sha256_text_file,
 )
 from app.ml.intent.preprocess import char_analyzer, word_analyzer
@@ -94,7 +98,7 @@ EXPERIMENTS: Final[tuple[Experiment, ...]] = (
     ),
     Experiment(
         "B4",
-        "Word (1-2) + Char_wb (3-5) TF-IDF + LinearSVC (sigmoid-calibrated)",
+        "Word (1-2) + Char_wb (3-5) TF-IDF + LinearSVC (sigmoid-calibrated, group-aware)",
         ("word", "char"),
         "svc",
         (0.1, 0.5, 1.0),
@@ -268,8 +272,32 @@ def _ml() -> dict[str, Any]:  # pragma: no cover - needs the optional ml extra
         raise RuntimeError("Training needs the optional 'ml' extra: uv sync --extra ml") from exc
 
 
+def environment_info() -> dict[str, Any]:
+    """Hardware and library context for the latency numbers stored in the metadata."""
+
+    def version(package: str) -> str | None:
+        try:
+            return importlib_metadata.version(package)
+        except importlib_metadata.PackageNotFoundError:
+            return None
+
+    return {
+        "python": platform.python_version(),
+        "scikit_learn": version("scikit-learn"),
+        "numpy": version("numpy"),
+        "platform": platform.platform(),
+        "machine": platform.machine(),
+        "processor": platform.processor() or None,
+        "cpu_count": os.cpu_count(),
+    }
+
+
 def build_pipeline(
-    ml: dict[str, Any], experiment: Experiment, param: float
+    ml: dict[str, Any],
+    experiment: Experiment,
+    param: float,
+    labels: Sequence[str] = (),
+    groups: Sequence[str] = (),
 ) -> Any:  # pragma: no cover
     vectorizer = ml["text"].TfidfVectorizer
     blocks = []
@@ -292,10 +320,15 @@ def build_pipeline(
             C=param, max_iter=5000, class_weight="balanced", random_state=RANDOM_STATE
         )
     else:
+        # Calibration folds must keep template groups together, like the outer CV.
+        calibration_splitter = ml["selection"].StratifiedGroupKFold(
+            n_splits=3, shuffle=True, random_state=RANDOM_STATE
+        )
+        calibration_folds = list(calibration_splitter.split(list(labels), list(labels), groups))
         classifier = ml["calibration"].CalibratedClassifierCV(
             ml["svm"].LinearSVC(C=param, class_weight="balanced", random_state=RANDOM_STATE),
             method="sigmoid",
-            cv=3,
+            cv=calibration_folds,
         )
     return ml["pipeline"].Pipeline([("features", features), ("clf", classifier)])
 
@@ -312,8 +345,10 @@ def cross_validate(
     for param in experiment.grid:
         scores = []
         for train_idx, test_idx in folds:
-            pipe = build_pipeline(ml, experiment, param)
-            pipe.fit([train.texts[i] for i in train_idx], [train.labels[i] for i in train_idx])
+            fold_labels = [train.labels[i] for i in train_idx]
+            fold_groups = [train.groups[i] for i in train_idx]
+            pipe = build_pipeline(ml, experiment, param, fold_labels, fold_groups)
+            pipe.fit([train.texts[i] for i in train_idx], fold_labels)
             pred = pipe.predict([train.texts[i] for i in test_idx])
             truth = [train.labels[i] for i in test_idx]
             scores.append(classification_metrics(truth, list(pred))["macro_f1"])
@@ -389,7 +424,7 @@ def run_training() -> dict[str, Any]:  # pragma: no cover
         print(f"[{experiment.name}] {experiment.description}")
         started = time.perf_counter()
         cv = cross_validate(ml, experiment, train)
-        pipe = build_pipeline(ml, experiment, cv["best_param"])
+        pipe = build_pipeline(ml, experiment, cv["best_param"], train.labels, train.groups)
         pipe.fit(train.texts, train.labels)
         val_metrics = classification_metrics(
             validation.labels, list(pipe.predict(validation.texts))
@@ -419,7 +454,7 @@ def run_training() -> dict[str, Any]:  # pragma: no cover
     best["selected"] = True
     experiment = next(e for e in EXPERIMENTS if e.name == best["name"])
     started = time.perf_counter()
-    pipeline = build_pipeline(ml, experiment, best["best_param"])
+    pipeline = build_pipeline(ml, experiment, best["best_param"], train.labels, train.groups)
     pipeline.fit(train.texts, train.labels)
     training_seconds = round(time.perf_counter() - started, 2)
     classes = [str(c) for c in pipeline.classes_]
@@ -468,6 +503,7 @@ def run_training() -> dict[str, Any]:  # pragma: no cover
         "datasetSha256": data_hashes(),
         "isSynthetic": True,
         "weightsSha256": sha256_text_file(WEIGHTS_PATH),
+        "joblibSha256": sha256_binary_file(JOBLIB_PATH),
         "trainingData": {
             "train_rows": len(train.texts),
             "validation_rows": len(validation.texts),
@@ -498,6 +534,7 @@ def run_training() -> dict[str, Any]:  # pragma: no cover
             "weights_bytes": WEIGHTS_PATH.stat().st_size,
             "joblib_bytes": JOBLIB_PATH.stat().st_size,
             "portable_max_abs_diff_validation": max_diff,
+            "environment": environment_info(),
         },
         "parityFixtures": parity,
     }

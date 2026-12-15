@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
+import logging
 import math
 from collections.abc import Sequence
 from pathlib import Path
@@ -40,6 +41,18 @@ ARTIFACTS_DIR: Final[Path] = Path(__file__).resolve().parent / "artifacts"
 
 class IntentArtifactMissingError(RuntimeError):
     """Raised when intent model artifacts are missing, corrupt or fail validation."""
+
+
+logger = logging.getLogger("smart_catering.ai_service")
+
+
+def sha256_binary_file(path: Path) -> str:
+    """Raw-bytes SHA256 for binary artifacts such as the joblib pipeline."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def import_joblib() -> Any:  # pragma: no cover - thin wrapper, patched in tests
+    return importlib.import_module("joblib")
 
 
 def sha256_text_file(path: Path) -> str:
@@ -185,18 +198,39 @@ class IntentClassifierService:
         if self.prefer_joblib and self.joblib_path.is_file():
             self._try_load_joblib()
 
-    def _try_load_joblib(self) -> None:  # pragma: no cover - needs the optional ml extra
-        try:
-            joblib_module = importlib.import_module("joblib")
-            pipeline = joblib_module.load(self.joblib_path)
-        except Exception:
+    def _try_load_joblib(self) -> None:
+        """Serve the joblib pipeline only if it is the exact file recorded in the metadata.
+
+        A stale or foreign ``intent_model.joblib`` is never unpickled: on a missing or
+        mismatching ``joblibSha256`` the service keeps the verified portable JSON backend.
+        """
+        expected = (self._metadata or {}).get("joblibSha256")
+        if not expected or expected != sha256_binary_file(self.joblib_path):
+            reason = "missing_checksum" if not expected else "checksum_mismatch"
+            self._log_joblib_rejected(reason)
             return
-        if [str(c) for c in getattr(pipeline, "classes_", [])] == self._classes:
-            self._pipeline = pipeline
-            self.backend = "joblib"
+        try:
+            pipeline = import_joblib().load(self.joblib_path)
+        except Exception:  # any unpickling failure falls back to portable JSON
+            self._log_joblib_rejected("load_failed")
+            return
+        if [str(c) for c in getattr(pipeline, "classes_", [])] != self._classes:
+            self._log_joblib_rejected("class_mismatch")
+            return
+        self._pipeline = pipeline
+        self.backend = "joblib"
+
+    def _log_joblib_rejected(self, reason: str) -> None:
+        payload = {
+            "event": "intent_joblib_rejected",
+            "reason": reason,
+            "fallback": "portable_json",
+            "modelVersion": self.model_version,
+        }
+        logger.warning(json.dumps(payload, separators=(",", ":")))
 
     def predict_proba(self, text: str) -> list[float]:
-        if self._pipeline is not None:  # pragma: no cover - needs the optional ml extra
+        if self._pipeline is not None:
             return [float(p) for p in self._pipeline.predict_proba([text])[0]]
         if self._portable is None:
             raise IntentArtifactMissingError(self.load_error or "Intent model is unavailable.")
