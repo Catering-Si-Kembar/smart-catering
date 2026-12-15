@@ -485,8 +485,28 @@ function BillingPageContent() {
       {/* Filter Bar */}
       <Card className="border-[#dad9d6] bg-white shadow-2xs">
         <CardContent className="flex flex-col gap-3 p-3.5 sm:p-4 lg:flex-row lg:items-center lg:justify-between">
+          <select
+            aria-label="Filter status pembayaran invoice"
+            value={statusFilter}
+            onChange={(event) => {
+              const next = event.target.value as typeof statusFilter;
+              if (statusFilter === next) return;
+              setIsLoadingList(true);
+              setListError(null);
+              setPage(1);
+              setStatusFilter(next);
+            }}
+            className="min-h-[44px] w-full rounded-lg border border-[#dad9d6] bg-white px-3 text-sm font-semibold text-[#21201c] focus:outline-none focus:ring-2 focus:ring-[#fbcc04] sm:hidden"
+          >
+            {PAYMENT_STATUS_TABS.map((tab) => (
+              <option key={tab.key} value={tab.key}>
+                {tab.label}
+              </option>
+            ))}
+          </select>
+
           <div
-            className="flex flex-wrap gap-1.5"
+            className="hidden gap-1.5 sm:flex sm:flex-wrap"
             role="group"
             aria-label="Filter status pembayaran invoice"
           >
