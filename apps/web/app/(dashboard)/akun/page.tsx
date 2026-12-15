@@ -207,7 +207,7 @@ export default function AccountsPage() {
       setEditingUser(null);
     } catch (error) {
       const problem = normalizeApiError(error, `/api/v1/auth/users/${editingUser.id}`);
-      setEditError(formatProblemMessageId(problem, 'Gagal memperbarui akun.'));
+      setEditError(formatProblemMessageId(problem));
     } finally {
       setIsSavingEdit(false);
     }
@@ -246,7 +246,7 @@ export default function AccountsPage() {
       setFeedback({
         tone: 'error',
         title: 'Gagal memproses aksi akun',
-        detail: formatProblemMessageId(problem, 'Terjadi kendala saat memperbarui akun.'),
+        detail: formatProblemMessageId(problem),
       });
       setConfirmAction(null);
     } finally {
