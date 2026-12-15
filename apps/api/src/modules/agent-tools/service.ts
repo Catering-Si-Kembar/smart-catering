@@ -418,8 +418,20 @@ export class AgentToolsService {
   }
 
   public async calculateOrderEstimate(
+    actor: AgentActorContext,
     body: AgentOrderEstimateBodyInput,
   ): Promise<AgentOrderEstimateDto> {
+    const audience = resolveActorAudience(actor);
+    if (
+      audience === 'EXTERNAL' &&
+      body.minDpPercentage !== undefined &&
+      body.minDpPercentage < DEFAULT_ORDER_ESTIMATE_DP_PERCENTAGE
+    ) {
+      throw createValidationError(
+        [{ path: 'minDpPercentage', code: 'invalid_value', message: 'Invalid value' }],
+        `Minimum DP percentage for external order estimates must be at least ${DEFAULT_ORDER_ESTIMATE_DP_PERCENTAGE}%.`,
+      );
+    }
     const minDpPercentage = body.minDpPercentage ?? DEFAULT_ORDER_ESTIMATE_DP_PERCENTAGE;
     const matchedItems: AgentOrderEstimateItemDto[] = [];
     const unmatchedItems: AgentOrderEstimateUnmatchedDto[] = [];

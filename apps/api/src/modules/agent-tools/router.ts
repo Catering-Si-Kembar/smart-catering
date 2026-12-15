@@ -248,8 +248,9 @@ export function createAgentToolsRouter(
   };
 
   const handleOrderEstimate: RequestHandler = async (req, res) => {
+    const actor = getActorContext(req);
     const body = getValidatedBody<AgentOrderEstimateBodyInput>(req);
-    const estimate = await service.calculateOrderEstimate(body);
+    const estimate = await service.calculateOrderEstimate(actor, body);
     sendSuccess(res, estimate);
   };
 

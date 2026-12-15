@@ -1066,3 +1066,90 @@ def test_harness_handles_not_found_hallucination_guard_and_internal_handlers() -
     assert res_denied.status == "access_denied"
     assert "ADMIN" in res_denied.reply
     assert llm_ops.calls == []
+
+
+@pytest.mark.parametrize(
+    ("message", "expected_route"),
+    [
+        ("Kurirnya telat karena hujan, nasinya sudah basi", "complaint_agent"),
+        ("Mau pesan nasi box partai besar 500 porsi buat hari Sabtu", "transaction_agent"),
+        ("Pesan 100 box untuk acara kantor gubernur", "transaction_agent"),
+        ("Bisa pesan katering untuk acara nonton film bareng 40 orang?", "transaction_agent"),
+        ("Katering buat acara lomba olahraga kantor ada paketnya?", "knowledge_agent"),
+    ],
+)
+def test_ood_hint_words_do_not_reject_confident_catering_orders_or_complaints(
+    message: str,
+    expected_route: str,
+) -> None:
+    """PR #126 regression: OOD hints never override real complaints or confident in-domain turns."""
+    service, _kb, _backend, _llm = _build_service()
+    result = asyncio.run(
+        service.chat(
+            AgentChatRequest(
+                message=message,
+                conversation_id="conv_ood_false_positive_regression",
+                actor=AgentTrustedActor(audience="external", role="CUSTOMER", channel="web"),
+            ),
+            request_id="01941234-5678-7abc-8def-012345678924",
+        )
+    )
+    assert result.route == expected_route
+    assert result.route != "rejection_handler"
+
+
+def test_bahan_mentah_admin_query_does_not_trigger_complaint_safety_net() -> None:
+    """PR #126 minor regression: 'bahan mentah' must not be misclassified as raw-food complaint."""
+    from app.agents.router import has_complaint_safety_signal
+
+    assert has_complaint_safety_signal("stok bahan mentah masih cukup?") is False
+    assert has_complaint_safety_signal("Ayamnya masih mentah di dalam waktu kami buka box") is True
+
+    service, _kb, _backend, _llm = _build_service()
+    result = asyncio.run(
+        service.chat(
+            AgentChatRequest(
+                message="stok bahan mentah masih cukup?",
+                conversation_id="conv_bahan_mentah",
+                actor=AgentTrustedActor(audience="internal", role="ADMIN", channel="web"),
+            ),
+            request_id="01941234-5678-7abc-8def-012345678925",
+        )
+    )
+    assert result.route != "complaint_agent"
+
+
+def test_external_knowledge_search_without_category_strips_internal_sop_chunks() -> None:
+    """PR #126 security regression: omitting category must still never leak sop chunks to GUEST."""
+    sop_kb = StubKnowledgeBase(
+        chunks=[
+            KnowledgeChunk(
+                chunk_id="sop_internal_1",
+                content="SOP internal dapur rahasia operasional.",
+                distance=0.12,
+                source="sop.md",
+                category="sop",
+                version="1.0.0",
+                validated_at="2026-12-01",
+                validation_status="verified",
+                is_verified=True,
+            )
+        ]
+    )
+    executor = ScopedToolExecutor(
+        ToolRegistry(knowledge_base=sop_kb, operational_backend=StubOperationalBackend())
+    )
+    outcome = asyncio.run(
+        executor.execute(
+            tool_name="search_catering_knowledge",
+            raw_arguments={"query": "prosedur dapur", "top_k": 3},
+            actor=AgentTrustedActor(audience="external", role="GUEST", channel="web"),
+            allowed_tools=["search_catering_knowledge"],
+            conversation_id="conv_guest_sop_strip",
+            request_id="01941234-5678-7abc-8def-012345678926",
+        )
+    )
+    assert outcome.status == "not_found"
+    assert outcome.not_found is True
+    assert outcome.sources == []
+    assert "sop.md" not in outcome.content_for_llm

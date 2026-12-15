@@ -76,7 +76,6 @@ class OrderEstimateArgs(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     items: list[OrderEstimateItemArgs] = Field(min_length=1, max_length=20)
-    min_dp_percentage: int = Field(default=60, ge=1, le=100)
 
 
 class PredictSentimentArgs(BaseModel):
@@ -684,7 +683,6 @@ class ScopedToolExecutor:
 
         result: OperationalToolResult = await method(
             items=wire_items,
-            min_dp_percentage=args.min_dp_percentage,
             actor_role=actor.role,
             actor_audience=actor.audience.upper(),
             actor_id=actor.principal_id,

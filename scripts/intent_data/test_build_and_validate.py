@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+import scripts.intent_data.build_and_validate as build_module
 from scripts.intent_data.build_and_validate import (
     COLUMNS,
     INTENT_ROUTES,
@@ -13,6 +14,7 @@ from scripts.intent_data.build_and_validate import (
     LEGACY_CSV,
     LEGACY_RELABEL,
     MANIFEST_JSON,
+    SEEN_CHALLENGE_CSV,
     Row,
     assign_groups,
     assign_splits,
@@ -21,8 +23,12 @@ from scripts.intent_data.build_and_validate import (
     cross_table_errors,
     deduplicate,
     find_pii,
+    frozen_errors,
+    group_and_split,
     grouping_similarity,
     legacy_template_key,
+    load_legacy,
+    load_supplement,
     make_row,
     normalize_text,
     run_validation,
@@ -194,6 +200,40 @@ def test_every_legacy_row_has_a_valid_relabel() -> None:
     assert {r["legacy_id"] for r in relabel} == legacy_ids
     assert {r["intent"] for r in relabel} <= set(INTENTS)
     assert {r["ambiguity_flag"] for r in relabel} <= {"0", "1"}
+    assert {r["annotation_status"] for r in relabel} <= {"ai_draft_relabel", "human_reviewed"}
+    assert all(r["reviewer_id"] for r in relabel if r["annotation_status"] == "human_reviewed")
+
+
+def test_load_legacy_keeps_ds_review_status_and_reviewer(tmp_path: Path) -> None:
+    legacy = tmp_path / "legacy.csv"
+    legacy.write_text(
+        "id,text,label,category,is_synthetic,split\n"
+        "rel_a,Ada menu ayam bakar?,relevant,menu,true,train\n"
+        "rel_b,Siapa presiden pertama?,out_of_domain,hard_negatives,true,train\n",
+        encoding="utf-8",
+    )
+    relabel = tmp_path / "relabel.csv"
+    relabel.write_text(
+        "legacy_id,legacy_label,legacy_category,intent,ambiguity_flag,audience,rule,"
+        "annotation_status,reviewer_id\n"
+        "rel_a,relevant,menu,product_inquiry,0,external,category,human_reviewed,Andrian206\n"
+        "rel_b,out_of_domain,hard_negatives,out_of_domain,0,both,ood_kept,,\n",
+        encoding="utf-8",
+    )
+    rows = {r["source_record_id"]: r for r in load_legacy(legacy, relabel)}
+    assert rows["rel_a"]["annotation_status"] == "human_reviewed"
+    assert rows["rel_a"]["reviewer_id"] == "Andrian206"
+    assert rows["rel_b"]["annotation_status"] == "ai_draft_relabel"
+    assert rows["rel_b"]["reviewer_id"] == ""
+
+
+def test_frozen_errors_gate_release_until_challenge_is_reviewed() -> None:
+    reviewed = _row("c1", "halo", annotation_status="human_reviewed", reviewer_id="r1")
+    draft = _row("c2", "permisi", annotation_status="draft_pending_human_review")
+    assert frozen_errors({"challenge_set": {"frozen": True}}, [reviewed]) == []
+    errors = frozen_errors({"challenge_set": {"frozen": False}}, [reviewed, draft])
+    assert len(errors) == 2
+    assert "not frozen" in errors[0] and "c2" in errors[1]
 
 
 def test_sha256_file_ignores_crlf_line_endings(tmp_path: Path) -> None:
@@ -209,6 +249,18 @@ def test_legacy_v1_source_is_unchanged_since_build() -> None:
         s for s in manifest["sources"] if s.get("path") == "data/synthetic/relevance_dataset.csv"
     )
     assert legacy["sha256"] == sha256_file(LEGACY_CSV)
+
+
+def test_seen_challenge_is_archived_hashed_and_kept_out_of_every_table() -> None:
+    manifest = json.loads(MANIFEST_JSON.read_text(encoding="utf-8"))
+    seen = manifest["seen_challenge_sets"][0]
+    assert seen["status"] == "seen"
+    assert manifest["outputs_sha256"]["archive/challenge_test_v1_seen.csv"] == sha256_file(
+        SEEN_CHALLENGE_CSV
+    )
+    assert manifest["challenge_set"]["version"] == 2
+    seen_ids = {row["id"] for row in csv.DictReader(SEEN_CHALLENGE_CSV.open(encoding="utf-8"))}
+    assert seen["rows"] == len(seen_ids) == 120
 
 
 def test_manifest_states_honest_status_for_every_candidate_source() -> None:
@@ -243,3 +295,50 @@ def test_schema_constants_match_issue_contract() -> None:
         "other",
         "out_of_domain",
     }
+
+
+def _stage_rows(prefix: str, intent: str, count: int) -> list[Row]:
+    return [
+        _row(f"{prefix}-{n}", f"{prefix} kalimat unik nomor {n} {intent}", intent, split="")
+        for n in range(count)
+    ]
+
+
+def test_group_and_split_keeps_earlier_stage_splits_when_data_is_added() -> None:
+    def build(with_v21: bool) -> dict[str, str]:
+        v20 = [r for intent in ("complaint", "other") for r in _stage_rows("a", intent, 30)]
+        for row in v20:
+            row["group_id"] = ""
+        stages = [v20]
+        if with_v21:
+            v21 = [r for intent in ("complaint", "other") for r in _stage_rows("b", intent, 12)]
+            stages.append(v21)
+        group_and_split([], stages)
+        return {r["id"]: r["split"] for stage in stages for r in stage}
+
+    alone, extended = build(False), build(True)
+    assert {k: extended[k] for k in alone} == alone
+    assert {extended[k] for k in extended if k.startswith("b-")} <= {"train", "validation", "test"}
+
+
+def test_load_supplement_carries_review_status_and_row_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "data" / "intent" / "sources" / "sup.csv"
+    source.parent.mkdir(parents=True)
+    source.write_text(
+        "sup_id,text,intent,audience,group_key,context,ambiguity_flag,note,"
+        "annotation_status,reviewer_id\n"
+        "x-1,kurirnya ketus,complaint,external,x-1,,0,uji,human_reviewed,NanCyfeuy\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(build_module, "REPO_ROOT", tmp_path)
+    (row,) = load_supplement(source, "sup21", "SUP21", "2.1.0")
+    assert row["id"] == "sup21-x-1" and row["group_id"] == "SUP21-x-1"
+    assert row["annotation_status"] == "human_reviewed" and row["reviewer_id"] == "NanCyfeuy"
+    assert row["dataset_version"] == "2.1.0"
+    assert row["source_reference"] == "data/intent/sources/sup.csv"
+
+
+def test_make_row_defaults_to_base_row_version() -> None:
+    assert _row("v", "halo")["dataset_version"] == "2.0.0"
