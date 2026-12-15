@@ -177,10 +177,21 @@ def test_write_notebook_renders_pending_and_final_reports(
 
     final: dict[str, Any] = json.loads(json.dumps(METADATA))
     sample = dict(final["evaluation"]["validation"], errors=[], clarification_rate=0.1)
-    final["evaluation"].update(status="final", test=sample, challenge=sample)
+    subset = dict(sample, rows=3, dataset_version="2.0.0")
+    seen = dict(sample, note="Diagnostic only")
+    final["evaluation"].update(
+        status="final",
+        test=sample,
+        test_v2_0_rows=subset,
+        challenge=sample,
+        challenge_v1_seen=seen,
+        validation_v2_0_rows=subset,
+    )
     intent_train.write_notebook(final)
     rendered = path.read_text(encoding="utf-8")
     assert "Held-out test" in rendered and "Challenge set independen" in rendered
+    assert "sudah terlihat" in rendered and "Diagnostic only" in rendered
+    assert "Subset baris dataset v2.0.0 (3 baris" in rendered
 
 
 # ---------------------------------------------------------------- committed artifacts
@@ -420,3 +431,30 @@ def test_environment_info_reports_python_and_platform() -> None:
     info = intent_train.environment_info()
     assert info["python"].count(".") == 2
     assert {"scikit_learn", "numpy", "platform", "machine", "processor", "cpu_count"} <= set(info)
+
+
+def test_subset_metrics_scores_only_rows_of_one_dataset_version() -> None:
+    split = intent_train.Split(
+        texts=["a", "b", "c", "d"],
+        labels=["complaint", "other", "complaint", "other"],
+        groups=["g1", "g2", "g3", "g4"],
+        ids=["1", "2", "3", "4"],
+        excluded_context_rows=0,
+        versions=("2.0.0", "2.0.0", "2.1.0", "2.1.0"),
+    )
+    pred = ["complaint", "other", "other", "complaint"]
+    subset = intent_train.subset_metrics(split, pred)
+    assert subset["rows"] == 2 and subset["dataset_version"] == "2.0.0"
+    assert subset["accuracy"] == 1.0
+    assert intent_train.subset_metrics(split, pred, "2.1.0")["accuracy"] == 0.0
+
+
+def test_load_split_carries_row_versions_and_metadata_matches_dataset() -> None:
+    validation = load_split("validation")
+    assert len(validation.versions) == len(validation.texts)
+    assert {"2.0.0", intent_train.dataset_version()} >= set(validation.versions)
+    assert METADATA["datasetVersion"] == intent_train.dataset_version()
+    assert METADATA["modelVersion"] == intent_train.MODEL_VERSION
+    if METADATA["evaluation"]["status"] == "final":
+        seen = METADATA["evaluation"]["challenge_v1_seen"]
+        assert "not a held-out reference" in seen["note"]

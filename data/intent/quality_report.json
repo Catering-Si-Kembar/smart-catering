@@ -1,72 +1,72 @@
 {
-  "dataset_version": "2.0.0",
+  "dataset_version": "2.1.0",
   "distribution": {
     "train": {
-      "rows": 3012,
-      "groups": 539,
+      "rows": 3193,
+      "groups": 716,
       "intent": {
-        "business_operations": 416,
-        "complaint": 402,
-        "other": 443,
-        "out_of_domain": 711,
-        "product_inquiry": 540,
-        "transaction": 500
+        "business_operations": 440,
+        "complaint": 458,
+        "other": 466,
+        "out_of_domain": 743,
+        "product_inquiry": 560,
+        "transaction": 526
       },
       "source": {
         "legacy": 395,
         "public_adapted": 187,
-        "synthetic": 2430
+        "synthetic": 2611
       },
       "audience": {
-        "both": 1724,
-        "external": 861,
-        "internal": 427
+        "both": 1779,
+        "external": 963,
+        "internal": 451
       },
-      "ambiguous": 77
+      "ambiguous": 80
     },
     "validation": {
-      "rows": 371,
-      "groups": 69,
+      "rows": 396,
+      "groups": 92,
       "intent": {
-        "business_operations": 52,
-        "complaint": 50,
-        "other": 54,
-        "out_of_domain": 88,
-        "product_inquiry": 64,
-        "transaction": 63
+        "business_operations": 55,
+        "complaint": 57,
+        "other": 58,
+        "out_of_domain": 93,
+        "product_inquiry": 67,
+        "transaction": 66
       },
       "source": {
         "legacy": 46,
         "public_adapted": 20,
-        "synthetic": 305
+        "synthetic": 330
       },
       "audience": {
-        "both": 206,
-        "external": 110,
-        "internal": 55
+        "both": 215,
+        "external": 123,
+        "internal": 58
       },
       "ambiguous": 5
     },
     "test": {
-      "rows": 365,
-      "groups": 68,
+      "rows": 386,
+      "groups": 89,
       "intent": {
-        "business_operations": 52,
-        "complaint": 50,
-        "other": 50,
-        "out_of_domain": 89,
-        "product_inquiry": 63,
-        "transaction": 61
+        "business_operations": 55,
+        "complaint": 57,
+        "other": 52,
+        "out_of_domain": 93,
+        "product_inquiry": 65,
+        "transaction": 64
       },
       "source": {
         "legacy": 40,
         "public_adapted": 24,
-        "synthetic": 301
+        "synthetic": 322
       },
       "audience": {
-        "both": 202,
-        "external": 108,
-        "internal": 55
+        "both": 208,
+        "external": 120,
+        "internal": 58
       },
       "ambiguous": 5
     },
@@ -78,18 +78,18 @@
         "complaint": 20,
         "other": 20,
         "out_of_domain": 20,
-        "product_inquiry": 20,
-        "transaction": 20
+        "product_inquiry": 19,
+        "transaction": 21
       },
       "source": {
         "synthetic": 120
       },
       "audience": {
-        "both": 64,
-        "external": 36,
+        "both": 40,
+        "external": 60,
         "internal": 20
       },
-      "ambiguous": 3
+      "ambiguous": 2
     }
   },
   "dropped_exact_duplicates": [
@@ -97,6 +97,16 @@
       "id": "mas-1921",
       "text": "selamat malam",
       "duplicate_of": "v1-G05-003-01"
+    },
+    {
+      "id": "sup21-v21-ot-007",
+      "text": "halo selamat pagi",
+      "duplicate_of": "v1-G05-001-01"
+    },
+    {
+      "id": "sup21-v21-ot-021",
+      "text": "siap kak",
+      "duplicate_of": "sup-thanks-07"
     }
   ],
   "v1_template_audit": {
@@ -136,49 +146,13 @@
   },
   "challenge_vs_splits": {
     "threshold_jaccard": 0.5,
-    "prompts_at_or_above": 5,
-    "examples": [
-      {
-        "challenge_id": "ch-co-07",
-        "challenge_text": "Kok ditagih dua kali ya?",
-        "neighbour_id": "v1-G03-017-10",
-        "neighbour_text": "Invoice order saya ditagih dua kali ya min",
-        "neighbour_split": "train",
-        "jaccard": 0.5
-      },
-      {
-        "challenge_id": "ch-ot-01",
-        "challenge_text": "halo kak",
-        "neighbour_id": "mas-720",
-        "neighbour_text": "halo",
-        "neighbour_split": "train",
-        "jaccard": 0.5
-      },
-      {
-        "challenge_id": "ch-ot-10",
-        "challenge_text": "oke deh",
-        "neighbour_id": "sup-thanks-05",
-        "neighbour_text": "oke siap",
-        "neighbour_split": "train",
-        "jaccard": 0.5
-      },
-      {
-        "challenge_id": "ch-ot-15",
-        "challenge_text": "Kamu bisa bantu apa?",
-        "neighbour_id": "sup-ident-03",
-        "neighbour_text": "bisa bantu apa saja?",
-        "neighbour_split": "train",
-        "jaccard": 0.5
-      },
-      {
-        "challenge_id": "ch-pi-06",
-        "challenge_text": "Kalau prasmanan, minimal ambil berapa porsi?",
-        "neighbour_id": "sup-fu-07",
-        "neighbour_text": "minimal berapa porsi?",
-        "neighbour_split": "train",
-        "jaccard": 0.5
-      }
-    ]
+    "prompts_at_or_above": 0,
+    "examples": []
+  },
+  "challenge_vs_seen_v1": {
+    "threshold_jaccard": 0.5,
+    "prompts_at_or_above": 0,
+    "examples": []
   },
   "gate_errors": []
 }

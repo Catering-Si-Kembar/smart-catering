@@ -5,6 +5,7 @@ on:
     branches: [dev, ai-v2]
   pull_request:
     branches: [dev, ai-v2]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 permissions:
@@ -85,12 +86,14 @@ jobs:
       - name: Check intent dataset pipeline and quality gates (AI-09)
         env:
           PYTHONPATH: .
+          # Draft PRs and manual runs may carry a draft challenge set; anything mergeable may not.
+          INTENT_RELEASE_GATE: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && !github.event.pull_request.draft)) && '--require-frozen' || '' }}
         run: |
           apps/ai-service/.venv/bin/ruff format --config apps/ai-service/pyproject.toml --check scripts/intent_data
           apps/ai-service/.venv/bin/ruff check --config apps/ai-service/pyproject.toml scripts/intent_data
           apps/ai-service/.venv/bin/mypy --strict --namespace-packages --explicit-package-bases scripts/intent_data
           apps/ai-service/.venv/bin/pytest scripts/intent_data/test_build_and_validate.py -v
-          apps/ai-service/.venv/bin/python scripts/intent_data/build_and_validate.py validate
+          apps/ai-service/.venv/bin/python scripts/intent_data/build_and_validate.py validate $INTENT_RELEASE_GATE
       - run: npm run db:validate
       - run: npm run db:generate
       - run: npm run typecheck
