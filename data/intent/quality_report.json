@@ -89,7 +89,7 @@
         "external": 36,
         "internal": 20
       },
-      "ambiguous": 4
+      "ambiguous": 3
     }
   },
   "dropped_exact_duplicates": [
@@ -136,7 +136,7 @@
   },
   "challenge_vs_splits": {
     "threshold_jaccard": 0.5,
-    "prompts_at_or_above": 6,
+    "prompts_at_or_above": 5,
     "examples": [
       {
         "challenge_id": "ch-co-07",
@@ -167,14 +167,6 @@
         "challenge_text": "Kamu bisa bantu apa?",
         "neighbour_id": "sup-ident-03",
         "neighbour_text": "bisa bantu apa saja?",
-        "neighbour_split": "train",
-        "jaccard": 0.5
-      },
-      {
-        "challenge_id": "ch-pi-02",
-        "challenge_text": "Menu yang gak pake santan ada apa?",
-        "neighbour_id": "v1-G01-028-08",
-        "neighbour_text": "min ada menu gak pedas",
         "neighbour_split": "train",
         "jaccard": 0.5
       },
