@@ -1,0 +1,299 @@
+const TABLE_SEPARATOR_CELL_PATTERN = /^:?-{1,}:?$/;
+const HEADING_PATTERN = /^#{1,6}\s+(.+?)\s*#*$/;
+const HORIZONTAL_RULE_PATTERN = /^(?:[-*_]\s*){3,}$/;
+const BULLET_LINE_PATTERN = /^(\s*)[-*+]\s+(.*)$/;
+const SUBTITLE_HEADER_PATTERN = /^(?:pemesan|pelanggan|customer|nama(?:\s+pemesan)?)$/i;
+
+function splitTableRow(rawLine: string): string[] | null {
+  const trimmed = rawLine.trim();
+  if (!trimmed.includes('|')) {
+    return null;
+  }
+
+  let content = trimmed;
+  if (content.startsWith('|')) {
+    content = content.slice(1);
+  }
+  if (content.endsWith('|') && !content.endsWith('\\|')) {
+    content = content.slice(0, -1);
+  }
+
+  const cells: string[] = [];
+  let current = '';
+  for (let i = 0; i < content.length; i += 1) {
+    const ch = content[i];
+    if (ch === '\\' && content[i + 1] === '|') {
+      current += '|';
+      i += 1;
+      continue;
+    }
+    if (ch === '|') {
+      cells.push(current.trim());
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+function isTableSeparatorRow(rawLine: string, expectedCols?: number): boolean {
+  const cells = splitTableRow(rawLine);
+  if (!cells || cells.length < 2) {
+    return false;
+  }
+  if (expectedCols !== undefined && cells.length !== expectedCols) {
+    return false;
+  }
+  return cells.every((cell) => TABLE_SEPARATOR_CELL_PATTERN.test(cell));
+}
+
+function stripOuterBoldMarkers(text: string): string {
+  let result = text.trim();
+  while (
+    (result.startsWith('**') && result.endsWith('**') && result.length > 4) ||
+    (result.startsWith('__') && result.endsWith('__') && result.length > 4)
+  ) {
+    result = result.slice(2, -2).trim();
+  }
+  while (result.startsWith('*') && result.endsWith('*') && result.length > 2) {
+    result = result.slice(1, -1).trim();
+  }
+  return result;
+}
+
+function formatInlineMarkdownForWhatsapp(rawText: string): string {
+  let text = rawText;
+
+  // Convert Markdown links [label](url) -> label (url)
+  text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_match, label: string, url: string) => {
+    const cleanLabel = label.trim();
+    const cleanUrl = url.trim();
+    if (/^(?:https?:\/\/|mailto:)/i.test(cleanUrl)) {
+      return `${cleanLabel} (${cleanUrl})`;
+    }
+    return cleanLabel;
+  });
+
+  // Strip inline code backticks (`DRAFT` -> DRAFT) for cleaner WhatsApp reading
+  text = text.replace(/`([^`\n]+)`/g, (_match, code: string) => code.trim());
+
+  // Convert Markdown bold (**text** and __text__) -> WhatsApp native *text*
+  text = text.replace(/\*\*([^*\n]+?)\*\*/g, (_match, inner: string) => {
+    const trimmed = inner.trim();
+    return trimmed.length > 0 ? `*${trimmed}*` : '';
+  });
+  text = text.replace(/(^|[^\w])__([^_\n]+?)__(?!\w)/g, (_match, prefix: string, inner: string) => {
+    const trimmed = inner.trim();
+    return trimmed.length > 0 ? `${prefix}*${trimmed}*` : prefix;
+  });
+
+  // Convert Markdown strikethrough (~~text~~) -> WhatsApp native ~text~
+  text = text.replace(/~~([^~\n]+?)~~/g, (_match, inner: string) => {
+    const trimmed = inner.trim();
+    return trimmed.length > 0 ? `~${trimmed}~` : '';
+  });
+
+  return text;
+}
+
+function formatTableForWhatsapp(
+  headers: readonly string[],
+  rows: readonly (readonly string[])[],
+): string[] {
+  const cleanHeaders = headers.map((header) =>
+    stripOuterBoldMarkers(formatInlineMarkdownForWhatsapp(header)),
+  );
+
+  if (rows.length === 0) {
+    return [];
+  }
+
+  // 2-column tables (e.g. Bahan | Kebutuhan, Kolom | Nilai, Poin | Keterangan) -> compact bullet list
+  if (cleanHeaders.length === 2) {
+    const lines: string[] = [];
+    for (const row of rows) {
+      const key = stripOuterBoldMarkers(formatInlineMarkdownForWhatsapp(row[0] ?? ''));
+      const value = formatInlineMarkdownForWhatsapp(row[1] ?? '').trim();
+      if (!key && !value) {
+        continue;
+      }
+      if (key && value) {
+        lines.push(`• *${key}*: ${value}`);
+      } else {
+        lines.push(`• ${key || value}`);
+      }
+    }
+    return lines;
+  }
+
+  // 3+ column tables (e.g. Orders or Invoices) -> scannable numbered cards
+  const subtitleColIndex = cleanHeaders.findIndex(
+    (header, index) => index > 0 && SUBTITLE_HEADER_PATTERN.test(header),
+  );
+
+  const output: string[] = [];
+  rows.forEach((row, rowIndex) => {
+    const primary = stripOuterBoldMarkers(formatInlineMarkdownForWhatsapp(row[0] ?? ''));
+    const subtitle =
+      subtitleColIndex > 0
+        ? stripOuterBoldMarkers(formatInlineMarkdownForWhatsapp(row[subtitleColIndex] ?? ''))
+        : '';
+
+    const titleParts: string[] = [];
+    if (primary) {
+      titleParts.push(`*${primary}*`);
+    }
+    if (subtitle) {
+      titleParts.push(subtitle);
+    }
+
+    const headerLine =
+      titleParts.length > 0
+        ? `${rowIndex + 1}. ${titleParts.join(' - ')}`
+        : `${rowIndex + 1}. Data #${rowIndex + 1}`;
+
+    const cardLines: string[] = [headerLine];
+    for (let col = 1; col < cleanHeaders.length; col += 1) {
+      if (col === subtitleColIndex) {
+        continue;
+      }
+      const label = cleanHeaders[col] ?? '';
+      const value = formatInlineMarkdownForWhatsapp(row[col] ?? '').trim();
+      if (!value) {
+        continue;
+      }
+      if (label) {
+        cardLines.push(`   • ${label}: ${value}`);
+      } else {
+        cardLines.push(`   • ${value}`);
+      }
+    }
+
+    if (output.length > 0) {
+      output.push('');
+    }
+    output.push(...cardLines);
+  });
+
+  return output;
+}
+
+/**
+ * Converts GitHub-Flavored Markdown (tables, headings, double-asterisk bold,
+ * inline code, bullets) emitted by the RAG assistant into clean, native
+ * WhatsApp formatting without altering web `/chat` Markdown rendering.
+ */
+export function formatMarkdownForWhatsapp(rawReply: string): string {
+  if (typeof rawReply !== 'string') {
+    return '';
+  }
+
+  const normalized = rawReply.replace(/\r\n?/g, '\n').trim();
+  if (normalized.length === 0) {
+    return '';
+  }
+
+  const lines = normalized.split('\n');
+  const outputLines: string[] = [];
+  let inCodeFence = false;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i] ?? '';
+    const trimmed = line.trim();
+
+    // Preserve fenced code blocks verbatim
+    if (trimmed.startsWith('```')) {
+      inCodeFence = !inCodeFence;
+      outputLines.push(line);
+      continue;
+    }
+    if (inCodeFence) {
+      outputLines.push(line);
+      continue;
+    }
+
+    // Detect Markdown table block: header row + separator row + 0..N data rows
+    const headerCells = splitTableRow(line);
+    const nextLine = lines[i + 1];
+    if (
+      headerCells &&
+      headerCells.length >= 2 &&
+      nextLine !== undefined &&
+      isTableSeparatorRow(nextLine, headerCells.length)
+    ) {
+      const tableRows: string[][] = [];
+      let cursor = i + 2;
+      while (cursor < lines.length) {
+        const candidateLine = lines[cursor] ?? '';
+        if (candidateLine.trim().length === 0) {
+          break;
+        }
+        const cells = splitTableRow(candidateLine);
+        if (!cells || cells.length < 2) {
+          break;
+        }
+        tableRows.push(cells);
+        cursor += 1;
+      }
+
+      const formattedTable = formatTableForWhatsapp(headerCells, tableRows);
+      if (formattedTable.length > 0) {
+        if (outputLines.length > 0 && outputLines[outputLines.length - 1] !== '') {
+          outputLines.push('');
+        }
+        outputLines.push(...formattedTable);
+      }
+
+      i = cursor - 1;
+      continue;
+    }
+
+    // Blank line
+    if (trimmed.length === 0) {
+      outputLines.push('');
+      continue;
+    }
+
+    // Horizontal rule -> visual spacing
+    if (HORIZONTAL_RULE_PATTERN.test(trimmed)) {
+      if (outputLines.length > 0 && outputLines[outputLines.length - 1] !== '') {
+        outputLines.push('');
+      }
+      continue;
+    }
+
+    // Markdown headings (### Title) -> WhatsApp bold *Title*
+    const headingMatch = HEADING_PATTERN.exec(trimmed);
+    if (headingMatch) {
+      const headingText = stripOuterBoldMarkers(
+        formatInlineMarkdownForWhatsapp(headingMatch[1] ?? ''),
+      );
+      if (headingText.length > 0) {
+        if (outputLines.length > 0 && outputLines[outputLines.length - 1] !== '') {
+          outputLines.push('');
+        }
+        outputLines.push(`*${headingText}*`);
+      }
+      continue;
+    }
+
+    // Markdown bullet list (- item / * item) -> clean WhatsApp bullet (• item)
+    const bulletMatch = BULLET_LINE_PATTERN.exec(line);
+    if (bulletMatch) {
+      const indent = (bulletMatch[1] ?? '').length >= 2 ? '  ' : '';
+      const body = formatInlineMarkdownForWhatsapp(bulletMatch[2] ?? '').trim();
+      outputLines.push(`${indent}• ${body}`);
+      continue;
+    }
+
+    // Regular paragraph / numbered line
+    outputLines.push(formatInlineMarkdownForWhatsapp(line));
+  }
+
+  return outputLines
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}

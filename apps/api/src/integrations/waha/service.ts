@@ -1,3 +1,4 @@
+import { formatMarkdownForWhatsapp } from './format.js';
 import { WhatsappIdentityResolver } from './identity-resolver.js';
 import { maskPhoneForLog, normalizeWhatsappNumber } from './phone.js';
 import type {
@@ -447,10 +448,11 @@ export class WahaIntegrationService {
       };
     }
 
+    const outboundText = formatMarkdownForWhatsapp(ragOutput.reply) || ragOutput.reply;
     const delivery = await this.wahaClient.sendTextMessage({
       to: resolvedIdentity.replyChatId,
       normalizedPhone: registeredUser.whatsappNumber,
-      text: ragOutput.reply,
+      text: outboundText,
       idempotencyKey: `wa_reply:${messageId}`,
       session: webhook.session,
       requestId,

@@ -15,6 +15,7 @@ import {
   WahaHttpClient,
   WahaIntegrationService,
   WhatsappIdentityResolver,
+  formatMarkdownForWhatsapp,
   isWhatsappLid,
   maskPhoneForLog,
   normalizeWhatsappLid,
@@ -1456,6 +1457,182 @@ describe('WAHA WhatsApp integration & AI-07 resilience', () => {
       expect(allLogs).not.toContain('10000000000088');
       expect(allLogs).not.toContain('10000000000091');
       expect(allLogs).not.toContain('10000000000092');
+    });
+  });
+
+  describe('WhatsApp Markdown formatter (formatMarkdownForWhatsapp)', () => {
+    it('converts headings, double-asterisk bold, inline code, bullets, links, and strikethrough to native WhatsApp syntax', () => {
+      const input = [
+        'Saya **Asisten Operasional Catering Si Kembar** siap membantu.',
+        '',
+        '### 📋 Fitur Utama',
+        '- **Cek jadwal produksi** dapur',
+        '* **Lihat status** `DRAFT` dan ~~dibatalkan~~',
+        '  - Sub-catatan [Panduan](https://example.com/sop)',
+        '---',
+        'Catatan: total sisa **Rp2.977.000**.',
+      ].join('\n');
+
+      const formatted = formatMarkdownForWhatsapp(input);
+      expect(formatted).toBe(
+        [
+          'Saya *Asisten Operasional Catering Si Kembar* siap membantu.',
+          '',
+          '*📋 Fitur Utama*',
+          '• *Cek jadwal produksi* dapur',
+          '• *Lihat status* DRAFT dan ~dibatalkan~',
+          '  • Sub-catatan Panduan (https://example.com/sop)',
+          '',
+          'Catatan: total sisa *Rp2.977.000*.',
+        ].join('\n'),
+      );
+      expect(formatted).not.toContain('**');
+      expect(formatted).not.toContain('###');
+      expect(formatted).not.toContain('`');
+    });
+
+    it('converts 2-column Markdown tables into compact WhatsApp key-value bullets', () => {
+      const input = [
+        'Berikut estimasi kebutuhan bahan baku untuk **100 box Ayam Goreng Lengkuas**:',
+        '',
+        '| Bahan | Kebutuhan |',
+        '|---|---|',
+        '| Ayam Potong | 12,5 kg |',
+        '| Beras Putih | 15 kg |',
+        '| Tahu Putih | 10 pack (100 butir) |',
+      ].join('\n');
+
+      const formatted = formatMarkdownForWhatsapp(input);
+      expect(formatted).toBe(
+        [
+          'Berikut estimasi kebutuhan bahan baku untuk *100 box Ayam Goreng Lengkuas*:',
+          '',
+          '• *Ayam Potong*: 12,5 kg',
+          '• *Beras Putih*: 15 kg',
+          '• *Tahu Putih*: 10 pack (100 butir)',
+        ].join('\n'),
+      );
+      expect(formatted).not.toContain('|---|');
+    });
+
+    it('converts multi-column order and invoice tables into scannable numbered WhatsApp cards', () => {
+      const input = [
+        'Berikut tagihan yang belum lunas:',
+        '',
+        '**🔴 Belum dibayar (UNPAID)**',
+        '',
+        '| Invoice | Pesanan | Pemesan | Tanggal Acara | Total | Sisa Tagihan |',
+        '|---|---|---|---|---|---|',
+        '| INV-20261125-003 | ORD-20261125-003 | Ibu Siti (Warga Kotagede) | 2026-11-28 | Rp840.000 | Rp840.000 |',
+        '| INV-202601-A05E | ORD-202601-279C | Hendra Wijaya | 2026-01-29 | Rp650.000 | Rp650.000 |',
+        '',
+        '### 📋 Pesanan terbaru (2 data)',
+        '| Kode | Pemesan | Tanggal Acara | Porsi | Menu | Status |',
+        '|---|---|---|---|---|---|',
+        '| ORD-20261125-001 | Bu Rina | 2026-11-25, 09:30 | 100 | Nasi Box Ayam Goreng Lengkuas | `IN_PREPARATION` |',
+      ].join('\n');
+
+      const formatted = formatMarkdownForWhatsapp(input);
+      expect(formatted).toBe(
+        [
+          'Berikut tagihan yang belum lunas:',
+          '',
+          '*🔴 Belum dibayar (UNPAID)*',
+          '',
+          '1. *INV-20261125-003* - Ibu Siti (Warga Kotagede)',
+          '   • Pesanan: ORD-20261125-003',
+          '   • Tanggal Acara: 2026-11-28',
+          '   • Total: Rp840.000',
+          '   • Sisa Tagihan: Rp840.000',
+          '',
+          '2. *INV-202601-A05E* - Hendra Wijaya',
+          '   • Pesanan: ORD-202601-279C',
+          '   • Tanggal Acara: 2026-01-29',
+          '   • Total: Rp650.000',
+          '   • Sisa Tagihan: Rp650.000',
+          '',
+          '*📋 Pesanan terbaru (2 data)*',
+          '',
+          '1. *ORD-20261125-001* - Bu Rina',
+          '   • Tanggal Acara: 2026-11-25, 09:30',
+          '   • Porsi: 100',
+          '   • Menu: Nasi Box Ayam Goreng Lengkuas',
+          '   • Status: IN_PREPARATION',
+        ].join('\n'),
+      );
+      expect(formatted).not.toContain('|');
+      expect(formatted).not.toContain('**');
+    });
+
+    it('applies WhatsApp formatting automatically to outbound RAG replies in WahaIntegrationService while preserving raw ChatLog reply', async () => {
+      const logger = createSilentLogger();
+      const chatLogStore = new InMemoryWahaChatLogStore();
+      const userDirectory = new InMemoryWahaUserDirectory([
+        { userId: 'usr_admin_01', role: 'ADMIN', whatsappNumber: '6281200000001' },
+      ]);
+      const rawMarkdownReply = [
+        '### 💳 Tagihan belum lunas',
+        '| Invoice | Pemesan | Sisa |',
+        '|---|---|---|',
+        '| INV-20261125-001 | Bu Rina | **Rp1.000.000** |',
+      ].join('\n');
+
+      const sentTexts: string[] = [];
+      const wahaClient: WahaOutboundPort = {
+        sendTextMessage: vi.fn(async (input) => {
+          sentTexts.push(input.text);
+          return {
+            status: 'SENT' as const,
+            normalizedPhone: '6281200000001',
+            attempts: 1,
+            messageId: 'sent_fmt_1',
+          };
+        }),
+        getSessionStatus: vi.fn(async () => ({
+          connected: true,
+          state: 'WORKING' as const,
+          session: 'default',
+        })),
+      };
+
+      const service = new WahaIntegrationService({
+        wahaClient,
+        userDirectory,
+        chatLogStore,
+        ragClient: {
+          chat: vi.fn(async () => ({
+            reply: rawMarkdownReply,
+            isRelevant: true,
+            toolsCalled: ['get_invoice_and_payment_status'],
+            isFallback: false,
+          })),
+        },
+        logger,
+      });
+
+      const result = await service.handleInboundWebhook(
+        {
+          event: 'message',
+          session: 'default',
+          payload: {
+            id: 'msg_fmt_001',
+            from: '6281200000001@c.us',
+            body: 'tagihan belum lunas',
+          },
+        },
+        'req-fmt-1',
+      );
+
+      expect(result.action).toBe('replied');
+      expect(sentTexts).toEqual([
+        [
+          '*💳 Tagihan belum lunas*',
+          '',
+          '1. *INV-20261125-001* - Bu Rina',
+          '   • Sisa: *Rp1.000.000*',
+        ].join('\n'),
+      ]);
+      expect(chatLogStore.listEntries()[0]?.assistantReply).toBe(rawMarkdownReply);
     });
   });
 });
