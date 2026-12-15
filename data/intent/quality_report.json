@@ -78,8 +78,8 @@
         "complaint": 20,
         "other": 20,
         "out_of_domain": 20,
-        "product_inquiry": 20,
-        "transaction": 20
+        "product_inquiry": 19,
+        "transaction": 21
       },
       "source": {
         "synthetic": 120
@@ -89,7 +89,7 @@
         "external": 60,
         "internal": 20
       },
-      "ambiguous": 7
+      "ambiguous": 2
     }
   },
   "dropped_exact_duplicates": [
