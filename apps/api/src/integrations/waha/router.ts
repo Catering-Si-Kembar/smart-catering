@@ -43,7 +43,16 @@ export interface WhatsappRouterOptions {
   readonly dbUserLookup?: WahaDatabaseUserLookupPort;
   readonly chatLogStore?: WahaChatLogPort;
   readonly ragClient?: WahaRagClientPort;
+  readonly debugFooterEnabled?: boolean;
   readonly logger?: WahaLogger;
+}
+
+export function parseWahaBotDebugFlag(rawValue: string | undefined): boolean {
+  if (typeof rawValue !== 'string') {
+    return false;
+  }
+  const normalized = rawValue.trim().toLowerCase();
+  return normalized === 'true' || normalized === '1' || normalized === 'yes' || normalized === 'on';
 }
 
 const DEFAULT_LOGGER: WahaLogger = {
@@ -195,12 +204,16 @@ function buildDefaultWahaService(
       internalToken: env['INTERNAL_SERVICE_SECRET'] ?? '',
     });
 
+  const debugFooterEnabled =
+    options.debugFooterEnabled ?? parseWahaBotDebugFlag(env['WAHA_BOT_DEBUG']);
+
   return new WahaIntegrationService({
     wahaClient,
     identityResolver,
     userDirectory,
     chatLogStore,
     ragClient,
+    debugFooterEnabled,
     ...(options.logger ? { logger: options.logger } : {}),
   });
 }

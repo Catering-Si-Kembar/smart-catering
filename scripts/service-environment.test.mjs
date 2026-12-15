@@ -17,6 +17,7 @@ const backendValues = Object.freeze({
   WAHA_WEBHOOK_SECRET: 'private-waha-webhook-secret',
   WAHA_SESSION_NAME: 'default',
   WAHA_WHITELIST_NUMBERS: '6281200000001:ADMIN',
+  WAHA_BOT_DEBUG: 'true',
   CHROMA_URL: 'http://private-chroma:8000',
   BACKEND_API_URL: 'http://private-api:3001',
   CHROMA_COLLECTION_NAME: 'catering_knowledge',
@@ -86,6 +87,7 @@ describe('service environment ownership', () => {
       'WAHA_API_KEY',
       'WAHA_WEBHOOK_SECRET',
       'WAHA_WHITELIST_NUMBERS',
+      'WAHA_BOT_DEBUG',
       'CHROMA_URL',
       'UNKNOWN_SECRET',
       'UNRELATED_SECRET',
@@ -123,6 +125,7 @@ describe('service environment ownership', () => {
       'DOCS_USERNAME',
       'DOCS_ENABLED',
       'WAHA_API_KEY',
+      'WAHA_BOT_DEBUG',
       'AI_SERVICE_URL',
       'CHROMA_URL',
       'BACKEND_API_KEY',
@@ -159,6 +162,7 @@ describe('service environment ownership', () => {
     expect(environment.WAHA_WEBHOOK_SECRET).toBe('private-waha-webhook-secret');
     expect(environment.WAHA_SESSION_NAME).toBe('default');
     expect(environment.WAHA_WHITELIST_NUMBERS).toBe('6281200000001:ADMIN');
+    expect(environment.WAHA_BOT_DEBUG).toBe('true');
     expect(environment.API_PORT).toBe('3101');
     expect(environment.NODE_ENV).toBe('development');
     expect(environment.INTERNAL_SERVICE_SECRET).toBe('injected-internal-secret');
@@ -221,6 +225,7 @@ describe('service environment ownership', () => {
     for (const key of [
       'DATABASE_URL',
       'WAHA_API_KEY',
+      'WAHA_BOT_DEBUG',
       'AI_SERVICE_URL',
       'BACKEND_API_KEY',
       'AUTH_TOKEN_SECRET',

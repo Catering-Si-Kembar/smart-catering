@@ -133,10 +133,21 @@ export interface WahaRagChatInput {
   readonly requestId: string;
 }
 
+export interface WahaRagSourceItem {
+  readonly source: string;
+  readonly category?: string;
+  readonly version?: string;
+  readonly validatedAt?: string;
+  readonly validationStatus?: string;
+  readonly referenceId?: string;
+}
+
 export interface WahaRagChatOutput {
   readonly reply: string;
   readonly isRelevant: boolean;
   readonly toolsCalled: readonly string[];
+  readonly sources?: readonly WahaRagSourceItem[];
+  readonly tokensUsed?: number | null;
   readonly isFallback: boolean;
 }
 

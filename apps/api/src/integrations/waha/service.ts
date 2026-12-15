@@ -1,3 +1,4 @@
+import { formatMarkdownForWhatsapp, formatWahaDebugFooter } from './format.js';
 import { WhatsappIdentityResolver } from './identity-resolver.js';
 import { maskPhoneForLog, normalizeWhatsappNumber } from './phone.js';
 import type {
@@ -12,6 +13,7 @@ import type {
   WahaRagChatInput,
   WahaRagChatOutput,
   WahaRagClientPort,
+  WahaRagSourceItem,
   WahaRegisteredUser,
   WahaStatusResponseData,
   WahaUserDirectoryPort,
@@ -238,6 +240,8 @@ export class HttpWahaRagClient implements WahaRagClientPort {
         reply?: unknown;
         is_relevant?: unknown;
         tools_called?: unknown;
+        sources?: unknown;
+        tokens_used?: unknown;
         is_fallback?: unknown;
       };
     };
@@ -254,10 +258,59 @@ export class HttpWahaRagClient implements WahaRagClientPort {
     const rawTools = Array.isArray(envelope.data?.tools_called) ? envelope.data.tools_called : [];
     const toolsCalled = rawTools.filter((item): item is string => typeof item === 'string');
 
+    const rawSources = Array.isArray(envelope.data?.sources) ? envelope.data.sources : [];
+    const sources: WahaRagSourceItem[] = [];
+    for (const rawItem of rawSources) {
+      if (typeof rawItem !== 'object' || rawItem === null) {
+        continue;
+      }
+      const record = rawItem as Record<string, unknown>;
+      const source = typeof record['source'] === 'string' ? record['source'].trim() : '';
+      if (!source) {
+        continue;
+      }
+      const category =
+        typeof record['category'] === 'string' && record['category'].trim().length > 0
+          ? record['category'].trim()
+          : undefined;
+      const version =
+        typeof record['version'] === 'string' && record['version'].trim().length > 0
+          ? record['version'].trim()
+          : undefined;
+      const validatedAt =
+        typeof record['validated_at'] === 'string' && record['validated_at'].trim().length > 0
+          ? record['validated_at'].trim()
+          : undefined;
+      const validationStatus =
+        typeof record['validation_status'] === 'string' &&
+        record['validation_status'].trim().length > 0
+          ? record['validation_status'].trim()
+          : undefined;
+      const referenceId =
+        typeof record['reference_id'] === 'string' && record['reference_id'].trim().length > 0
+          ? record['reference_id'].trim()
+          : undefined;
+
+      sources.push({
+        source,
+        ...(category ? { category } : {}),
+        ...(version ? { version } : {}),
+        ...(validatedAt ? { validatedAt } : {}),
+        ...(validationStatus ? { validationStatus } : {}),
+        ...(referenceId ? { referenceId } : {}),
+      });
+    }
+
+    const rawTokens = envelope.data?.tokens_used;
+    const tokensUsed =
+      typeof rawTokens === 'number' && Number.isFinite(rawTokens) ? rawTokens : null;
+
     return {
       reply,
       isRelevant: Boolean(envelope.data?.is_relevant ?? true),
       toolsCalled,
+      sources,
+      tokensUsed,
       isFallback: Boolean(envelope.data?.is_fallback ?? false),
     };
   }
@@ -269,6 +322,7 @@ export interface WahaIntegrationServiceDeps {
   readonly chatLogStore: WahaChatLogPort;
   readonly ragClient: WahaRagClientPort;
   readonly identityResolver?: WhatsappIdentityResolverPort;
+  readonly debugFooterEnabled?: boolean;
   readonly fallbackMode?: 'IN_APP_AND_EMAIL' | 'CLOUD_API_TEST';
   readonly maxProcessedInboundIds?: number;
   readonly logger?: WahaLogger;
@@ -288,6 +342,7 @@ export class WahaIntegrationService {
   private readonly chatLogStore: WahaChatLogPort;
   private readonly ragClient: WahaRagClientPort;
   private readonly identityResolver: WhatsappIdentityResolverPort;
+  private readonly debugFooterEnabled: boolean;
   private readonly fallbackMode: 'IN_APP_AND_EMAIL' | 'CLOUD_API_TEST';
   private readonly maxProcessedInboundIds: number;
   private readonly logger: WahaLogger;
@@ -299,6 +354,7 @@ export class WahaIntegrationService {
     this.userDirectory = deps.userDirectory;
     this.chatLogStore = deps.chatLogStore;
     this.ragClient = deps.ragClient;
+    this.debugFooterEnabled = deps.debugFooterEnabled ?? false;
     this.fallbackMode = deps.fallbackMode ?? 'IN_APP_AND_EMAIL';
     this.maxProcessedInboundIds = Math.max(
       1,
@@ -419,6 +475,8 @@ export class WahaIntegrationService {
 
     let ragOutput: WahaRagChatOutput;
     let aiFallbackTriggered = false;
+    let fallbackErrorCode: string | undefined;
+    const ragStartedAtMs = this.nowImpl().getTime();
 
     try {
       ragOutput = await this.ragClient.chat({
@@ -431,26 +489,42 @@ export class WahaIntegrationService {
       });
     } catch (error) {
       aiFallbackTriggered = true;
+      fallbackErrorCode = error instanceof AiServiceUpstreamError ? error.code : 'AI_UNAVAILABLE';
       const fallbackReply = this.selectAiFallbackReply(error);
       this.logger.error({
         event: 'waha_ai_service_fallback',
         userId: registeredUser.userId,
         userRole: registeredUser.role,
-        errorCode: error instanceof AiServiceUpstreamError ? error.code : 'AI_UNAVAILABLE',
+        errorCode: fallbackErrorCode,
         requestId,
       });
       ragOutput = {
         reply: fallbackReply,
         isRelevant: true,
         toolsCalled: [],
+        sources: [],
         isFallback: true,
       };
     }
 
+    const ragLatencyMs = Math.max(0, this.nowImpl().getTime() - ragStartedAtMs);
+    const formattedReply = formatMarkdownForWhatsapp(ragOutput.reply) || ragOutput.reply;
+    const outboundText = this.debugFooterEnabled
+      ? `${formattedReply}\n\n${formatWahaDebugFooter({
+          userRole: registeredUser.role,
+          isRelevant: ragOutput.isRelevant,
+          isFallback: ragOutput.isFallback || aiFallbackTriggered,
+          toolsCalled: ragOutput.toolsCalled,
+          sources: ragOutput.sources ?? [],
+          latencyMs: ragLatencyMs,
+          requestId,
+          ...(fallbackErrorCode ? { fallbackErrorCode } : {}),
+        })}`
+      : formattedReply;
     const delivery = await this.wahaClient.sendTextMessage({
       to: resolvedIdentity.replyChatId,
       normalizedPhone: registeredUser.whatsappNumber,
-      text: ragOutput.reply,
+      text: outboundText,
       idempotencyKey: `wa_reply:${messageId}`,
       session: webhook.session,
       requestId,
