@@ -16,10 +16,12 @@ import {
   WahaIntegrationService,
   WhatsappIdentityResolver,
   formatMarkdownForWhatsapp,
+  formatWahaDebugFooter,
   isWhatsappLid,
   maskPhoneForLog,
   normalizeWhatsappLid,
   normalizeWhatsappNumber,
+  parseWahaBotDebugFlag,
   parseWhatsappSenderIdentity,
   parseWhitelistUsersFromEnv,
   toWahaChatId,
@@ -275,6 +277,65 @@ describe('WAHA WhatsApp integration & AI-07 resilience', () => {
       });
       expect(result.reply).toContain('60%');
       expect(result.toolsCalled).toEqual(['search_catering_knowledge']);
+      expect(result.sources).toEqual([]);
+
+      const sourcesClient = new HttpWahaRagClient({
+        baseUrl: 'http://ai-service:8001',
+        internalToken: 'internal-secret',
+        fetchImpl: vi.fn(
+          async () =>
+            new Response(
+              JSON.stringify({
+                data: {
+                  reply: 'Invoice INV-20261125-001 sudah DP 60%.',
+                  is_relevant: true,
+                  tools_called: ['get_invoice_and_payment_status', 'search_catering_knowledge'],
+                  sources: [
+                    {
+                      source: 'postgresql:invoices',
+                      category: 'operational_db',
+                      reference_id: 'INV-20261125-001',
+                    },
+                    {
+                      source: 'payment_policy.md',
+                      category: 'payment',
+                      version: '1.0',
+                      validated_at: '2026-11-27',
+                      validation_status: 'verified',
+                    },
+                  ],
+                  tokens_used: 312,
+                  is_fallback: false,
+                },
+                meta: { requestId: 'req-src' },
+              }),
+              { status: 200 },
+            ),
+        ),
+      });
+      const withSources = await sourcesClient.chat({
+        message: 'Cek invoice dan aturan DP',
+        conversationId: 'wa_usr_1',
+        userId: 'usr_1',
+        userRole: 'ADMIN',
+        history: [],
+        requestId: 'req-src',
+      });
+      expect(withSources.sources).toEqual([
+        {
+          source: 'postgresql:invoices',
+          category: 'operational_db',
+          referenceId: 'INV-20261125-001',
+        },
+        {
+          source: 'payment_policy.md',
+          category: 'payment',
+          version: '1.0',
+          validatedAt: '2026-11-27',
+          validationStatus: 'verified',
+        },
+      ]);
+      expect(withSources.tokensUsed).toBe(312);
 
       const quotaClient = new HttpWahaRagClient({
         baseUrl: 'http://ai-service:8001',
@@ -1633,6 +1694,207 @@ describe('WAHA WhatsApp integration & AI-07 resilience', () => {
         ].join('\n'),
       ]);
       expect(chatLogStore.listEntries()[0]?.assistantReply).toBe(rawMarkdownReply);
+    });
+  });
+
+  describe('WAHA_BOT_DEBUG RAG debug footer (Style C)', () => {
+    it('parses WAHA_BOT_DEBUG fail-closed (false by default)', () => {
+      expect(parseWahaBotDebugFlag(undefined)).toBe(false);
+      expect(parseWahaBotDebugFlag('')).toBe(false);
+      expect(parseWahaBotDebugFlag('false')).toBe(false);
+      expect(parseWahaBotDebugFlag('0')).toBe(false);
+      expect(parseWahaBotDebugFlag('random')).toBe(false);
+      expect(parseWahaBotDebugFlag('true')).toBe(true);
+      expect(parseWahaBotDebugFlag(' TRUE ')).toBe(true);
+      expect(parseWahaBotDebugFlag('1')).toBe(true);
+      expect(parseWahaBotDebugFlag('yes')).toBe(true);
+      expect(parseWahaBotDebugFlag('on')).toBe(true);
+    });
+
+    it('renders compact Style C debug footer for RAG Live, OOD Rejected, AI Fallback, and truncated sources', () => {
+      expect(
+        formatWahaDebugFooter({
+          userRole: 'ADMIN',
+          isRelevant: true,
+          isFallback: false,
+          toolsCalled: [
+            'get_invoice_and_payment_status',
+            'search_catering_knowledge',
+            'get_invoice_and_payment_status',
+          ],
+          sources: [
+            { source: 'postgresql:invoices', referenceId: 'INV-20261125-001' },
+            { source: 'payment_policy.md', version: '1.0', validationStatus: 'verified' },
+            { source: 'payment_policy.md', version: '1.0', validationStatus: 'verified' },
+          ],
+          latencyMs: 4820,
+          requestId: '9a0d46da-3621-4752-8c29-ff8aa0f5dcea',
+        }),
+      ).toBe(
+        [
+          '──────────',
+          '_🛠️ Debug RAG_',
+          '• Tool: get_invoice_and_payment_status, search_catering_knowledge',
+          '• Sumber: postgresql:invoices (INV-20261125-001), payment_policy.md (v1.0, verified)',
+          '• Info: ADMIN · RAG Live · 4,8 dtk · #9a0d46da',
+        ].join('\n'),
+      );
+
+      expect(
+        formatWahaDebugFooter({
+          userRole: 'STAFF',
+          isRelevant: false,
+          isFallback: false,
+          toolsCalled: [],
+          sources: [],
+          latencyMs: 412,
+          requestId: 'abcd1234-9999',
+        }),
+      ).toBe(
+        [
+          '──────────',
+          '_🛠️ Debug RAG_',
+          '• Tool: - (disaring AI-02, 0 panggilan LLM)',
+          '• Sumber: -',
+          '• Info: STAFF · OOD Rejected · 412 ms · #abcd1234',
+        ].join('\n'),
+      );
+
+      const fallbackFooter = formatWahaDebugFooter({
+        userRole: 'ADMIN',
+        isRelevant: true,
+        isFallback: true,
+        fallbackErrorCode: 'AI_TIMEOUT',
+        toolsCalled: [],
+        sources: [
+          { source: 's1.md' },
+          { source: 's2.md' },
+          { source: 's3.md' },
+          { source: 's4.md' },
+          { source: 's5.md' },
+        ],
+        latencyMs: 18000,
+        requestId: 'timeout99',
+      });
+      expect(fallbackFooter).toContain('• Sumber: s1.md, s2.md, s3.md, s4.md (+1 lainnya)');
+      expect(fallbackFooter).toContain(
+        '• Info: ADMIN · Fallback (AI_TIMEOUT) · 18,0 dtk · #timeout9',
+      );
+    });
+
+    it('appends debug footer to outbound WhatsApp reply only when WAHA_BOT_DEBUG=true and never pollutes ChatLog', async () => {
+      const userDirectory = new InMemoryWahaUserDirectory([
+        { userId: 'usr_admin_01', role: 'ADMIN', whatsappNumber: '6281200000001' },
+      ]);
+
+      const ragOutput = {
+        reply: 'Minimal DP adalah **60%** dari total tagihan.',
+        isRelevant: true,
+        toolsCalled: ['search_catering_knowledge'],
+        sources: [{ source: 'payment_policy.md', version: '1.0', validationStatus: 'verified' }],
+        isFallback: false,
+      };
+
+      // Case 1: WAHA_BOT_DEBUG=true -> debug footer appended to outbound message, ChatLog stays clean
+      const debugSentTexts: string[] = [];
+      const debugChatLog = new InMemoryWahaChatLogStore();
+      const debugOrigin = await startServer(
+        {
+          NODE_ENV: 'test',
+          WAHA_WEBHOOK_SECRET: 'hook-secret',
+          WAHA_BOT_DEBUG: 'true',
+        },
+        {
+          whatsapp: {
+            userDirectory,
+            chatLogStore: debugChatLog,
+            ragClient: { chat: vi.fn(async () => ragOutput) },
+            wahaClient: {
+              sendTextMessage: vi.fn(async (input) => {
+                debugSentTexts.push(input.text);
+                return {
+                  status: 'SENT' as const,
+                  normalizedPhone: '6281200000001',
+                  attempts: 1,
+                  messageId: 'dbg_1',
+                };
+              }),
+              getSessionStatus: vi.fn(async () => ({
+                connected: true,
+                state: 'WORKING' as const,
+                session: 'default',
+              })),
+            },
+            logger: createSilentLogger(),
+          },
+        },
+      );
+
+      const debugRes = await fetch(`${debugOrigin}/api/v1/integrations/whatsapp/webhook`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-WAHA-Token': 'hook-secret' },
+        body: JSON.stringify({
+          event: 'message',
+          session: 'default',
+          payload: { id: 'msg_dbg_on', from: '6281200000001@c.us', body: 'Aturan DP?' },
+        }),
+      });
+      expect(debugRes.status).toBe(200);
+      expect(debugSentTexts).toHaveLength(1);
+      expect(debugSentTexts[0]).toContain('Minimal DP adalah *60%* dari total tagihan.');
+      expect(debugSentTexts[0]).toContain('_🛠️ Debug RAG_');
+      expect(debugSentTexts[0]).toContain('• Tool: search_catering_knowledge');
+      expect(debugSentTexts[0]).toContain('• Sumber: payment_policy.md (v1.0, verified)');
+      expect(debugSentTexts[0]).toContain('ADMIN · RAG Live');
+      // ChatLog must store raw reply without debug footer
+      expect(debugChatLog.listEntries()[0]?.assistantReply).toBe(ragOutput.reply);
+      expect(debugChatLog.listEntries()[0]?.assistantReply).not.toContain('Debug RAG');
+
+      // Case 2: WAHA_BOT_DEBUG=false -> clean reply without debug footer
+      const cleanSentTexts: string[] = [];
+      const cleanOrigin = await startServer(
+        {
+          NODE_ENV: 'test',
+          WAHA_WEBHOOK_SECRET: 'hook-secret',
+          WAHA_BOT_DEBUG: 'false',
+        },
+        {
+          whatsapp: {
+            userDirectory,
+            chatLogStore: new InMemoryWahaChatLogStore(),
+            ragClient: { chat: vi.fn(async () => ragOutput) },
+            wahaClient: {
+              sendTextMessage: vi.fn(async (input) => {
+                cleanSentTexts.push(input.text);
+                return {
+                  status: 'SENT' as const,
+                  normalizedPhone: '6281200000001',
+                  attempts: 1,
+                  messageId: 'clean_1',
+                };
+              }),
+              getSessionStatus: vi.fn(async () => ({
+                connected: true,
+                state: 'WORKING' as const,
+                session: 'default',
+              })),
+            },
+            logger: createSilentLogger(),
+          },
+        },
+      );
+
+      const cleanRes = await fetch(`${cleanOrigin}/api/v1/integrations/whatsapp/webhook`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-WAHA-Token': 'hook-secret' },
+        body: JSON.stringify({
+          event: 'message',
+          session: 'default',
+          payload: { id: 'msg_dbg_off', from: '6281200000001@c.us', body: 'Aturan DP?' },
+        }),
+      });
+      expect(cleanRes.status).toBe(200);
+      expect(cleanSentTexts).toEqual(['Minimal DP adalah *60%* dari total tagihan.']);
     });
   });
 });

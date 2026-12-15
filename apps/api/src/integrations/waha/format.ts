@@ -1,3 +1,5 @@
+import type { WahaActorRole, WahaRagSourceItem } from './types.js';
+
 const TABLE_SEPARATOR_CELL_PATTERN = /^:?-{1,}:?$/;
 const HEADING_PATTERN = /^#{1,6}\s+(.+?)\s*#*$/;
 const HORIZONTAL_RULE_PATTERN = /^(?:[-*_]\s*){3,}$/;
@@ -296,4 +298,123 @@ export function formatMarkdownForWhatsapp(rawReply: string): string {
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+}
+
+export interface WahaDebugFooterInput {
+  readonly userRole: WahaActorRole;
+  readonly isRelevant: boolean;
+  readonly isFallback: boolean;
+  readonly toolsCalled: readonly string[];
+  readonly sources: readonly WahaRagSourceItem[];
+  readonly latencyMs?: number;
+  readonly requestId?: string;
+  readonly fallbackErrorCode?: string;
+}
+
+const MAX_DEBUG_SOURCES_SHOWN = 4;
+
+function formatLatencyForWhatsapp(latencyMs: number | undefined): string | null {
+  if (typeof latencyMs !== 'number' || !Number.isFinite(latencyMs) || latencyMs < 0) {
+    return null;
+  }
+  const rounded = Math.round(latencyMs);
+  if (rounded < 1_000) {
+    return `${rounded} ms`;
+  }
+  const seconds = (rounded / 1_000).toFixed(1).replace('.', ',');
+  return `${seconds} dtk`;
+}
+
+function formatSingleSourceForDebug(item: WahaRagSourceItem): string | null {
+  const source = item.source.trim();
+  if (source.length === 0) {
+    return null;
+  }
+
+  const ref = item.referenceId?.trim();
+  if (ref) {
+    return `${source} (${ref})`;
+  }
+
+  const details: string[] = [];
+  const rawVersion = item.version?.trim();
+  if (rawVersion) {
+    details.push(rawVersion.toLowerCase().startsWith('v') ? rawVersion : `v${rawVersion}`);
+  }
+  const status = item.validationStatus?.trim();
+  if (status) {
+    details.push(status);
+  }
+
+  return details.length > 0 ? `${source} (${details.join(', ')})` : source;
+}
+
+/**
+ * Formats a compact QA/demo RAG debug footer (Style C) appended to outbound
+ * WhatsApp replies when `WAHA_BOT_DEBUG=true`. Never includes secrets or PII.
+ */
+export function formatWahaDebugFooter(input: WahaDebugFooterInput): string {
+  const uniqueTools: string[] = [];
+  const seenTools = new Set<string>();
+  for (const rawTool of input.toolsCalled) {
+    const tool = rawTool.trim();
+    if (tool.length > 0 && !seenTools.has(tool)) {
+      seenTools.add(tool);
+      uniqueTools.push(tool);
+    }
+  }
+
+  let toolLine: string;
+  if (!input.isRelevant && uniqueTools.length === 0) {
+    toolLine = '• Tool: - (disaring AI-02, 0 panggilan LLM)';
+  } else if (uniqueTools.length > 0) {
+    toolLine = `• Tool: ${uniqueTools.join(', ')}`;
+  } else {
+    toolLine = '• Tool: -';
+  }
+
+  const uniqueSources: string[] = [];
+  const seenSources = new Set<string>();
+  for (const rawSource of input.sources) {
+    const formatted = formatSingleSourceForDebug(rawSource);
+    if (formatted && !seenSources.has(formatted)) {
+      seenSources.add(formatted);
+      uniqueSources.push(formatted);
+    }
+  }
+
+  let sourceSummary = '-';
+  if (uniqueSources.length > 0) {
+    const visible = uniqueSources.slice(0, MAX_DEBUG_SOURCES_SHOWN);
+    const remaining = uniqueSources.length - visible.length;
+    sourceSummary =
+      remaining > 0 ? `${visible.join(', ')} (+${remaining} lainnya)` : visible.join(', ');
+  }
+
+  let modeLabel: string;
+  if (!input.isRelevant) {
+    modeLabel = 'OOD Rejected';
+  } else if (input.isFallback) {
+    modeLabel = input.fallbackErrorCode ? `Fallback (${input.fallbackErrorCode})` : 'Fallback';
+  } else {
+    modeLabel = 'RAG Live';
+  }
+
+  const infoParts: string[] = [input.userRole, modeLabel];
+  const latencyLabel = formatLatencyForWhatsapp(input.latencyMs);
+  if (latencyLabel) {
+    infoParts.push(latencyLabel);
+  }
+  const compactReqId = (input.requestId ?? '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 8);
+  if (compactReqId.length > 0) {
+    infoParts.push(`#${compactReqId}`);
+  }
+
+  return [
+    '──────────',
+    '_🛠️ Debug RAG_',
+    toolLine,
+    `• Sumber: ${sourceSummary}`,
+    `• Info: ${infoParts.join(' · ')}`,
+  ].join('\n');
 }
