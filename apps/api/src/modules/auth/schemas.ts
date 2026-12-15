@@ -4,7 +4,7 @@ import {
   MAX_SAFE_PAGINATION_INT,
   parseStrictSafeInteger,
 } from '../../lib/pagination.js';
-import type { CreateUserInput, LoginInput, UserRole } from './types.js';
+import type { CreateUserInput, LoginInput, UpdateUserInput, UserRole } from './types.js';
 
 const MAX_PASSWORD_UTF8_BYTES = 1024;
 const USERNAME_PATTERN = /^[a-zA-Z0-9._-]+$/;
@@ -57,11 +57,29 @@ export const createUserBodySchema: Joi.Schema<CreateUserInput> = Joi.object<Crea
   isActive: Joi.boolean().optional(),
 }).strict();
 
+export type UserIdParams = Readonly<{
+  id: string;
+}>;
+
+export const userIdParamsSchema: Joi.Schema<UserIdParams> = Joi.object<UserIdParams>({
+  id: Joi.string().min(1).max(120).pattern(NON_BLANK_PATTERN).required(),
+}).strict();
+
+export const updateUserBodySchema: Joi.Schema<UpdateUserInput> = Joi.object<UpdateUserInput>({
+  name: Joi.string().min(1).max(120).pattern(NON_BLANK_PATTERN).optional(),
+  role: Joi.string().valid('ADMIN', 'STAFF').optional(),
+  whatsappNumber: Joi.string().pattern(WHATSAPP_PATTERN).allow(null).optional(),
+  isActive: Joi.boolean().optional(),
+})
+  .min(1)
+  .strict();
+
 export type ListUsersQueryInput = Readonly<{
   page?: string | undefined;
   limit?: string | undefined;
   role?: UserRole | undefined;
   isActive?: 'true' | 'false' | undefined;
+  hasWhatsapp?: 'true' | 'false' | undefined;
   search?: string | undefined;
 }>;
 
@@ -71,5 +89,6 @@ export const listUsersQuerySchema: Joi.Schema<ListUsersQueryInput> =
     limit: Joi.string().custom(validateLimitQueryParam).optional(),
     role: Joi.string().valid('ADMIN', 'STAFF').optional(),
     isActive: Joi.string().valid('true', 'false').optional(),
+    hasWhatsapp: Joi.string().valid('true', 'false').optional(),
     search: Joi.string().min(1).max(100).pattern(NON_BLANK_PATTERN).optional(),
   }).strict();
