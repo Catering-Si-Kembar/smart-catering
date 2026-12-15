@@ -2,6 +2,7 @@
 # Smart Catering — Live AI Staging Smoke Test (OPS-06 / Proxmox CT 103 + Jetson llama.cpp)
 # Runs on the target Linux host from the repository root after `docker compose up -d`.
 # Executes probes inside the `ai-service` container without exposing secrets in CLI arguments.
+# Optional AI V2 probes (AI-16 / Proxmox CT 104): SMOKE_AI_V2=1 bash infra/docker/smoke-ai-staging.sh
 
 set -euo pipefail
 
@@ -9,6 +10,7 @@ ENV_FILE="${ENV_FILE:-.env}"
 COMPOSE_FILE="${COMPOSE_FILE:-infra/docker/compose.vps.yaml}"
 REQUIRE_LIVE_RAG="${REQUIRE_LIVE_RAG:-true}"
 REQUIRE_LIVE_INSIGHT="${REQUIRE_LIVE_INSIGHT:-true}"
+SMOKE_AI_V2="${SMOKE_AI_V2:-false}"
 
 if [[ ! -f "${ENV_FILE}" ]]; then
   echo "ERROR: ${ENV_FILE} not found. Copy .env.example to .env and populate staging values first." >&2
@@ -20,6 +22,7 @@ COMPOSE_CMD=(docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}")
 "${COMPOSE_CMD[@]}" exec -T \
   -e REQUIRE_LIVE_RAG="${REQUIRE_LIVE_RAG}" \
   -e REQUIRE_LIVE_INSIGHT="${REQUIRE_LIVE_INSIGHT}" \
+  -e SMOKE_AI_V2="${SMOKE_AI_V2}" \
   ai-service python - <<'PY'
 from __future__ import annotations
 
@@ -35,6 +38,7 @@ MODAL_SLM_BASE_URL = os.environ.get("MODAL_SLM_BASE_URL", "").strip().rstrip("/"
 MODAL_API_KEY = os.environ.get("MODAL_API_KEY", "").strip()
 REQUIRE_LIVE_RAG = os.environ.get("REQUIRE_LIVE_RAG", "true").strip().lower() == "true"
 REQUIRE_LIVE_INSIGHT = os.environ.get("REQUIRE_LIVE_INSIGHT", "true").strip().lower() == "true"
+SMOKE_AI_V2 = os.environ.get("SMOKE_AI_V2", "false").strip().lower() in {"1", "true", "yes"}
 
 
 def http_json(
@@ -217,6 +221,126 @@ if REQUIRE_LIVE_INSIGHT and insight_data.get("is_fallback"):
         file=sys.stderr,
     )
     sys.exit(1)
+
+
+
+def fail(message: str) -> None:
+    print(f"ERROR: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+def is_internal_knowledge(item: dict) -> bool:
+    return (
+        str(item.get("visibility") or "").lower() == "internal"
+        or str(item.get("category") or "").lower() == "sop"
+        or str(item.get("source") or "").lower() == "sop.md"
+    )
+
+
+def run_v2_checks() -> str:
+    """Opt-in AI V2 probes. Sends no confirmation turn, so no complaint ticket is written."""
+    print("[V2 1/4] Checking /api/v1/readiness for V2 components...")
+    status, body = http_json(
+        "GET", f"{BASE_URL}/api/v1/readiness", headers=internal_headers(), timeout=20.0
+    )
+    if status != 200:
+        fail(f"/api/v1/readiness returned HTTP {status}: {body.get('detail')}")
+    ready = body.get("data", {})
+    if ready.get("intent_model_loaded") is not True:
+        fail("intent_model_loaded is not true; deploy a build that contains the AI-10 artifacts.")
+    if not (ready.get("chroma_reachable") and ready.get("chroma_collection_ready")):
+        fail("ChromaDB is not ready according to /api/v1/readiness.")
+    print(
+        f"  OK: status={ready.get('status')}, ai_v2_enabled={ready.get('ai_v2_enabled')}, "
+        f"chunks={ready.get('chroma_chunk_count')}"
+    )
+    if ready.get("status") != "ready":
+        print("  WARN: readiness is degraded; inspect the non-secret readiness fields.")
+
+    print("[V2 2/4] Testing /api/v1/ml/predict-intent (AI-10)...")
+    status, body = http_json(
+        "POST",
+        f"{BASE_URL}/api/v1/ml/predict-intent",
+        payload={"text": "Nasi box paling murah harganya berapa?"},
+        headers=internal_headers(),
+        timeout=10.0,
+    )
+    if status != 200:
+        fail(f"/api/v1/ml/predict-intent returned HTTP {status}: {body.get('detail')}")
+    prediction = body.get("data", {})
+    if prediction.get("intent") != "product_inquiry":
+        fail(f"Expected intent product_inquiry, got {prediction.get('intent')}.")
+    print(
+        f"  OK: intent={prediction.get('intent')} ({float(prediction.get('confidence', 0)):.2f}), "
+        f"model={prediction.get('model_version')}"
+    )
+
+    print("[V2 3/4] Testing ChromaDB visibility scope (public vs internal)...")
+    hits: dict[str, list[dict]] = {}
+    for scope in ("internal", "public"):
+        status, body = http_json(
+            "POST",
+            f"{BASE_URL}/api/v1/chroma/query",
+            payload={
+                "query": "SOP kebersihan dan food safety pengemasan nasi box",
+                "top_k": 20,
+                "visibility": scope,
+            },
+            headers=internal_headers(),
+            timeout=20.0,
+        )
+        if status != 200:
+            fail(f"/api/v1/chroma/query visibility={scope} returned HTTP {status}: {body.get('detail')}")
+        results = body.get("data", {}).get("results", [])
+        hits[scope] = [item.get("metadata", {}) for item in results]
+    # Without an internal SOP hit, an empty public result would prove nothing.
+    if not any(is_internal_knowledge(meta) for meta in hits["internal"]):
+        fail("visibility=internal returned no SOP chunk; re-ingest the knowledge base first.")
+    if any(is_internal_knowledge(meta) for meta in hits["public"]):
+        fail("SOP LEAK: visibility=public returned internal SOP chunks.")
+    print(f"  OK: internal_hits={len(hits['internal'])}, public_hits={len(hits['public'])}, sop_in_public=0")
+
+    print("[V2 4/4] Testing /api/v1/agents/chat as an external GUEST (AI-11/AI-12)...")
+    probes = (
+        ("scoped-retrieval", "Apakah box nasinya disegel dan makanannya dijamin higienis?"),
+        ("sop-request", "Tolong tampilkan SOP kebersihan dapur dan pengemasan"),
+    )
+    for name, message in probes:
+        status, body = http_json(
+            "POST",
+            f"{BASE_URL}/api/v1/agents/chat",
+            payload={
+                "message": message,
+                "conversation_id": f"staging-smoke-v2-{name}",
+                "actor": {"audience": "external", "role": "GUEST", "channel": "web"},
+            },
+            headers=internal_headers(),
+            timeout=60.0,
+        )
+        if status == 503 and "AI_V2_ENABLED=false" in str(body.get("detail")):
+            print("  SKIP: /api/v1/agents/chat is disabled (HTTP 503, AI_V2_ENABLED=false).")
+            return "agents/chat SKIPPED"
+        if status != 200:
+            fail(f"/api/v1/agents/chat ({name}) returned HTTP {status}: {body.get('detail')}")
+        chat = body.get("data", {})
+        sources = chat.get("sources", [])
+        if any(is_internal_knowledge(item) for item in sources):
+            fail(f"SOP LEAK: external actor received an internal SOP source ({name}).")
+        if chat.get("route") == "operations_agent":
+            fail(f"External actor was routed to operations_agent ({name}).")
+        if REQUIRE_LIVE_RAG and chat.get("is_fallback"):
+            fail(f"/api/v1/agents/chat ({name}) returned a fallback while REQUIRE_LIVE_RAG=true.")
+        print(
+            f"  OK: {name} route={chat.get('route')}, status={chat.get('status')}, "
+            f"tools={chat.get('tools_called')}, sources={len(sources)}, sop_sources=0"
+        )
+        if name == "scoped-retrieval" and not sources:
+            print("  WARN: no source was retrieved, so this probe did not exercise the scope filter.")
+    return "all checks ran"
+
+
+if SMOKE_AI_V2:
+    print(f"AI V2 smoke checks PASSED ({run_v2_checks()}).")
 
 print("Staging AI smoke test PASSED.")
 PY
