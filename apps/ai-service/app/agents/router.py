@@ -65,12 +65,31 @@ _COMPLAINT_SAFETY_PATTERN: Final[re.Pattern[str]] = re.compile(
     re.IGNORECASE,
 )
 
-_SHORT_CONFIRMATION_PATTERN: Final[re.Pattern[str]] = re.compile(
+_WORKFLOW_CONFIRM_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"^\s*(?:ya|iya|iyaa|oke|ok|okey|sip|siap|setuju|betul|benar|lanjut|boleh|gas|jadi|"
-    r"konfirmasi|tidak|nggak|enggak|ga|batal|batalkan|belum)"
-    r"(?:[\s,]+(?:min|admin|kak|dong|ya|iya|saja|aja|konfirmasi|lanjut|setuju|oke|ok|"
-    r"betul|benar|tidak|nggak|enggak|ga|batal|batalkan|jadi|usah|perlu|"
-    r"buat(?:kan)?\s+tiket(?:nya)?|kirim|eskalasi|tolong))*[\s!.,?]*$",
+    r"konfirmasi)(?:[\s,]+(?:min|admin|kak|dong|ya|iya|saja|aja|konfirmasi|lanjut|setuju|"
+    r"oke|ok|betul|benar|buat(?:kan)?\s+tiket(?:nya)?|kirim|eskalasi|tolong))*[\s!.,?]*$",
+    re.IGNORECASE,
+)
+
+_WORKFLOW_CANCEL_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"^\s*(?:(?:udah|sudah)[\s,]+)?(?:batal|batalkan|tidak|nggak|enggak|ga|gak|jangan|"
+    r"cancel|urung|gausah|ga\s+usah|gak\s+usah|nggak\s+usah|enggak\s+usah|tidak\s+usah)"
+    r"(?:[\s,]+(?:tidak|nggak|enggak|ga|gak|batal|batalkan|jadi|usah|gausah|perlu|"
+    r"buat(?:kan)?\s+tiket(?:nya)?|min|admin|kak|ya|saja|aja|deh|lah|kok|cancel))*"
+    r"[\s!.,?]*$",
+    re.IGNORECASE,
+)
+
+_COMPLAINT_ORDER_REF_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\bORD-[0-9A-Za-z-]{4,32}\b",
+    re.IGNORECASE,
+)
+
+_EXPLICIT_SEPARATE_TRANSACTION_INQUIRY_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(estimasi|hitung(?:kan|in)?|berapa\s+(?:harga|total|biaya|dp)|mau\s+pesan|"
+    r"pesan\s+baru|cek\s+status\s+pembayaran|status\s+pembayaran|invoice|inv-|tagihan|"
+    r"sudah\s+lunas|belum\s+lunas|rekening|transfer)\b",
     re.IGNORECASE,
 )
 
@@ -79,6 +98,29 @@ _ANAPHORIC_FOLLOWUP_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"kalau\s+\d+|kalo\s+\d+|detailnya|rinciannya|harganya|totalnya|statusnya)\b",
     re.IGNORECASE,
 )
+
+
+def is_workflow_confirm_message(text: str) -> bool:
+    """Return True when text is an explicit confirmation reply for a pending workflow."""
+    stripped = text.strip()
+    return bool(stripped and _WORKFLOW_CONFIRM_PATTERN.match(stripped))
+
+
+def is_workflow_cancel_message(text: str) -> bool:
+    """Return True when text is an explicit cancellation reply for a pending workflow."""
+    stripped = text.strip()
+    return bool(stripped and _WORKFLOW_CANCEL_PATTERN.match(stripped))
+
+
+def _is_complaint_order_ref_detail(text: str) -> bool:
+    """Return True when text supplies an ORD-... reference as complaint detail."""
+    stripped = text.strip()
+    if not stripped or len(stripped) > 200:
+        return False
+    return bool(
+        _COMPLAINT_ORDER_REF_PATTERN.search(stripped)
+        and not _EXPLICIT_SEPARATE_TRANSACTION_INQUIRY_PATTERN.search(stripped)
+    )
 
 
 def has_out_of_domain_hint(text: str) -> bool:
@@ -103,7 +145,8 @@ def is_workflow_followup_message(text: str) -> bool:
     if not stripped or len(stripped) > 160 or has_out_of_domain_hint(stripped):
         return False
     return bool(
-        _SHORT_CONFIRMATION_PATTERN.match(stripped)
+        is_workflow_confirm_message(stripped)
+        or is_workflow_cancel_message(stripped)
         or _ANAPHORIC_FOLLOWUP_PATTERN.search(stripped)
         or is_conversational_followup(stripped)
     )
@@ -193,7 +236,21 @@ class DeterministicRoleAwareRouter:
         candidate_route: AgentRoute = INTENT_TO_ROUTE[prediction.intent]
 
         if active_workflow is not None:
-            if (
+            is_pending_complaint = (
+                active_workflow.workflow_type == "complaint_escalation"
+                and active_workflow.pending_confirmation
+            )
+            if active_workflow.pending_confirmation and (
+                is_workflow_confirm_message(message) or is_workflow_cancel_message(message)
+            ):
+                candidate_route = active_workflow.agent_id
+                override_reason = "active_workflow_followup"
+                reason = f"workflow_confirmation:{active_workflow.workflow_type}"
+            elif is_pending_complaint and _is_complaint_order_ref_detail(message):
+                candidate_route = "complaint_agent"
+                override_reason = "active_workflow_followup"
+                reason = "complaint_pending_order_detail"
+            elif (
                 has_complaint_safety_signal(message)
                 and active_workflow.agent_id != "complaint_agent"
             ):
@@ -211,13 +268,22 @@ class DeterministicRoleAwareRouter:
                 and prediction.confidence >= self._topic_switch_min_confidence
                 and candidate_route != active_workflow.agent_id
                 and candidate_route != "general_handler"
+                and not (
+                    is_pending_complaint
+                    and candidate_route == "rejection_handler"
+                    and not has_out_of_domain_hint(message)
+                )
             ):
                 override_reason = "explicit_topic_switch"
                 reason = f"topic_switch_to:{prediction.intent}"
-            elif is_workflow_followup_message(message):
+            elif is_pending_complaint or is_workflow_followup_message(message):
                 candidate_route = active_workflow.agent_id
                 override_reason = "active_workflow_followup"
-                reason = f"workflow_followup:{active_workflow.workflow_type}"
+                reason = (
+                    "complaint_pending_detail"
+                    if is_pending_complaint
+                    else f"workflow_followup:{active_workflow.workflow_type}"
+                )
             else:
                 candidate_route, reason, override_reason = self._apply_prediction_gates(
                     message=message,

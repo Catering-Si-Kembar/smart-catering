@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
+from app.agents.router import is_workflow_cancel_message, is_workflow_confirm_message
 from app.agents.state import ToolResultRecord
 from app.agents.tools import ScopedToolExecutor
 from app.contracts import (
@@ -28,18 +29,6 @@ _ORDER_NUMBER_RE: Final[re.Pattern[str]] = re.compile(
 )
 _TICKET_NUMBER_RE: Final[re.Pattern[str]] = re.compile(
     r"\b(CMP-[0-9A-Za-z-]{4,32})\b",
-    re.IGNORECASE,
-)
-_CONFIRM_RE: Final[re.Pattern[str]] = re.compile(
-    r"^\s*(?:ya|iya|iyaa|oke|ok|okey|sip|siap|setuju|betul|benar|lanjut|boleh|gas|jadi|"
-    r"konfirmasi)(?:[\s,]+(?:min|admin|kak|dong|ya|iya|saja|aja|konfirmasi|lanjut|setuju|"
-    r"oke|ok|betul|benar|buat(?:kan)?\s+tiket(?:nya)?|kirim|eskalasi|tolong))*[\s!.,?]*$",
-    re.IGNORECASE,
-)
-_CANCEL_RE: Final[re.Pattern[str]] = re.compile(
-    r"^\s*(?:batal|batalkan|tidak|nggak|enggak|ga|jangan|cancel|urung)"
-    r"(?:[\s,]+(?:tidak|nggak|enggak|ga|batal|batalkan|jadi|usah|perlu|"
-    r"buat(?:kan)?\s+tiket(?:nya)?|min|admin|kak|ya|saja|aja))*[\s!.,?]*$",
     re.IGNORECASE,
 )
 _FOOD_SAFETY_RE: Final[re.Pattern[str]] = re.compile(
@@ -143,12 +132,13 @@ def _resolve_customer_name(actor: AgentTrustedActor, verified_order_name: str | 
 
 
 def _is_expired(expires_at_raw: EntityScalar | None, now: datetime) -> bool:
+    """Fail-closed expiry check: missing or malformed timestamps require fresh confirmation."""
     if not isinstance(expires_at_raw, str) or not expires_at_raw.strip():
-        return False
+        return True
     try:
         parsed = datetime.fromisoformat(expires_at_raw.replace("Z", "+00:00"))
     except ValueError:
-        return False
+        return True
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=UTC)
     return now >= parsed
@@ -487,7 +477,7 @@ class ComplaintEscalationWorkflow:
         entities = active_workflow.verified_entities
 
         # 1. Explicit cancel -> clear pending state with zero writes.
-        if _CANCEL_RE.match(message):
+        if is_workflow_cancel_message(message):
             return ComplaintWorkflowOutcome(
                 reply=(
                     "Baik, pembuatan tiket keluhan telah dibatalkan dan belum ada data yang "
@@ -499,7 +489,7 @@ class ComplaintEscalationWorkflow:
             )
 
         # 2. Explicit confirmation -> validate session binding & expiry, then persist idempotently.
-        if _CONFIRM_RE.match(message):
+        if is_workflow_confirm_message(message):
             bound_session = str(entities.get("session_id") or "")
             if bound_session and bound_session != conversation_id:
                 return ComplaintWorkflowOutcome(
@@ -643,6 +633,67 @@ class ComplaintEscalationWorkflow:
         needs_attention = bool(
             entities.get("needs_attention", False) or is_food_safety or category == "FOOD_QUALITY"
         )
+
+        # If the user supplied an ORD-... reference in the follow-up detail, capture/verify it.
+        verified_order_number = str(entities.get("order_number") or "").strip() or None
+        customer_name = str(entities.get("customer_name") or "").strip() or _resolve_customer_name(
+            actor
+        )
+        order_note = ""
+        detail_tools_called: list[str] = []
+        detail_tool_results: list[ToolResultRecord] = []
+        detail_sources: list[RagSourceItem] = []
+
+        order_match = _ORDER_NUMBER_RE.search(message)
+        if order_match:
+            candidate_order = order_match.group(1).upper()
+            if "get_order_details" in frozenset(allowed_tools):
+                order_outcome = await self._tool_executor.execute(
+                    tool_name="get_order_details",
+                    raw_arguments={"query": candidate_order, "limit": 1},
+                    actor=actor,
+                    allowed_tools=allowed_tools,
+                    conversation_id=conversation_id,
+                    request_id=request_id,
+                )
+                if order_outcome.status != "forbidden":
+                    detail_tools_called.append("get_order_details")
+                detail_src = order_outcome.sources[0] if order_outcome.sources else None
+                detail_tool_results.append(
+                    ToolResultRecord(
+                        tool_name="get_order_details",
+                        status=order_outcome.status,
+                        source=detail_src.source if detail_src else None,
+                        reference_id=detail_src.reference_id if detail_src else None,
+                        forbidden=order_outcome.forbidden,
+                        not_found=order_outcome.not_found,
+                    )
+                )
+                detail_sources.extend(order_outcome.sources)
+                if order_outcome.status == "ok":
+                    wrapped = _extract_wrapped_json(order_outcome.content_for_llm)
+                    data = wrapped.get("data")
+                    record: Mapping[str, Any] | None = None
+                    if isinstance(data, list) and data and isinstance(data[0], Mapping):
+                        record = data[0]
+                    elif isinstance(data, Mapping):
+                        record = data
+                    if record is not None:
+                        verified_order_number = str(record.get("orderNumber") or candidate_order)
+                        raw_cname = record.get("customerName")
+                        if isinstance(raw_cname, str) and raw_cname.strip():
+                            customer_name = raw_cname.strip()
+                else:
+                    order_note = (
+                        f"\n- Catatan pesanan: Nomor {candidate_order} belum dapat diverifikasi "
+                        "otomatis, namun dicatat dalam ringkasan keluhan untuk ditinjau admin."
+                    )
+            else:
+                order_note = (
+                    f"\n- Catatan pesanan: Referensi {candidate_order} dicatat dalam ringkasan "
+                    "(verifikasi detail pesanan memerlukan identitas pelanggan terdaftar)."
+                )
+
         new_idempotency = _build_idempotency_key(
             session_id=conversation_id,
             actor=actor,
@@ -656,6 +707,8 @@ class ComplaintEscalationWorkflow:
             "category": category,
             "summary": merged_summary,
             "needs_attention": needs_attention,
+            "order_number": verified_order_number or "",
+            "customer_name": customer_name,
             "idempotency_key": new_idempotency,
             "expires_at": (
                 (self._now() + timedelta(minutes=self._ttl_minutes))
@@ -669,11 +722,14 @@ class ComplaintEscalationWorkflow:
                 is_food_safety=is_food_safety,
                 needs_attention=needs_attention,
                 summary=merged_summary,
-                verified_order_number=str(entities.get("order_number") or "") or None,
-                order_note="",
+                verified_order_number=verified_order_number,
+                order_note=order_note,
             ),
             status="completed",
             pending_confirmation=updated,
+            tools_called=detail_tools_called,
+            tool_results=detail_tool_results,
+            sources=detail_sources,
         )
 
     @staticmethod

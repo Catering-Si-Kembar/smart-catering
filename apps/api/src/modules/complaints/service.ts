@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import type { RuntimeEnvironment } from '../../lib/docs-security.js';
 import { createForbiddenError, createServiceUnavailableError } from '../../lib/errors.js';
 import { buildIndonesianPhoneVariants } from '../agent-tools/service.js';
@@ -68,15 +68,19 @@ function toComplaintDto(record: ComplaintTicketRecord): ComplaintTicketDto {
   });
 }
 
-function generateTicketNumber(now: Date, idempotencyKey: string): string {
+const MAX_TICKET_CREATION_ATTEMPTS = 5;
+
+function generateTicketNumber(now: Date): string {
   const year = now.getUTCFullYear();
   const month = String(now.getUTCMonth() + 1).padStart(2, '0');
-  const suffix = createHash('sha256')
-    .update(`${year}${month}:${idempotencyKey}`)
-    .digest('hex')
-    .slice(0, 4)
-    .toUpperCase();
+  const suffix = randomBytes(4).toString('hex').toUpperCase();
   return `CMP-${year}${month}-${suffix}`;
+}
+
+function isPrismaUniqueConstraintError(error: unknown): boolean {
+  return (
+    typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P2002'
+  );
 }
 
 export class ComplaintsService {
@@ -151,26 +155,65 @@ export class ComplaintsService {
       }
     }
 
-    const ticketNumber = generateTicketNumber(this.now(), idempotencyKey);
     const category = input.category ?? 'GENERAL';
     const channel = input.channel ?? 'WEB';
     const needsAttention = Boolean(input.needsAttention) || category === 'FOOD_QUALITY';
     const customerPhone = verifiedPhone ?? (input.customerPhone?.trim() || null);
 
-    const created = await this.repository.createTicket({
-      ticketNumber,
-      idempotencyKey,
-      orderId: resolvedOrderId,
-      customerId: resolvedCustomerId,
-      customerName: input.customerName.trim(),
-      customerPhone,
-      channel,
-      category,
-      summary: input.summary.trim(),
-      sentiment: input.sentiment ? input.sentiment.toUpperCase() : null,
-      needsAttention,
-      isSynthetic: Boolean(input.isSynthetic),
-    });
+    let created: ComplaintTicketRecord | null = null;
+    for (let attempt = 0; attempt < MAX_TICKET_CREATION_ATTEMPTS; attempt += 1) {
+      const ticketNumber = generateTicketNumber(this.now());
+      try {
+        created = await this.repository.createTicket({
+          ticketNumber,
+          idempotencyKey,
+          orderId: resolvedOrderId,
+          customerId: resolvedCustomerId,
+          customerName: input.customerName.trim(),
+          customerPhone,
+          channel,
+          category,
+          summary: input.summary.trim(),
+          sentiment: input.sentiment ? input.sentiment.toUpperCase() : null,
+          needsAttention,
+          isSynthetic: Boolean(input.isSynthetic),
+        });
+        break;
+      } catch (error) {
+        if (!isPrismaUniqueConstraintError(error)) {
+          throw error;
+        }
+        // Check if a concurrent request already created this ticket with the same idempotencyKey.
+        const racedExisting = await this.repository.findByIdempotencyKey(idempotencyKey);
+        if (racedExisting) {
+          const racedNotifStatus = racedExisting.notificationLogId
+            ? await this.repository.findNotificationStatusById(racedExisting.notificationLogId)
+            : null;
+          return Object.freeze({
+            ticket: toComplaintDto(racedExisting),
+            isDuplicate: true,
+            notificationStatus: racedExisting.notificationLogId
+              ? mapNotificationStatus(racedNotifStatus)
+              : 'failed',
+            notificationLogId: racedExisting.notificationLogId,
+            notificationChannelsQueued: Object.freeze([]),
+            partialSuccess:
+              racedExisting.notificationLogId === null || racedNotifStatus === 'FAILED',
+            notificationError:
+              racedExisting.notificationLogId === null
+                ? 'Previous escalation notification was not recorded.'
+                : null,
+          });
+        }
+        if (attempt === MAX_TICKET_CREATION_ATTEMPTS - 1) {
+          throw error;
+        }
+      }
+    }
+
+    if (!created) {
+      throw new Error('Failed to create complaint ticket after unique ticket number retries.');
+    }
 
     // Outbox notification strictly resolves active ADMIN recipients from the backend DB.
     let primaryNotificationLogId: string | null = null;

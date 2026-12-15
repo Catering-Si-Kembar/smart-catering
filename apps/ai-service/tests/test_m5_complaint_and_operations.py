@@ -932,3 +932,147 @@ def test_e20_demand_forecast_reports_honest_unavailable_without_fabricating_numb
     tool_msg = next(m for m in llm.calls[1]["messages"] if m.get("role") == "tool")
     assert '"status":"unavailable"' in tool_msg["content"]
     assert "belum tersedia" in result.reply.lower()
+
+
+def test_real_v2_1_classifier_pending_complaint_details_cancel_and_topic_switch() -> None:
+    """PR #132 review: two-turn test with REAL IntentClassifierService (intent_v2.1.0)."""
+    from app.agents.router import IntentClassifierAdapter
+    from app.ml.intent.inference import IntentClassifierService
+
+    real_classifier = IntentClassifierAdapter(IntentClassifierService())
+    actor = AgentTrustedActor(
+        audience="external",
+        role="CUSTOMER",
+        channel="whatsapp",
+        principal_id="cust_1",
+    )
+
+    def _run_turn2(reply_text: str) -> tuple[Any, InMemoryM5Backend]:
+        backend = InMemoryM5Backend()
+        service = AgentOrchestratorService(
+            intent_classifier=real_classifier,
+            knowledge_base=StubKnowledgeBase(),
+            operational_backend=backend,
+            llm_client=StubLLMClient(
+                [
+                    LLMResponse(
+                        content="Paket prasmanan kami tersedia mulai 50 porsi.", tokens_used=40
+                    )
+                ]
+            ),
+            sentiment_service=StubSentimentService(),
+        )
+        turn1 = asyncio.run(
+            service.chat(
+                AgentChatRequest(
+                    message="Nasinya sudah basi waktu sampai",
+                    conversation_id="conv_real_m5",
+                    actor=actor,
+                ),
+                request_id="01941234-5678-7abc-8def-012345678970",
+            )
+        )
+        assert turn1.route == "complaint_agent"
+        assert turn1.pending_confirmation is not None
+
+        active_wf = ActiveWorkflowState(
+            workflow_type="complaint_escalation",
+            agent_id="complaint_agent",
+            step="awaiting_confirmation",
+            pending_confirmation=True,
+            verified_entities=turn1.pending_confirmation,
+        )
+        turn2 = asyncio.run(
+            service.chat(
+                AgentChatRequest(
+                    message=reply_text,
+                    conversation_id="conv_real_m5",
+                    actor=actor,
+                    active_workflow=active_wf,
+                ),
+                request_id="01941234-5678-7abc-8def-012345678971",
+            )
+        )
+        return turn2, backend
+
+    # 1. Confirm: "ya" -> creates 1 ticket and clears pending_confirmation
+    t_ya, b_ya = _run_turn2("ya")
+    assert t_ya.route == "complaint_agent"
+    assert t_ya.pending_confirmation is None
+    assert len(b_ya.created_tickets) == 1
+
+    # 2. Order ref details -> stay in complaint_agent, keep pending_confirmation, 0 tickets
+    for detail_msg in ["ORD-202612-0009", "nomor pesanannya ORD-202612-0009"]:
+        t_ord, b_ord = _run_turn2(detail_msg)
+        assert t_ord.route == "complaint_agent"
+        assert t_ord.pending_confirmation is not None
+        assert "ORD-202612-0009" in str(t_ord.pending_confirmation["summary"])
+        assert len(b_ord.created_tickets) == 0
+
+    # 3. Time detail -> stay in complaint_agent, keep pending_confirmation, 0 tickets
+    t_time, b_time = _run_turn2("kemarin jam 12 siang")
+    assert t_time.route == "complaint_agent"
+    assert t_time.pending_confirmation is not None
+    assert "kemarin jam 12 siang" in str(t_time.pending_confirmation["summary"])
+    assert len(b_time.created_tickets) == 0
+
+    # 4. Natural cancel variants -> stay in complaint_agent, clear pending_confirmation, 0 tickets
+    for cancel_msg in ["jangan", "cancel", "udah gausah"]:
+        t_cancel, b_cancel = _run_turn2(cancel_msg)
+        assert t_cancel.route == "complaint_agent"
+        assert t_cancel.pending_confirmation is None
+        assert "dibatalkan" in t_cancel.reply.lower()
+        assert len(b_cancel.created_tickets) == 0
+
+    # 5. Clear topic switch -> switches route and informs user complaint was NOT recorded
+    t_switch, b_switch = _run_turn2("Ada menu prasmanan apa saja?")
+    assert t_switch.route == "knowledge_agent"
+    assert t_switch.pending_confirmation is None
+    assert "belum tercatat" in t_switch.reply.lower()
+    assert len(b_switch.created_tickets) == 0
+
+
+def test_missing_or_malformed_expires_at_fails_closed_without_writing_ticket() -> None:
+    """PR #132 minor review: missing or malformed expires_at must be treated as expired."""
+    backend = InMemoryM5Backend()
+    service = AgentOrchestratorService(
+        intent_classifier=FixedIntentClassifier("complaint"),
+        knowledge_base=StubKnowledgeBase(),
+        operational_backend=backend,
+        llm_client=StubLLMClient(),
+        sentiment_service=StubSentimentService(),
+    )
+    actor = AgentTrustedActor(audience="external", role="GUEST", channel="web")
+    base_entities = {
+        "workflow_type": "complaint_escalation",
+        "session_id": "conv_expiry_failclosed",
+        "principal_id": "",
+        "category": "DELIVERY",
+        "summary": "Pesanan datang terlambat.",
+        "sentiment": "NEGATIVE",
+        "needs_attention": True,
+        "order_number": "",
+        "customer_name": "Pelanggan",
+        "idempotency_key": "cmp_fail_closed_expiry_key_1",
+    }
+
+    for bad_entities in [dict(base_entities), {**base_entities, "expires_at": "not-a-timestamp"}]:
+        res = asyncio.run(
+            service.chat(
+                AgentChatRequest(
+                    message="Ya, konfirmasi",
+                    conversation_id="conv_expiry_failclosed",
+                    actor=actor,
+                    active_workflow=ActiveWorkflowState(
+                        workflow_type="complaint_escalation",
+                        agent_id="complaint_agent",
+                        step="awaiting_confirmation",
+                        pending_confirmation=True,
+                        verified_entities=bad_entities,
+                    ),
+                ),
+                request_id="01941234-5678-7abc-8def-012345678972",
+            )
+        )
+        assert res.status == "clarification"
+        assert len(backend.created_tickets) == 0

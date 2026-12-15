@@ -311,7 +311,7 @@ describe('M5 Express Agent Tools: /complaints & /kpi', () => {
     const firstBody = (await first.json()) as ApiSuccess<ComplaintEscalationResultDto>;
     expect(firstBody.data.isDuplicate).toBe(false);
     expect(firstBody.data.partialSuccess).toBe(false);
-    expect(firstBody.data.ticket.ticketNumber).toMatch(/^CMP-202612-[0-9A-F]{4}$/);
+    expect(firstBody.data.ticket.ticketNumber).toMatch(/^CMP-202612-[0-9A-F]{8}$/);
     expect(firstBody.data.ticket.orderId).toBe('ord_cust_1');
     expect(firstBody.data.ticket.customerId).toBe('cust_1');
     expect(firstBody.data.notificationChannelsQueued).toEqual(['IN_APP', 'WHATSAPP']);
@@ -550,5 +550,83 @@ describe('M5 Express Agent Tools: /complaints & /kpi', () => {
     expect(auditEvents.filter((e) => e.tool === 'kpi')).toHaveLength(2);
     expect(auditEvents.some((e) => e.tool === 'kpi' && e.actorRole === 'STAFF')).toBe(true);
     expect(auditEvents.some((e) => e.tool === 'kpi' && e.actorRole === 'CUSTOMER')).toBe(true);
+  });
+
+  it('retries with a new 8-char ticketNumber on P2002 collision and resolves concurrent idempotencyKey races as isDuplicate=true (PR #132 review)', async () => {
+    const repo = new InMemoryComplaintsRepository();
+    let collisionRemaining = 1;
+    const originalCreate = repo.createTicket.bind(repo);
+    const seenTicketNumbers: string[] = [];
+
+    repo.createTicket = async (input) => {
+      seenTicketNumbers.push(input.ticketNumber);
+      if (collisionRemaining > 0) {
+        collisionRemaining -= 1;
+        const err = Object.assign(new Error('Unique constraint failed on ticketNumber'), {
+          code: 'P2002',
+        });
+        throw err;
+      }
+      return originalCreate(input);
+    };
+
+    const { origin } = await startTestServer({ complaintsRepo: repo });
+
+    // 1. TicketNumber collision on attempt 1 -> retries with a fresh 8-char suffix and succeeds 201
+    const res = await fetch(`${origin}/api/v1/internal/agent-tools/complaints`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Internal-Token': INTERNAL_SECRET,
+        'X-Actor-Role': 'GUEST',
+        'X-Actor-Audience': 'EXTERNAL',
+      },
+      body: JSON.stringify({
+        idempotencyKey: 'cmp_ticket_collision_retry_key',
+        customerName: 'Pelanggan',
+        summary: 'Simulasi bentrok ticketNumber pada percobaan pertama.',
+      }),
+    });
+    expect(res.status).toBe(201);
+    expect(seenTicketNumbers).toHaveLength(2);
+    expect(seenTicketNumbers[0]).not.toBe(seenTicketNumbers[1]);
+    const createdBody = (await res.json()) as ApiSuccess<ComplaintEscalationResultDto>;
+    expect(createdBody.data.ticket.ticketNumber).toBe(seenTicketNumbers[1]);
+    expect(createdBody.data.ticket.ticketNumber).toMatch(/^CMP-202612-[0-9A-F]{8}$/);
+
+    // 2. Concurrent idempotencyKey race (findByIdempotencyKey misses first, createTicket hits P2002)
+    let missOnce = true;
+    const originalFind = repo.findByIdempotencyKey.bind(repo);
+    repo.findByIdempotencyKey = async (key) => {
+      if (missOnce && key === 'cmp_ticket_collision_retry_key') {
+        missOnce = false;
+        return null;
+      }
+      return originalFind(key);
+    };
+    repo.createTicket = async () => {
+      throw Object.assign(new Error('Unique constraint failed on idempotencyKey'), {
+        code: 'P2002',
+      });
+    };
+
+    const racedRes = await fetch(`${origin}/api/v1/internal/agent-tools/complaints`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Internal-Token': INTERNAL_SECRET,
+        'X-Actor-Role': 'GUEST',
+        'X-Actor-Audience': 'EXTERNAL',
+      },
+      body: JSON.stringify({
+        idempotencyKey: 'cmp_ticket_collision_retry_key',
+        customerName: 'Pelanggan',
+        summary: 'Request paralel dengan idempotencyKey yang sama.',
+      }),
+    });
+    expect(racedRes.status).toBe(200);
+    const racedBody = (await racedRes.json()) as ApiSuccess<ComplaintEscalationResultDto>;
+    expect(racedBody.data.isDuplicate).toBe(true);
+    expect(racedBody.data.ticket.id).toBe(createdBody.data.ticket.id);
   });
 });

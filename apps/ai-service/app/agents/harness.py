@@ -800,8 +800,31 @@ class SharedAgentHarness:
             "any_not_found": any_not_found,
         }
 
+    @staticmethod
+    def _append_abandoned_complaint_notice(state: AgentState, reply: str) -> str:
+        """Inform caller when switching topics drops an unconfirmed pending complaint draft."""
+        active_workflow = state.get("active_workflow")
+        if (
+            active_workflow is None
+            or active_workflow.workflow_type != COMPLAINT_WORKFLOW_TYPE
+            or not active_workflow.pending_confirmation
+            or state.get("route") == "complaint_agent"
+            or state.get("status") == "access_denied"
+            or state.get("security_blocked", False)
+        ):
+            return reply
+        notice = (
+            "_Catatan: Keluhan Anda sebelumnya belum tercatat sebagai tiket karena belum "
+            "dikonfirmasi._"
+        )
+        return f"{reply}\n\n{notice}" if reply else notice
+
     async def _node_finalize(self, state: AgentState) -> AgentState:
         if state.get("is_fallback", False) or state.get("agent_id") is None:
+            existing = (state.get("final_reply") or "").strip()
+            updated = self._append_abandoned_complaint_notice(state, existing)
+            if updated != existing:
+                return {"final_reply": updated}
             return {}
 
         if state.get("any_forbidden", False) and not state.get("any_found", False):
@@ -809,18 +832,17 @@ class SharedAgentHarness:
 
         reply = (state.get("final_reply") or "").strip()
         if not reply:
-            return {"final_reply": NOT_FOUND_REPLY}
-
-        if state.get("any_not_found", False) and not state.get("any_found", False):
+            reply = NOT_FOUND_REPLY
+        elif state.get("any_not_found", False) and not state.get("any_found", False):
             history_texts = [turn.content for turn in state.get("history", [])]
             if not _is_honest_not_found_reply(
                 reply,
                 user_message=state["message"],
                 history_texts=history_texts,
             ):
-                return {"final_reply": NOT_FOUND_REPLY}
+                reply = NOT_FOUND_REPLY
 
-        return {"final_reply": reply}
+        return {"final_reply": self._append_abandoned_complaint_notice(state, reply)}
 
     def _dedupe_sources(self, items: list[RagSourceItem]) -> list[RagSourceItem]:
         seen: set[tuple[str, str, str | None, str | None]] = set()
