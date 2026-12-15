@@ -1,8 +1,15 @@
 # Checklist staging CT 104, Vercel Preview, dan promosi
 
-**Issue:** [#109](https://github.com/Catering-Si-Kembar/smart-catering/issues/109) (M8) · **Disusun:** 15 Desember 2026 · **Status:** belum ada yang diprovisikan.
+**Issue:** [#109](https://github.com/Catering-Si-Kembar/smart-catering/issues/109) (M8) · **Disusun:** 15 Desember 2026 · **Diperbarui:** 16 Desember 2026 · **Status:** stack dasar sudah berjalan di CT 104, V2 belum aktif.
 
 CT 104 terpisah penuh dari CT 103 (`dev`). Panduan dasar stack ada di [deployment-vps.md](../../deployment-vps.md) dan [deployment-vercel.md](../../deployment-vercel.md); dokumen ini hanya mencatat yang berbeda untuk AI V2.
+
+Yang sudah terbukti per 16 Desember 2026, dari log GitHub Actions:
+
+- Workflow `deploy-staging-aiv2.yml` (PR #133) berjalan di runner `ct104-aiv2` dan men-deploy `ai-v2` setelah CI push lulus.
+- Deploy terakhir berhasil: `afc5973` ke `cd537d3`, 5 container sehat, dan `/health` membalas 200.
+
+Butir lain di bawah belum diperiksa langsung di server, jadi kotaknya dibiarkan kosong.
 
 Nilai rahasia tidak ditulis di sini, di issue, maupun di log. Yang dicatat hanya nama variabel.
 
@@ -21,9 +28,12 @@ Nilai rahasia tidak ditulis di sini, di issue, maupun di log. Yang dicatat hanya
 
 ## 2. Prasyarat kode
 
-- [ ] M1 sampai M7 sudah merge ke `ai-v2`. Saat ini #124, #125, #126, #128, dan #132 masih terbuka dan bertumpuk; M6 dan M7 belum punya PR.
-- [ ] Blocker review di #126 dan #132 selesai.
-- [ ] `infra/docker/compose.vps.yaml` meneruskan `AI_V2_ENABLED` ke `ai-service`, serta `AI_V2_COMPLAINT_WRITES_ENABLED` dan `WAHA_EXTERNAL_CHAT_ENABLED` ke `api`. Saat ini belum.
+- [ ] M1 sampai M7 sudah merge ke `ai-v2`. Per 16 Desember, #124 (M1) sudah merge. #125, #126, #128, #132, dan #135 (M6) masih terbuka dan bertumpuk. M7 belum punya PR.
+- [x] Blocker review di #126 selesai; PR sudah disetujui.
+- [ ] Permintaan perbaikan di #128, #132, dan #135 selesai. Daftarnya ada di bagian 3 [evidence-template.md](evidence-template.md).
+- [x] `infra/docker/compose.vps.yaml` meneruskan `AI_V2_ENABLED` ke `ai-service` dan `AI_V2_COMPLAINT_WRITES_ENABLED` ke `api`.
+- [ ] `infra/docker/compose.vps.yaml` meneruskan `AI_V2_ENABLED` dan `WAHA_EXTERNAL_CHAT_ENABLED` ke `api`. Saat ini belum.
+- [ ] CI sudah pernah hijau di `feat/ai-v2-dual-chat`. Per 16 Desember belum pernah dijalankan.
 - [ ] `origin/dev` terbaru sudah masuk ke `ai-v2`.
 
 ## 3. Container CT 104
@@ -32,9 +42,10 @@ Nilai rahasia tidak ditulis di sini, di issue, maupun di log. Yang dicatat hanya
 - [ ] Pertimbangkan 6 GB bila WAHA dinyalakan. Jumlah batas memori Compose dengan WAHA adalah 3.840 MB, belum termasuk sistem operasi dan proses build.
 - [ ] `nesting=1` aktif untuk Docker Engine.
 - [ ] IP dan subnet bridge Docker tidak bentrok dengan LAN, CT 103, dan Jetson.
-- [ ] `git`, `docker`, `curl`, dan `cloudflared` terpasang.
-- [ ] Repo di-clone ke `/opt/smart-catering/smart-catering` pada branch `ai-v2`.
-- [ ] CT 104 **tidak** didaftarkan sebagai runner berlabel `ct103-staging`. Label itu dipakai deploy otomatis `dev`.
+- [x] `git`, `docker`, dan `curl` terpasang (skrip deploy memeriksanya).
+- [ ] `cloudflared` terpasang.
+- [x] Repo di-clone ke `/opt/smart-catering/smart-catering` pada branch `ai-v2`.
+- [ ] Runner CT 104 hanya memakai label `ct104-aiv2`, dan **tidak** memakai `ct103-staging` yang dipakai deploy otomatis `dev`.
 
 ## 4. Data dan volume
 
@@ -56,11 +67,12 @@ Salin `.env.example`, lalu isi. `.env` memakai izin `600`. Semua rahasia dibuat 
 | RAG               | `CHROMA_COLLECTION_NAME`, `CHROMA_MAX_DISTANCE`, `RAG_TIMEOUT_SECONDS`                                                                                      |
 | SLM Jetson        | `MODAL_SLM_BASE_URL`, `MODAL_API_KEY`, `MODAL_SLM_MODEL`, `MODAL_SLM_FALLBACK_MODEL`, `MODAL_TIMEOUT_SECONDS`, `MODAL_MAX_TOKENS`, `MODAL_DISABLE_THINKING` |
 | WAHA              | `WAHA_BASE_URL`, `WAHA_API_KEY`, `WAHA_WEBHOOK_SECRET`, `WAHA_SESSION_NAME`, `WAHA_WHITELIST_NUMBERS`                                                       |
-| Flag V2           | `AI_V2_ENABLED`, `AI_V2_COMPLAINT_WRITES_ENABLED`, `WAHA_EXTERNAL_CHAT_ENABLED` (belum ada di kode)                                                         |
+| Flag V2           | `AI_V2_ENABLED`, `AI_V2_COMPLAINT_WRITES_ENABLED`, `WAHA_EXTERNAL_CHAT_ENABLED` (dibaca sejak #135)                                                         |
 
 - [ ] `SMTP_HOST`, `SMTP_USER`, dan `SMTP_PASS` dikosongkan, atau diarahkan ke kotak surat uji.
 - [ ] Tidak ada nomor atau alamat email asli di akun uji.
-- [ ] Deploy pertama memakai `AI_V2_ENABLED=false` dan `AI_V2_COMPLAINT_WRITES_ENABLED=false`.
+- [ ] Sebelum #126 sampai #135 merge, `.env` berisi `AI_V2_ENABLED=false`, `AI_V2_COMPLAINT_WRITES_ENABLED=false`, dan `WAHA_EXTERNAL_CHAT_ENABLED=false`. Tulis eksplisit, karena default flag kedua adalah `true`.
+- [ ] Semua staf yang memakai WhatsApp punya `User.whatsappNumber`. Sejak #135, `WAHA_WHITELIST_NUMBERS` tidak dibaca lagi bila database aktif.
 
 ## 6. Cloudflare Tunnel
 
@@ -81,13 +93,15 @@ Tanpa pembatasan branch, Preview dari PR lain juga akan mengarah ke CT 104.
 
 ## 8. Deploy dan verifikasi awal
 
+Push ke `ai-v2` yang lulus CI otomatis men-deploy ke CT 104, jadi **setiap merge langsung mengubah staging**. Jangan merge di tengah pengujian E2E. Perintah berikut untuk deploy manual dan verifikasi.
+
 ```sh
 DEPLOY_BRANCH=ai-v2 bash infra/docker/deploy-staging.sh
 bash infra/docker/verify-vps.sh
 SMOKE_AI_V2=1 bash infra/docker/smoke-ai-staging.sh
 ```
 
-`DEPLOY_BRANCH` wajib diisi karena default skrip adalah `dev`.
+Pada deploy manual, `DEPLOY_BRANCH` wajib diisi karena default skrip adalah `dev`.
 
 - [ ] Smoke test pertama menampilkan `SKIP` untuk `/agents/chat`, karena V2 masih nonaktif.
 - [ ] Bila koleksi ChromaDB pernah dibuat oleh build tanpa metadata `visibility`, jalankan ingest dengan `{"reset": true}`.
@@ -110,7 +124,7 @@ SMOKE_AI_V2=1 bash infra/docker/smoke-ai-staging.sh
 - [ ] [Runbook rollback](rollback-runbook.md) sudah dijalankan di CT 104, dengan `hilang=0`.
 - [ ] [Pemetaan Asah 2026](asah-2026-mapping.md) diperbarui dengan bukti staging.
 - [ ] `README.md`, `apps/ai-service/README.md`, `docs/architecture.md`, dan `docs/manual-testing-ai-service.md` diperbarui. OpenAPI memuat endpoint V2.
-- [ ] `origin/dev` di-merge ke `ai-v2`. Review #126 mencatat konflik di `contracts.py`, `main.py`, `routers.py`, dan `data/synthetic/README.md`.
+- [ ] `origin/dev` di-merge ke `ai-v2`. Per 16 Desember, `ai-v2` konflik dengan `dev` (`e26acbd`) di `compose.vps.yaml` dan `data/synthetic/README.md`. Dengan #135, konfliknya menjadi 10 file, 5 di antaranya di `apps/api/src/integrations/waha/`.
 - [ ] Smoke test dan skenario kritis (E04, E05, E07, E11, E12, E13, E16, E24) diulang pada commit hasil sinkronisasi.
 - [ ] Cek CI `unit-tests`, `quality`, dan `Vercel` hijau pada commit terakhir.
 - [ ] Database CT 103 sudah di-backup. Migrasi sudah dicoba pada salinan hasil restore.

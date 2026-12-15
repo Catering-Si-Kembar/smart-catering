@@ -1,24 +1,32 @@
 # Runbook rollback AI V2
 
-**Issue:** [#109](https://github.com/Catering-Si-Kembar/smart-catering/issues/109) (M8) · **Disusun:** 15 Desember 2026 · **Status:** belum pernah diuji. Semua hasil `not_run`.
+**Issue:** [#109](https://github.com/Catering-Si-Kembar/smart-catering/issues/109) (M8) · **Disusun:** 15 Desember 2026 · **Diperbarui:** 16 Desember 2026 · **Status:** belum pernah diuji. Semua hasil `not_run`.
 
 Runbook ini untuk staging CT 104. Tujuannya mematikan V2 tanpa menghapus tiket atau riwayat chat, dan memastikan jalur V1 tetap sehat.
 
 ## 1. Status flag di kode saat ini
 
-Diperiksa 15 Desember 2026 pada semua branch `origin`.
+Diperiksa 16 Desember 2026 pada semua branch `origin`.
 
-| Flag                             | Ada di kode?                | Branch dan lokasi                                                                                                                      | Default bila kosong | Efek saat `false`                                      |
-| -------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | ------------------------------------------------------ |
-| `AI_V2_ENABLED`                  | Ya, belum merge             | `refactor/ai-v2-harness` (#126), `feat/ai-v2-agents-skills` (#128), `feat/ai-v2-complaint-ops` (#132): `apps/ai-service/app/config.py` | `false`             | `POST /api/v1/agents/chat` membalas 503                |
-| `AI_V2_COMPLAINT_WRITES_ENABLED` | Ya, belum merge             | `feat/ai-v2-complaint-ops` (#132): `apps/api/src/modules/complaints/service.ts`                                                        | **`true`**          | Pembuatan tiket membalas 503; membaca tiket tetap bisa |
-| `WAHA_EXTERNAL_CHAT_ENABLED`     | **Belum diimplementasikan** | Hanya disebut di issue #107, #109, dan #110 (M6)                                                                                       | Belum ada           | Rencana M6: WAHA kembali ke mode whitelist internal    |
+| Flag                             | Ada di kode?    | Branch dan lokasi                                                                                        | Default bila kosong | Efek saat `false`                                                        |
+| -------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------ |
+| `AI_V2_ENABLED`                  | Ya, belum merge | `apps/ai-service/app/config.py` sejak #126; `apps/api` (modul `chat` dan `integrations/waha`) sejak #135 | `false`             | `POST /api/v1/agents/chat` membalas 503, dan Express kembali ke jalur V1 |
+| `AI_V2_COMPLAINT_WRITES_ENABLED` | Ya, belum merge | `feat/ai-v2-complaint-ops` (#132): `apps/api/src/modules/complaints/service.ts`                          | **`true`**          | Pembuatan tiket membalas 503; membaca tiket tetap bisa                   |
+| `WAHA_EXTERNAL_CHAT_ENABLED`     | Ya, belum merge | `feat/ai-v2-dual-chat` (#135): `apps/api/src/integrations/waha/router.ts`                                | `false`             | Nomor yang tidak terdaftar sebagai staf ditolak tanpa memanggil AI       |
 
-Ketiga flag belum ada di `ai-v2` maupun `dev`.
+Kode yang membaca ketiga flag belum ada di `ai-v2` maupun `dev`.
 
-> **Penghalang:** `infra/docker/compose.vps.yaml` belum meneruskan ketiga flag ke container. Selama belum diperbaiki, mengubah `.env` di CT 104 tidak berpengaruh: V2 tidak bisa dinyalakan dan penulisan tiket tidak bisa dimatikan. Tambahkan `AI_V2_ENABLED` ke service `ai-service`, lalu `AI_V2_COMPLAINT_WRITES_ENABLED` dan `WAHA_EXTERNAL_CHAT_ENABLED` ke service `api`.
+Penerusan flag di `infra/docker/compose.vps.yaml` pada `ai-v2` (`cd537d3`):
 
-Setelah M6, Express juga akan membaca `AI_V2_ENABLED` untuk memilih jalur V1 atau V2 (rencana issue #107). Saat itu flag tersebut perlu diteruskan ke `api` juga.
+| Flag                             | Ke `ai-service` | Ke `api`  |
+| -------------------------------- | --------------- | --------- |
+| `AI_V2_ENABLED`                  | Ada             | **Belum** |
+| `AI_V2_COMPLAINT_WRITES_ENABLED` | Tidak perlu     | Ada       |
+| `WAHA_EXTERNAL_CHAT_ENABLED`     | Tidak perlu     | **Belum** |
+
+> **Penghalang:** selama dua baris "Belum" itu tidak diperbaiki, Express tetap memakai V1 dan `/tanya` membalas 503 walaupun `.env` sudah diisi. Temuan ini sudah ditulis di review [#135](https://github.com/Catering-Si-Kembar/smart-catering/pull/135).
+
+> **Rollback tidak penuh untuk WhatsApp:** sejak #135, `WAHA_WHITELIST_NUMBERS` tidak dibaca lagi selama `DATABASE_URL` terisi, walaupun semua flag mati. Nomor yang hanya ada di env akan ditolak. Isi `User.whatsappNumber` untuk semua staf sebelum deploy.
 
 ## 2. Kapan rollback
 
@@ -59,12 +67,12 @@ Urutan 1 sampai 3 menutup pintu masuk dari luar ke dalam. Berhenti di langkah ya
 
 ### Langkah 1: tutup chat WhatsApp eksternal
 
-Belum bisa dijalankan karena flag belum diimplementasikan. Sampai M6 selesai, WAHA memang hanya melayani nomor internal.
+Baru bisa dijalankan setelah #135 merge dan flag diteruskan ke service `api`.
 
 1. Set `WAHA_EXTERNAL_CHAT_ENABLED=false`, lalu jalankan `$DC up -d api`.
 2. Kirim pesan dari nomor uji yang tidak terdaftar.
 3. Harapan: webhook mencatat `rejected_unregistered` dan AI tidak dipanggil.
-4. Kirim pesan dari nomor ADMIN uji. Harapan: tetap dibalas.
+4. Kirim pesan dari nomor ADMIN uji yang tersimpan di `User.whatsappNumber`. Harapan: tetap dibalas.
 
 ### Langkah 2: matikan penulisan tiket
 
@@ -80,7 +88,8 @@ Belum bisa dijalankan karena flag belum diimplementasikan. Sampai M6 selesai, WA
 2. Jalankan `SMOKE_AI_V2=1 bash infra/docker/smoke-ai-staging.sh`.
 3. Harapan: langkah V1 `[1/5]` sampai `[5/5]` lulus, lalu baris `SKIP: /api/v1/agents/chat is disabled (HTTP 503, AI_V2_ENABLED=false).`
 4. Login di Vercel Preview dan kirim satu pertanyaan menu di `/chat`. Harapan: dijawab lewat `/rag/chat`.
-5. Buka halaman pesanan dan tagihan. Harapan: berjalan normal.
+5. Buka `/tanya` tanpa login. Harapan: halaman menyatakan layanan belum tersedia, bukan galat mentah.
+6. Buka halaman pesanan dan tagihan. Harapan: berjalan normal.
 
 Smoke test melakukan ingest ulang knowledge base tanpa reset. Data PostgreSQL tidak disentuh.
 
@@ -93,7 +102,9 @@ DEPLOY_DIR="$PWD" DEPLOY_BRANCH=ai-v2 TARGET_SHA=<sha-sehat> SKIP_MIGRATE=true \
   bash infra/docker/deploy-staging.sh
 ```
 
-Skrip ini menjalankan `git reset --hard`, jadi pastikan tidak ada perubahan lokal yang perlu disimpan. Migrasi M5 bersifat menambah dan tidak perlu dibatalkan.
+Skrip ini menjalankan `git reset --hard`, jadi pastikan tidak ada perubahan lokal yang perlu disimpan. Migrasi M5 dan M6 hanya menambah tabel, kolom, dan index, jadi tidak perlu dibatalkan.
+
+Push berikutnya ke `ai-v2` yang lulus CI akan men-deploy commit terbaru lagi secara otomatis. Tahan merge ke `ai-v2`, atau nonaktifkan workflow `deploy-staging-aiv2.yml`, sampai penyebabnya diperbaiki.
 
 **Risiko yang harus diuji lebih dulu:** kode sebelum M5 tidak mengenal nilai enum `COMPLAINT_ESCALATION`. Membaca `notification_logs` yang berisi nilai itu mungkin gagal di halaman notifikasi. Ini dugaan dari skema, belum dibuktikan. Utamakan rollback lewat flag.
 

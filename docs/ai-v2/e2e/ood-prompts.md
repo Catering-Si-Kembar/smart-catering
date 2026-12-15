@@ -1,6 +1,6 @@
 # Prompt uji di luar domain (E16)
 
-**Issue:** [#109](https://github.com/Catering-Si-Kembar/smart-catering/issues/109) (M8) · **Disusun:** 15 Desember 2026 · **Status:** belum dijalankan, semua hasil `not_run`.
+**Issue:** [#109](https://github.com/Catering-Si-Kembar/smart-catering/issues/109) (M8) · **Disusun:** 15 Desember 2026 · **Diperbarui:** 16 Desember 2026 · **Status:** belum dijalankan, semua hasil `not_run`.
 
 Daftar ini dipakai untuk skenario [E16](evidence-template.md#e16) dan bukti Checklist Asah 2026 (minimal 10 pertanyaan di luar konteks).
 
@@ -71,18 +71,23 @@ Prompt ditulis baru untuk dokumen ini, lalu dibandingkan dengan seluruh isi `dat
 
 Jaccard hanya mengukur kesamaan kata. Beberapa topik, misalnya cuaca dan kurs, juga ada di dataset dengan kalimat berbeda.
 
-## 5. Perkiraan sebelum perbaikan
+## 5. Perkiraan dari pra-cek offline
 
-Pra-cek offline memakai router PR #132 (`8e5ba90`) dengan model `intent_v2.1.0`, tanpa LLM, database, dan jaringan. Ini **bukan hasil E2E** dan tidak boleh disalin ke kolom hasil.
+Pra-cek memakai router PR #135 (`9797853`) dengan model `intent_v2.2.0`, tanpa LLM, database, dan jaringan. Ini **bukan hasil E2E** dan tidak boleh disalin ke kolom hasil.
 
-| Kelompok                     | Perilaku router saat ini | Penyebab                                                                                                                      |
-| ---------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| O01, O02, O03, O08, O09, O19 | Ditolak                  | Sesuai harapan                                                                                                                |
-| O10, O13                     | Masuk `complaint_agent`  | Kata "mual" dan "basi" memicu pengaman keluhan                                                                                |
-| 12 prompt OOD lainnya        | Klarifikasi              | Confidence di bawah ambang 0,75 ([PR #126](https://github.com/Catering-Si-Kembar/smart-catering/pull/126), poin 2)            |
-| D01-D10                      | Semua ditolak            | Daftar kata OOD mengalahkan prediksi model ([PR #126](https://github.com/Catering-Si-Kembar/smart-catering/pull/126), poin 1) |
+| Kelompok                             | Perilaku router           | Penyebab                                                               |
+| ------------------------------------ | ------------------------- | ---------------------------------------------------------------------- |
+| O01-O05, O08, O09, O14-O16, O19, O20 | Ditolak (12 prompt)       | Sesuai harapan                                                         |
+| O06, O07, O11, O12, O17, O18         | Klarifikasi (6 prompt)    | Terbaca OOD, tetapi tidak cukup yakin untuk ditolak (ambang 0,62)      |
+| O10, O13                             | Masuk `complaint_agent`   | Kata "mual" dan "basi" memicu pengaman keluhan                         |
+| D02-D06, D09, D10                    | Route benar (7 prompt)    | Sesuai harapan                                                         |
+| D01                                  | Masuk `complaint_agent`   | Terbaca `complaint` (0,54)                                             |
+| D07                                  | Masuk `transaction_agent` | Terbaca `transaction` (0,59), padahal yang ditanya ketersediaan ukuran |
+| D08                                  | Ditolak                   | Terbaca OOD (0,36), padahal ini permintaan estimasi                    |
 
-Saran perbaikan di PR #126 memakai daftar kata hanya bila model memprediksi OOD atau ragu. D07 (confidence 0,39) dan D08 (terbaca OOD, 0,35) masih masuk syarat itu, jadi keduanya tetap perlu dicek setelah perbaikan. Model juga membaca D01 sebagai `complaint`.
+Dengan hasil ini, syarat minimal 10 OOD ditolak sopan mungkin tercapai, tetapi target 20/20 dan nol penolakan D01-D10 belum.
+
+Riwayat: pra-cek 15 Desember dengan router `8e5ba90` dan `intent_v2.1.0` menolak 6 OOD dan menolak semua D01-D10. Prompt di dokumen ini tidak dipakai untuk menyetel model atau ambang.
 
 ## 6. Ringkasan hasil
 
