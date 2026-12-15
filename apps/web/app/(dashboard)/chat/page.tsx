@@ -567,7 +567,7 @@ export default function ChatPage() {
               </CardContent>
             </Card>
           ) : (
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            <div className="hidden items-center gap-1.5 overflow-x-auto pb-1 sm:flex">
               {QUICK_PROMPTS.map((prompt) => (
                 <button
                   key={prompt}
@@ -584,11 +584,13 @@ export default function ChatPage() {
 
           {/* Graceful Degradation / Error Banners */}
           {showFallbackNotice ? (
-            <StatusBanner
-              tone="warning"
-              title="Layanan Asisten AI sedang dalam mode fallback"
-              detail="Sebagian layanan model bahasa sedang terbatas sehingga jawaban menggunakan pesan cadangan aman. Anda tetap dapat menggunakan seluruh menu operasional lain tanpa gangguan."
-            />
+            <div
+              role="status"
+              className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-950"
+            >
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+              <span>Asisten AI sedang terbatas, jawaban sementara ditampilkan.</span>
+            </div>
           ) : null}
 
           {sendError ? (
@@ -723,19 +725,19 @@ export default function ChatPage() {
                           {!isUser && msg.isFallback ? (
                             <Badge
                               variant="outline"
-                              className="gap-1 border-amber-400 bg-amber-100 text-[11px] font-bold text-amber-950"
+                              className="gap-1 border-amber-400 bg-amber-100 px-1.5 py-0 text-[10px] font-semibold leading-tight text-amber-950"
                             >
-                              <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                              Mode Fallback
+                              <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
+                              Sementara
                             </Badge>
                           ) : null}
 
                           {!isUser && msg.isRelevant === false ? (
                             <Badge
                               variant="outline"
-                              className="border-slate-300 bg-white text-[11px] font-semibold text-slate-700"
+                              className="border-slate-300 bg-white px-1.5 py-0 text-[10px] font-semibold leading-tight text-slate-700"
                             >
-                              Di Luar Konteks Operasional
+                              Di Luar Konteks
                             </Badge>
                           ) : null}
                         </div>
@@ -757,13 +759,9 @@ export default function ChatPage() {
                       )}
 
                       {!isUser && msg.isFallback ? (
-                        <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-white/80 p-2.5 text-xs text-amber-950">
-                          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-                          <p className="leading-relaxed">
-                            Respons cadangan ditampilkan karena layanan AI sedang tidak optimal.
-                            Coba tanyakan kembali beberapa saat lagi atau cek data langsung pada
-                            menu Pesanan, Menu, dan Jadwal.
-                          </p>
+                        <div className="mt-2 flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white/80 px-2.5 py-1.5 text-xs text-amber-950">
+                          <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+                          <p>Jawaban sementara karena layanan AI sedang terbatas.</p>
                         </div>
                       ) : null}
 
@@ -942,8 +940,8 @@ export default function ChatPage() {
               </div>
 
               {/* Message Input Form */}
-              <form onSubmit={handleSubmit} className="space-y-2 border-t border-[#dad9d6] pt-4">
-                <div className="flex flex-col gap-2.5 sm:flex-row">
+              <form onSubmit={handleSubmit} className="space-y-2 border-t border-[#dad9d6] pt-3">
+                <div className="flex items-center gap-2">
                   <label htmlFor="chat-input" className="sr-only">
                     Tulis pertanyaan untuk asisten
                   </label>
@@ -954,8 +952,8 @@ export default function ChatPage() {
                     maxLength={MAX_CHAT_MESSAGE_LENGTH}
                     disabled={isSending || isLoadingHistory || !isOnline}
                     onChange={(event) => setDraft(event.target.value)}
-                    placeholder="Tulis pertanyaan tentang menu, resep, SOP DP, atau jadwal..."
-                    className="min-h-12 min-w-0 flex-1 rounded-xl border border-[#dad9d6] bg-white px-4 text-base text-[#21201c] placeholder:text-[#82827c] focus:border-[#5c3271] focus:outline-none focus:ring-2 focus:ring-ring disabled:bg-[#f1f0ef]"
+                    placeholder="Tulis pertanyaan..."
+                    className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-[#dad9d6] bg-white px-3.5 text-base text-[#21201c] placeholder:text-[#82827c] focus:border-[#5c3271] focus:outline-none focus:ring-2 focus:ring-ring disabled:bg-[#f1f0ef] sm:min-h-12 sm:px-4"
                   />
                   <Button
                     type="submit"
@@ -963,17 +961,17 @@ export default function ChatPage() {
                     disabled={
                       isSending || isLoadingHistory || !isOnline || draft.trim().length === 0
                     }
-                    className="min-h-12 shrink-0 gap-2"
+                    className="h-[44px] w-[44px] shrink-0 p-0 sm:h-12 sm:w-auto sm:gap-2 sm:px-4"
                   >
                     {isSending ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                        <span>Mengirim...</span>
+                        <span className="sr-only sm:not-sr-only">Mengirim...</span>
                       </>
                     ) : (
                       <>
                         <Send className="h-4 w-4" aria-hidden="true" />
-                        <span>Kirim Pesan</span>
+                        <span className="sr-only sm:not-sr-only">Kirim Pesan</span>
                       </>
                     )}
                   </Button>

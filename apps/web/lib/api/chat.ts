@@ -141,9 +141,7 @@ export function historyEntriesToChatMessages(
       messages.push({
         id: `${entry.id}-assistant`,
         sender: 'assistant',
-        text: hasReply
-          ? entry.reply!
-          : 'Jawaban sebelumnya tidak tersedia karena layanan AI sempat mengalami gangguan.',
+        text: hasReply ? entry.reply! : 'Jawaban sebelumnya tidak tersedia.',
         createdAt: entry.createdAt,
         isRelevant: entry.isRelevant,
         toolsCalled: entry.toolsCalled,
