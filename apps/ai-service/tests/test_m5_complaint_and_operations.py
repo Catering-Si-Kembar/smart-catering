@@ -1076,3 +1076,205 @@ def test_missing_or_malformed_expires_at_fails_closed_without_writing_ticket() -
         )
         assert res.status == "clarification"
         assert len(backend.created_tickets) == 0
+
+
+def test_complaint_status_lookup_enforces_verified_ownership_vs_guest() -> None:
+    """Verify CMP-... status lookup returns ticket for verified CUSTOMER and blocks GUEST."""
+    backend = InMemoryM5Backend()
+    asyncio.run(
+        backend.create_complaint_ticket(
+            idempotency_key="cmp_status_lookup_seed_1",
+            customer_name="Ibu Sari",
+            summary="Pesanan terlambat 1 jam.",
+            channel="WHATSAPP",
+            category="DELIVERY",
+            sentiment="NEGATIVE",
+            needs_attention=True,
+            order_number="ORD-202612-0001",
+            actor_role="CUSTOMER",
+            actor_audience="EXTERNAL",
+            actor_id="cust_1",
+            customer_id="cust_1",
+            request_id="01941234-5678-7abc-8def-012345678973",
+        )
+    )
+    service = AgentOrchestratorService(
+        intent_classifier=FixedIntentClassifier("complaint"),
+        knowledge_base=StubKnowledgeBase(),
+        operational_backend=backend,
+        llm_client=StubLLMClient(),
+        sentiment_service=StubSentimentService(),
+    )
+
+    # 1. Verified CUSTOMER checks existing ticket CMP-202612-0001 -> succeeds
+    verified_res = asyncio.run(
+        service.chat(
+            AgentChatRequest(
+                message="Tolong cek status tiket CMP-202612-0001 saya ya.",
+                conversation_id="conv_cmp_status_cust",
+                actor=AgentTrustedActor(
+                    audience="external",
+                    role="CUSTOMER",
+                    channel="whatsapp",
+                    principal_id="cust_1",
+                ),
+            ),
+            request_id="01941234-5678-7abc-8def-012345678974",
+        )
+    )
+    assert verified_res.route == "complaint_agent"
+    assert verified_res.status == "completed"
+    assert "get_complaint_status" in verified_res.tools_called
+    assert "CMP-202612-0001" in verified_res.reply
+    assert "OPEN" in verified_res.reply
+    assert verified_res.pending_confirmation is None
+
+    # 2. Unverified GUEST checks CMP-202612-0001 -> tool not called, asks for verified identity
+    guest_res = asyncio.run(
+        service.chat(
+            AgentChatRequest(
+                message="Cek status tiket CMP-202612-0001 dong",
+                conversation_id="conv_cmp_status_guest",
+                actor=AgentTrustedActor(audience="external", role="GUEST", channel="web"),
+            ),
+            request_id="01941234-5678-7abc-8def-012345678975",
+        )
+    )
+    assert guest_res.route == "complaint_agent"
+    assert "get_complaint_status" not in guest_res.tools_called
+    assert "terverifikasi" in guest_res.reply.lower()
+    assert guest_res.pending_confirmation is None
+
+
+def test_admin_business_insight_grounded_slm_returns_llm_generated_mode() -> None:
+    """Verify generate_business_insight returns generation_mode='llm_generated' when grounded."""
+    backend = InMemoryM5Backend()
+    grounded_slm = StubSLMClient(
+        '{"executive_summary":"Pada Desember 2026 tercatat 38 pesanan dengan omzet '
+        'Rp 24.500.000 dan 34 pesanan selesai.",'
+        '"key_highlights":["Menu terlaris Nasi Box Ayam Lengkuas sebanyak 620 porsi."],'
+        '"operational_recommendations":["Tindak lanjuti 4 invoice belum lunas."]}'
+    )
+    insight_service = BusinessInsightService(
+        slm_client=grounded_slm,
+        primary_model="qwen2.5-7b-instruct",
+    )
+    llm = StubLLMClient(
+        responses=[
+            LLMResponse(
+                content="",
+                tool_calls=[
+                    ToolCallRequest(
+                        call_id="call_insight_ok",
+                        name="generate_business_insight",
+                        arguments={},
+                    )
+                ],
+                tokens_used=55,
+            ),
+            LLMResponse(
+                content=(
+                    "Insight bisnis Desember 2026: 38 pesanan dengan omzet Rp 24.500.000 "
+                    "dan 4 invoice belum lunas."
+                ),
+                tokens_used=100,
+            ),
+        ]
+    )
+    service = AgentOrchestratorService(
+        intent_classifier=FixedIntentClassifier("business_operations"),
+        knowledge_base=StubKnowledgeBase(),
+        operational_backend=backend,
+        llm_client=llm,
+        insight_service=insight_service,
+    )
+    admin = AgentTrustedActor(
+        audience="internal",
+        role="ADMIN",
+        channel="web",
+        principal_id="usr_admin",
+    )
+
+    result = asyncio.run(
+        service.chat(
+            AgentChatRequest(
+                message="Buatkan business insight dan rekomendasi operasional Desember 2026.",
+                conversation_id="conv_insight_grounded",
+                actor=admin,
+            ),
+            request_id="01941234-5678-7abc-8def-012345678976",
+        )
+    )
+    assert result.route == "operations_agent"
+    assert "generate_business_insight" in result.tools_called
+    assert any(
+        src.source == "ai:business_insight"
+        and src.reference_id == "llm_generated:qwen2.5-7b-instruct"
+        for src in result.sources
+    )
+    tool_msg = next(m for m in llm.calls[1]["messages"] if m.get("role") == "tool")
+    assert '"generation_mode":"llm_generated"' in tool_msg["content"]
+    assert '"is_fallback":false' in tool_msg["content"]
+
+
+def test_demand_forecast_handles_injected_service_ok_and_runtime_error() -> None:
+    """Verify get_demand_forecast returns ok when DS-05 is wired and unavailable on error."""
+
+    class ReadyForecastService:
+        def predict(self, *, horizon_days: int, menu_name: str | None) -> dict[str, Any]:
+            return {
+                "horizon_days": horizon_days,
+                "menu_name": menu_name,
+                "predicted_portions": 420,
+            }
+
+    class BrokenForecastService:
+        def predict(self, *, horizon_days: int, menu_name: str | None) -> dict[str, Any]:
+            raise RuntimeError("Forecast artifact corrupt")
+
+    admin = AgentTrustedActor(
+        audience="internal",
+        role="ADMIN",
+        channel="web",
+        principal_id="usr_admin",
+    )
+    ok_service = AgentOrchestratorService(
+        intent_classifier=FixedIntentClassifier("business_operations"),
+        knowledge_base=StubKnowledgeBase(),
+        operational_backend=InMemoryM5Backend(),
+        llm_client=StubLLMClient(),
+        forecasting_service=ReadyForecastService(),
+    )
+    ok_outcome = asyncio.run(
+        ok_service.tool_executor.execute(
+            tool_name="get_demand_forecast",
+            raw_arguments={"horizon_days": 7, "menu_name": "Nasi Box Ayam Lengkuas"},
+            actor=admin,
+            allowed_tools=["get_demand_forecast"],
+            conversation_id="conv_fc_ok",
+            request_id="01941234-5678-7abc-8def-012345678977",
+        )
+    )
+    assert ok_outcome.status == "ok"
+    assert '"predicted_portions":420' in ok_outcome.content_for_llm
+    assert any(src.source == "ml:demand_forecast" for src in ok_outcome.sources)
+
+    err_service = AgentOrchestratorService(
+        intent_classifier=FixedIntentClassifier("business_operations"),
+        knowledge_base=StubKnowledgeBase(),
+        operational_backend=InMemoryM5Backend(),
+        llm_client=StubLLMClient(),
+        forecasting_service=BrokenForecastService(),
+    )
+    err_outcome = asyncio.run(
+        err_service.tool_executor.execute(
+            tool_name="get_demand_forecast",
+            raw_arguments={"horizon_days": 7},
+            actor=admin,
+            allowed_tools=["get_demand_forecast"],
+            conversation_id="conv_fc_err",
+            request_id="01941234-5678-7abc-8def-012345678978",
+        )
+    )
+    assert err_outcome.status == "unavailable"
+    assert err_outcome.sources == []
