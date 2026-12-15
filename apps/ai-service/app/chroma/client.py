@@ -4,7 +4,7 @@ import asyncio
 import importlib
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 from urllib.parse import urlparse
 
 from app.chroma.chunker import load_and_chunk_knowledge_dir
@@ -24,6 +24,7 @@ from app.chroma.schemas import (
     ChromaUnavailableError,
     ChunkMetadataRecord,
     KnowledgeChunkRecord,
+    KnowledgeVisibility,
 )
 from app.config import AppSettings
 from app.rag.ports import RagUpstreamError
@@ -45,6 +46,7 @@ class VectorStoreAdapter(Protocol):
         *,
         top_k: int = 3,
         category: str | None = None,
+        visibility: KnowledgeVisibility | None = None,
         max_distance: float = 0.65,
     ) -> list[ChromaQueryHit]: ...
 
@@ -98,6 +100,7 @@ class InMemoryVectorStoreAdapter:
         *,
         top_k: int = 3,
         category: str | None = None,
+        visibility: KnowledgeVisibility | None = None,
         max_distance: float = 0.65,
     ) -> list[ChromaQueryHit]:
         if not self.collection_exists():
@@ -113,6 +116,8 @@ class InMemoryVectorStoreAdapter:
             if not (meta.is_verified is True and meta.validation_status == "verified"):
                 continue
             if category is not None and meta.category != category:
+                continue
+            if visibility is not None and meta.visibility != visibility:
                 continue
 
             emb = self._embeddings[chunk_id]
@@ -307,6 +312,7 @@ class ChromaHttpVectorStoreAdapter:
                     "validated_at": chunk.metadata.validated_at,
                     "validation_status": chunk.metadata.validation_status,
                     "is_verified": chunk.metadata.is_verified,
+                    "visibility": chunk.metadata.visibility,
                 }
                 for chunk in chunks
             ]
@@ -331,6 +337,7 @@ class ChromaHttpVectorStoreAdapter:
         *,
         top_k: int = 3,
         category: str | None = None,
+        visibility: KnowledgeVisibility | None = None,
         max_distance: float = 0.65,
     ) -> list[ChromaQueryHit]:
         col = self._get_collection(create_if_missing=False)
@@ -344,6 +351,8 @@ class ChromaHttpVectorStoreAdapter:
             }
             if category is not None:
                 where_filter["$and"].append({"category": category})
+            if visibility is not None:
+                where_filter["$and"].append({"visibility": visibility})
 
             results = col.query(
                 query_embeddings=[query_emb],
@@ -366,6 +375,12 @@ class ChromaHttpVectorStoreAdapter:
                 if dist > max_distance:
                     continue
                 meta_dict = res_metas[idx] if idx < len(res_metas) else {}
+                raw_vis = str(meta_dict.get("visibility", "")).strip().lower()
+                resolved_vis: KnowledgeVisibility = (
+                    cast(KnowledgeVisibility, raw_vis)
+                    if raw_vis in {"public", "internal"}
+                    else ("internal" if str(meta_dict.get("category", "")) == "sop" else "public")
+                )
                 meta = ChunkMetadataRecord(
                     doc_id=str(meta_dict.get("doc_id", "")),
                     source=str(meta_dict.get("source", "")),
@@ -374,6 +389,7 @@ class ChromaHttpVectorStoreAdapter:
                     validated_at=str(meta_dict.get("validated_at", "")),
                     validation_status=str(meta_dict.get("validation_status", "")),
                     is_verified=bool(meta_dict.get("is_verified", False)),
+                    visibility=resolved_vis,
                 )
                 doc_content = str(res_docs[idx]) if idx < len(res_docs) else ""
                 hits.append(
@@ -482,6 +498,7 @@ class ChromaKnowledgeService:
         *,
         top_k: int = 3,
         category: str | None = None,
+        visibility: KnowledgeVisibility | None = None,
         max_distance: float | None = None,
     ) -> list[ChromaQueryHit]:
         stripped = query_text.strip()
@@ -489,6 +506,14 @@ class ChromaKnowledgeService:
             raise ValueError("Query text cannot be blank.")
 
         dist_threshold = max_distance if max_distance is not None else self.default_max_distance
+        if visibility is not None:
+            return self._adapter.query(
+                stripped,
+                top_k=top_k,
+                category=category,
+                visibility=visibility,
+                max_distance=dist_threshold,
+            )
         return self._adapter.query(
             stripped,
             top_k=top_k,
@@ -502,6 +527,7 @@ class ChromaKnowledgeService:
         *,
         top_k: int = 3,
         category: str | None = None,
+        visibility: KnowledgeVisibility | None = None,
     ) -> list[KnowledgeChunk]:
         try:
             hits = await asyncio.to_thread(
@@ -509,6 +535,7 @@ class ChromaKnowledgeService:
                 query,
                 top_k=top_k,
                 category=category,
+                visibility=visibility,
             )
         except ChromaCollectionNotFoundError:
             return []
@@ -529,6 +556,7 @@ class ChromaKnowledgeService:
                 validated_at=hit.metadata.validated_at,
                 validation_status="verified",
                 is_verified=hit.metadata.is_verified,
+                visibility=hit.metadata.visibility,
             )
             for hit in hits
         ]

@@ -44,6 +44,7 @@ export const DEFAULT_PENDING_CLAIM_TIMEOUT_MS = 10 * 60 * 1000;
 const ADMIN_ONLY_TYPES: ReadonlySet<NotificationTypeValue> = new Set<NotificationTypeValue>([
   'WEEKLY_FINANCE_SUMMARY',
   'DP_REMINDER',
+  'COMPLAINT_ESCALATION',
 ]);
 
 const STAFF_VISIBLE_TYPES: readonly NotificationTypeValue[] = Object.freeze([

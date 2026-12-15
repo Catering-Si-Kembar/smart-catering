@@ -1686,6 +1686,30 @@ export function generateOpenApiDocument(): OpenAPIObject {
               schema: { type: 'string', maxLength: 64 },
             },
             {
+              name: 'X-Actor-Audience',
+              in: 'header',
+              required: false,
+              description:
+                'Caller audience scope (INTERNAL or EXTERNAL). Defaults to INTERNAL for ADMIN/STAFF.',
+              schema: { type: 'string', enum: ['INTERNAL', 'EXTERNAL'] },
+            },
+            {
+              name: 'X-Customer-Id',
+              in: 'header',
+              required: false,
+              description:
+                'Server-verified customer ID required for EXTERNAL CUSTOMER order ownership scoping.',
+              schema: { type: 'string', maxLength: 64 },
+            },
+            {
+              name: 'X-Verified-Phone',
+              in: 'header',
+              required: false,
+              description:
+                'Server-verified customer phone number for EXTERNAL CUSTOMER order ownership scoping.',
+              schema: { type: 'string', maxLength: 32 },
+            },
+            {
               name: 'q',
               in: 'query',
               required: false,
@@ -1935,6 +1959,396 @@ export function generateOpenApiDocument(): OpenAPIObject {
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/AgentIngredientsResponse' },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+      },
+      '/api/v1/internal/agent-tools/menus': {
+        get: {
+          operationId: 'agentToolGetMenuCatalog',
+          summary: 'Internal read-only menu catalog lookup for AI V2 Knowledge/Transaction agents',
+          description:
+            'Parameterized read-only lookup of Catering Si Kembar menu catalog with authoritative server prices. Accessible to INTERNAL (ADMIN/STAFF) and EXTERNAL (CUSTOMER/GUEST; forced isActive=true).',
+          tags: ['Internal Agent Tools'],
+          security: [{ InternalTokenAuth: [] }],
+          parameters: [
+            {
+              name: 'X-Actor-Role',
+              in: 'header',
+              required: true,
+              description: 'Verified caller role (ADMIN, STAFF, CUSTOMER, or GUEST).',
+              schema: { type: 'string', enum: ['ADMIN', 'STAFF', 'CUSTOMER', 'GUEST'] },
+            },
+            {
+              name: 'X-Actor-Audience',
+              in: 'header',
+              required: false,
+              description: 'Caller audience scope (INTERNAL or EXTERNAL).',
+              schema: { type: 'string', enum: ['INTERNAL', 'EXTERNAL'] },
+            },
+            {
+              name: 'q',
+              in: 'query',
+              required: false,
+              description: 'Optional case-insensitive menu name, description, or category search.',
+              schema: { type: 'string', minLength: 1, maxLength: 120 },
+            },
+            {
+              name: 'category',
+              in: 'query',
+              required: false,
+              description: 'Optional category filter (e.g. Nasi Box, Prasmanan, Snack Box).',
+              schema: { type: 'string', minLength: 1, maxLength: 60 },
+            },
+            {
+              name: 'isActive',
+              in: 'query',
+              required: false,
+              description: 'Filter active menus (forced true for EXTERNAL callers).',
+              schema: { type: 'string', enum: ['true', 'false'] },
+            },
+            {
+              name: 'limit',
+              in: 'query',
+              required: false,
+              description: 'Maximum rows returned (default 10, max 30).',
+              schema: { type: 'integer', minimum: 1, maximum: 30, default: 10 },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Matching menu catalog entries.',
+              headers: {
+                'X-Request-Id': { $ref: '#/components/headers/XRequestId' },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['data', 'meta'],
+                    properties: {
+                      data: { type: 'array', items: { type: 'object' } },
+                      meta: { $ref: '#/components/schemas/ApiMeta' },
+                    },
+                  },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+      },
+      '/api/v1/internal/agent-tools/order-estimate': {
+        post: {
+          operationId: 'agentToolCalculateOrderEstimate',
+          summary: 'Deterministic read-only order total and 60% DP price estimator',
+          description:
+            'Computes authoritative server-side subtotals, totalAmount, and minDpAmount (default 60%) for requested menu items and portions without persisting or committing any order.',
+          tags: ['Internal Agent Tools'],
+          security: [{ InternalTokenAuth: [] }],
+          parameters: [
+            {
+              name: 'X-Actor-Role',
+              in: 'header',
+              required: true,
+              description: 'Verified caller role (ADMIN, STAFF, CUSTOMER, or GUEST).',
+              schema: { type: 'string', enum: ['ADMIN', 'STAFF', 'CUSTOMER', 'GUEST'] },
+            },
+            {
+              name: 'X-Actor-Audience',
+              in: 'header',
+              required: false,
+              description: 'Caller audience scope (INTERNAL or EXTERNAL).',
+              schema: { type: 'string', enum: ['INTERNAL', 'EXTERNAL'] },
+            },
+          ],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['items'],
+                  properties: {
+                    items: {
+                      type: 'array',
+                      minItems: 1,
+                      maxItems: 20,
+                      items: {
+                        type: 'object',
+                        required: ['portions'],
+                        properties: {
+                          menuId: { type: 'string', maxLength: 64 },
+                          menuQuery: { type: 'string', maxLength: 120 },
+                          portions: { type: 'integer', minimum: 1, maximum: 100000 },
+                        },
+                      },
+                    },
+                    minDpPercentage: { type: 'integer', minimum: 1, maximum: 100, default: 60 },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Read-only deterministic order estimate.',
+              headers: {
+                'X-Request-Id': { $ref: '#/components/headers/XRequestId' },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['data', 'meta'],
+                    properties: {
+                      data: { type: 'object' },
+                      meta: { $ref: '#/components/schemas/ApiMeta' },
+                    },
+                  },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+      },
+      '/api/v1/internal/agent-tools/complaints': {
+        get: {
+          operationId: 'agentToolListComplaints',
+          summary: 'List complaint tickets scoped by caller role and ownership',
+          description:
+            'Returns complaint tickets for INTERNAL ADMIN/STAFF or ownership-verified EXTERNAL CUSTOMER callers.',
+          tags: ['Internal Agent Tools'],
+          security: [{ InternalTokenAuth: [] }],
+          parameters: [
+            {
+              name: 'X-Actor-Role',
+              in: 'header',
+              required: true,
+              schema: { type: 'string', enum: ['ADMIN', 'STAFF', 'CUSTOMER'] },
+            },
+            {
+              name: 'X-Actor-Audience',
+              in: 'header',
+              required: false,
+              schema: { type: 'string', enum: ['INTERNAL', 'EXTERNAL'] },
+            },
+            {
+              name: 'ticketNumber',
+              in: 'query',
+              required: false,
+              schema: { type: 'string', maxLength: 40 },
+            },
+            {
+              name: 'status',
+              in: 'query',
+              required: false,
+              schema: { type: 'string', enum: ['OPEN', 'IN_REVIEW', 'RESOLVED', 'CLOSED'] },
+            },
+            {
+              name: 'category',
+              in: 'query',
+              required: false,
+              schema: { type: 'string', enum: ['DELIVERY', 'FOOD_QUALITY', 'PAYMENT', 'GENERAL'] },
+            },
+            {
+              name: 'limit',
+              in: 'query',
+              required: false,
+              schema: { type: 'integer', minimum: 1, maximum: 20, default: 10 },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Scoped complaint ticket list.',
+              headers: { 'X-Request-Id': { $ref: '#/components/headers/XRequestId' } },
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['data', 'meta'],
+                    properties: {
+                      data: { type: 'array', items: { type: 'object' } },
+                      meta: { $ref: '#/components/schemas/ApiMeta' },
+                    },
+                  },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+        post: {
+          operationId: 'agentToolCreateComplaint',
+          summary:
+            'Idempotently create a ComplaintTicket and enqueue ADMIN escalation outbox notification',
+          description:
+            'Persists a complaint ticket after user confirmation using idempotencyKey deduplication, enqueues COMPLAINT_ESCALATION NotificationLog outbox entries for active ADMIN recipients (IN_APP and WHATSAPP when configured), and returns honest partial-success status if notification enqueue fails. Gated by AI_V2_COMPLAINT_WRITES_ENABLED.',
+          tags: ['Internal Agent Tools'],
+          security: [{ InternalTokenAuth: [] }],
+          parameters: [
+            {
+              name: 'X-Actor-Role',
+              in: 'header',
+              required: true,
+              schema: { type: 'string', enum: ['ADMIN', 'STAFF', 'CUSTOMER', 'GUEST'] },
+            },
+            {
+              name: 'X-Actor-Audience',
+              in: 'header',
+              required: false,
+              schema: { type: 'string', enum: ['INTERNAL', 'EXTERNAL'] },
+            },
+          ],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['idempotencyKey', 'customerName', 'summary'],
+                  properties: {
+                    idempotencyKey: { type: 'string', minLength: 8, maxLength: 120 },
+                    orderId: { type: 'string', maxLength: 64 },
+                    orderNumber: { type: 'string', maxLength: 40 },
+                    customerName: { type: 'string', maxLength: 120 },
+                    customerPhone: { type: 'string', maxLength: 32 },
+                    channel: {
+                      type: 'string',
+                      enum: ['WEB', 'WHATSAPP', 'INTERNAL'],
+                      default: 'WEB',
+                    },
+                    category: {
+                      type: 'string',
+                      enum: ['DELIVERY', 'FOOD_QUALITY', 'PAYMENT', 'GENERAL'],
+                      default: 'GENERAL',
+                    },
+                    summary: { type: 'string', minLength: 5, maxLength: 1000 },
+                    sentiment: { type: 'string', enum: ['POSITIVE', 'NEGATIVE'] },
+                    needsAttention: { type: 'boolean', default: false },
+                    isSynthetic: { type: 'boolean', default: false },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description:
+                'Idempotent replay returned existing ComplaintTicket without duplicate creation.',
+              headers: { 'X-Request-Id': { $ref: '#/components/headers/XRequestId' } },
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['data', 'meta'],
+                    properties: {
+                      data: { type: 'object' },
+                      meta: { $ref: '#/components/schemas/ApiMeta' },
+                    },
+                  },
+                },
+              },
+            },
+            '201': {
+              description: 'New ComplaintTicket created and escalation outbox processed.',
+              headers: { 'X-Request-Id': { $ref: '#/components/headers/XRequestId' } },
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['data', 'meta'],
+                    properties: {
+                      data: { type: 'object' },
+                      meta: { $ref: '#/components/schemas/ApiMeta' },
+                    },
+                  },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+            '503': { $ref: '#/components/responses/ServiceUnavailableProblem' },
+          },
+        },
+      },
+      '/api/v1/internal/agent-tools/kpi': {
+        get: {
+          operationId: 'agentToolGetBusinessKpi',
+          summary: 'ADMIN-only deterministic business KPI summary reusing AnalyticsService',
+          description:
+            'Computes authoritative KPI figures and AI-06 InsightGenerateRequest using the exact AnalyticsService.getOverview() contract (primary data only by default, matching /analitik and PDF reports). Strictly restricted to INTERNAL ADMIN.',
+          tags: ['Internal Agent Tools'],
+          security: [{ InternalTokenAuth: [] }],
+          parameters: [
+            {
+              name: 'X-Actor-Role',
+              in: 'header',
+              required: true,
+              schema: { type: 'string', enum: ['ADMIN'] },
+            },
+            {
+              name: 'X-Actor-Audience',
+              in: 'header',
+              required: false,
+              schema: { type: 'string', enum: ['INTERNAL'] },
+            },
+            {
+              name: 'dateFrom',
+              in: 'query',
+              required: false,
+              schema: { type: 'string', format: 'date' },
+            },
+            {
+              name: 'dateTo',
+              in: 'query',
+              required: false,
+              schema: { type: 'string', format: 'date' },
+            },
+            {
+              name: 'includeSynthetic',
+              in: 'query',
+              required: false,
+              schema: { type: 'string', enum: ['true', 'false'], default: 'false' },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Deterministic business KPI overview and insight payload.',
+              headers: { 'X-Request-Id': { $ref: '#/components/headers/XRequestId' } },
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['data', 'meta'],
+                    properties: {
+                      data: { type: 'object' },
+                      meta: { $ref: '#/components/schemas/ApiMeta' },
+                    },
+                  },
                 },
               },
             },
@@ -4521,7 +4935,14 @@ export function generateOpenApiDocument(): OpenAPIObject {
         },
         NotificationType: {
           type: 'string',
-          enum: ['H_MINUS_1', 'DP_REMINDER', 'SHOPPING_LIST', 'WEEKLY_FINANCE_SUMMARY', 'GENERAL'],
+          enum: [
+            'H_MINUS_1',
+            'DP_REMINDER',
+            'SHOPPING_LIST',
+            'WEEKLY_FINANCE_SUMMARY',
+            'COMPLAINT_ESCALATION',
+            'GENERAL',
+          ],
         },
         ScheduledReminderType: {
           type: 'string',

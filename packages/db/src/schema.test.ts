@@ -15,6 +15,8 @@ import {
   NotificationType,
   NotificationChannel,
   NotificationStatus,
+  ComplaintStatus,
+  ComplaintCategory,
 } from './index.js';
 
 describe('packages/db: Database URL resolution', () => {
@@ -89,6 +91,21 @@ describe('packages/db: Schema Model & Enum Validation (FS-02)', () => {
       DP_REMINDER: 'DP_REMINDER',
       SHOPPING_LIST: 'SHOPPING_LIST',
       WEEKLY_FINANCE_SUMMARY: 'WEEKLY_FINANCE_SUMMARY',
+      COMPLAINT_ESCALATION: 'COMPLAINT_ESCALATION',
+      GENERAL: 'GENERAL',
+    });
+
+    expect(ComplaintStatus).toEqual({
+      OPEN: 'OPEN',
+      IN_REVIEW: 'IN_REVIEW',
+      RESOLVED: 'RESOLVED',
+      CLOSED: 'CLOSED',
+    });
+
+    expect(ComplaintCategory).toEqual({
+      DELIVERY: 'DELIVERY',
+      FOOD_QUALITY: 'FOOD_QUALITY',
+      PAYMENT: 'PAYMENT',
       GENERAL: 'GENERAL',
     });
 
@@ -120,6 +137,7 @@ describe('packages/db: Schema Model & Enum Validation (FS-02)', () => {
       'ChatLog',
       'NotificationLog',
       'Feedback',
+      'ComplaintTicket',
     ] as const;
 
     for (const model of requiredModels) {
@@ -157,6 +175,14 @@ describe('packages/db: Schema Model & Enum Validation (FS-02)', () => {
   it('verifies NotificationLog has unique idempotencyKey and optional readAt timestamp', () => {
     expect(Prisma.NotificationLogScalarFieldEnum.idempotencyKey).toBe('idempotencyKey');
     expect(Prisma.NotificationLogScalarFieldEnum.readAt).toBe('readAt');
+    expect(Prisma.ComplaintTicketScalarFieldEnum).toMatchObject({
+      ticketNumber: 'ticketNumber',
+      idempotencyKey: 'idempotencyKey',
+      needsAttention: 'needsAttention',
+      status: 'status',
+      notificationLogId: 'notificationLogId',
+      isSynthetic: 'isSynthetic',
+    });
 
     const schemaPath = resolve(import.meta.dirname, '../prisma/schema.prisma');
     const schemaContent = readFileSync(schemaPath, 'utf8');

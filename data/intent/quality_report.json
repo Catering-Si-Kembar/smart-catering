@@ -1,0 +1,158 @@
+{
+  "dataset_version": "2.1.0",
+  "distribution": {
+    "train": {
+      "rows": 3193,
+      "groups": 716,
+      "intent": {
+        "business_operations": 440,
+        "complaint": 458,
+        "other": 466,
+        "out_of_domain": 743,
+        "product_inquiry": 560,
+        "transaction": 526
+      },
+      "source": {
+        "legacy": 395,
+        "public_adapted": 187,
+        "synthetic": 2611
+      },
+      "audience": {
+        "both": 1779,
+        "external": 963,
+        "internal": 451
+      },
+      "ambiguous": 80
+    },
+    "validation": {
+      "rows": 396,
+      "groups": 92,
+      "intent": {
+        "business_operations": 55,
+        "complaint": 57,
+        "other": 58,
+        "out_of_domain": 93,
+        "product_inquiry": 67,
+        "transaction": 66
+      },
+      "source": {
+        "legacy": 46,
+        "public_adapted": 20,
+        "synthetic": 330
+      },
+      "audience": {
+        "both": 215,
+        "external": 123,
+        "internal": 58
+      },
+      "ambiguous": 5
+    },
+    "test": {
+      "rows": 386,
+      "groups": 89,
+      "intent": {
+        "business_operations": 55,
+        "complaint": 57,
+        "other": 52,
+        "out_of_domain": 93,
+        "product_inquiry": 65,
+        "transaction": 64
+      },
+      "source": {
+        "legacy": 40,
+        "public_adapted": 24,
+        "synthetic": 322
+      },
+      "audience": {
+        "both": 208,
+        "external": 120,
+        "internal": 58
+      },
+      "ambiguous": 5
+    },
+    "challenge": {
+      "rows": 120,
+      "groups": 120,
+      "intent": {
+        "business_operations": 20,
+        "complaint": 20,
+        "other": 20,
+        "out_of_domain": 20,
+        "product_inquiry": 19,
+        "transaction": 21
+      },
+      "source": {
+        "synthetic": 120
+      },
+      "audience": {
+        "both": 40,
+        "external": 60,
+        "internal": 20
+      },
+      "ambiguous": 2
+    }
+  },
+  "dropped_exact_duplicates": [
+    {
+      "id": "mas-1921",
+      "text": "selamat malam",
+      "duplicate_of": "v1-G05-003-01"
+    },
+    {
+      "id": "sup21-v21-ot-007",
+      "text": "halo selamat pagi",
+      "duplicate_of": "v1-G05-001-01"
+    },
+    {
+      "id": "sup21-v21-ot-021",
+      "text": "siap kak",
+      "duplicate_of": "sup-thanks-07"
+    }
+  ],
+  "v1_template_audit": {
+    "rows": 3000,
+    "groups": 300,
+    "variants": {
+      "address_a": 300,
+      "address_b": 300,
+      "address_c": 300,
+      "address_d": 300,
+      "closing_a": 300,
+      "closing_b": 300,
+      "informal_a": 300,
+      "informal_b": 300,
+      "seed_a": 300,
+      "seed_b": 300
+    },
+    "leading_address_word": {
+      "none": 1188,
+      "kak": 532,
+      "halo": 308,
+      "permisi": 302,
+      "admin": 302,
+      "min": 300,
+      "mbak": 68
+    },
+    "note": "Each v1 group = 2 seed sentences x 5 surface templates; the same templates are used in every split, so v1 test scores mostly measure template recall."
+  },
+  "near_duplicates": {
+    "threshold_jaccard": 0.8,
+    "token_rule": "normalized tokens minus address/filler words",
+    "cross_split_pairs": 0,
+    "cross_split_pairs_by_table": {},
+    "cross_split_examples": [],
+    "label_conflict_pairs": 0,
+    "label_conflict_examples": []
+  },
+  "challenge_vs_splits": {
+    "threshold_jaccard": 0.5,
+    "prompts_at_or_above": 0,
+    "examples": []
+  },
+  "challenge_vs_seen_v1": {
+    "threshold_jaccard": 0.5,
+    "prompts_at_or_above": 0,
+    "examples": []
+  },
+  "gate_errors": []
+}

@@ -60,6 +60,7 @@ class KnowledgeChunk(BaseModel):
     validated_at: str
     validation_status: Literal["verified", "draft"]
     is_verified: bool
+    visibility: Literal["public", "internal"] = "public"
 
 
 class OperationalToolResult(BaseModel):

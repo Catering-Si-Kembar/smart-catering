@@ -12,6 +12,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.agents.service import AgentOrchestratorService, build_default_agent_service
 from app.chroma.client import (
     ChromaKnowledgeService,
     build_default_chroma_service,
@@ -33,6 +34,7 @@ from app.errors import (
 )
 from app.http_pool import close_pooled_async_httpx_client
 from app.insight.service import BusinessInsightService, build_default_insight_service
+from app.ml.intent.inference import IntentClassifierService
 from app.ml.relevance.inference import RelevanceClassifierService
 from app.ml.sentiment.inference import SentimentClassifierService
 from app.openapi import build_openapi_schema
@@ -175,8 +177,10 @@ def create_app(
     env_file: Path | str | None = None,
     relevance_service: RelevanceClassifierService | None = None,
     sentiment_service: SentimentClassifierService | None = None,
+    intent_service: IntentClassifierService | None = None,
     insight_service: BusinessInsightService | None = None,
     rag_service: AgenticRagService | None = None,
+    agent_service: AgentOrchestratorService | None = None,
     chroma_service: ChromaKnowledgeService | None = None,
 ) -> FastAPI:
     """Create a configured FastAPI application instance with isolated settings."""
@@ -199,6 +203,9 @@ def create_app(
     app.state.sentiment_service = (
         sentiment_service if sentiment_service is not None else SentimentClassifierService()
     )
+    app.state.intent_service = (
+        intent_service if intent_service is not None else IntentClassifierService()
+    )
     app.state.insight_service = (
         insight_service
         if insight_service is not None
@@ -216,6 +223,17 @@ def create_app(
             resolved_settings,
             relevance_service=app.state.relevance_service,
             knowledge_base=app.state.chroma_service,
+        )
+    )
+    app.state.agent_service = (
+        agent_service
+        if agent_service is not None
+        else build_default_agent_service(
+            resolved_settings,
+            intent_service=app.state.intent_service,
+            knowledge_base=app.state.chroma_service,
+            sentiment_service=app.state.sentiment_service,
+            insight_service=app.state.insight_service,
         )
     )
 

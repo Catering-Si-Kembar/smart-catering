@@ -6,6 +6,7 @@ version: '1.0'
 validated_at: '2026-11-27'
 validation_status: verified
 is_verified: true
+visibility: public
 ---
 
 # Kebijakan Pembayaran Catering Si Kembar

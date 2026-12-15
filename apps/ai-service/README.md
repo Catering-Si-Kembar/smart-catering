@@ -40,6 +40,8 @@ Untuk menyelesaikan masalah di atas, sistem Smart Catering mengintegrasikan laya
 | `GET` / `HEAD` | `/docs`                              | `Docs`      | Gate `DOCS_ENABLED`                        | UI interaktif Scalar API Reference.                                                                                                          |
 | `POST`         | `/api/v1/ml/predict-relevance`       | `Relevance` | `X-Internal-Token`                         | Klasifikasi relevansi 2 kelas domain katering.                                                                                               |
 | `GET`          | `/api/v1/ml/relevance/metadata`      | `Relevance` | `X-Internal-Token`                         | Metadata versi dan metrik model relevansi.                                                                                                   |
+| `POST`         | `/api/v1/ml/predict-intent`          | `Intent`    | `X-Internal-Token`                         | Klasifikasi intent V2 6 kelas + `needs_clarification` (`AI-10`).                                                                             |
+| `GET`          | `/api/v1/ml/intent/metadata`         | `Intent`    | `X-Internal-Token`                         | Metadata, threshold, perbandingan model, dan status evaluasi intent V2.                                                                      |
 | `POST`         | `/api/v1/ml/predict-sentiment`       | `Sentiment` | `X-Internal-Token`                         | Klasifikasi sentimen ulasan tunggal.                                                                                                         |
 | `POST`         | `/api/v1/ml/predict-sentiment/batch` | `Sentiment` | `X-Internal-Token`                         | Klasifikasi sentimen ulasan secara batch.                                                                                                    |
 | `POST`         | `/api/v1/rag/chat`                   | `RAG`       | `X-Internal-Token`                         | Tanya-jawab SOP & operasional berbasis RAG.                                                                                                  |
@@ -157,6 +159,113 @@ Modul relevansi menyaring pertanyaan pelanggan ke dalam dua kelas: `relevant` (d
 - **Alasan Pemilihan Model:** `LogisticRegression (tuned)` dipilih karena menghasilkan F1-score tertinggi (`0.9764` pada `0.50`; `1.0000` pada threshold serving `0.60`), probabilitas terkalibrasi, serta mendukung dual-artifact (bobot matematis JSON portable untuk CI minimal tanpa dependensi ML tambahan).
 - **Rata-rata Latensi Inferensi:** `1.079 ms` per permintaan (jauh di bawah ambang SLA `< 100 ms`).
 - **Rujukan Eksperimen:** Alur eksperimen mandiri dan evaluasi lengkap terdokumentasi pada notebook `notebooks/04_relevance_classification.ipynb`.
+
+---
+
+### Evaluasi Model Intent V2 6 Kelas (AI-10)
+
+Classifier intent V2 menggantikan relevance gate biner untuk router V2. Kelasnya `product_inquiry`, `transaction`, `complaint`, `business_operations`, `other`, dan `out_of_domain`.
+
+- **Model:** `intent_v2.1.0`.
+- **Dataset:** `data/intent/` versi `2.1.0` (AI-09), dengan 3.185 baris train dan 395 baris validation.
+- **Baris yang dikeluarkan:** 9 baris follow-up yang butuh konteks, karena model ini text-only.
+
+Detail modul ada di [`app/ml/intent/README.md`](app/ml/intent/README.md), dan laporan eksperimen di `notebooks/06_intent_classification_v2.ipynb`.
+
+> **Status evaluasi: final.** Model dan threshold dipilih hanya dari CV dan validation. Evaluasi `test.csv` dan challenge v2 dijalankan **sekali**, setelah challenge v2 dibekukan dan data v2.1 selesai direview. Bobot model tidak diubah setelah melihat skor test dan challenge.
+
+#### Perbandingan model (`StratifiedGroupKFold(5)` pada train; TF-IDF di-fit di dalam fold)
+
+| Exp    | Konfigurasi                                                           | Param     | CV macro-F1 (±std)  | Val macro-F1 | Val accuracy |
+| ------ | --------------------------------------------------------------------- | --------- | ------------------- | ------------ | ------------ |
+| B1     | Word TF-IDF (1-2) + `MultinomialNB`                                   | α = 0.1   | 0.7972 ± 0.0238     | 0.8476       | 0.8481       |
+| B2     | Word TF-IDF (1-2) + `LogisticRegression`                              | C = 64    | 0.8197 ± 0.0253     | 0.8740       | 0.8759       |
+| **B3** | **Word (1-2) + Char_wb (3-5) TF-IDF + `LogisticRegression`**          | **C = 4** | **0.8504 ± 0.0383** | **0.9268**   | **0.9266**   |
+| B4     | Word + Char_wb TF-IDF + `LinearSVC` (sigmoid-calibrated, group-aware) | C = 0.5   | 0.8569 ± 0.0288     | 0.9299       | 0.9291       |
+
+B3 dipilih karena CV macro-F1-nya tertinggi di antara model yang bisa diekspor ke bobot JSON portable.
+
+B4 sedikit lebih tinggi, tapi selisihnya masih di dalam standar deviasi CV. B4 juga tidak bisa diekspor ke JSON (hanya joblib), jadi dicatat sebagai pembanding saja. Kalibrasi B4 sekarang memakai `StratifiedGroupKFold(3)`.
+
+#### Model sebelumnya vs sekarang
+
+`intent_v2.0.0` dihitung ulang dari bobot JSON di commit `6ed4ac5` pada data yang sama. Ini laporan saja, tidak ada yang dituning.
+
+| Set                                             | `intent_v2.0.0` | `intent_v2.1.0` | Catatan                                                             |
+| ----------------------------------------------- | --------------- | --------------- | ------------------------------------------------------------------- |
+| Validation, baris v2.0 (370)                    | 0.884           | 0.946           | Optimistis: kategori data v2.1 diambil dari error di validation ini |
+| Test, baris v2.0 (364)                          | 0.920           | 0.933           | Masih berbagi template dengan train                                 |
+| **Challenge v2 (120, beku)**                    | **0.665**       | **0.705**       | **Acuan utama**: ditulis terpisah, dibekukan sebelum data v2.1      |
+| Recall `complaint` di challenge v2              | 0.50            | **0.75**        |                                                                     |
+| Keluhan di challenge v2 yang dibaca OOD         | 6 / 20          | **0 / 20**      | Risiko utama v2.0 hilang                                            |
+| Pesan in-domain di challenge v2 yang dibaca OOD | 17              | 9               | 6 dari 9 berlabel `other` (sapaan, basa-basi, follow-up)            |
+| Akurasi saat yakin di challenge v2*             | 0.714           | 0.768           |                                                                     |
+
+\* Dihitung pada pesan yang tidak diminta klarifikasi. Threshold model lama: confidence ≥ 0,55 dan margin ≥ 0,20. Threshold model baru: confidence ≥ 0,45, tanpa syarat margin.
+
+#### Evaluasi final `intent_v2.1.0`
+
+| Set                                      | N   | Accuracy  | Macro-F1  | Recall `complaint` | Clarification rate |
+| ---------------------------------------- | --- | --------- | --------- | ------------------ | ------------------ |
+| Validation                               | 395 | 0.927     | 0.927     | 0.895              | 0.079              |
+| Test (`test.csv`)                        | 385 | 0.922     | 0.919     | 0.877              | 0.081              |
+| **Challenge v2 (`challenge_test.csv`)**  | 120 | **0.708** | **0.705** | **0.750**          | 0.175              |
+| Challenge v1 (sudah terlihat, diagnosis) | 120 | 0.850     | 0.851     | 0.950              | 0.100              |
+
+Challenge v1 **bukan acuan**. Error-nya sudah dilihat sebelum data v2.1 ditulis, jadi skornya bocor ke atas.
+
+Challenge v2 per kelas:
+
+| Kelas                 | Precision | Recall | F1    | Support |
+| --------------------- | --------- | ------ | ----- | ------- |
+| `product_inquiry`     | 0.750     | 0.632  | 0.686 | 19      |
+| `transaction`         | 0.739     | 0.809  | 0.773 | 21      |
+| `complaint`           | 0.625     | 0.750  | 0.682 | 20      |
+| `business_operations` | 0.762     | 0.800  | 0.780 | 20      |
+| `other`               | 0.833     | 0.500  | 0.625 | 20      |
+| `out_of_domain`       | 0.625     | 0.750  | 0.682 | 20      |
+
+**Temuan utama (dibaca jujur):**
+
+- **Data v2.1 membantu, tapi target belum tercapai.**
+  - Macro-F1 challenge naik dari 0.665 ke 0.705, dan recall `complaint` naik dari 0.50 ke 0.75.
+  - Target desain (macro-F1 ≥ 0,90 dan recall `complaint` ≥ 0,95) masih jauh.
+- **Validation dan test terlalu optimistis.**
+  - Validation dan test bersih dari kebocoran leksikal, tapi berbagi template dengan train.
+  - Kategori data v2.1 juga diambil dari error validation. Selisih sekitar 0,2 terhadap challenge v2 menunjukkan bias ini.
+- **Keluhan tidak lagi ditolak sebagai OOD (0/20).**
+  - Sebagai gantinya, model jadi terlalu cepat menebak `complaint`: precision-nya 0.62.
+  - Hard negative OOD berbau keluhan ikut terbaca `complaint`, misalnya "Kucing saya nggak mau makan dari kemarin" (confidence 0.99) dan "Saldo e-wallet saya kepotong".
+  - Ini efek samping supplement keluhan yang banyak berbentuk "X saya Y setelah makan".
+- **`other` paling lemah** (recall 0.50). Sapaan daerah ("Sampurasun", "Matur nuwun nggih mbak"), basa-basi penutup, dan "Saya bingung mau mulai dari mana" terbaca OOD.
+- **Pertanyaan produk yang menyebut harga atau jumlah** sering terbaca `transaction` atau `complaint`. Contohnya "Kalau cuma 10 box nasi masih dilayani nggak?" dan "Pricelist katering harian … bisa dikirim?".
+
+**Implikasi untuk router (M3) dan iterasi berikutnya:**
+
+- Router **tidak boleh** langsung menolak hanya karena prediksi `out_of_domain` dengan confidence menengah. Sebagian besar salah-OOD sekarang adalah sapaan, jadi balasan ramah plus klarifikasi lebih aman daripada menolak.
+- Prediksi `complaint` perlu konfirmasi ringan sebelum membuat tiket. Precision-nya belum cukup untuk eskalasi otomatis.
+- Challenge v2 sekarang sudah **terlihat** (error-nya ada di metadata). Iterasi data berikutnya butuh challenge v3 baru, sebaiknya ditulis orang lain atau diambil dari chat nyata yang dianonimkan.
+
+#### Kalibrasi & threshold (dipilih di validation, bukan menyalin 0,60 dari V1)
+
+- **Brier multikelas:** 0.1704 (v2.0.0: 0.1491).
+- **ECE top-label (10 bin):** 0.1793 (v2.0.0: 0.0529).
+- **Kalibrasi memburuk.** CV memilih regularisasi lebih kuat (C = 4, sebelumnya 64), sehingga probabilitas lebih rendah dari akurasi sebenarnya (underconfident).
+  - Threshold yang dipilih ikut turun, menjadi confidence < **0.45**. Margin **0.0** berarti cek margin tidak aktif.
+  - Confidence model ini jangan dibaca sebagai peluang benar. Perbaikan kalibrasi (misalnya temperature scaling di validation) bisa jadi iterasi berikutnya.
+- **Cara memilih:** ambil pasangan threshold yang meloloskan paling banyak pesan, dengan syarat akurasi pesan yang lolos tetap ≥ 0,95. Hasilnya, coverage 92,2% dan akurasi pesan yang lolos 95,6% di validation.
+
+#### Dual-artifact & runtime
+
+- **`intent_model.joblib`** (1,36 MB, git-ignored). Latensi p50/p95 adalah 2,85 / 4,61 ms.
+- **`intent_model_weights.json`** (1,74 MB, di-commit). Inferensi pure-Python, tanpa `--extra ml`. Latensi p50/p95 adalah 0,34 / 0,67 ms.
+- **Parity:** selisih probabilitas joblib dan JSON maksimum 4,7e-8 pada seluruh validation, di bawah batas 1e-4. CI menguji parity lewat `parityFixtures` di `intent_metadata.json`.
+- **Integritas:**
+  - Checksum SHA256 bobot JSON dan label kelas divalidasi saat startup. Artifact yang hilang atau rusak membuat endpoint mengembalikan `503`, bukan menebak.
+  - `.joblib` hanya dimuat bila hash biner-nya sama dengan `joblibSha256` di metadata. File lama atau asing tidak pernah di-unpickle; service tetap memakai JSON portable dan mencatat log `intent_joblib_rejected`.
+- **Log prediksi:** setiap prediksi mencatat satu baris JSON `intent_prediction` (`requestId`, `modelVersion`, `intent`, `confidence`, `needsClarification`). Teks pesan tidak pernah di-log.
+- **Environment benchmark:** versi Python/scikit-learn/NumPy dan info CPU disimpan di `runtime.environment` pada metadata.
+- Training model terpilih butuh 1,6 detik. Seluruh eksperimen B1–B4 dengan CV butuh sekitar 1 menit.
 
 ---
 

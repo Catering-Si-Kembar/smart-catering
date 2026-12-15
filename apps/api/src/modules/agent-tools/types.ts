@@ -1,3 +1,5 @@
+import type { InsightGenerateRequest } from '@smart-catering/types';
+import type { AnalyticsOverviewDto } from '../analytics/types.js';
 import type { UserRole } from '../auth/types.js';
 import type {
   CalculatedIngredientDto,
@@ -26,9 +28,15 @@ export const PAYMENT_STATUS_VALUES: readonly PaymentStatusValue[] = Object.freez
   'PAID',
 ]);
 
+export type AgentActorAudience = 'INTERNAL' | 'EXTERNAL';
+export type AgentActorRole = UserRole | 'CUSTOMER' | 'GUEST';
+
 export type AgentActorContext = Readonly<{
-  role: UserRole;
+  audience?: AgentActorAudience | undefined;
+  role: AgentActorRole;
   actorId: string | null;
+  customerId?: string | null | undefined;
+  verifiedPhone?: string | null | undefined;
 }>;
 
 export type OrderItemRecord = Readonly<{
@@ -158,6 +166,8 @@ export type QueryOrdersFilter = Readonly<{
   startDate?: Date | undefined;
   endDate?: Date | undefined;
   status?: OrderStatusValue | undefined;
+  customerId?: string | undefined;
+  verifiedPhoneVariants?: readonly string[] | undefined;
   limit: number;
 }>;
 
@@ -171,7 +181,58 @@ export type QueryScheduleFilter = Readonly<{
 export type QueryInvoicesFilter = Readonly<{
   q?: string | undefined;
   paymentStatus?: PaymentStatusValue | undefined;
+  customerId?: string | undefined;
+  verifiedPhoneVariants?: readonly string[] | undefined;
   limit: number;
+}>;
+
+export type QueryMenuCatalogFilter = Readonly<{
+  q?: string | undefined;
+  category?: string | undefined;
+  isActive?: boolean | undefined;
+  limit: number;
+}>;
+
+export type MenuCatalogToolRecord = Readonly<{
+  id: string;
+  name: string;
+  category: string;
+  price: number;
+  description: string | null;
+  isActive: boolean;
+  recipeConfirmedByPic: boolean;
+  isSynthetic: boolean;
+}>;
+
+export type AgentMenuCatalogItemDto = MenuCatalogToolRecord;
+
+export type AgentOrderEstimateItemDto = Readonly<{
+  menuId: string;
+  menuName: string;
+  category: string;
+  unitPrice: number;
+  portions: number;
+  subtotal: number;
+  isSynthetic: boolean;
+}>;
+
+export type AgentOrderEstimateUnmatchedDto = Readonly<{
+  menuId: string | null;
+  menuQuery: string | null;
+  portions: number;
+  reason: string;
+}>;
+
+export type AgentOrderEstimateDto = Readonly<{
+  isReadOnlyEstimate: true;
+  currency: 'IDR';
+  items: readonly AgentOrderEstimateItemDto[];
+  unmatchedItems: readonly AgentOrderEstimateUnmatchedDto[];
+  totalPortions: number;
+  totalAmount: number;
+  minDpPercentage: number;
+  minDpAmount: number;
+  remainingAmount: number;
 }>;
 
 export type MenuRecipeToolItemRecord = Readonly<{
@@ -208,6 +269,11 @@ export type QueryIngredientsFilter = Readonly<{
   limit: number;
 }>;
 
+export type AgentBusinessKpiDto = Readonly<{
+  overview: AnalyticsOverviewDto;
+  insightRequest: InsightGenerateRequest;
+}>;
+
 export interface AgentToolsRepository {
   findOrders(filter: QueryOrdersFilter): Promise<readonly OrderToolRecord[]>;
   findSchedule(filter: QueryScheduleFilter): Promise<readonly OrderToolRecord[]>;
@@ -215,4 +281,11 @@ export interface AgentToolsRepository {
   findMenusWithRecipesByQuery?(
     filter: QueryIngredientsFilter,
   ): Promise<readonly MenuRecipeToolRecord[]>;
+  findMenuCatalog?(filter: QueryMenuCatalogFilter): Promise<readonly MenuCatalogToolRecord[]>;
+  findActiveMenuByIdOrQuery?(
+    params: Readonly<{
+      menuId?: string | undefined;
+      menuQuery?: string | undefined;
+    }>,
+  ): Promise<MenuCatalogToolRecord | null>;
 }

@@ -47,6 +47,21 @@ enum NotificationType {
   DP_REMINDER
   SHOPPING_LIST
   WEEKLY_FINANCE_SUMMARY
+  COMPLAINT_ESCALATION
+  GENERAL
+}
+
+enum ComplaintStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  CLOSED
+}
+
+enum ComplaintCategory {
+  DELIVERY
+  FOOD_QUALITY
+  PAYMENT
   GENERAL
 }
 
@@ -92,7 +107,8 @@ model Customer {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  orders Order[]
+  orders     Order[]
+  complaints ComplaintTicket[]
 
   @@index([isSynthetic])
   @@map("customers")
@@ -171,10 +187,11 @@ model Order {
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
 
-  customer  Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  items     OrderItem[]
-  invoice   Invoice?
-  feedbacks Feedback[]
+  customer   Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  items      OrderItem[]
+  invoice    Invoice?
+  feedbacks  Feedback[]
+  complaints ComplaintTicket[]
 
   @@index([eventDate])
   @@index([status])
@@ -326,4 +343,33 @@ model Feedback {
   @@index([sentiment])
   @@index([isSynthetic])
   @@map("feedbacks")
+}
+
+model ComplaintTicket {
+  id                String            @id @default(cuid())
+  ticketNumber      String            @unique
+  idempotencyKey    String            @unique
+  orderId           String?
+  customerId        String?
+  customerName      String
+  customerPhone     String?
+  channel           String            @default("WEB") // 'WEB' | 'WHATSAPP'
+  category          ComplaintCategory @default(GENERAL)
+  summary           String
+  sentiment         String? // 'positive' | 'negative'
+  needsAttention    Boolean           @default(false)
+  status            ComplaintStatus   @default(OPEN)
+  notificationLogId String?
+  isSynthetic       Boolean           @default(false)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  order    Order?    @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([orderId])
+  @@index([customerId])
+  @@index([isSynthetic])
+  @@map("complaint_tickets")
 }

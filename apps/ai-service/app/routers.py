@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import asyncio
 import hmac
+import json
 import logging
 
 from fastapi import APIRouter, Depends, Request, Response
 
+from app.agents.service import AgentOrchestratorService, build_default_agent_service
 from app.chroma.client import ChromaKnowledgeService, build_default_chroma_service
 from app.chroma.embedding import describe_embedding_provider
 from app.chroma.schemas import (
@@ -14,6 +16,8 @@ from app.chroma.schemas import (
 )
 from app.context import get_request_id
 from app.contracts import (
+    AgentChatRequest,
+    AgentChatResponse,
     ChromaChunkMetadata,
     ChromaIngestData,
     ChromaIngestRequest,
@@ -24,6 +28,9 @@ from app.contracts import (
     ChromaQueryResultItem,
     InsightGenerateRequest,
     InsightGenerateResponse,
+    IntentMetadataResponse,
+    IntentPredictRequest,
+    IntentPredictResponse,
     RagChatRequest,
     RagChatResponse,
     ReadinessData,
@@ -40,6 +47,7 @@ from app.contracts import (
 from app.errors import AppProblemError
 from app.insight.modal_client import _is_private_lan_url
 from app.insight.service import BusinessInsightService, build_default_insight_service
+from app.ml.intent.inference import IntentArtifactMissingError, IntentClassifierService
 from app.ml.relevance.inference import (
     ModelArtifactMissingError,
     RelevanceClassifierService,
@@ -83,6 +91,16 @@ def get_relevance_service(request: Request) -> RelevanceClassifierService:
         return service
     service = RelevanceClassifierService()
     request.app.state.relevance_service = service
+    return service
+
+
+def get_intent_service(request: Request) -> IntentClassifierService:
+    """Dependency provider returning the singleton V2 IntentClassifierService from app state."""
+    service = getattr(request.app.state, "intent_service", None)
+    if isinstance(service, IntentClassifierService):
+        return service
+    service = IntentClassifierService()
+    request.app.state.intent_service = service
     return service
 
 
@@ -208,6 +226,12 @@ async def get_v1_readiness(request: Request) -> Response:
     except Exception:
         sentiment_loaded = False
 
+    intent_loaded = False
+    try:
+        intent_loaded = get_intent_service(request).is_available
+    except Exception:
+        intent_loaded = False
+
     chroma_reachable = False
     chroma_collection_ready = False
     chroma_chunk_count = 0
@@ -245,6 +269,8 @@ async def get_v1_readiness(request: Request) -> Response:
             embedding_provider=embedding_provider,
             relevance_model_loaded=relevance_loaded,
             sentiment_model_loaded=sentiment_loaded,
+            intent_model_loaded=intent_loaded,
+            ai_v2_enabled=bool(getattr(settings, "ai_v2_enabled", False)) if settings else False,
             chroma_reachable=chroma_reachable,
             chroma_collection_ready=chroma_collection_ready,
             chroma_chunk_count=chroma_chunk_count,
@@ -291,6 +317,59 @@ async def get_relevance_metadata(
         raise AppProblemError(
             status_code=503,
             detail="Relevance classification model metadata is unavailable.",
+        ) from exc
+    return create_success_response(request, metadata)
+
+
+@v1_router.post(
+    "/ml/predict-intent",
+    response_model=IntentPredictResponse,
+    tags=["Intent"],
+    summary="Predict the V2 six-class intent of a user message",
+    dependencies=[Depends(verify_internal_token)],
+)
+async def predict_intent(
+    request: Request,
+    payload: IntentPredictRequest,
+    intent_service: IntentClassifierService = Depends(get_intent_service),  # noqa: B008
+) -> Response:
+    try:
+        result = await asyncio.to_thread(intent_service.predict, payload.text)
+    except IntentArtifactMissingError as exc:
+        raise AppProblemError(
+            status_code=503,
+            detail="Intent classification model artifacts are unavailable.",
+        ) from exc
+    # Minimal prediction log for monitoring; the raw text is never logged (may contain PII).
+    prediction_log = {
+        "event": "intent_prediction",
+        "requestId": get_request_id(request),
+        "modelVersion": result.model_version,
+        "intent": result.intent,
+        "confidence": result.confidence,
+        "needsClarification": result.needs_clarification,
+    }
+    logger.info(json.dumps(prediction_log, separators=(",", ":")))
+    return create_success_response(request, result)
+
+
+@v1_router.get(
+    "/ml/intent/metadata",
+    response_model=IntentMetadataResponse,
+    tags=["Intent"],
+    summary="Get V2 intent classifier metadata, thresholds and evaluation summary",
+    dependencies=[Depends(verify_internal_token)],
+)
+async def get_intent_metadata(
+    request: Request,
+    intent_service: IntentClassifierService = Depends(get_intent_service),  # noqa: B008
+) -> Response:
+    try:
+        metadata = await asyncio.to_thread(intent_service.get_metadata)
+    except IntentArtifactMissingError as exc:
+        raise AppProblemError(
+            status_code=503,
+            detail="Intent classification model metadata is unavailable.",
         ) from exc
     return create_success_response(request, metadata)
 
@@ -375,6 +454,28 @@ def get_chroma_service(request: Request) -> ChromaKnowledgeService:
     return resolved
 
 
+def get_agent_service(request: Request) -> AgentOrchestratorService:
+    """Resolve AgentOrchestratorService via FastAPI dependency injection."""
+    service = getattr(request.app.state, "agent_service", None)
+    if isinstance(service, AgentOrchestratorService):
+        return service
+    settings = getattr(request.app.state, "settings", None)
+    if settings is None:
+        raise AppProblemError(
+            status_code=503,
+            detail="AI V2 agent orchestrator service is not initialized.",
+        )
+    resolved = build_default_agent_service(
+        settings,
+        intent_service=get_intent_service(request),
+        knowledge_base=get_chroma_service(request),
+        sentiment_service=get_sentiment_service(request),
+        insight_service=get_insight_service(request),
+    )
+    request.app.state.agent_service = resolved
+    return resolved
+
+
 @v1_router.post(
     "/rag/chat",
     response_model=RagChatResponse,
@@ -388,6 +489,28 @@ async def rag_chat(
     rag_service: AgenticRagService = Depends(get_rag_service),  # noqa: B008
 ) -> Response:
     result = await rag_service.chat(payload, request_id=get_request_id(request))
+    return create_success_response(request, result)
+
+
+@v1_router.post(
+    "/agents/chat",
+    response_model=AgentChatResponse,
+    tags=["Agents V2"],
+    summary="Run AI V2 role-aware router and shared specialized agent harness",
+    dependencies=[Depends(verify_internal_token)],
+)
+async def agents_chat(
+    request: Request,
+    payload: AgentChatRequest,
+    agent_service: AgentOrchestratorService = Depends(get_agent_service),  # noqa: B008
+) -> Response:
+    settings = getattr(request.app.state, "settings", None)
+    if not bool(getattr(settings, "ai_v2_enabled", False)):
+        raise AppProblemError(
+            status_code=503,
+            detail="AI V2 agent orchestrator is disabled (AI_V2_ENABLED=false).",
+        )
+    result = await agent_service.chat(payload, request_id=get_request_id(request))
     return create_success_response(request, result)
 
 
@@ -425,6 +548,7 @@ async def post_chroma_query(
             payload.query,
             top_k=payload.top_k,
             category=payload.category,
+            visibility=payload.visibility,
         )
     except ChromaCollectionNotFoundError as exc:
         logger.warning("chroma_collection_not_found request_id=%s", get_request_id(request))
@@ -454,6 +578,7 @@ async def post_chroma_query(
                 if hit.metadata.validation_status == "verified"
                 else "draft",
                 is_verified=hit.metadata.is_verified,
+                visibility=hit.metadata.visibility,
             ),
         )
         for hit in hits
