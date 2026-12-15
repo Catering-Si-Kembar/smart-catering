@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+import scripts.intent_data.build_and_validate as build_module
 from scripts.intent_data.build_and_validate import (
     COLUMNS,
     INTENT_ROUTES,
@@ -23,9 +24,11 @@ from scripts.intent_data.build_and_validate import (
     deduplicate,
     find_pii,
     frozen_errors,
+    group_and_split,
     grouping_similarity,
     legacy_template_key,
     load_legacy,
+    load_supplement,
     make_row,
     normalize_text,
     run_validation,
@@ -292,3 +295,50 @@ def test_schema_constants_match_issue_contract() -> None:
         "other",
         "out_of_domain",
     }
+
+
+def _stage_rows(prefix: str, intent: str, count: int) -> list[Row]:
+    return [
+        _row(f"{prefix}-{n}", f"{prefix} kalimat unik nomor {n} {intent}", intent, split="")
+        for n in range(count)
+    ]
+
+
+def test_group_and_split_keeps_earlier_stage_splits_when_data_is_added() -> None:
+    def build(with_v21: bool) -> dict[str, str]:
+        v20 = [r for intent in ("complaint", "other") for r in _stage_rows("a", intent, 30)]
+        for row in v20:
+            row["group_id"] = ""
+        stages = [v20]
+        if with_v21:
+            v21 = [r for intent in ("complaint", "other") for r in _stage_rows("b", intent, 12)]
+            stages.append(v21)
+        group_and_split([], stages)
+        return {r["id"]: r["split"] for stage in stages for r in stage}
+
+    alone, extended = build(False), build(True)
+    assert {k: extended[k] for k in alone} == alone
+    assert {extended[k] for k in extended if k.startswith("b-")} <= {"train", "validation", "test"}
+
+
+def test_load_supplement_carries_review_status_and_row_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "data" / "intent" / "sources" / "sup.csv"
+    source.parent.mkdir(parents=True)
+    source.write_text(
+        "sup_id,text,intent,audience,group_key,context,ambiguity_flag,note,"
+        "annotation_status,reviewer_id\n"
+        "x-1,kurirnya ketus,complaint,external,x-1,,0,uji,human_reviewed,NanCyfeuy\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(build_module, "REPO_ROOT", tmp_path)
+    (row,) = load_supplement(source, "sup21", "SUP21", "2.1.0")
+    assert row["id"] == "sup21-x-1" and row["group_id"] == "SUP21-x-1"
+    assert row["annotation_status"] == "human_reviewed" and row["reviewer_id"] == "NanCyfeuy"
+    assert row["dataset_version"] == "2.1.0"
+    assert row["source_reference"] == "data/intent/sources/sup.csv"
+
+
+def test_make_row_defaults_to_base_row_version() -> None:
+    assert _row("v", "halo")["dataset_version"] == "2.0.0"

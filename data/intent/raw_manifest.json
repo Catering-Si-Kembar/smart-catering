@@ -1,6 +1,6 @@
 {
   "dataset": "smart-catering-intent",
-  "dataset_version": "2.0.0",
+  "dataset_version": "2.1.0",
   "split_seed": 42,
   "build_command": "python scripts/intent_data/build_and_validate.py build",
   "sources": [
@@ -66,12 +66,23 @@
       "sha256": "d4443a96fa0918b3c8717c53c7068f49d201da5c7299a1cbc492e22ecbb2ef07",
       "license": "internal-synthetic",
       "transform": "written for PR #99/#100 patterns; follow-ups carry context"
+    },
+    {
+      "name": "Supplement v2.1: targeted coverage from validation error analysis",
+      "status": "imported",
+      "path": "data/intent/sources/supplement_v2_1.csv",
+      "sha256": "f87b3f56656b1d8c6fdae1cabb51edf4a20a0ed273f08663c37119a33fd01368",
+      "license": "internal-synthetic",
+      "review_status": {
+        "draft_pending_human_review": 229
+      },
+      "transform": "written after challenge v2 was frozen; categories from the intent_v2.0.0 validation errors and the guideline, never from challenge prompts; grouped and split after the v2.0 rows so their splits stay unchanged"
     }
   ],
   "outputs_sha256": {
-    "train.csv": "a64eb93eeb73fe09f75a36d0f6fc19bdfb4157f96a2744c5611487a695a49272",
-    "validation.csv": "0ee6407be141202aded0bc511c3cdf9478b923bf42bdbcc21db157bd4924950b",
-    "test.csv": "e1bf850b83f40a2a358eeab41a92956f597f8bbb1e1e99c095643042b09ac118",
+    "train.csv": "fed0fad5442d3d31a53d5a94ccfa73072065818c542876264e3c585de3d353f2",
+    "validation.csv": "23fca1f14eb79291b53ddf3e9feb50d0bcd502f5fa37ac03218b813dfb7496f9",
+    "test.csv": "d2d90ccc0c0aae7c63d27f82685938462c2d89ea3f93c4c5c0b534dd59f103ea",
     "challenge_test.csv": "cefdfa5a37de8385f12e947c16a9929937cb96b7f2865faf833eca869ea885ef",
     "archive/challenge_test_v1_seen.csv": "8b0d7859b21759e947d319a02824c7be75eec2bb0db26f22dd255b2d415a7fe2"
   },

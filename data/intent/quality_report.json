@@ -1,72 +1,72 @@
 {
-  "dataset_version": "2.0.0",
+  "dataset_version": "2.1.0",
   "distribution": {
     "train": {
-      "rows": 3012,
-      "groups": 539,
+      "rows": 3193,
+      "groups": 716,
       "intent": {
-        "business_operations": 416,
-        "complaint": 402,
-        "other": 443,
-        "out_of_domain": 711,
-        "product_inquiry": 540,
-        "transaction": 500
+        "business_operations": 440,
+        "complaint": 458,
+        "other": 466,
+        "out_of_domain": 743,
+        "product_inquiry": 560,
+        "transaction": 526
       },
       "source": {
         "legacy": 395,
         "public_adapted": 187,
-        "synthetic": 2430
+        "synthetic": 2611
       },
       "audience": {
-        "both": 1724,
-        "external": 861,
-        "internal": 427
+        "both": 1779,
+        "external": 963,
+        "internal": 451
       },
-      "ambiguous": 77
+      "ambiguous": 84
     },
     "validation": {
-      "rows": 371,
-      "groups": 69,
+      "rows": 396,
+      "groups": 92,
       "intent": {
-        "business_operations": 52,
-        "complaint": 50,
-        "other": 54,
-        "out_of_domain": 88,
-        "product_inquiry": 64,
-        "transaction": 63
+        "business_operations": 55,
+        "complaint": 57,
+        "other": 58,
+        "out_of_domain": 93,
+        "product_inquiry": 67,
+        "transaction": 66
       },
       "source": {
         "legacy": 46,
         "public_adapted": 20,
-        "synthetic": 305
+        "synthetic": 330
       },
       "audience": {
-        "both": 206,
-        "external": 110,
-        "internal": 55
+        "both": 215,
+        "external": 123,
+        "internal": 58
       },
       "ambiguous": 5
     },
     "test": {
-      "rows": 365,
-      "groups": 68,
+      "rows": 386,
+      "groups": 89,
       "intent": {
-        "business_operations": 52,
-        "complaint": 50,
-        "other": 50,
-        "out_of_domain": 89,
-        "product_inquiry": 63,
-        "transaction": 61
+        "business_operations": 55,
+        "complaint": 57,
+        "other": 52,
+        "out_of_domain": 93,
+        "product_inquiry": 65,
+        "transaction": 64
       },
       "source": {
         "legacy": 40,
         "public_adapted": 24,
-        "synthetic": 301
+        "synthetic": 322
       },
       "audience": {
-        "both": 202,
-        "external": 108,
-        "internal": 55
+        "both": 208,
+        "external": 120,
+        "internal": 58
       },
       "ambiguous": 5
     },
@@ -97,6 +97,16 @@
       "id": "mas-1921",
       "text": "selamat malam",
       "duplicate_of": "v1-G05-003-01"
+    },
+    {
+      "id": "sup21-v21-ot-007",
+      "text": "halo selamat pagi",
+      "duplicate_of": "v1-G05-001-01"
+    },
+    {
+      "id": "sup21-v21-ot-021",
+      "text": "siap kak",
+      "duplicate_of": "sup-thanks-07"
     }
   ],
   "v1_template_audit": {

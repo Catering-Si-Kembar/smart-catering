@@ -32,6 +32,8 @@ V1_MEMBER = "smart_catering_intent_v1/intent_dataset.csv"
 LEGACY_CSV = REPO_ROOT / "data" / "synthetic" / "relevance_dataset.csv"
 LEGACY_RELABEL = SOURCES_DIR / "legacy_relabel.csv"
 SUPPLEMENT_CSV = SOURCES_DIR / "supplement_v2.csv"
+# v2.1 training supplement, written after challenge v2 was frozen (see git history).
+SUPPLEMENT_V21_CSV = SOURCES_DIR / "supplement_v2_1.csv"
 CHALLENGE_CSV = INTENT_DIR / "challenge_test.csv"
 # Challenge v1 was frozen, then its errors were inspected after evaluating intent_v2.0.0.
 # It is kept read-only for diagnostics; it is never a reference score or a data source.
@@ -40,7 +42,9 @@ MANIFEST_JSON = INTENT_DIR / "raw_manifest.json"
 REPORT_JSON = INTENT_DIR / "quality_report.json"
 DEFAULT_MASSIVE = REPO_ROOT / "data" / "raw" / "massive" / "id-ID.jsonl"
 
-DATASET_VERSION = "2.0.0"
+DATASET_VERSION = "2.1.0"
+# Rows keep the version they entered with, so v2.0 rows stay byte-identical in v2.1.
+BASE_ROW_VERSION = "2.0.0"
 SEED = 42
 SPLITS = ("train", "validation", "test")
 SPLIT_RATIOS = {"train": 0.8, "validation": 0.1, "test": 0.1}
@@ -230,7 +234,7 @@ def make_row(**values: str) -> Row:
     row = {column: "" for column in COLUMNS}
     row.update(values)
     row["expected_route"] = INTENT_ROUTES[row["intent"]]
-    row["dataset_version"] = DATASET_VERSION
+    row["dataset_version"] = row["dataset_version"] or BASE_ROW_VERSION
     return row
 
 
@@ -349,29 +353,41 @@ def load_massive(jsonl_path: Path) -> list[Row]:
     return rows
 
 
-def load_supplement(csv_path: Path = SUPPLEMENT_CSV) -> list[Row]:
+def load_supplement(
+    csv_path: Path = SUPPLEMENT_CSV,
+    id_prefix: str = "sup",
+    group_prefix: str = "SUP",
+    dataset_version: str = BASE_ROW_VERSION,
+) -> list[Row]:
     rows = []
+    reference = csv_path.relative_to(REPO_ROOT).as_posix()
     with csv_path.open(encoding="utf-8", newline="") as handle:
         for record in csv.DictReader(handle):
             rows.append(
                 make_row(
-                    id=f"sup-{record['sup_id']}",
+                    id=f"{id_prefix}-{record['sup_id']}",
                     text=clean_text(record["text"]),
                     intent=record["intent"],
                     audience=record["audience"],
                     source="synthetic",
-                    group_id=f"SUP-{record['group_key']}",
+                    group_id=f"{group_prefix}-{record['group_key']}",
                     variant="supplement_context" if record["context"] else "supplement",
                     split="",
-                    source_reference="data/intent/sources/supplement_v2.csv",
+                    source_reference=reference,
                     source_record_id=record["sup_id"],
                     license="internal-synthetic",
                     context=clean_text(record["context"]),
-                    annotation_status="generated_label",
+                    annotation_status=record.get("annotation_status") or "generated_label",
+                    reviewer_id=record.get("reviewer_id") or "",
                     ambiguity_flag=record["ambiguity_flag"],
+                    dataset_version=dataset_version,
                 )
             )
     return rows
+
+
+def load_supplement_v21(csv_path: Path = SUPPLEMENT_V21_CSV) -> list[Row]:
+    return load_supplement(csv_path, "sup21", "SUP21", DATASET_VERSION)
 
 
 def read_rows(path: Path) -> list[Row]:
@@ -698,6 +714,13 @@ def output_hashes() -> dict[str, str]:
     return {path.relative_to(INTENT_DIR).as_posix(): sha256_file(path) for path in paths}
 
 
+def review_status(path: Path) -> dict[str, int]:
+    with path.open(encoding="utf-8", newline="") as handle:
+        records = list(csv.DictReader(handle))
+    statuses = Counter(r.get("annotation_status") or "generated_label" for r in records)
+    return dict(sorted(statuses.items()))
+
+
 def legacy_review_status(relabel_path: Path = LEGACY_RELABEL) -> dict[str, int]:
     with relabel_path.open(encoding="utf-8", newline="") as handle:
         records = list(csv.DictReader(handle))
@@ -794,6 +817,19 @@ def build_manifest(massive_path: Path, challenge: Sequence[Row]) -> dict[str, An
                 "license": "internal-synthetic",
                 "transform": "written for PR #99/#100 patterns; follow-ups carry context",
             },
+            {
+                "name": "Supplement v2.1: targeted coverage from validation error analysis",
+                "status": "imported",
+                "path": "data/intent/sources/supplement_v2_1.csv",
+                "sha256": sha256_file(SUPPLEMENT_V21_CSV),
+                "license": "internal-synthetic",
+                "review_status": review_status(SUPPLEMENT_V21_CSV),
+                "transform": (
+                    "written after challenge v2 was frozen; categories from the intent_v2.0.0 "
+                    "validation errors and the guideline, never from challenge prompts; "
+                    "grouped and split after the v2.0 rows so their splits stay unchanged"
+                ),
+            },
         ],
         "outputs_sha256": output_hashes(),
         "challenge_set": {
@@ -860,6 +896,19 @@ def run_validation(require_frozen: bool = False) -> list[str]:
     return errors
 
 
+def group_and_split(base: list[Row], stages: Sequence[list[Row]]) -> None:
+    """Group and split each stage in turn, so earlier stages never move when data is added.
+
+    A later stage may attach near-duplicates to an earlier group (inheriting its split);
+    its remaining groups are split ~80/10/10 among themselves.
+    """
+    locked = list(base)
+    for stage in stages:
+        assign_groups(locked, stage)
+        assign_splits(stage)
+        locked += stage
+
+
 def run_build(massive_path: Path) -> dict[str, Any]:
     if not massive_path.is_file():
         raise SystemExit(
@@ -867,16 +916,23 @@ def run_build(massive_path: Path) -> dict[str, Any]:
             "raw_manifest.json and extract 1.1/data/id-ID.jsonl there (data/raw is git-ignored)."
         )
     v1 = load_v1()
-    candidates = load_legacy() + load_supplement() + load_massive(massive_path)
-    new_rows, dropped = deduplicate(v1, candidates)
+    v20_candidates = load_legacy() + load_supplement() + load_massive(massive_path)
+    v21_candidates = load_supplement_v21()
+    new_rows, dropped = deduplicate(v1, v20_candidates + v21_candidates)
     challenge = read_rows(CHALLENGE_CSV)
     seen = read_rows(SEEN_CHALLENGE_CSV)
     challenge_norms = {normalize_text(r["text"]) for r in challenge + seen}
     leaked = [r for r in new_rows if normalize_text(r["text"]) in challenge_norms]
     dropped += [{"id": r["id"], "text": r["text"], "duplicate_of": "challenge"} for r in leaked]
     new_rows = [r for r in new_rows if r not in leaked]
-    assign_groups(v1, new_rows)
-    assign_splits(new_rows)
+    v21_ids = {r["id"] for r in v21_candidates}
+    group_and_split(
+        v1,
+        [
+            [r for r in new_rows if r["id"] not in v21_ids],
+            [r for r in new_rows if r["id"] in v21_ids],
+        ],
+    )
     rows = sorted(v1 + new_rows, key=lambda r: r["id"])
     tables = {s: [r for r in rows if r["split"] == s] for s in SPLITS}
     for split, split_rows in tables.items():
