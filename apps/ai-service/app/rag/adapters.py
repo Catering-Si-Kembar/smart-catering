@@ -548,7 +548,7 @@ class ExpressReadOnlyToolsAdapter:
         self,
         *,
         items: Sequence[Mapping[str, Any]],
-        min_dp_percentage: int = 60,
+        min_dp_percentage: int | None = None,
         actor_role: str,
         actor_audience: str,
         actor_id: str | None,
@@ -556,8 +556,9 @@ class ExpressReadOnlyToolsAdapter:
     ) -> OperationalToolResult:
         payload: dict[str, Any] = {
             "items": [dict(item) for item in items],
-            "minDpPercentage": min_dp_percentage,
         }
+        if min_dp_percentage is not None:
+            payload["minDpPercentage"] = min_dp_percentage
         return await self._call_read_only_endpoint(
             tool_name="calculate_order_estimate",
             source_label="postgresql:order_estimate",

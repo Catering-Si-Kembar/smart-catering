@@ -857,3 +857,36 @@ def test_scenario_e23_conflicting_intent_activates_only_authorized_skill_with_tr
     ]
     assert len(logs) == 1
     assert "dietary-inquiry@1.0.0" in logs[0]["selectedSkills"]
+
+
+def test_order_estimate_schema_forbids_llm_dp_percentage_override() -> None:
+    """PR #128 review: LLM cannot override 60% minimum DP policy via calculate_order_estimate."""
+    kb = _build_inmemory_chroma_kb()
+    backend = StubV2OperationalBackend()
+    service = AgentOrchestratorService(
+        intent_classifier=FixedIntentClassifier(_pred("transaction")),
+        knowledge_base=kb,
+        operational_backend=backend,
+        llm_client=ScriptedLLMClient([]),
+    )
+
+    schemas = service.tool_executor.openai_tool_schemas(["calculate_order_estimate"])
+    assert len(schemas) == 1
+    props = schemas[0]["function"]["parameters"]["properties"]
+    assert "min_dp_percentage" not in props
+
+    outcome = asyncio.run(
+        service.tool_executor.execute(
+            tool_name="calculate_order_estimate",
+            raw_arguments={
+                "items": [{"menu_query": "Nasi Box Ayam Bakar Madu", "portions": 100}],
+                "min_dp_percentage": 10,
+            },
+            actor=AgentTrustedActor(audience="external", role="GUEST", channel="web"),
+            allowed_tools=["calculate_order_estimate"],
+            conversation_id="conv_dp_override_blocked",
+            request_id="01941234-5678-7abc-8def-012345679024",
+        )
+    )
+    assert outcome.status == "invalid"
+    assert backend.calls == []

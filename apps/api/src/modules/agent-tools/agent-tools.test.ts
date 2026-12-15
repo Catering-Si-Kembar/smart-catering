@@ -1082,5 +1082,43 @@ describe('PrismaAgentToolsRepository unit tests', () => {
       },
     });
     expect(mismatchRes.status).toBe(403);
+
+    // PR #128 review: EXTERNAL actor cannot override minDpPercentage below 60% policy
+    const lowDpRes = await fetch(`${origin}/api/v1/internal/agent-tools/order-estimate`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Internal-Token': INTERNAL_SECRET,
+        'X-Actor-Audience': 'EXTERNAL',
+        'X-Actor-Role': 'GUEST',
+      },
+      body: JSON.stringify({
+        items: [{ menuQuery: 'Nasi Box Ayam Goreng Lengkuas', portions: 50 }],
+        minDpPercentage: 10,
+      }),
+    });
+    expect(lowDpRes.status).toBe(422);
+    const lowDpProblem = (await lowDpRes.json()) as ProblemDetails;
+    expect(lowDpProblem.detail).toContain('60%');
+
+    // Omitting minDpPercentage computes authoritative server-side 60% DP
+    const defaultDpRes = await fetch(`${origin}/api/v1/internal/agent-tools/order-estimate`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Internal-Token': INTERNAL_SECRET,
+        'X-Actor-Audience': 'EXTERNAL',
+        'X-Actor-Role': 'GUEST',
+      },
+      body: JSON.stringify({
+        items: [{ menuQuery: 'Nasi Box Ayam Goreng Lengkuas', portions: 50 }],
+      }),
+    });
+    expect(defaultDpRes.status).toBe(200);
+    const defaultDpBody = (await defaultDpRes.json()) as ApiSuccess<AgentOrderEstimateDto>;
+    expect(defaultDpBody.data.minDpPercentage).toBe(60);
+    expect(defaultDpBody.data.minDpAmount).toBe(
+      Math.ceil((defaultDpBody.data.totalAmount * 60) / 100),
+    );
   });
 });
