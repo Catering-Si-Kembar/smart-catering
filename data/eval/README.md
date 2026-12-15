@@ -4,7 +4,9 @@
 
 ## Status dan asal data
 
-- Seluruh skenario **ditulis sebagai draft oleh asisten AI** dan **belum direview manusia**. Semua baris berstatus `draft_pending_human_review` dengan `reviewer_id` kosong.
+- Seluruh skenario **ditulis sebagai draft oleh asisten AI**.
+- **31 dari 153 baris sudah direview manusia** (16 Desember 2026, `annotation_status=human_reviewed`). Asisten AI menyiapkan saran untuk setiap baris, lalu reviewer menyetujuinya: 26 jawaban dipakai apa adanya dan 5 diganti dengan usulan baru (`conv-071`, `conv-081`, `conv-104`, `conv-109`, `conv-135`).
+- **122 baris lain belum direview** dan tetap `draft_pending_human_review`. Sembilan di antaranya menunggu keputusan PIC katering: `conv-011`, `conv-045`, `conv-057`, `conv-069`, `conv-090`, `conv-122`, `conv-131`, `conv-132`, dan `conv-152`.
 - Semua data sintetis. Tidak ada percakapan atau data pelanggan asli. Harga memakai angka berpola (misalnya Rp11.111) supaya tidak tertukar dengan harga katalog, nomor pesanan memakai pola `ORD-202612-0xxx`, dan nama memakai `Pelanggan Uji NN`.
 - Isi fixture `search_catering_knowledge` dikutip dari `data/knowledge/*.md`, termasuk tanda `[Menunggu Konfirmasi PIC]`.
 - Teks fallback insight dihasilkan oleh `app/insight/fallback.py` dari KPI sintetis.
