@@ -6,8 +6,8 @@ from typing import Final, cast
 from app.agents.configs import AGENT_CONFIGS, SPECIALIZED_AGENT_ROUTES, AgentConfig
 from app.contracts import AgentActorRole, AgentRoute, AgentTrustedActor, SpecializedAgentId
 
-# Default tool allowlists per server-verified role (M4: includes get_menu_catalog,
-# calculate_order_estimate, and ownership-scoped order/invoice lookup for verified CUSTOMER).
+# Default tool allowlists per server-verified role (M5: adds complaint & operations tools,
+# preserving strict ADMIN-only boundary for KPI, sales summary, insight, and invoices).
 _DEFAULT_ROLE_TOOLS: Final[Mapping[AgentActorRole, frozenset[str]]] = {
     "ADMIN": frozenset(
         {
@@ -18,6 +18,13 @@ _DEFAULT_ROLE_TOOLS: Final[Mapping[AgentActorRole, frozenset[str]]] = {
             "get_production_schedule",
             "get_invoice_and_payment_status",
             "calculate_menu_ingredients",
+            "predict_sentiment",
+            "create_complaint_ticket",
+            "get_complaint_status",
+            "get_business_kpi",
+            "get_sales_summary",
+            "get_demand_forecast",
+            "generate_business_insight",
         }
     ),
     "STAFF": frozenset(
@@ -28,6 +35,10 @@ _DEFAULT_ROLE_TOOLS: Final[Mapping[AgentActorRole, frozenset[str]]] = {
             "get_order_details",
             "get_production_schedule",
             "calculate_menu_ingredients",
+            "predict_sentiment",
+            "create_complaint_ticket",
+            "get_complaint_status",
+            "get_demand_forecast",
         }
     ),
     "CUSTOMER": frozenset(
@@ -35,6 +46,8 @@ _DEFAULT_ROLE_TOOLS: Final[Mapping[AgentActorRole, frozenset[str]]] = {
             "search_catering_knowledge",
             "get_menu_catalog",
             "calculate_order_estimate",
+            "predict_sentiment",
+            "create_complaint_ticket",
         }
     ),
     "GUEST": frozenset(
@@ -42,6 +55,8 @@ _DEFAULT_ROLE_TOOLS: Final[Mapping[AgentActorRole, frozenset[str]]] = {
             "search_catering_knowledge",
             "get_menu_catalog",
             "calculate_order_estimate",
+            "predict_sentiment",
+            "create_complaint_ticket",
         }
     ),
 }
@@ -50,6 +65,7 @@ _VERIFIED_CUSTOMER_OWNERSHIP_TOOLS: Final[frozenset[str]] = frozenset(
     {
         "get_order_details",
         "get_invoice_and_payment_status",
+        "get_complaint_status",
     }
 )
 
@@ -67,7 +83,13 @@ _PERMISSION_TO_TOOLS: Final[Mapping[str, frozenset[str]]] = {
     "ingredients:read": frozenset({"calculate_menu_ingredients"}),
     "invoices:read": frozenset({"get_invoice_and_payment_status"}),
     "invoices:read_own": frozenset({"get_invoice_and_payment_status"}),
-    "finance:read": frozenset({"get_invoice_and_payment_status"}),
+    "finance:read": frozenset(
+        {
+            "get_invoice_and_payment_status",
+            "get_business_kpi",
+            "get_sales_summary",
+        }
+    ),
     "operations:read": frozenset(
         {
             "search_catering_knowledge",
@@ -75,9 +97,21 @@ _PERMISSION_TO_TOOLS: Final[Mapping[str, frozenset[str]]] = {
             "get_production_schedule",
             "calculate_menu_ingredients",
             "get_order_details",
+            "get_demand_forecast",
         }
     ),
-    "kpi:read": frozenset({"get_invoice_and_payment_status"}),
+    "kpi:read": frozenset(
+        {
+            "get_invoice_and_payment_status",
+            "get_business_kpi",
+            "get_sales_summary",
+            "generate_business_insight",
+        }
+    ),
+    "insight:read": frozenset({"generate_business_insight", "get_business_kpi"}),
+    "forecast:read": frozenset({"get_demand_forecast"}),
+    "complaints:write": frozenset({"predict_sentiment", "create_complaint_ticket"}),
+    "complaints:read": frozenset({"get_complaint_status"}),
 }
 
 _OPERATIONS_REQUIRED_ANY_PERMISSIONS: Final[frozenset[str]] = frozenset(

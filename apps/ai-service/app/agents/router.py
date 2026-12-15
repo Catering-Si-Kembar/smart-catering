@@ -57,7 +57,10 @@ _COMPLAINT_SAFETY_PATTERN: Final[re.Pattern[str]] = re.compile(
 
 _SHORT_CONFIRMATION_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"^\s*(?:ya|iya|iyaa|oke|ok|okey|sip|siap|setuju|betul|benar|lanjut|boleh|gas|jadi|"
-    r"tidak|nggak|enggak|ga|batal|belum)(?:\s+(?:min|admin|kak|dong|ya|saja|aja))?[\s!.,?]*$",
+    r"konfirmasi|tidak|nggak|enggak|ga|batal|batalkan|belum)"
+    r"(?:[\s,]+(?:min|admin|kak|dong|ya|iya|saja|aja|konfirmasi|lanjut|setuju|oke|ok|"
+    r"betul|benar|tidak|nggak|enggak|ga|batal|batalkan|jadi|usah|perlu|"
+    r"buat(?:kan)?\s+tiket(?:nya)?|kirim|eskalasi|tolong))*[\s!.,?]*$",
     re.IGNORECASE,
 )
 
@@ -184,6 +187,12 @@ class DeterministicRoleAwareRouter:
                 candidate_route = "rejection_handler"
                 override_reason = "explicit_topic_switch"
                 reason = "ood_hint_during_workflow"
+            elif active_workflow.pending_confirmation and _SHORT_CONFIRMATION_PATTERN.match(
+                message.strip()
+            ):
+                candidate_route = active_workflow.agent_id
+                override_reason = "active_workflow_followup"
+                reason = f"workflow_confirmation:{active_workflow.workflow_type}"
             elif (
                 has_complaint_safety_signal(message)
                 and active_workflow.agent_id != "complaint_agent"

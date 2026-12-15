@@ -172,3 +172,15 @@ export const agentOrderEstimateBodySchema: Joi.Schema<AgentOrderEstimateBodyInpu
       .required(),
     minDpPercentage: Joi.number().integer().min(1).max(100).optional(),
   }).strict();
+
+export type AgentKpiQueryInput = Readonly<{
+  dateFrom?: string | undefined;
+  dateTo?: string | undefined;
+  includeSynthetic?: 'true' | 'false' | undefined;
+}>;
+
+export const agentKpiQuerySchema: Joi.Schema<AgentKpiQueryInput> = Joi.object<AgentKpiQueryInput>({
+  dateFrom: Joi.string().custom(validateCalendarDateParam).optional(),
+  dateTo: Joi.string().custom(validateCalendarDateParam).optional(),
+  includeSynthetic: Joi.string().valid('true', 'false').optional(),
+}).strict();

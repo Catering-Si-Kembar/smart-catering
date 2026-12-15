@@ -1,3 +1,5 @@
+import type { InsightGenerateRequest } from '@smart-catering/types';
+import type { AnalyticsOverviewDto } from '../analytics/types.js';
 import type { UserRole } from '../auth/types.js';
 import type {
   CalculatedIngredientDto,
@@ -265,6 +267,11 @@ export type AgentIngredientCalculationDto = Readonly<{
 export type QueryIngredientsFilter = Readonly<{
   menuQuery: string;
   limit: number;
+}>;
+
+export type AgentBusinessKpiDto = Readonly<{
+  overview: AnalyticsOverviewDto;
+  insightRequest: InsightGenerateRequest;
 }>;
 
 export interface AgentToolsRepository {

@@ -20,6 +20,7 @@ from app.agents.prompts import build_specialized_agent_messages
 from app.agents.router import DeterministicRoleAwareRouter, resolve_context
 from app.agents.state import AgentState, IntentClassifierPort, ToolResultRecord
 from app.agents.tools import ScopedToolExecutor
+from app.agents.workflows import COMPLAINT_WORKFLOW_TYPE, ComplaintEscalationWorkflow
 from app.contracts import (
     ActiveWorkflowState,
     AgentChatData,
@@ -63,6 +64,12 @@ _CURRENCY_AMOUNT_PATTERN: Final[re.Pattern[str]] = re.compile(
 _CATERING_CODE_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"\b(ord|inv)-[0-9a-z]{4,8}-[0-9a-z]{1,6}\b",
     re.IGNORECASE,
+)
+_ADMIN_ONLY_OPERATIONS_SKILLS: Final[frozenset[str]] = frozenset(
+    {
+        "sales-analysis",
+        "business-insight",
+    }
 )
 
 
@@ -108,6 +115,7 @@ class SharedAgentHarness:
         llm_client: LLMClientPort,
         skill_registry: SkillRegistry | None = None,
         policy_engine: PolicyEngine | None = None,
+        complaint_workflow: ComplaintEscalationWorkflow | None = None,
         timeout_seconds: float = 15.0,
         max_tool_iterations: int = 3,
         max_skill_budget_chars: int = 4800,
@@ -118,6 +126,11 @@ class SharedAgentHarness:
         self._llm_client = llm_client
         self._skill_registry = skill_registry if skill_registry is not None else SkillRegistry()
         self._policy_engine = policy_engine if policy_engine is not None else PolicyEngine()
+        self._complaint_workflow = (
+            complaint_workflow
+            if complaint_workflow is not None
+            else ComplaintEscalationWorkflow(tool_executor=tool_executor)
+        )
         self._timeout_seconds = timeout_seconds
         self._max_tool_iterations = max_tool_iterations
         self._max_skill_budget_chars = max_skill_budget_chars
@@ -136,6 +149,7 @@ class SharedAgentHarness:
         state_graph.add_node("authorize_and_route", self._node_authorize_and_route)
         state_graph.add_node("deterministic_handler", self._node_deterministic_handler)
         state_graph.add_node("prepare_agent", self._node_prepare_agent)
+        state_graph.add_node("complaint_workflow", self._node_complaint_workflow)
         state_graph.add_node("agent_reason", self._node_agent_reason)
         state_graph.add_node("execute_tools", self._node_execute_tools)
         state_graph.add_node("finalize", self._node_finalize)
@@ -158,7 +172,16 @@ class SharedAgentHarness:
             {"specialized": "prepare_agent", "deterministic": "deterministic_handler"},
         )
         state_graph.add_edge("deterministic_handler", "finalize")
-        state_graph.add_edge("prepare_agent", "agent_reason")
+        state_graph.add_conditional_edges(
+            "prepare_agent",
+            self._route_after_prepare,
+            {
+                "done": "finalize",
+                "complaint_workflow": "complaint_workflow",
+                "reason": "agent_reason",
+            },
+        )
+        state_graph.add_edge("complaint_workflow", "finalize")
         state_graph.add_conditional_edges(
             "agent_reason",
             self._route_after_reason,
@@ -307,6 +330,13 @@ class SharedAgentHarness:
             return {**current, **(await self._node_finalize(current))}
 
         current = {**current, **(await self._node_prepare_agent(current))}
+        next_step = self._route_after_prepare(current)
+        if next_step == "done":
+            return {**current, **(await self._node_finalize(current))}
+        if next_step == "complaint_workflow":
+            current = {**current, **(await self._node_complaint_workflow(current))}
+            return {**current, **(await self._node_finalize(current))}
+
         while True:
             current = {**current, **(await self._node_agent_reason(current))}
             if self._route_after_reason(current) == "done":
@@ -468,13 +498,28 @@ class SharedAgentHarness:
         config = get_agent_config(agent_id)
         actor = state["actor"]
         base_allowed_tools = list(state.get("allowed_tools", []))
+        active_workflow = state.get("active_workflow")
 
         selected_manifests = self._skill_registry.select_skills_for_turn(
             agent_id=agent_id,
             message=state["message"],
             allowed_tools=base_allowed_tools,
         )
+        if (
+            agent_id == "complaint_agent"
+            and active_workflow is not None
+            and active_workflow.workflow_type == COMPLAINT_WORKFLOW_TYPE
+            and active_workflow.pending_confirmation
+            and all(m.name != "complaint-escalation" for m in selected_manifests)
+        ):
+            try:
+                esc_manifest = self._skill_registry.get_manifest("complaint-escalation")
+                selected_manifests = [esc_manifest, *selected_manifests[:1]]
+            except KeyError:
+                pass
+
         selected_skills: list[str] = []
+        selected_skill_names: list[str] = []
         skill_bodies: list[str] = []
         skill_tool_union: list[str] = []
         remaining_budget = self._max_skill_budget_chars
@@ -488,6 +533,7 @@ class SharedAgentHarness:
                 max_chars=min(2400, remaining_budget),
             )
             selected_skills.append(loaded.manifest.versioned_id)
+            selected_skill_names.append(loaded.manifest.name)
             skill_bodies.append(f"### Skill: {loaded.manifest.versioned_id}\n{loaded.body}")
             remaining_budget -= len(loaded.body)
             for candidate in loaded.manifest.tool_candidates:
@@ -505,6 +551,33 @@ class SharedAgentHarness:
             else base_allowed_tools
         )
 
+        # Defense-in-depth RBAC guard (E12): STAFF cannot access ADMIN-only financial
+        # operations skills (sales-analysis / business-insight).
+        if (
+            agent_id == "operations_agent"
+            and actor.role != "ADMIN"
+            and selected_skill_names
+            and set(selected_skill_names).issubset(_ADMIN_ONLY_OPERATIONS_SKILLS)
+            and not effective_allowed_tools
+        ):
+            log_security_event(
+                category="data_exfiltration",
+                user_role="STAFF",
+                conversation_id=state["session_id"],
+                request_id=state["request_id"],
+                tool_name=selected_skill_names[0],
+                detail="Blocked non-ADMIN internal actor from ADMIN-only financial operations.",
+            )
+            return {
+                "route": "access_denied",
+                "route_reason": "staff_forbidden_financial_operations",
+                "agent_id": None,
+                "selected_skills": selected_skills,
+                "allowed_tools": [],
+                "status": "access_denied",
+                "final_reply": FORBIDDEN_DATA_REPLY,
+            }
+
         messages = build_specialized_agent_messages(
             config=config,
             actor=actor,
@@ -517,6 +590,32 @@ class SharedAgentHarness:
             "messages": messages,
             "selected_skills": selected_skills,
             "allowed_tools": effective_allowed_tools,
+        }
+
+    def _route_after_prepare(self, state: AgentState) -> str:
+        if state.get("status") == "access_denied" or state.get("agent_id") is None:
+            return "done"
+        if state.get("agent_id") == "complaint_agent":
+            return "complaint_workflow"
+        return "reason"
+
+    async def _node_complaint_workflow(self, state: AgentState) -> AgentState:
+        outcome = await self._complaint_workflow.execute(
+            message=state["message"],
+            conversation_id=state["session_id"],
+            actor=state["actor"],
+            allowed_tools=state.get("allowed_tools", []),
+            active_workflow=state.get("active_workflow"),
+            request_id=state["request_id"],
+        )
+        return {
+            "final_reply": outcome.reply,
+            "status": outcome.status,
+            "is_fallback": outcome.is_fallback,
+            "pending_confirmation": outcome.pending_confirmation,
+            "tools_called": [*state.get("tools_called", []), *outcome.tools_called],
+            "tool_results": [*state.get("tool_results", []), *outcome.tool_results],
+            "sources": [*state.get("sources", []), *outcome.sources],
         }
 
     async def _node_agent_reason(self, state: AgentState) -> AgentState:

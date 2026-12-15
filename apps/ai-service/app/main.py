@@ -232,6 +232,8 @@ def create_app(
             resolved_settings,
             intent_service=app.state.intent_service,
             knowledge_base=app.state.chroma_service,
+            sentiment_service=app.state.sentiment_service,
+            insight_service=app.state.insight_service,
         )
     )
 

@@ -12,6 +12,7 @@ export const NOTIFICATION_TYPES: readonly NotificationTypeValue[] = Object.freez
   'DP_REMINDER',
   'SHOPPING_LIST',
   'WEEKLY_FINANCE_SUMMARY',
+  'COMPLAINT_ESCALATION',
   'GENERAL',
 ]);
 
