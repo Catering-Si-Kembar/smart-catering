@@ -466,8 +466,21 @@ export default function AnalyticsPage() {
       <Card>
         <CardContent className="space-y-3 p-4 sm:space-y-4 sm:p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <select
+              aria-label="Pilih periode"
+              value={preset}
+              onChange={(event) => setPreset(event.target.value as AnalyticsPeriodPreset)}
+              className="min-h-[44px] w-full rounded-lg border border-input bg-card px-3 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary sm:hidden"
+            >
+              {ANALYTICS_PERIOD_PRESETS.map((option) => (
+                <option key={option.key} value={option.key}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+
             <div
-              className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
+              className="hidden gap-2 sm:flex sm:flex-wrap"
               role="group"
               aria-label="Pilih periode"
             >
