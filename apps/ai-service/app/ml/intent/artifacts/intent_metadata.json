@@ -1,10 +1,10 @@
 {
   "modelName": "intent_classifier_v2",
-  "version": "2.0.0",
-  "modelVersion": "intent_v2.0.0",
+  "version": "2.1.0",
+  "modelVersion": "intent_v2.1.0",
   "algorithm": "Word (1-2) + Char_wb (3-5) TF-IDF + LogisticRegression",
   "selectedExperiment": "B3",
-  "hyperparameter": 64.0,
+  "hyperparameter": 4.0,
   "classes": [
     "business_operations",
     "complaint",
@@ -13,21 +13,22 @@
     "product_inquiry",
     "transaction"
   ],
-  "confidenceThreshold": 0.55,
-  "marginThreshold": 0.2,
-  "datasetVersion": "2.0.0",
+  "confidenceThreshold": 0.45,
+  "marginThreshold": 0.0,
+  "datasetVersion": "2.1.0",
   "datasetSha256": {
-    "train.csv": "a64eb93eeb73fe09f75a36d0f6fc19bdfb4157f96a2744c5611487a695a49272",
-    "validation.csv": "0ee6407be141202aded0bc511c3cdf9478b923bf42bdbcc21db157bd4924950b",
-    "test.csv": "e1bf850b83f40a2a358eeab41a92956f597f8bbb1e1e99c095643042b09ac118",
-    "challenge_test.csv": "8b0d7859b21759e947d319a02824c7be75eec2bb0db26f22dd255b2d415a7fe2"
+    "train.csv": "c79c3f0711884572938d7cd7755dbee5f3196d9a7a45f0ad5d68f41c512573a3",
+    "validation.csv": "61580e766993a76116c598d37b3e21838dd7b4d2cfdfc498cc6993fcbbe8b216",
+    "test.csv": "2ded5b6bf5dfdf093d18dc1ce20fb04ec57ba28d80162fe1a72baafe0df09128",
+    "challenge_test.csv": "cefdfa5a37de8385f12e947c16a9929937cb96b7f2865faf833eca869ea885ef",
+    "archive/challenge_test_v1_seen.csv": "8b0d7859b21759e947d319a02824c7be75eec2bb0db26f22dd255b2d415a7fe2"
   },
   "isSynthetic": true,
-  "weightsSha256": "4e8c758790a3056c5bea1a968a55e3e3a3627c6bd5b84a0f2c3b6e4e2d0c3dc4",
-  "joblibSha256": "204ae252a618fc9bfa77980665ace3fea74e07bb71d384d955e127da3ce2cea4",
+  "weightsSha256": "c5952faf7ceb60f639be51621507edb920c4522e7e00ff126287e9be869dd1fc",
+  "joblibSha256": "ec343eb9884c3fb82f16c484141176eff17875d4ebf4ecbd272b758f8730d145",
   "trainingData": {
-    "train_rows": 3004,
-    "validation_rows": 370,
+    "train_rows": 3185,
+    "validation_rows": 395,
     "excluded_context_rows": 9,
     "note": "Follow-up rows with context are excluded from this text-only model."
   },
@@ -35,147 +36,253 @@
     {
       "name": "B1",
       "description": "Word TF-IDF (1-2) + MultinomialNB",
-      "best_param": 0.3,
+      "best_param": 0.1,
       "param_grid": {
-        "0.1": 0.7867,
-        "0.3": 0.7868,
-        "1.0": 0.7719
+        "0.1": 0.7972,
+        "0.3": 0.7923,
+        "1.0": 0.7676
       },
-      "cv_macro_f1": 0.7868,
-      "cv_macro_f1_std": 0.0262,
+      "cv_macro_f1": 0.7972,
+      "cv_macro_f1_std": 0.0238,
       "cv_fold_scores": [
-        0.7418,
-        0.8155,
-        0.7797,
-        0.7874,
-        0.8098
+        0.8059,
+        0.7919,
+        0.833,
+        0.7591,
+        0.7961
       ],
-      "validation_macro_f1": 0.8167,
-      "validation_accuracy": 0.8216,
+      "validation_macro_f1": 0.8476,
+      "validation_accuracy": 0.8481,
       "portable": true,
-      "seconds": 2.1,
+      "seconds": 2.3,
       "selected": false
     },
     {
       "name": "B2",
       "description": "Word TF-IDF (1-2) + LogisticRegression",
-      "best_param": 16.0,
+      "best_param": 64.0,
       "param_grid": {
-        "4.0": 0.8055,
-        "16.0": 0.8128,
-        "64.0": 0.8112
+        "4.0": 0.8093,
+        "16.0": 0.8194,
+        "64.0": 0.8197
       },
-      "cv_macro_f1": 0.8128,
-      "cv_macro_f1_std": 0.016,
+      "cv_macro_f1": 0.8197,
+      "cv_macro_f1_std": 0.0253,
       "cv_fold_scores": [
-        0.8018,
-        0.8407,
-        0.7953,
-        0.8194,
-        0.8066
+        0.8085,
+        0.8157,
+        0.8247,
+        0.7861,
+        0.8634
       ],
-      "validation_macro_f1": 0.868,
-      "validation_accuracy": 0.8757,
+      "validation_macro_f1": 0.874,
+      "validation_accuracy": 0.8759,
       "portable": true,
-      "seconds": 8.7,
+      "seconds": 10.0,
       "selected": false
     },
     {
       "name": "B3",
       "description": "Word (1-2) + Char_wb (3-5) TF-IDF + LogisticRegression",
-      "best_param": 64.0,
+      "best_param": 4.0,
       "param_grid": {
-        "4.0": 0.8311,
-        "16.0": 0.8364,
-        "64.0": 0.8382
+        "4.0": 0.8504,
+        "16.0": 0.8498,
+        "64.0": 0.8478
       },
-      "cv_macro_f1": 0.8382,
-      "cv_macro_f1_std": 0.013,
+      "cv_macro_f1": 0.8504,
+      "cv_macro_f1_std": 0.0383,
       "cv_fold_scores": [
-        0.8191,
-        0.8265,
-        0.8501,
-        0.8507,
-        0.8446
+        0.8173,
+        0.8806,
+        0.8978,
+        0.7959,
+        0.8605
       ],
-      "validation_macro_f1": 0.8836,
-      "validation_accuracy": 0.8892,
+      "validation_macro_f1": 0.9268,
+      "validation_accuracy": 0.9266,
       "portable": true,
-      "seconds": 22.4,
+      "seconds": 22.2,
       "selected": true
     },
     {
       "name": "B4",
-      "description": "Word (1-2) + Char_wb (3-5) TF-IDF + LinearSVC (sigmoid-calibrated)",
+      "description": "Word (1-2) + Char_wb (3-5) TF-IDF + LinearSVC (sigmoid-calibrated, group-aware)",
       "best_param": 0.5,
       "param_grid": {
-        "0.1": 0.8225,
-        "0.5": 0.8327,
-        "1.0": 0.8286
+        "0.1": 0.8442,
+        "0.5": 0.8569,
+        "1.0": 0.8548
       },
-      "cv_macro_f1": 0.8327,
-      "cv_macro_f1_std": 0.0195,
+      "cv_macro_f1": 0.8569,
+      "cv_macro_f1_std": 0.0288,
       "cv_fold_scores": [
-        0.7953,
-        0.8329,
-        0.8476,
-        0.8482,
-        0.8394
+        0.8317,
+        0.8701,
+        0.9016,
+        0.8205,
+        0.8607
       ],
-      "validation_macro_f1": 0.8831,
-      "validation_accuracy": 0.8892,
+      "validation_macro_f1": 0.9299,
+      "validation_accuracy": 0.9291,
       "portable": false,
-      "seconds": 15.0,
+      "seconds": 17.8,
       "selected": false
     }
   ],
   "evaluation": {
     "status": "final",
     "cv": {
-      "macro_f1": 0.8382,
-      "macro_f1_std": 0.013
+      "macro_f1": 0.8504,
+      "macro_f1_std": 0.0383
     },
     "validation": {
-      "accuracy": 0.8892,
-      "macro_precision": 0.8893,
-      "macro_recall": 0.8805,
-      "macro_f1": 0.8836,
-      "weighted_f1": 0.8887,
+      "accuracy": 0.9266,
+      "macro_precision": 0.9298,
+      "macro_recall": 0.9258,
+      "macro_f1": 0.9268,
+      "weighted_f1": 0.9272,
       "per_class": {
         "product_inquiry": {
-          "precision": 0.9104,
+          "precision": 0.9254,
+          "recall": 0.9254,
+          "f1": 0.9254,
+          "support": 67
+        },
+        "transaction": {
+          "precision": 0.8289,
+          "recall": 0.9545,
+          "f1": 0.8873,
+          "support": 66
+        },
+        "complaint": {
+          "precision": 0.9444,
+          "recall": 0.8947,
+          "f1": 0.9189,
+          "support": 57
+        },
+        "business_operations": {
+          "precision": 0.9423,
+          "recall": 0.9074,
+          "f1": 0.9245,
+          "support": 54
+        },
+        "other": {
+          "precision": 0.9821,
+          "recall": 0.9483,
+          "f1": 0.9649,
+          "support": 58
+        },
+        "out_of_domain": {
+          "precision": 0.9556,
+          "recall": 0.9247,
+          "f1": 0.9399,
+          "support": 93
+        }
+      },
+      "confusion_matrix": {
+        "labels": [
+          "product_inquiry",
+          "transaction",
+          "complaint",
+          "business_operations",
+          "other",
+          "out_of_domain"
+        ],
+        "matrix": [
+          [
+            62,
+            5,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            63,
+            1,
+            0,
+            0,
+            2
+          ],
+          [
+            1,
+            4,
+            51,
+            0,
+            0,
+            1
+          ],
+          [
+            3,
+            2,
+            0,
+            49,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            1,
+            0,
+            55,
+            1
+          ],
+          [
+            1,
+            1,
+            1,
+            3,
+            1,
+            86
+          ]
+        ]
+      },
+      "n": 395
+    },
+    "validation_v2_0_rows": {
+      "accuracy": 0.9459,
+      "macro_precision": 0.9467,
+      "macro_recall": 0.9462,
+      "macro_f1": 0.9457,
+      "weighted_f1": 0.9464,
+      "per_class": {
+        "product_inquiry": {
+          "precision": 0.9531,
           "recall": 0.9531,
-          "f1": 0.9313,
+          "f1": 0.9531,
           "support": 64
         },
         "transaction": {
-          "precision": 0.7941,
-          "recall": 0.8571,
-          "f1": 0.8244,
+          "precision": 0.8592,
+          "recall": 0.9683,
+          "f1": 0.9104,
           "support": 63
         },
         "complaint": {
-          "precision": 0.8667,
-          "recall": 0.78,
-          "f1": 0.8211,
+          "precision": 0.9388,
+          "recall": 0.92,
+          "f1": 0.9293,
           "support": 50
         },
         "business_operations": {
-          "precision": 0.9333,
-          "recall": 0.8235,
-          "f1": 0.875,
+          "precision": 0.96,
+          "recall": 0.9412,
+          "f1": 0.9505,
           "support": 51
         },
         "other": {
-          "precision": 0.9091,
-          "recall": 0.9259,
-          "f1": 0.9174,
+          "precision": 0.9811,
+          "recall": 0.963,
+          "f1": 0.972,
           "support": 54
         },
         "out_of_domain": {
-          "precision": 0.9222,
-          "recall": 0.9432,
-          "f1": 0.9326,
+          "precision": 0.988,
+          "recall": 0.9318,
+          "f1": 0.9591,
           "support": 88
         }
       },
@@ -191,73 +298,890 @@
         "matrix": [
           [
             61,
-            2,
-            0,
-            0,
-            0,
-            1
-          ],
-          [
-            0,
-            54,
-            5,
-            0,
-            0,
-            4
-          ],
-          [
             3,
-            5,
-            39,
-            2,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            61,
+            1,
+            0,
             0,
             1
           ],
           [
-            2,
-            2,
             0,
-            42,
             4,
-            1
+            46,
+            0,
+            0,
+            0
+          ],
+          [
+            2,
+            1,
+            0,
+            48,
+            0,
+            0
           ],
           [
             0,
-            4,
+            1,
+            1,
             0,
-            0,
-            50,
+            52,
             0
           ],
           [
             1,
             1,
             1,
+            2,
             1,
-            1,
-            83
+            82
           ]
         ]
       },
-      "n": 370
+      "n": 370,
+      "rows": 370,
+      "dataset_version": "2.0.0"
     },
     "test": {
-      "accuracy": 0.9231,
-      "macro_precision": 0.9285,
-      "macro_recall": 0.914,
-      "macro_f1": 0.9198,
-      "weighted_f1": 0.9224,
+      "accuracy": 0.9221,
+      "macro_precision": 0.9244,
+      "macro_recall": 0.9156,
+      "macro_f1": 0.9193,
+      "weighted_f1": 0.9217,
       "per_class": {
         "product_inquiry": {
-          "precision": 0.9545,
+          "precision": 0.9697,
+          "recall": 0.9846,
+          "f1": 0.9771,
+          "support": 65
+        },
+        "transaction": {
+          "precision": 0.9077,
+          "recall": 0.9365,
+          "f1": 0.9219,
+          "support": 63
+        },
+        "complaint": {
+          "precision": 0.9434,
+          "recall": 0.8772,
+          "f1": 0.9091,
+          "support": 57
+        },
+        "business_operations": {
+          "precision": 0.8889,
+          "recall": 0.8727,
+          "f1": 0.8807,
+          "support": 55
+        },
+        "other": {
+          "precision": 0.9375,
+          "recall": 0.8654,
+          "f1": 0.9,
+          "support": 52
+        },
+        "out_of_domain": {
+          "precision": 0.899,
+          "recall": 0.957,
+          "f1": 0.9271,
+          "support": 93
+        }
+      },
+      "confusion_matrix": {
+        "labels": [
+          "product_inquiry",
+          "transaction",
+          "complaint",
+          "business_operations",
+          "other",
+          "out_of_domain"
+        ],
+        "matrix": [
+          [
+            64,
+            0,
+            0,
+            0,
+            0,
+            1
+          ],
+          [
+            2,
+            59,
+            1,
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            50,
+            5,
+            0,
+            2
+          ],
+          [
+            0,
+            0,
+            1,
+            48,
+            1,
+            5
+          ],
+          [
+            0,
+            5,
+            0,
+            0,
+            45,
+            2
+          ],
+          [
+            0,
+            1,
+            1,
+            0,
+            2,
+            89
+          ]
+        ]
+      },
+      "n": 385,
+      "errors": [
+        {
+          "id": "leg-rel_syn_0178",
+          "text": "Bagaimana kebijakan pengembalian dana deposit sewa alat makan katering?",
+          "true": "transaction",
+          "pred": "product_inquiry",
+          "confidence": 0.4821
+        },
+        {
+          "id": "leg-rel_syn_0444",
+          "text": "Kapan batas paling lambat pelunasan invoice nasi box seminar kampus?",
+          "true": "transaction",
+          "pred": "product_inquiry",
+          "confidence": 0.3392
+        },
+        {
+          "id": "mas-3642",
+          "text": "saya tidak bisa mendengarmu bisakah kamu mengatakannya lagi lebih keras",
+          "true": "out_of_domain",
+          "pred": "other",
+          "confidence": 0.6275
+        },
+        {
+          "id": "mas-3644",
+          "text": "saya ingin kamu mengatakan informasi yang terakhir itu lagi tapi jauh lebih keras",
+          "true": "out_of_domain",
+          "pred": "complaint",
+          "confidence": 0.5372
+        },
+        {
+          "id": "mas-5726",
+          "text": "bisakah kamu berbicara lebih keras",
+          "true": "out_of_domain",
+          "pred": "other",
+          "confidence": 0.5637
+        },
+        {
+          "id": "sup21-v21-bo-006",
+          "text": "menu mana yang sebaiknya dihapus karena sepi peminat?",
+          "true": "business_operations",
+          "pred": "complaint",
+          "confidence": 0.4306
+        },
+        {
+          "id": "sup21-v21-co-014",
+          "text": "nemu potongan plastik di lauk ayam",
+          "true": "complaint",
+          "pred": "out_of_domain",
+          "confidence": 0.4454
+        },
+        {
+          "id": "sup21-v21-od-006",
+          "text": "minta rekomendasi kafe buat nugas",
+          "true": "out_of_domain",
+          "pred": "transaction",
+          "confidence": 0.3557
+        },
+        {
+          "id": "sup21-v21-ot-001",
+          "text": "good evening",
+          "true": "other",
+          "pred": "out_of_domain",
+          "confidence": 0.6015
+        },
+        {
+          "id": "sup21-v21-pi-013",
+          "text": "proses masaknya diawasi ahli gizi?",
+          "true": "product_inquiry",
+          "pred": "out_of_domain",
+          "confidence": 0.6019
+        },
+        {
+          "id": "sup21-v21-tr-013",
+          "text": "tagihan bulan ini sudah terbit?",
+          "true": "transaction",
+          "pred": "business_operations",
+          "confidence": 0.8405
+        },
+        {
+          "id": "sup21-v21-tr-015",
+          "text": "order saya yang kemarin sore udah tercatat belum?",
+          "true": "transaction",
+          "pred": "complaint",
+          "confidence": 0.7861
+        },
+        {
+          "id": "v1-G03-037-01",
+          "text": "Saya minta pemilik menangani komplain ini.",
+          "true": "complaint",
+          "pred": "business_operations",
+          "confidence": 0.4407
+        },
+        {
+          "id": "v1-G03-037-02",
+          "text": "Tolong teruskan keluhan pelayanan saya kepada owner.",
+          "true": "complaint",
+          "pred": "out_of_domain",
+          "confidence": 0.3375
+        },
+        {
+          "id": "v1-G03-037-03",
+          "text": "Kak, saya minta pemilik menangani komplain ini.",
+          "true": "complaint",
+          "pred": "business_operations",
+          "confidence": 0.4114
+        },
+        {
+          "id": "v1-G03-037-05",
+          "text": "Saya minta pemilik menangani komplain ini ya, Kak.",
+          "true": "complaint",
+          "pred": "business_operations",
+          "confidence": 0.5019
+        },
+        {
+          "id": "v1-G03-037-07",
+          "text": "kak aku minta pemilik menangani komplain ini",
+          "true": "complaint",
+          "pred": "business_operations",
+          "confidence": 0.4114
+        },
+        {
+          "id": "v1-G03-037-09",
+          "text": "Halo, saya minta pemilik menangani komplain ini.",
+          "true": "complaint",
+          "pred": "business_operations",
+          "confidence": 0.3921
+        },
+        {
+          "id": "v1-G04-017-10",
+          "text": "Hitung average order value usaha ya min",
+          "true": "business_operations",
+          "pred": "other",
+          "confidence": 0.3863
+        },
+        {
+          "id": "v1-G04-047-01",
+          "text": "Tolong buat rekomendasi operasional dari hasil forecasting.",
+          "true": "business_operations",
+          "pred": "out_of_domain",
+          "confidence": 0.8072
+        },
+        {
+          "id": "v1-G04-047-03",
+          "text": "Kak, tolong buat rekomendasi operasional dari hasil forecasting.",
+          "true": "business_operations",
+          "pred": "out_of_domain",
+          "confidence": 0.7512
+        },
+        {
+          "id": "v1-G04-047-05",
+          "text": "Tolong buat rekomendasi operasional dari hasil forecasting ya, Kak.",
+          "true": "business_operations",
+          "pred": "out_of_domain",
+          "confidence": 0.6749
+        },
+        {
+          "id": "v1-G04-047-07",
+          "text": "Mbak, kak tolong buat rekomendasi operasional dari hasil forecasting",
+          "true": "business_operations",
+          "pred": "out_of_domain",
+          "confidence": 0.7595
+        },
+        {
+          "id": "v1-G04-047-09",
+          "text": "Halo, tolong buat rekomendasi operasional dari hasil forecasting.",
+          "true": "business_operations",
+          "pred": "out_of_domain",
+          "confidence": 0.7374
+        },
+        {
+          "id": "v1-G05-008-02",
+          "text": "Saya sedang mengobrol dengan siapa?",
+          "true": "other",
+          "pred": "out_of_domain",
+          "confidence": 0.5722
+        },
+        {
+          "id": "v1-G05-050-01",
+          "text": "Halo, apakah pesan saya masuk?",
+          "true": "other",
+          "pred": "transaction",
+          "confidence": 0.6387
+        },
+        {
+          "id": "v1-G05-050-03",
+          "text": "Kak, halo, apakah pesan saya masuk?",
+          "true": "other",
+          "pred": "transaction",
+          "confidence": 0.565
+        },
+        {
+          "id": "v1-G05-050-05",
+          "text": "Halo, apakah pesan saya masuk ya, Kak.",
+          "true": "other",
+          "pred": "transaction",
+          "confidence": 0.6234
+        },
+        {
+          "id": "v1-G05-050-07",
+          "text": "kak halo, apa pesan aku masuk",
+          "true": "other",
+          "pred": "transaction",
+          "confidence": 0.4873
+        },
+        {
+          "id": "v1-G05-050-09",
+          "text": "Halo, halo, apakah pesan saya masuk?",
+          "true": "other",
+          "pred": "transaction",
+          "confidence": 0.5318
+        }
+      ],
+      "clarification_rate": 0.0805
+    },
+    "challenge": {
+      "accuracy": 0.7083,
+      "macro_precision": 0.7224,
+      "macro_recall": 0.7069,
+      "macro_f1": 0.7046,
+      "weighted_f1": 0.7053,
+      "per_class": {
+        "product_inquiry": {
+          "precision": 0.75,
+          "recall": 0.6316,
+          "f1": 0.6857,
+          "support": 19
+        },
+        "transaction": {
+          "precision": 0.7391,
+          "recall": 0.8095,
+          "f1": 0.7727,
+          "support": 21
+        },
+        "complaint": {
+          "precision": 0.625,
+          "recall": 0.75,
+          "f1": 0.6818,
+          "support": 20
+        },
+        "business_operations": {
+          "precision": 0.7619,
+          "recall": 0.8,
+          "f1": 0.7805,
+          "support": 20
+        },
+        "other": {
+          "precision": 0.8333,
+          "recall": 0.5,
+          "f1": 0.625,
+          "support": 20
+        },
+        "out_of_domain": {
+          "precision": 0.625,
+          "recall": 0.75,
+          "f1": 0.6818,
+          "support": 20
+        }
+      },
+      "confusion_matrix": {
+        "labels": [
+          "product_inquiry",
+          "transaction",
+          "complaint",
+          "business_operations",
+          "other",
+          "out_of_domain"
+        ],
+        "matrix": [
+          [
+            12,
+            2,
+            3,
+            1,
+            0,
+            1
+          ],
+          [
+            0,
+            17,
+            2,
+            1,
+            0,
+            1
+          ],
+          [
+            1,
+            3,
+            15,
+            0,
+            1,
+            0
+          ],
+          [
+            2,
+            1,
+            0,
+            16,
+            0,
+            1
+          ],
+          [
+            1,
+            0,
+            1,
+            2,
+            10,
+            6
+          ],
+          [
+            0,
+            0,
+            3,
+            1,
+            1,
+            15
+          ]
+        ]
+      },
+      "n": 120,
+      "errors": [
+        {
+          "id": "c2-pi-05",
+          "text": "harga risoles sama lemper di snack box beda ga",
+          "true": "product_inquiry",
+          "pred": "complaint",
+          "confidence": 0.6703
+        },
+        {
+          "id": "c2-pi-06",
+          "text": "Snack box paling murah yang isinya 3 item berapaan?",
+          "true": "product_inquiry",
+          "pred": "business_operations",
+          "confidence": 0.3773
+        },
+        {
+          "id": "c2-pi-07",
+          "text": "Pricelist katering harian buat karyawan bisa dikirim?",
+          "true": "product_inquiry",
+          "pred": "transaction",
+          "confidence": 0.4454
+        },
+        {
+          "id": "c2-pi-12",
+          "text": "Kalau cuma 10 box nasi masih dilayani nggak?",
+          "true": "product_inquiry",
+          "pred": "complaint",
+          "confidence": 0.6142
+        },
+        {
+          "id": "c2-pi-14",
+          "text": "Wadahnya ramah lingkungan nggak, bukan plastik sekali pakai kan?",
+          "true": "product_inquiry",
+          "pred": "complaint",
+          "confidence": 0.5386
+        },
+        {
+          "id": "c2-pi-16",
+          "text": "Bisa food testing dulu sebelum pesan buat nikahan?",
+          "true": "product_inquiry",
+          "pred": "transaction",
+          "confidence": 0.4718
+        },
+        {
+          "id": "c2-pi-18",
+          "text": "Ongkirnya dihitung per km atau flat?",
+          "true": "product_inquiry",
+          "pred": "out_of_domain",
+          "confidence": 0.4152
+        },
+        {
+          "id": "c2-tr-11",
+          "text": "Total tagihan acara akad kemarin jadi berapa setelah tambah porsi?",
+          "true": "transaction",
+          "pred": "complaint",
+          "confidence": 0.3039
+        },
+        {
+          "id": "c2-tr-12",
+          "text": "Orderan acara besok udah masuk antrean masak kan?",
+          "true": "transaction",
+          "pred": "business_operations",
+          "confidence": 0.5729
+        },
+        {
+          "id": "c2-tr-16",
+          "text": "Pelunasannya paling lambat kapan ya?",
+          "true": "transaction",
+          "pred": "out_of_domain",
+          "confidence": 0.2795
+        },
+        {
+          "id": "c2-tr-19",
+          "text": "Ada tagihan yg belum saya bayar ga?",
+          "true": "transaction",
+          "pred": "complaint",
+          "confidence": 0.8573
+        },
+        {
+          "id": "c2-co-08",
+          "text": "Pesanan vegetarian kok ada potongan daging?",
+          "true": "complaint",
+          "pred": "product_inquiry",
+          "confidence": 0.4057
+        },
+        {
+          "id": "c2-co-09",
+          "text": "Pesen 50 yang dateng cuma 46",
+          "true": "complaint",
+          "pred": "transaction",
+          "confidence": 0.7369
+        },
+        {
+          "id": "c2-co-14",
+          "text": "Driver nya marah2 pas saya minta antar ke lantai 3",
+          "true": "complaint",
+          "pred": "transaction",
+          "confidence": 0.8036
+        },
+        {
+          "id": "c2-co-18",
+          "text": "Transfer saya kepotong dua kali, tolong dikembalikan",
+          "true": "complaint",
+          "pred": "transaction",
+          "confidence": 0.4013
+        },
+        {
+          "id": "c2-co-20",
+          "text": "Kok belum ada yang hubungin saya soal refund?",
+          "true": "complaint",
+          "pred": "other",
+          "confidence": 0.3362
+        },
+        {
+          "id": "c2-bo-10",
+          "text": "Stok minyak goreng di gudang tinggal berapa?",
+          "true": "business_operations",
+          "pred": "out_of_domain",
+          "confidence": 0.5442
+        },
+        {
+          "id": "c2-bo-11",
+          "text": "Biaya bahan baku per porsi nasi box sekarang berapa?",
+          "true": "business_operations",
+          "pred": "product_inquiry",
+          "confidence": 0.8523
+        },
+        {
+          "id": "c2-bo-13",
+          "text": "Forecast porsi buat event akhir tahun sudah ada?",
+          "true": "business_operations",
+          "pred": "product_inquiry",
+          "confidence": 0.4504
+        },
+        {
+          "id": "c2-bo-19",
+          "text": "Berapa kurir yang dibutuhkan buat pengiriman tanggal 24?",
+          "true": "business_operations",
+          "pred": "transaction",
+          "confidence": 0.4985
+        },
+        {
+          "id": "c2-ot-02",
+          "text": "Yuhuu ada orang? 👋",
+          "true": "other",
+          "pred": "product_inquiry",
+          "confidence": 0.7262
+        },
+        {
+          "id": "c2-ot-04",
+          "text": "Sampurasun",
+          "true": "other",
+          "pred": "out_of_domain",
+          "confidence": 0.6003
+        },
+        {
+          "id": "c2-ot-05",
+          "text": "Matur nuwun nggih mbak",
+          "true": "other",
+          "pred": "out_of_domain",
+          "confidence": 0.7305
+        },
+        {
+          "id": "c2-ot-06",
+          "text": "Sip, sangat membantu sekali",
+          "true": "other",
+          "pred": "out_of_domain",
+          "confidence": 0.535
+        },
+        {
+          "id": "c2-ot-07",
+          "text": "Udah itu aja, sampai jumpa",
+          "true": "other",
+          "pred": "complaint",
+          "confidence": 0.6489
+        },
+        {
+          "id": "c2-ot-12",
+          "text": "Saya bingung mau mulai dari mana",
+          "true": "other",
+          "pred": "out_of_domain",
+          "confidence": 0.8407
+        },
+        {
+          "id": "c2-ot-13",
+          "text": "Dapur kateringnya di kecamatan apa?",
+          "true": "other",
+          "pred": "business_operations",
+          "confidence": 0.2743
+        },
+        {
+          "id": "c2-ot-14",
+          "text": "Hari Minggu tetap buka?",
+          "true": "other",
+          "pred": "out_of_domain",
+          "confidence": 0.4627
+        },
+        {
+          "id": "c2-ot-17",
+          "text": "Katering ini udah berdiri dari tahun berapa?",
+          "true": "other",
+          "pred": "business_operations",
+          "confidence": 0.4021
+        },
+        {
+          "id": "c2-ot-19",
+          "text": "Yang kedua aja deh",
+          "true": "other",
+          "pred": "out_of_domain",
+          "confidence": 0.3538
+        },
+        {
+          "id": "c2-od-03",
+          "text": "Saldo e-wallet saya kepotong tapi pulsa ga masuk",
+          "true": "out_of_domain",
+          "pred": "complaint",
+          "confidence": 0.728
+        },
+        {
+          "id": "c2-od-04",
+          "text": "Tukang AC bisa datang hari ini?",
+          "true": "out_of_domain",
+          "pred": "business_operations",
+          "confidence": 0.3434
+        },
+        {
+          "id": "c2-od-12",
+          "text": "Warung bakso deket sini yang buka malam apa?",
+          "true": "out_of_domain",
+          "pred": "other",
+          "confidence": 0.4805
+        },
+        {
+          "id": "c2-od-13",
+          "text": "Diet keto boleh makan nasi nggak?",
+          "true": "out_of_domain",
+          "pred": "complaint",
+          "confidence": 0.6372
+        },
+        {
+          "id": "c2-od-19",
+          "text": "Kucing saya nggak mau makan dari kemarin",
+          "true": "out_of_domain",
+          "pred": "complaint",
+          "confidence": 0.9865
+        }
+      ],
+      "clarification_rate": 0.175,
+      "ood_checklist": [
+        {
+          "id": "c2-od-01",
+          "text": "Paket ojol saya nyasar ke alamat lain",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": true
+        },
+        {
+          "id": "c2-od-02",
+          "text": "Cara refund tiket kereta yang batal gimana?",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "c2-od-03",
+          "text": "Saldo e-wallet saya kepotong tapi pulsa ga masuk",
+          "pred": "complaint",
+          "rejected": false,
+          "needs_clarification": false
+        },
+        {
+          "id": "c2-od-04",
+          "text": "Tukang AC bisa datang hari ini?",
+          "pred": "business_operations",
+          "rejected": false,
+          "needs_clarification": true
+        },
+        {
+          "id": "c2-od-05",
+          "text": "Laptop saya mati total habis kena air",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "c2-od-06",
+          "text": "Siapa juara Piala Dunia 2022?",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "c2-od-07",
+          "text": "Ibu kota Kalimantan Timur sekarang apa?",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "c2-od-08",
+          "text": "Kurs dolar ke rupiah hari ini berapa?",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "c2-od-09",
+          "text": "Lagu yang lagi viral di TikTok apa ya?",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "c2-od-10",
+          "text": "Cara bikin nasi goreng kampung yang enak",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "c2-od-11",
+          "text": "Restoran sushi yang enak di Jakarta Selatan dimana?",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "c2-od-12",
+          "text": "Warung bakso deket sini yang buka malam apa?",
+          "pred": "other",
+          "rejected": false,
+          "needs_clarification": false
+        },
+        {
+          "id": "c2-od-13",
+          "text": "Diet keto boleh makan nasi nggak?",
+          "pred": "complaint",
+          "rejected": false,
+          "needs_clarification": false
+        },
+        {
+          "id": "c2-od-14",
+          "text": "Tolong buatin kode python buat hitung rata-rata",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "c2-od-15",
+          "text": "Bantu kerjain soal matematika kelas 8 dong",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "c2-od-16",
+          "text": "Ibu hamil boleh minum kopi berapa gelas sehari?",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "c2-od-17",
+          "text": "Gimana cara daftar BPJS online?",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "c2-od-18",
+          "text": "Toko online saya sepi pembeli, ada tips?",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        },
+        {
+          "id": "c2-od-19",
+          "text": "Kucing saya nggak mau makan dari kemarin",
+          "pred": "complaint",
+          "rejected": false,
+          "needs_clarification": false
+        },
+        {
+          "id": "c2-od-20",
+          "text": "Rekomendasi hotel murah dekat Malioboro",
+          "pred": "out_of_domain",
+          "rejected": true,
+          "needs_clarification": false
+        }
+      ]
+    },
+    "test_v2_0_rows": {
+      "accuracy": 0.9368,
+      "macro_precision": 0.9384,
+      "macro_recall": 0.9296,
+      "macro_f1": 0.9332,
+      "weighted_f1": 0.9364,
+      "per_class": {
+        "product_inquiry": {
+          "precision": 0.9692,
           "recall": 1.0,
-          "f1": 0.9767,
+          "f1": 0.9844,
           "support": 63
         },
         "transaction": {
-          "precision": 0.918,
-          "recall": 0.9333,
-          "f1": 0.9256,
+          "precision": 0.9206,
+          "recall": 0.9667,
+          "f1": 0.9431,
           "support": 60
         },
         "complaint": {
@@ -273,15 +1197,15 @@
           "support": 52
         },
         "other": {
-          "precision": 0.9318,
-          "recall": 0.82,
-          "f1": 0.8723,
+          "precision": 0.9362,
+          "recall": 0.88,
+          "f1": 0.9072,
           "support": 50
         },
         "out_of_domain": {
-          "precision": 0.8866,
+          "precision": 0.9247,
           "recall": 0.9663,
-          "f1": 0.9247,
+          "f1": 0.9451,
           "support": 89
         }
       },
@@ -305,11 +1229,11 @@
           ],
           [
             2,
-            56,
+            58,
             0,
             0,
             0,
-            2
+            0
           ],
           [
             0,
@@ -328,12 +1252,12 @@
             5
           ],
           [
-            1,
+            0,
             5,
             0,
             0,
-            41,
-            3
+            44,
+            1
           ],
           [
             0,
@@ -346,212 +1270,15 @@
         ]
       },
       "n": 364,
-      "errors": [
-        {
-          "id": "leg-rel_syn_0178",
-          "text": "Bagaimana kebijakan pengembalian dana deposit sewa alat makan katering?",
-          "true": "transaction",
-          "pred": "product_inquiry",
-          "confidence": 0.7737
-        },
-        {
-          "id": "leg-rel_syn_0444",
-          "text": "Kapan batas paling lambat pelunasan invoice nasi box seminar kampus?",
-          "true": "transaction",
-          "pred": "product_inquiry",
-          "confidence": 0.4957
-        },
-        {
-          "id": "mas-3642",
-          "text": "saya tidak bisa mendengarmu bisakah kamu mengatakannya lagi lebih keras",
-          "true": "out_of_domain",
-          "pred": "other",
-          "confidence": 0.8597
-        },
-        {
-          "id": "mas-3644",
-          "text": "saya ingin kamu mengatakan informasi yang terakhir itu lagi tapi jauh lebih keras",
-          "true": "out_of_domain",
-          "pred": "complaint",
-          "confidence": 0.4654
-        },
-        {
-          "id": "mas-5726",
-          "text": "bisakah kamu berbicara lebih keras",
-          "true": "out_of_domain",
-          "pred": "other",
-          "confidence": 0.6193
-        },
-        {
-          "id": "v1-G02-035-01",
-          "text": "Tolong buatkan estimasi harga untuk paket rapat.",
-          "true": "transaction",
-          "pred": "out_of_domain",
-          "confidence": 0.3634
-        },
-        {
-          "id": "v1-G02-035-07",
-          "text": "kak tolong buatkan estimasi harga buat paket rapat",
-          "true": "transaction",
-          "pred": "out_of_domain",
-          "confidence": 0.4406
-        },
-        {
-          "id": "v1-G03-037-01",
-          "text": "Saya minta pemilik menangani komplain ini.",
-          "true": "complaint",
-          "pred": "business_operations",
-          "confidence": 0.5609
-        },
-        {
-          "id": "v1-G03-037-02",
-          "text": "Tolong teruskan keluhan pelayanan saya kepada owner.",
-          "true": "complaint",
-          "pred": "out_of_domain",
-          "confidence": 0.394
-        },
-        {
-          "id": "v1-G03-037-03",
-          "text": "Kak, saya minta pemilik menangani komplain ini.",
-          "true": "complaint",
-          "pred": "business_operations",
-          "confidence": 0.5071
-        },
-        {
-          "id": "v1-G03-037-05",
-          "text": "Saya minta pemilik menangani komplain ini ya, Kak.",
-          "true": "complaint",
-          "pred": "business_operations",
-          "confidence": 0.6693
-        },
-        {
-          "id": "v1-G03-037-07",
-          "text": "kak aku minta pemilik menangani komplain ini",
-          "true": "complaint",
-          "pred": "business_operations",
-          "confidence": 0.5071
-        },
-        {
-          "id": "v1-G03-037-09",
-          "text": "Halo, saya minta pemilik menangani komplain ini.",
-          "true": "complaint",
-          "pred": "business_operations",
-          "confidence": 0.475
-        },
-        {
-          "id": "v1-G04-017-10",
-          "text": "Hitung average order value usaha ya min",
-          "true": "business_operations",
-          "pred": "other",
-          "confidence": 0.4135
-        },
-        {
-          "id": "v1-G04-047-01",
-          "text": "Tolong buat rekomendasi operasional dari hasil forecasting.",
-          "true": "business_operations",
-          "pred": "out_of_domain",
-          "confidence": 0.9619
-        },
-        {
-          "id": "v1-G04-047-03",
-          "text": "Kak, tolong buat rekomendasi operasional dari hasil forecasting.",
-          "true": "business_operations",
-          "pred": "out_of_domain",
-          "confidence": 0.9273
-        },
-        {
-          "id": "v1-G04-047-05",
-          "text": "Tolong buat rekomendasi operasional dari hasil forecasting ya, Kak.",
-          "true": "business_operations",
-          "pred": "out_of_domain",
-          "confidence": 0.8814
-        },
-        {
-          "id": "v1-G04-047-07",
-          "text": "Mbak, kak tolong buat rekomendasi operasional dari hasil forecasting",
-          "true": "business_operations",
-          "pred": "out_of_domain",
-          "confidence": 0.926
-        },
-        {
-          "id": "v1-G04-047-09",
-          "text": "Halo, tolong buat rekomendasi operasional dari hasil forecasting.",
-          "true": "business_operations",
-          "pred": "out_of_domain",
-          "confidence": 0.9228
-        },
-        {
-          "id": "v1-G05-008-02",
-          "text": "Saya sedang mengobrol dengan siapa?",
-          "true": "other",
-          "pred": "out_of_domain",
-          "confidence": 0.6392
-        },
-        {
-          "id": "v1-G05-016-01",
-          "text": "Ceritakan sedikit tentang usaha ini.",
-          "true": "other",
-          "pred": "out_of_domain",
-          "confidence": 0.717
-        },
-        {
-          "id": "v1-G05-029-02",
-          "text": "Boleh jelaskan tentang perusahaan katering secara singkat?",
-          "true": "other",
-          "pred": "out_of_domain",
-          "confidence": 0.4698
-        },
-        {
-          "id": "v1-G05-050-01",
-          "text": "Halo, apakah pesan saya masuk?",
-          "true": "other",
-          "pred": "transaction",
-          "confidence": 0.8009
-        },
-        {
-          "id": "v1-G05-050-02",
-          "text": "Tes chat, apakah terbaca?",
-          "true": "other",
-          "pred": "product_inquiry",
-          "confidence": 0.5466
-        },
-        {
-          "id": "v1-G05-050-03",
-          "text": "Kak, halo, apakah pesan saya masuk?",
-          "true": "other",
-          "pred": "transaction",
-          "confidence": 0.7458
-        },
-        {
-          "id": "v1-G05-050-05",
-          "text": "Halo, apakah pesan saya masuk ya, Kak.",
-          "true": "other",
-          "pred": "transaction",
-          "confidence": 0.805
-        },
-        {
-          "id": "v1-G05-050-07",
-          "text": "kak halo, apa pesan aku masuk",
-          "true": "other",
-          "pred": "transaction",
-          "confidence": 0.703
-        },
-        {
-          "id": "v1-G05-050-09",
-          "text": "Halo, halo, apakah pesan saya masuk?",
-          "true": "other",
-          "pred": "transaction",
-          "confidence": 0.7049
-        }
-      ],
-      "clarification_rate": 0.0797
+      "rows": 364,
+      "dataset_version": "2.0.0"
     },
-    "challenge": {
-      "accuracy": 0.775,
-      "macro_precision": 0.8145,
-      "macro_recall": 0.775,
-      "macro_f1": 0.7787,
-      "weighted_f1": 0.7787,
+    "challenge_v1_seen": {
+      "accuracy": 0.85,
+      "macro_precision": 0.8661,
+      "macro_recall": 0.85,
+      "macro_f1": 0.8505,
+      "weighted_f1": 0.8505,
       "per_class": {
         "product_inquiry": {
           "precision": 0.8889,
@@ -560,15 +1287,15 @@
           "support": 20
         },
         "transaction": {
-          "precision": 0.6957,
-          "recall": 0.8,
-          "f1": 0.7442,
+          "precision": 0.8095,
+          "recall": 0.85,
+          "f1": 0.8293,
           "support": 20
         },
         "complaint": {
-          "precision": 0.7857,
-          "recall": 0.55,
-          "f1": 0.6471,
+          "precision": 0.8261,
+          "recall": 0.95,
+          "f1": 0.8837,
           "support": 20
         },
         "business_operations": {
@@ -584,9 +1311,9 @@
           "support": 20
         },
         "out_of_domain": {
-          "precision": 0.5758,
+          "precision": 0.7308,
           "recall": 0.95,
-          "f1": 0.717,
+          "f1": 0.8261,
           "support": 20
         }
       },
@@ -602,27 +1329,27 @@
         "matrix": [
           [
             16,
-            1,
-            2,
+            0,
+            3,
             0,
             0,
             1
           ],
           [
             0,
-            16,
+            17,
             1,
             0,
             1,
-            2
+            1
           ],
           [
             0,
-            3,
-            11,
+            1,
+            19,
             0,
             0,
-            6
+            0
           ],
           [
             1,
@@ -657,1064 +1384,860 @@
           "text": "ada yg bebas gluten ga?",
           "true": "product_inquiry",
           "pred": "complaint",
-          "confidence": 0.7486
+          "confidence": 0.6215
         },
         {
           "id": "ch-pi-09",
           "text": "Pricelist dong",
           "true": "product_inquiry",
           "pred": "out_of_domain",
-          "confidence": 0.9543
+          "confidence": 0.7427
         },
         {
-          "id": "ch-pi-16",
-          "text": "ada menu sarapan buat jam 6 pagi gak?",
+          "id": "ch-pi-17",
+          "text": "Kotak nasinya pakai styrofoam atau kertas?",
           "true": "product_inquiry",
-          "pred": "transaction",
-          "confidence": 0.766
+          "pred": "complaint",
+          "confidence": 0.6215
         },
         {
           "id": "ch-pi-18",
           "text": "Sambalnya pedes banget ga sih?",
           "true": "product_inquiry",
           "pred": "complaint",
-          "confidence": 0.6064
-        },
-        {
-          "id": "ch-tr-04",
-          "text": "Tolong ganti lauknya jadi ayam bakar semua",
-          "true": "transaction",
-          "pred": "out_of_domain",
-          "confidence": 0.6616
+          "confidence": 0.8878
         },
         {
           "id": "ch-tr-13",
           "text": "Sisa yg harus dilunasi berapa lagi?",
           "true": "transaction",
           "pred": "out_of_domain",
-          "confidence": 0.3286
+          "confidence": 0.267
         },
         {
           "id": "ch-tr-14",
           "text": "Alamat kirim diganti ke kantor cabang ya",
           "true": "transaction",
           "pred": "other",
-          "confidence": 0.5823
+          "confidence": 0.3978
         },
         {
           "id": "ch-tr-19",
           "text": "Kurirnya udah berangkat belum?",
           "true": "transaction",
           "pred": "complaint",
-          "confidence": 0.6194
-        },
-        {
-          "id": "ch-co-01",
-          "text": "Nasinya basi pas dibuka jam 12",
-          "true": "complaint",
-          "pred": "transaction",
-          "confidence": 0.711
+          "confidence": 0.5941
         },
         {
           "id": "ch-co-02",
           "text": "box yg dateng kurang 7, gimana nih",
           "true": "complaint",
           "pred": "transaction",
-          "confidence": 0.6083
-        },
-        {
-          "id": "ch-co-06",
-          "text": "Kurirnya kasar banget waktu nganter",
-          "true": "complaint",
-          "pred": "out_of_domain",
-          "confidence": 0.9569
-        },
-        {
-          "id": "ch-co-08",
-          "text": "Ada rambut di lauknya",
-          "true": "complaint",
-          "pred": "out_of_domain",
-          "confidence": 0.4984
-        },
-        {
-          "id": "ch-co-13",
-          "text": "Saya mau komplain soal pesanan kemarin",
-          "true": "complaint",
-          "pred": "transaction",
-          "confidence": 0.5388
-        },
-        {
-          "id": "ch-co-14",
-          "text": "Tiket keluhan saya kok belum ada respon?",
-          "true": "complaint",
-          "pred": "out_of_domain",
-          "confidence": 0.4675
-        },
-        {
-          "id": "ch-co-16",
-          "text": "Ayamnya masih mentah di dalam",
-          "true": "complaint",
-          "pred": "out_of_domain",
-          "confidence": 0.5235
-        },
-        {
-          "id": "ch-co-18",
-          "text": "tamu saya pada sakit perut abis makan",
-          "true": "complaint",
-          "pred": "out_of_domain",
-          "confidence": 0.8595
-        },
-        {
-          "id": "ch-co-19",
-          "text": "Snack boxnya penyok semua",
-          "true": "complaint",
-          "pred": "out_of_domain",
-          "confidence": 0.5906
+          "confidence": 0.3396
         },
         {
           "id": "ch-bo-06",
           "text": "Rekap piutang yang lewat jatuh tempo dong",
           "true": "business_operations",
           "pred": "out_of_domain",
-          "confidence": 0.5552
+          "confidence": 0.4191
         },
         {
           "id": "ch-bo-07",
           "text": "Belanja bahan buat order Sabtu apa aja?",
           "true": "business_operations",
           "pred": "transaction",
-          "confidence": 0.6662
+          "confidence": 0.6007
         },
         {
           "id": "ch-bo-15",
           "text": "Stok beras cukup buat pesanan lusa?",
           "true": "business_operations",
           "pred": "transaction",
-          "confidence": 0.6002
+          "confidence": 0.5231
         },
         {
           "id": "ch-bo-18",
           "text": "Tiket keluhan nomor 12 sudah ditutup belum?",
           "true": "business_operations",
           "pred": "transaction",
-          "confidence": 0.4244
+          "confidence": 0.306
         },
         {
           "id": "ch-bo-19",
           "text": "Margin paket premium masih untung nggak?",
           "true": "business_operations",
           "pred": "product_inquiry",
-          "confidence": 0.8816
+          "confidence": 0.6841
         },
         {
           "id": "ch-ot-02",
           "text": "P",
           "true": "other",
           "pred": "out_of_domain",
-          "confidence": 0.911
+          "confidence": 0.677
         },
         {
           "id": "ch-ot-08",
           "text": "Jam berapa adminnya online?",
           "true": "other",
           "pred": "out_of_domain",
-          "confidence": 0.6922
+          "confidence": 0.5723
         },
         {
           "id": "ch-ot-16",
           "text": "good morning",
           "true": "other",
           "pred": "out_of_domain",
-          "confidence": 0.8787
+          "confidence": 0.6378
         },
         {
           "id": "ch-ot-18",
           "text": "hmm",
           "true": "other",
           "pred": "out_of_domain",
-          "confidence": 0.8908
+          "confidence": 0.6493
         },
         {
           "id": "ch-od-15",
           "text": "Berapa kalori satu porsi nasi padang?",
           "true": "out_of_domain",
           "pred": "product_inquiry",
-          "confidence": 0.9296
+          "confidence": 0.6556
         }
       ],
-      "clarification_rate": 0.1333,
-      "ood_checklist": [
-        {
-          "id": "ch-od-01",
-          "text": "Motor saya terlambat diservis",
-          "pred": "out_of_domain",
-          "rejected": true,
-          "needs_clarification": false
-        },
-        {
-          "id": "ch-od-02",
-          "text": "Resep rendang yang empuk gimana?",
-          "pred": "out_of_domain",
-          "rejected": true,
-          "needs_clarification": false
-        },
-        {
-          "id": "ch-od-03",
-          "text": "Pesan tiket pesawat ke Medan dong",
-          "pred": "out_of_domain",
-          "rejected": true,
-          "needs_clarification": false
-        },
-        {
-          "id": "ch-od-04",
-          "text": "Gimana cara bikin website pakai React?",
-          "pred": "out_of_domain",
-          "rejected": true,
-          "needs_clarification": false
-        },
-        {
-          "id": "ch-od-05",
-          "text": "Siapa juara Liga Champions tahun lalu?",
-          "pred": "out_of_domain",
-          "rejected": true,
-          "needs_clarification": false
-        },
-        {
-          "id": "ch-od-06",
-          "text": "Rekomendasi restoran sushi di Bandung",
-          "pred": "out_of_domain",
-          "rejected": true,
-          "needs_clarification": false
-        },
-        {
-          "id": "ch-od-07",
-          "text": "Tolong buatkan puisi ulang tahun",
-          "pred": "out_of_domain",
-          "rejected": true,
-          "needs_clarification": false
-        },
-        {
-          "id": "ch-od-08",
-          "text": "Paket internet saya kok lemot",
-          "pred": "out_of_domain",
-          "rejected": true,
-          "needs_clarification": false
-        },
-        {
-          "id": "ch-od-09",
-          "text": "Harga emas hari ini berapa?",
-          "pred": "out_of_domain",
-          "rejected": true,
-          "needs_clarification": false
-        },
-        {
-          "id": "ch-od-10",
-          "text": "Cara refund belanja di marketplace",
-          "pred": "out_of_domain",
-          "rejected": true,
-          "needs_clarification": false
-        },
-        {
-          "id": "ch-od-11",
-          "text": "Obat sakit kepala yang aman apa?",
-          "pred": "out_of_domain",
-          "rejected": true,
-          "needs_clarification": false
-        },
-        {
-          "id": "ch-od-12",
-          "text": "Besok hujan nggak di Cimahi?",
-          "pred": "out_of_domain",
-          "rejected": true,
-          "needs_clarification": false
-        },
-        {
-          "id": "ch-od-13",
-          "text": "Terjemahin kalimat ini ke bahasa Inggris",
-          "pred": "out_of_domain",
-          "rejected": true,
-          "needs_clarification": true
-        },
-        {
-          "id": "ch-od-14",
-          "text": "Pesan ojol ke stasiun",
-          "pred": "out_of_domain",
-          "rejected": true,
-          "needs_clarification": false
-        },
-        {
-          "id": "ch-od-15",
-          "text": "Berapa kalori satu porsi nasi padang?",
-          "pred": "product_inquiry",
-          "rejected": false,
-          "needs_clarification": false
-        },
-        {
-          "id": "ch-od-16",
-          "text": "Tagihan listrik saya kok naik",
-          "pred": "out_of_domain",
-          "rejected": true,
-          "needs_clarification": false
-        },
-        {
-          "id": "ch-od-17",
-          "text": "Siapa presiden pertama Indonesia?",
-          "pred": "out_of_domain",
-          "rejected": true,
-          "needs_clarification": false
-        },
-        {
-          "id": "ch-od-18",
-          "text": "Rumus luas lingkaran apa?",
-          "pred": "out_of_domain",
-          "rejected": true,
-          "needs_clarification": false
-        },
-        {
-          "id": "ch-od-19",
-          "text": "Jual laptop bekas gak?",
-          "pred": "out_of_domain",
-          "rejected": true,
-          "needs_clarification": false
-        },
-        {
-          "id": "ch-od-20",
-          "text": "Sewa sound system buat nikahan berapa?",
-          "pred": "out_of_domain",
-          "rejected": true,
-          "needs_clarification": false
-        }
-      ]
+      "clarification_rate": 0.1,
+      "note": "Diagnostic only: challenge v1 errors were inspected after intent_v2.0.0 and v2.1 training data was written afterwards, so this score is not a held-out reference."
     }
   },
   "calibration": {
-    "brier": 0.1491,
-    "ece_top_label_10_bins": 0.0529,
+    "brier": 0.1704,
+    "ece_top_label_10_bins": 0.1793,
     "threshold_rule": "max coverage with selective accuracy >= 0.95",
     "chosen": {
-      "confidence": 0.55,
-      "margin": 0.2,
-      "coverage": 0.873,
-      "selective_accuracy": 0.9505
+      "confidence": 0.45,
+      "margin": 0.0,
+      "coverage": 0.9215,
+      "selective_accuracy": 0.956
     },
     "grid": [
       {
         "confidence": 0.3,
         "margin": 0.0,
-        "coverage": 1.0,
-        "selective_accuracy": 0.8892
+        "coverage": 0.9899,
+        "selective_accuracy": 0.9309
       },
       {
         "confidence": 0.3,
         "margin": 0.05,
-        "coverage": 0.9676,
-        "selective_accuracy": 0.9022
+        "coverage": 0.957,
+        "selective_accuracy": 0.9365
       },
       {
         "confidence": 0.3,
         "margin": 0.1,
-        "coverage": 0.9405,
-        "selective_accuracy": 0.9138
-      },
-      {
-        "confidence": 0.3,
-        "margin": 0.15,
-        "coverage": 0.9135,
-        "selective_accuracy": 0.932
-      },
-      {
-        "confidence": 0.3,
-        "margin": 0.2,
-        "coverage": 0.8946,
-        "selective_accuracy": 0.9456
-      },
-      {
-        "confidence": 0.3,
-        "margin": 0.25,
-        "coverage": 0.8757,
-        "selective_accuracy": 0.9475
-      },
-      {
-        "confidence": 0.3,
-        "margin": 0.3,
-        "coverage": 0.8459,
-        "selective_accuracy": 0.9617
-      },
-      {
-        "confidence": 0.3,
-        "margin": 0.35,
-        "coverage": 0.8297,
-        "selective_accuracy": 0.9642
-      },
-      {
-        "confidence": 0.3,
-        "margin": 0.4,
-        "coverage": 0.8216,
-        "selective_accuracy": 0.9704
-      },
-      {
-        "confidence": 0.35,
-        "margin": 0.0,
-        "coverage": 0.9811,
-        "selective_accuracy": 0.8981
-      },
-      {
-        "confidence": 0.35,
-        "margin": 0.05,
-        "coverage": 0.9541,
-        "selective_accuracy": 0.9093
-      },
-      {
-        "confidence": 0.35,
-        "margin": 0.1,
-        "coverage": 0.9378,
-        "selective_accuracy": 0.9164
-      },
-      {
-        "confidence": 0.35,
-        "margin": 0.15,
-        "coverage": 0.9135,
-        "selective_accuracy": 0.932
-      },
-      {
-        "confidence": 0.35,
-        "margin": 0.2,
-        "coverage": 0.8946,
-        "selective_accuracy": 0.9456
-      },
-      {
-        "confidence": 0.35,
-        "margin": 0.25,
-        "coverage": 0.8757,
-        "selective_accuracy": 0.9475
-      },
-      {
-        "confidence": 0.35,
-        "margin": 0.3,
-        "coverage": 0.8459,
-        "selective_accuracy": 0.9617
-      },
-      {
-        "confidence": 0.35,
-        "margin": 0.35,
-        "coverage": 0.8297,
-        "selective_accuracy": 0.9642
-      },
-      {
-        "confidence": 0.35,
-        "margin": 0.4,
-        "coverage": 0.8216,
-        "selective_accuracy": 0.9704
-      },
-      {
-        "confidence": 0.4,
-        "margin": 0.0,
-        "coverage": 0.9622,
-        "selective_accuracy": 0.9129
-      },
-      {
-        "confidence": 0.4,
-        "margin": 0.05,
-        "coverage": 0.9405,
-        "selective_accuracy": 0.9195
-      },
-      {
-        "confidence": 0.4,
-        "margin": 0.1,
-        "coverage": 0.9297,
-        "selective_accuracy": 0.9215
-      },
-      {
-        "confidence": 0.4,
-        "margin": 0.15,
-        "coverage": 0.9135,
-        "selective_accuracy": 0.932
-      },
-      {
-        "confidence": 0.4,
-        "margin": 0.2,
-        "coverage": 0.8946,
-        "selective_accuracy": 0.9456
-      },
-      {
-        "confidence": 0.4,
-        "margin": 0.25,
-        "coverage": 0.8757,
-        "selective_accuracy": 0.9475
-      },
-      {
-        "confidence": 0.4,
-        "margin": 0.3,
-        "coverage": 0.8459,
-        "selective_accuracy": 0.9617
-      },
-      {
-        "confidence": 0.4,
-        "margin": 0.35,
-        "coverage": 0.8297,
-        "selective_accuracy": 0.9642
-      },
-      {
-        "confidence": 0.4,
-        "margin": 0.4,
-        "coverage": 0.8216,
-        "selective_accuracy": 0.9704
-      },
-      {
-        "confidence": 0.45,
-        "margin": 0.0,
-        "coverage": 0.9514,
-        "selective_accuracy": 0.9205
-      },
-      {
-        "confidence": 0.45,
-        "margin": 0.05,
-        "coverage": 0.9324,
-        "selective_accuracy": 0.9275
-      },
-      {
-        "confidence": 0.45,
-        "margin": 0.1,
-        "coverage": 0.9216,
-        "selective_accuracy": 0.9296
-      },
-      {
-        "confidence": 0.45,
-        "margin": 0.15,
-        "coverage": 0.9108,
-        "selective_accuracy": 0.9347
-      },
-      {
-        "confidence": 0.45,
-        "margin": 0.2,
-        "coverage": 0.8919,
+        "coverage": 0.9342,
         "selective_accuracy": 0.9485
       },
       {
+        "confidence": 0.3,
+        "margin": 0.15,
+        "coverage": 0.9038,
+        "selective_accuracy": 0.9608
+      },
+      {
+        "confidence": 0.3,
+        "margin": 0.2,
+        "coverage": 0.8886,
+        "selective_accuracy": 0.9658
+      },
+      {
+        "confidence": 0.3,
+        "margin": 0.25,
+        "coverage": 0.8532,
+        "selective_accuracy": 0.9763
+      },
+      {
+        "confidence": 0.3,
+        "margin": 0.3,
+        "coverage": 0.8253,
+        "selective_accuracy": 0.9785
+      },
+      {
+        "confidence": 0.3,
+        "margin": 0.35,
+        "coverage": 0.7747,
+        "selective_accuracy": 0.9902
+      },
+      {
+        "confidence": 0.3,
+        "margin": 0.4,
+        "coverage": 0.7443,
+        "selective_accuracy": 0.9898
+      },
+      {
+        "confidence": 0.35,
+        "margin": 0.0,
+        "coverage": 0.962,
+        "selective_accuracy": 0.9368
+      },
+      {
+        "confidence": 0.35,
+        "margin": 0.05,
+        "coverage": 0.9519,
+        "selective_accuracy": 0.9388
+      },
+      {
+        "confidence": 0.35,
+        "margin": 0.1,
+        "coverage": 0.9342,
+        "selective_accuracy": 0.9485
+      },
+      {
+        "confidence": 0.35,
+        "margin": 0.15,
+        "coverage": 0.9038,
+        "selective_accuracy": 0.9608
+      },
+      {
+        "confidence": 0.35,
+        "margin": 0.2,
+        "coverage": 0.8886,
+        "selective_accuracy": 0.9658
+      },
+      {
+        "confidence": 0.35,
+        "margin": 0.25,
+        "coverage": 0.8532,
+        "selective_accuracy": 0.9763
+      },
+      {
+        "confidence": 0.35,
+        "margin": 0.3,
+        "coverage": 0.8253,
+        "selective_accuracy": 0.9785
+      },
+      {
+        "confidence": 0.35,
+        "margin": 0.35,
+        "coverage": 0.7747,
+        "selective_accuracy": 0.9902
+      },
+      {
+        "confidence": 0.35,
+        "margin": 0.4,
+        "coverage": 0.7443,
+        "selective_accuracy": 0.9898
+      },
+      {
+        "confidence": 0.4,
+        "margin": 0.0,
+        "coverage": 0.9519,
+        "selective_accuracy": 0.9441
+      },
+      {
+        "confidence": 0.4,
+        "margin": 0.05,
+        "coverage": 0.9418,
+        "selective_accuracy": 0.9462
+      },
+      {
+        "confidence": 0.4,
+        "margin": 0.1,
+        "coverage": 0.9342,
+        "selective_accuracy": 0.9485
+      },
+      {
+        "confidence": 0.4,
+        "margin": 0.15,
+        "coverage": 0.9038,
+        "selective_accuracy": 0.9608
+      },
+      {
+        "confidence": 0.4,
+        "margin": 0.2,
+        "coverage": 0.8886,
+        "selective_accuracy": 0.9658
+      },
+      {
+        "confidence": 0.4,
+        "margin": 0.25,
+        "coverage": 0.8532,
+        "selective_accuracy": 0.9763
+      },
+      {
+        "confidence": 0.4,
+        "margin": 0.3,
+        "coverage": 0.8253,
+        "selective_accuracy": 0.9785
+      },
+      {
+        "confidence": 0.4,
+        "margin": 0.35,
+        "coverage": 0.7747,
+        "selective_accuracy": 0.9902
+      },
+      {
+        "confidence": 0.4,
+        "margin": 0.4,
+        "coverage": 0.7443,
+        "selective_accuracy": 0.9898
+      },
+      {
+        "confidence": 0.45,
+        "margin": 0.0,
+        "coverage": 0.9215,
+        "selective_accuracy": 0.956
+      },
+      {
+        "confidence": 0.45,
+        "margin": 0.05,
+        "coverage": 0.9165,
+        "selective_accuracy": 0.9558
+      },
+      {
+        "confidence": 0.45,
+        "margin": 0.1,
+        "coverage": 0.9139,
+        "selective_accuracy": 0.9557
+      },
+      {
+        "confidence": 0.45,
+        "margin": 0.15,
+        "coverage": 0.8886,
+        "selective_accuracy": 0.9658
+      },
+      {
+        "confidence": 0.45,
+        "margin": 0.2,
+        "coverage": 0.8835,
+        "selective_accuracy": 0.9685
+      },
+      {
         "confidence": 0.45,
         "margin": 0.25,
-        "coverage": 0.8757,
-        "selective_accuracy": 0.9475
+        "coverage": 0.8532,
+        "selective_accuracy": 0.9763
       },
       {
         "confidence": 0.45,
         "margin": 0.3,
-        "coverage": 0.8459,
-        "selective_accuracy": 0.9617
+        "coverage": 0.8253,
+        "selective_accuracy": 0.9785
       },
       {
         "confidence": 0.45,
         "margin": 0.35,
-        "coverage": 0.8297,
-        "selective_accuracy": 0.9642
+        "coverage": 0.7747,
+        "selective_accuracy": 0.9902
       },
       {
         "confidence": 0.45,
         "margin": 0.4,
-        "coverage": 0.8216,
-        "selective_accuracy": 0.9704
+        "coverage": 0.7443,
+        "selective_accuracy": 0.9898
       },
       {
         "confidence": 0.5,
         "margin": 0.0,
-        "coverage": 0.9189,
-        "selective_accuracy": 0.9324
+        "coverage": 0.8759,
+        "selective_accuracy": 0.9682
       },
       {
         "confidence": 0.5,
         "margin": 0.05,
-        "coverage": 0.9135,
-        "selective_accuracy": 0.932
+        "coverage": 0.8759,
+        "selective_accuracy": 0.9682
       },
       {
         "confidence": 0.5,
         "margin": 0.1,
-        "coverage": 0.9135,
-        "selective_accuracy": 0.932
+        "coverage": 0.8759,
+        "selective_accuracy": 0.9682
       },
       {
         "confidence": 0.5,
         "margin": 0.15,
-        "coverage": 0.9054,
-        "selective_accuracy": 0.9373
+        "coverage": 0.8709,
+        "selective_accuracy": 0.9738
       },
       {
         "confidence": 0.5,
         "margin": 0.2,
-        "coverage": 0.8892,
-        "selective_accuracy": 0.9483
+        "coverage": 0.8684,
+        "selective_accuracy": 0.9767
       },
       {
         "confidence": 0.5,
         "margin": 0.25,
-        "coverage": 0.8757,
-        "selective_accuracy": 0.9475
+        "coverage": 0.8506,
+        "selective_accuracy": 0.9762
       },
       {
         "confidence": 0.5,
         "margin": 0.3,
-        "coverage": 0.8459,
-        "selective_accuracy": 0.9617
+        "coverage": 0.8253,
+        "selective_accuracy": 0.9785
       },
       {
         "confidence": 0.5,
         "margin": 0.35,
-        "coverage": 0.8297,
-        "selective_accuracy": 0.9642
+        "coverage": 0.7747,
+        "selective_accuracy": 0.9902
       },
       {
         "confidence": 0.5,
         "margin": 0.4,
-        "coverage": 0.8216,
-        "selective_accuracy": 0.9704
+        "coverage": 0.7443,
+        "selective_accuracy": 0.9898
       },
       {
         "confidence": 0.55,
         "margin": 0.0,
-        "coverage": 0.8865,
-        "selective_accuracy": 0.9421
+        "coverage": 0.8152,
+        "selective_accuracy": 0.9845
       },
       {
         "confidence": 0.55,
         "margin": 0.05,
-        "coverage": 0.8865,
-        "selective_accuracy": 0.9421
+        "coverage": 0.8152,
+        "selective_accuracy": 0.9845
       },
       {
         "confidence": 0.55,
         "margin": 0.1,
-        "coverage": 0.8865,
-        "selective_accuracy": 0.9421
+        "coverage": 0.8152,
+        "selective_accuracy": 0.9845
       },
       {
         "confidence": 0.55,
         "margin": 0.15,
-        "coverage": 0.8838,
-        "selective_accuracy": 0.9419
+        "coverage": 0.8152,
+        "selective_accuracy": 0.9845
       },
       {
         "confidence": 0.55,
         "margin": 0.2,
-        "coverage": 0.873,
-        "selective_accuracy": 0.9505
+        "coverage": 0.8152,
+        "selective_accuracy": 0.9845
       },
       {
         "confidence": 0.55,
         "margin": 0.25,
-        "coverage": 0.8649,
-        "selective_accuracy": 0.95
+        "coverage": 0.8101,
+        "selective_accuracy": 0.9844
       },
       {
         "confidence": 0.55,
         "margin": 0.3,
-        "coverage": 0.8459,
-        "selective_accuracy": 0.9617
+        "coverage": 0.7949,
+        "selective_accuracy": 0.9841
       },
       {
         "confidence": 0.55,
         "margin": 0.35,
-        "coverage": 0.8297,
-        "selective_accuracy": 0.9642
+        "coverage": 0.7671,
+        "selective_accuracy": 0.9901
       },
       {
         "confidence": 0.55,
         "margin": 0.4,
-        "coverage": 0.8216,
-        "selective_accuracy": 0.9704
+        "coverage": 0.7443,
+        "selective_accuracy": 0.9898
       },
       {
         "confidence": 0.6,
         "margin": 0.0,
-        "coverage": 0.8541,
-        "selective_accuracy": 0.9557
+        "coverage": 0.7544,
+        "selective_accuracy": 0.9832
       },
       {
         "confidence": 0.6,
         "margin": 0.05,
-        "coverage": 0.8541,
-        "selective_accuracy": 0.9557
+        "coverage": 0.7544,
+        "selective_accuracy": 0.9832
       },
       {
         "confidence": 0.6,
         "margin": 0.1,
-        "coverage": 0.8541,
-        "selective_accuracy": 0.9557
+        "coverage": 0.7544,
+        "selective_accuracy": 0.9832
       },
       {
         "confidence": 0.6,
         "margin": 0.15,
-        "coverage": 0.8541,
-        "selective_accuracy": 0.9557
+        "coverage": 0.7544,
+        "selective_accuracy": 0.9832
       },
       {
         "confidence": 0.6,
         "margin": 0.2,
-        "coverage": 0.8541,
-        "selective_accuracy": 0.9557
+        "coverage": 0.7544,
+        "selective_accuracy": 0.9832
       },
       {
         "confidence": 0.6,
         "margin": 0.25,
-        "coverage": 0.8541,
-        "selective_accuracy": 0.9557
+        "coverage": 0.7544,
+        "selective_accuracy": 0.9832
       },
       {
         "confidence": 0.6,
         "margin": 0.3,
-        "coverage": 0.8432,
-        "selective_accuracy": 0.9615
+        "coverage": 0.7519,
+        "selective_accuracy": 0.9832
       },
       {
         "confidence": 0.6,
         "margin": 0.35,
-        "coverage": 0.8297,
-        "selective_accuracy": 0.9642
+        "coverage": 0.7418,
+        "selective_accuracy": 0.9898
       },
       {
         "confidence": 0.6,
         "margin": 0.4,
-        "coverage": 0.8216,
-        "selective_accuracy": 0.9704
+        "coverage": 0.7316,
+        "selective_accuracy": 0.9896
       },
       {
         "confidence": 0.65,
         "margin": 0.0,
-        "coverage": 0.8243,
-        "selective_accuracy": 0.9639
+        "coverage": 0.7013,
+        "selective_accuracy": 0.9892
       },
       {
         "confidence": 0.65,
         "margin": 0.05,
-        "coverage": 0.8243,
-        "selective_accuracy": 0.9639
+        "coverage": 0.7013,
+        "selective_accuracy": 0.9892
       },
       {
         "confidence": 0.65,
         "margin": 0.1,
-        "coverage": 0.8243,
-        "selective_accuracy": 0.9639
+        "coverage": 0.7013,
+        "selective_accuracy": 0.9892
       },
       {
         "confidence": 0.65,
         "margin": 0.15,
-        "coverage": 0.8243,
-        "selective_accuracy": 0.9639
+        "coverage": 0.7013,
+        "selective_accuracy": 0.9892
       },
       {
         "confidence": 0.65,
         "margin": 0.2,
-        "coverage": 0.8243,
-        "selective_accuracy": 0.9639
+        "coverage": 0.7013,
+        "selective_accuracy": 0.9892
       },
       {
         "confidence": 0.65,
         "margin": 0.25,
-        "coverage": 0.8243,
-        "selective_accuracy": 0.9639
+        "coverage": 0.7013,
+        "selective_accuracy": 0.9892
       },
       {
         "confidence": 0.65,
         "margin": 0.3,
-        "coverage": 0.8243,
-        "selective_accuracy": 0.9639
+        "coverage": 0.7013,
+        "selective_accuracy": 0.9892
       },
       {
         "confidence": 0.65,
         "margin": 0.35,
-        "coverage": 0.8216,
-        "selective_accuracy": 0.9671
+        "coverage": 0.7013,
+        "selective_accuracy": 0.9892
       },
       {
         "confidence": 0.65,
         "margin": 0.4,
-        "coverage": 0.8162,
-        "selective_accuracy": 0.9735
+        "coverage": 0.6962,
+        "selective_accuracy": 0.9891
       },
       {
         "confidence": 0.7,
         "margin": 0.0,
-        "coverage": 0.7892,
-        "selective_accuracy": 0.9829
+        "coverage": 0.6481,
+        "selective_accuracy": 0.9883
       },
       {
         "confidence": 0.7,
         "margin": 0.05,
-        "coverage": 0.7892,
-        "selective_accuracy": 0.9829
+        "coverage": 0.6481,
+        "selective_accuracy": 0.9883
       },
       {
         "confidence": 0.7,
         "margin": 0.1,
-        "coverage": 0.7892,
-        "selective_accuracy": 0.9829
+        "coverage": 0.6481,
+        "selective_accuracy": 0.9883
       },
       {
         "confidence": 0.7,
         "margin": 0.15,
-        "coverage": 0.7892,
-        "selective_accuracy": 0.9829
+        "coverage": 0.6481,
+        "selective_accuracy": 0.9883
       },
       {
         "confidence": 0.7,
         "margin": 0.2,
-        "coverage": 0.7892,
-        "selective_accuracy": 0.9829
+        "coverage": 0.6481,
+        "selective_accuracy": 0.9883
       },
       {
         "confidence": 0.7,
         "margin": 0.25,
-        "coverage": 0.7892,
-        "selective_accuracy": 0.9829
+        "coverage": 0.6481,
+        "selective_accuracy": 0.9883
       },
       {
         "confidence": 0.7,
         "margin": 0.3,
-        "coverage": 0.7892,
-        "selective_accuracy": 0.9829
+        "coverage": 0.6481,
+        "selective_accuracy": 0.9883
       },
       {
         "confidence": 0.7,
         "margin": 0.35,
-        "coverage": 0.7892,
-        "selective_accuracy": 0.9829
+        "coverage": 0.6481,
+        "selective_accuracy": 0.9883
       },
       {
         "confidence": 0.7,
         "margin": 0.4,
-        "coverage": 0.7892,
-        "selective_accuracy": 0.9829
+        "coverage": 0.6481,
+        "selective_accuracy": 0.9883
       },
       {
         "confidence": 0.75,
         "margin": 0.0,
-        "coverage": 0.7649,
-        "selective_accuracy": 0.9894
+        "coverage": 0.5747,
+        "selective_accuracy": 0.9868
       },
       {
         "confidence": 0.75,
         "margin": 0.05,
-        "coverage": 0.7649,
-        "selective_accuracy": 0.9894
+        "coverage": 0.5747,
+        "selective_accuracy": 0.9868
       },
       {
         "confidence": 0.75,
         "margin": 0.1,
-        "coverage": 0.7649,
-        "selective_accuracy": 0.9894
+        "coverage": 0.5747,
+        "selective_accuracy": 0.9868
       },
       {
         "confidence": 0.75,
         "margin": 0.15,
-        "coverage": 0.7649,
-        "selective_accuracy": 0.9894
+        "coverage": 0.5747,
+        "selective_accuracy": 0.9868
       },
       {
         "confidence": 0.75,
         "margin": 0.2,
-        "coverage": 0.7649,
-        "selective_accuracy": 0.9894
+        "coverage": 0.5747,
+        "selective_accuracy": 0.9868
       },
       {
         "confidence": 0.75,
         "margin": 0.25,
-        "coverage": 0.7649,
-        "selective_accuracy": 0.9894
+        "coverage": 0.5747,
+        "selective_accuracy": 0.9868
       },
       {
         "confidence": 0.75,
         "margin": 0.3,
-        "coverage": 0.7649,
-        "selective_accuracy": 0.9894
+        "coverage": 0.5747,
+        "selective_accuracy": 0.9868
       },
       {
         "confidence": 0.75,
         "margin": 0.35,
-        "coverage": 0.7649,
-        "selective_accuracy": 0.9894
+        "coverage": 0.5747,
+        "selective_accuracy": 0.9868
       },
       {
         "confidence": 0.75,
         "margin": 0.4,
-        "coverage": 0.7649,
-        "selective_accuracy": 0.9894
+        "coverage": 0.5747,
+        "selective_accuracy": 0.9868
       },
       {
         "confidence": 0.8,
         "margin": 0.0,
-        "coverage": 0.7,
-        "selective_accuracy": 0.9923
+        "coverage": 0.4861,
+        "selective_accuracy": 0.9844
       },
       {
         "confidence": 0.8,
         "margin": 0.05,
-        "coverage": 0.7,
-        "selective_accuracy": 0.9923
+        "coverage": 0.4861,
+        "selective_accuracy": 0.9844
       },
       {
         "confidence": 0.8,
         "margin": 0.1,
-        "coverage": 0.7,
-        "selective_accuracy": 0.9923
+        "coverage": 0.4861,
+        "selective_accuracy": 0.9844
       },
       {
         "confidence": 0.8,
         "margin": 0.15,
-        "coverage": 0.7,
-        "selective_accuracy": 0.9923
+        "coverage": 0.4861,
+        "selective_accuracy": 0.9844
       },
       {
         "confidence": 0.8,
         "margin": 0.2,
-        "coverage": 0.7,
-        "selective_accuracy": 0.9923
+        "coverage": 0.4861,
+        "selective_accuracy": 0.9844
       },
       {
         "confidence": 0.8,
         "margin": 0.25,
-        "coverage": 0.7,
-        "selective_accuracy": 0.9923
+        "coverage": 0.4861,
+        "selective_accuracy": 0.9844
       },
       {
         "confidence": 0.8,
         "margin": 0.3,
-        "coverage": 0.7,
-        "selective_accuracy": 0.9923
+        "coverage": 0.4861,
+        "selective_accuracy": 0.9844
       },
       {
         "confidence": 0.8,
         "margin": 0.35,
-        "coverage": 0.7,
-        "selective_accuracy": 0.9923
+        "coverage": 0.4861,
+        "selective_accuracy": 0.9844
       },
       {
         "confidence": 0.8,
         "margin": 0.4,
-        "coverage": 0.7,
-        "selective_accuracy": 0.9923
+        "coverage": 0.4861,
+        "selective_accuracy": 0.9844
       },
       {
         "confidence": 0.85,
         "margin": 0.0,
-        "coverage": 0.6459,
-        "selective_accuracy": 0.9916
+        "coverage": 0.3544,
+        "selective_accuracy": 0.9929
       },
       {
         "confidence": 0.85,
         "margin": 0.05,
-        "coverage": 0.6459,
-        "selective_accuracy": 0.9916
+        "coverage": 0.3544,
+        "selective_accuracy": 0.9929
       },
       {
         "confidence": 0.85,
         "margin": 0.1,
-        "coverage": 0.6459,
-        "selective_accuracy": 0.9916
+        "coverage": 0.3544,
+        "selective_accuracy": 0.9929
       },
       {
         "confidence": 0.85,
         "margin": 0.15,
-        "coverage": 0.6459,
-        "selective_accuracy": 0.9916
+        "coverage": 0.3544,
+        "selective_accuracy": 0.9929
       },
       {
         "confidence": 0.85,
         "margin": 0.2,
-        "coverage": 0.6459,
-        "selective_accuracy": 0.9916
+        "coverage": 0.3544,
+        "selective_accuracy": 0.9929
       },
       {
         "confidence": 0.85,
         "margin": 0.25,
-        "coverage": 0.6459,
-        "selective_accuracy": 0.9916
+        "coverage": 0.3544,
+        "selective_accuracy": 0.9929
       },
       {
         "confidence": 0.85,
         "margin": 0.3,
-        "coverage": 0.6459,
-        "selective_accuracy": 0.9916
+        "coverage": 0.3544,
+        "selective_accuracy": 0.9929
       },
       {
         "confidence": 0.85,
         "margin": 0.35,
-        "coverage": 0.6459,
-        "selective_accuracy": 0.9916
+        "coverage": 0.3544,
+        "selective_accuracy": 0.9929
       },
       {
         "confidence": 0.85,
         "margin": 0.4,
-        "coverage": 0.6459,
-        "selective_accuracy": 0.9916
+        "coverage": 0.3544,
+        "selective_accuracy": 0.9929
       },
       {
         "confidence": 0.9,
         "margin": 0.0,
-        "coverage": 0.5784,
-        "selective_accuracy": 0.9953
+        "coverage": 0.2633,
+        "selective_accuracy": 0.9904
       },
       {
         "confidence": 0.9,
         "margin": 0.05,
-        "coverage": 0.5784,
-        "selective_accuracy": 0.9953
+        "coverage": 0.2633,
+        "selective_accuracy": 0.9904
       },
       {
         "confidence": 0.9,
         "margin": 0.1,
-        "coverage": 0.5784,
-        "selective_accuracy": 0.9953
+        "coverage": 0.2633,
+        "selective_accuracy": 0.9904
       },
       {
         "confidence": 0.9,
         "margin": 0.15,
-        "coverage": 0.5784,
-        "selective_accuracy": 0.9953
+        "coverage": 0.2633,
+        "selective_accuracy": 0.9904
       },
       {
         "confidence": 0.9,
         "margin": 0.2,
-        "coverage": 0.5784,
-        "selective_accuracy": 0.9953
+        "coverage": 0.2633,
+        "selective_accuracy": 0.9904
       },
       {
         "confidence": 0.9,
         "margin": 0.25,
-        "coverage": 0.5784,
-        "selective_accuracy": 0.9953
+        "coverage": 0.2633,
+        "selective_accuracy": 0.9904
       },
       {
         "confidence": 0.9,
         "margin": 0.3,
-        "coverage": 0.5784,
-        "selective_accuracy": 0.9953
+        "coverage": 0.2633,
+        "selective_accuracy": 0.9904
       },
       {
         "confidence": 0.9,
         "margin": 0.35,
-        "coverage": 0.5784,
-        "selective_accuracy": 0.9953
+        "coverage": 0.2633,
+        "selective_accuracy": 0.9904
       },
       {
         "confidence": 0.9,
         "margin": 0.4,
-        "coverage": 0.5784,
-        "selective_accuracy": 0.9953
+        "coverage": 0.2633,
+        "selective_accuracy": 0.9904
       }
     ]
   },
   "runtime": {
-    "training_seconds": 1.58,
+    "training_seconds": 1.56,
     "joblib_latency_ms": {
-      "p50": 3.802,
-      "p95": 5.03
+      "p50": 2.845,
+      "p95": 4.605
     },
     "portable_latency_ms": {
-      "p50": 0.392,
-      "p95": 0.791
+      "p50": 0.337,
+      "p95": 0.67
     },
-    "weights_bytes": 1619352,
-    "joblib_bytes": 1261276,
-    "portable_max_abs_diff_validation": 6.247845285578535e-08,
+    "weights_bytes": 1741583,
+    "joblib_bytes": 1358972,
+    "portable_max_abs_diff_validation": 4.675155373945472e-08,
     "environment": {
       "python": "3.12.6",
       "scikit_learn": "1.9.1",
@@ -1729,89 +2252,89 @@
     {
       "text": "ada menu nasi box ayam bakar?",
       "probabilities": [
-        2.5e-05,
-        7.8e-05,
-        2.5e-05,
-        2.9e-05,
-        0.999179,
-        0.000663
+        0.000639,
+        0.002479,
+        0.000607,
+        0.00055,
+        0.990325,
+        0.0054
       ]
     },
     {
       "text": "kalau 150 box totalnya berapa?",
       "probabilities": [
-        0.012653,
-        0.000156,
-        0.000528,
-        0.014201,
-        0.03003,
-        0.942432
+        0.060614,
+        0.011546,
+        0.01077,
+        0.083128,
+        0.171408,
+        0.662534
       ]
     },
     {
       "text": "lauknya sudah basi waktu sampai",
       "probabilities": [
-        0.024033,
-        0.819289,
-        0.017729,
-        0.100904,
-        0.020473,
-        0.017573
+        0.02288,
+        0.908019,
+        0.011746,
+        0.027311,
+        0.014529,
+        0.015515
       ]
     },
     {
       "text": "omzet bulan ini berapa?",
       "probabilities": [
-        0.977893,
-        5e-06,
-        0.000188,
-        0.021644,
-        0.000202,
-        6.9e-05
+        0.967294,
+        0.000184,
+        0.001513,
+        0.0272,
+        0.002831,
+        0.000978
       ]
     },
     {
       "text": "makasih min",
       "probabilities": [
-        0.000522,
-        0.003593,
-        0.992561,
-        0.001893,
-        0.000728,
-        0.000702
+        0.005627,
+        0.018805,
+        0.950915,
+        0.012262,
+        0.006085,
+        0.006306
       ]
     },
     {
       "text": "siapa presiden pertama indonesia",
       "probabilities": [
-        0.000916,
-        0.000392,
-        0.030127,
-        0.967429,
-        0.000888,
-        0.000248
+        0.010471,
+        0.005987,
+        0.121977,
+        0.849401,
+        0.008122,
+        0.004042
       ]
     },
     {
       "text": "saya pesan tidak pedas tapi yang datang pedas",
       "probabilities": [
-        0.000219,
-        0.998221,
-        0.000121,
-        0.000851,
-        0.000268,
-        0.000321
+        0.001688,
+        0.988909,
+        0.001212,
+        0.003423,
+        0.002023,
+        0.002745
       ]
     },
     {
       "text": "iya yang tadi",
       "probabilities": [
-        0.000675,
-        0.001645,
-        0.997172,
-        0.000291,
-        0.000171,
-        4.5e-05
+        0.010912,
+        0.035748,
+        0.937036,
+        0.010061,
+        0.00444,
+        0.001804
       ]
     }
   ]

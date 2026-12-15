@@ -4,17 +4,19 @@ Dataset klasifikasi intent 6 kelas untuk router V2 (`AI-10` / M2). Versi `2.0.0`
 
 ## Isi folder
 
-| File                         | Isi                                                                                    |
-| ---------------------------- | -------------------------------------------------------------------------------------- |
-| `train.csv`                  | 3.012 baris, 539 grup                                                                  |
-| `validation.csv`             | 371 baris, 69 grup                                                                     |
-| `test.csv`                   | 365 baris, 68 grup (grup test v1 tetap terkunci di test)                               |
-| `challenge_test.csv`         | 120 prompt baru (20 per kelas), terpisah dari seluruh split                            |
-| `raw_manifest.json`          | Provenance, lisensi, SHA256 sumber, dan SHA256 output (dibuat otomatis)                |
-| `quality_report.json`        | Distribusi, duplikat yang dibuang, audit template v1, near-duplicate (dibuat otomatis) |
-| `annotation_guideline.md`    | Definisi label, aturan batas, negasi, `ambiguity_flag`                                 |
-| `sources/legacy_relabel.csv` | Peta relabel 481 baris legacy AI-02 ke 6 intent                                        |
-| `sources/supplement_v2.csv`  | Sapaan pendek dan follow-up dengan konteks (pola PR #99/#100)                          |
+| File                                 | Isi                                                                                                                    |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `train.csv`                          | 3.193 baris, 716 grup (v2.1)                                                                                           |
+| `validation.csv`                     | 396 baris, 92 grup (v2.1)                                                                                              |
+| `test.csv`                           | 386 baris, 89 grup (grup test v1 tetap terkunci di test)                                                               |
+| `challenge_test.csv`                 | Challenge **v2** (beku): 120 prompt, 19–21 per kelas, terpisah dari seluruh split dan v1                               |
+| `archive/challenge_test_v1_seen.csv` | Challenge v1 yang sudah "terlihat". Hanya untuk diagnosis, bukan acuan skor                                            |
+| `raw_manifest.json`                  | Provenance, lisensi, SHA256 sumber, dan SHA256 output (dibuat otomatis)                                                |
+| `quality_report.json`                | Distribusi, duplikat yang dibuang, audit template v1, near-duplicate (dibuat otomatis)                                 |
+| `annotation_guideline.md`            | Definisi label, aturan batas, negasi, `ambiguity_flag`                                                                 |
+| `sources/legacy_relabel.csv`         | Peta relabel 481 baris legacy AI-02 ke 6 intent                                                                        |
+| `sources/supplement_v2.csv`          | Sapaan pendek dan follow-up dengan konteks (pola PR #99/#100)                                                          |
+| `sources/supplement_v2_1.csv`        | Data train tambahan v2.1 dari analisis error validation (keluhan natural, frasa pendek, sapaan Inggris, hard negative) |
 
 ## Reproduksi
 
@@ -31,6 +33,8 @@ python scripts/intent_data/build_and_validate.py build
 
 Skrip hanya memakai standard library Python. Build bersifat deterministik: input yang sama menghasilkan hash yang sama. Bila hash di `raw_manifest.json` berbeda dari file, `validate` gagal. Ini mencegah split atau challenge set berubah diam-diam.
 
+`validate --require-frozen` adalah gate rilis: juga gagal bila challenge set belum `human_reviewed` dan `frozen`. CI menjalankan gate ini untuk PR yang sudah bukan Draft dan untuk push ke `dev`/`ai-v2`, sehingga dataset dengan challenge yang belum beku tidak bisa di-merge.
+
 ## Skema
 
 `id,text,intent,audience,source,group_id,variant,split,expected_route,source_reference,source_record_id,license,context,annotation_status,reviewer_id,ambiguity_flag,dataset_version`
@@ -38,6 +42,21 @@ Skrip hanya memakai standard library Python. Build bersifat deterministik: input
 - **X = `text`, y = `intent`.** Kolom lain adalah metadata. Jangan memakai `audience`, `source`, `group_id`, `variant`, `split`, atau `expected_route` sebagai fitur.
 - `context` hanya terisi pada follow-up. Model text-only harus mengeluarkan baris ini atau memakai transformasi konteks yang sama saat inference.
 - `context` dan `reviewer_id` opsional. Kolom lain wajib terisi, dan `reviewer_id` wajib bila `annotation_status=human_reviewed`.
+
+## Versi 2.1
+
+Dataset v2.1 menambah 227 baris dari `sources/supplement_v2_1.csv`. Kalimat-kalimat ini ditulis **setelah** challenge v2 dibekukan (`a1f1a46`).
+
+- **Asal kategori:** analisis error `intent_v2.0.0` di validation dan guideline, bukan dari challenge. Kategorinya:
+  - keluhan natural tanpa kata "komplain" (kualitas, kebersihan, kesehatan, jumlah, telat, kurir, kemasan, tagihan);
+  - sinonim pemesanan (booking, PO, checkout);
+  - status bayar yang dibedakan dari keluhan;
+  - pertanyaan staf yang informal;
+  - sapaan bahasa Inggris;
+  - hard negative OOD.
+- **Split v2.0 tidak berubah.** Build membagi split bertahap (`group_and_split`): baris v2.0 dibagi persis seperti sebelumnya, dan semua 3.748 barisnya identik byte-per-byte, termasuk `dataset_version=2.0.0`. Baris v2.1 yang mirip baris lama (Jaccard ≥ 0,75) ikut grup dan split baris lama itu. Sisanya dibagi ~80/10/10 di antara baris v2.1 sendiri.
+- **Kebocoran:** 0 prompt challenge v2 atau v1 punya tetangga dengan Jaccard ≥ 0,5 di split mana pun, dan 0 pasangan near-duplicate berlabel beda.
+- **Keterbatasan:** penulis supplement sama dengan penulis challenge v2. Lihat bagian Keterbatasan.
 
 ## Komposisi sumber
 
@@ -47,17 +66,18 @@ Skrip hanya memakai standard library Python. Build bersifat deterministik: input
 | Legacy AI-02 relevance                  | `legacy`         |                   481 | internal-synthetic         | `ai_draft_relabel`: **menunggu review DS** |
 | Amazon MASSIVE 1.1 `id-ID` (subset)     | `public_adapted` |                   231 | CC BY 4.0, atribusi Amazon | `source_label_mapped`                      |
 | Supplement sapaan/follow-up             | `synthetic`      |                    36 | internal-synthetic         | `generated_label`                          |
+| Supplement v2.1 (target error)          | `synthetic`      |                   227 | internal-synthetic         | `human_reviewed` (NanCyfeuy)               |
 
 Distribusi intent (train / validation / test):
 
 | Intent                | Train | Val | Test |
 | --------------------- | ----: | --: | ---: |
-| `product_inquiry`     |   540 |  64 |   63 |
-| `transaction`         |   500 |  63 |   61 |
-| `complaint`           |   402 |  50 |   50 |
-| `business_operations` |   416 |  52 |   52 |
-| `other`               |   443 |  54 |   50 |
-| `out_of_domain`       |   711 |  88 |   89 |
+| `product_inquiry`     |   560 |  67 |   65 |
+| `transaction`         |   526 |  66 |   64 |
+| `complaint`           |   458 |  57 |   57 |
+| `business_operations` |   440 |  55 |   55 |
+| `other`               |   466 |  58 |   52 |
+| `out_of_domain`       |   743 |  93 |   93 |
 
 Kelas **tidak** seimbang sempurna (`out_of_domain` paling banyak karena MASSIVE dan legacy OOD). Untuk M2, gunakan `class_weight`, laporkan macro-F1, dan laporkan recall per kelas.
 
@@ -97,13 +117,24 @@ Laporan near-duplicate (Jaccard token inti ≥ 0,8, tanpa kata sapaan atau pengi
 
 - 0 pasangan lintas split.
 - 0 pasangan near-duplicate dengan label berbeda.
-- Challenge vs seluruh split: 6 prompt punya tetangga dengan Jaccard tepat 0,5 (tidak ada yang lebih tinggi), misalnya "Kok ditagih dua kali ya?" dan "Invoice order saya ditagih dua kali ya min". Daftarnya ada di `quality_report.json`.
+- Challenge v2 vs seluruh split dan vs challenge v1: 0 prompt dengan Jaccard ≥ 0,5 (`challenge_vs_splits` dan `challenge_vs_seen_v1` di `quality_report.json`).
 
 ## Keterbatasan (baca sebelum melaporkan skor)
 
 - **Template v1.** Setiap grup v1 terdiri dari 2 kalimat dasar × 5 template permukaan ("Kak, …", "… ya min", versi singkatan). Template yang sama dipakai di semua split. Gate near-duplicate tidak menangkap kemiripan semantik, jadi skor test v1 cenderung terlalu optimistis. Laporkan skor `challenge_test.csv` berdampingan dengan skor test.
 - **Sebagian besar data sintetis.** Data berasal dari generator, dan hanya subset MASSIVE yang ditulis manusia (data publik, bukan domain katering). Belum ada data primer UMKM. Distribusi kelas tidak mencerminkan distribusi produksi.
-- **Label legacy masih draft.** Relabel dibuat dengan aturan kategori dan koreksi manual oleh asisten AI. Label ini harus direview DS (@Andrian206, @cha-schrodinger) sebelum M2 dianggap final, terutama 73 baris ber-flag.
-- **Challenge set belum beku.** 120 prompt saat ini adalah draft (`draft_pending_human_review`) dan wajib ditulis ulang atau direview manusia. Setelah review, isi `annotation_status=human_reviewed` dan `reviewer_id`, lalu jalankan build. Manifest akan mencatat `frozen: true`, dan sejak itu file tidak boleh diubah untuk mengejar skor.
+- **Label legacy masih draft.** Relabel dibuat dengan aturan kategori dan koreksi manual oleh asisten AI. Label ini harus direview DS (@Andrian206, @cha-schrodinger) sebelum M2 dianggap final, terutama 73 baris ber-flag. Hasil review dicatat per baris di `sources/legacy_relabel.csv` (`annotation_status=human_reviewed` dan `reviewer_id`). Build meneruskan status itu ke split, dan `raw_manifest.json` (`review_status`) merangkum progresnya.
+- **Challenge v1 sudah "terlihat".** v1 dibekukan setelah direview manusia, lalu dipakai mengevaluasi `intent_v2.0.0` (macro-F1 0,779). Kesalahan model pada set itu sempat dianalisis, sehingga skor apa pun di v1 tidak lagi independen. File dipindah ke `archive/` tanpa diubah (hash tetap tercatat). Set ini tidak boleh dipakai untuk tuning atau sebagai sumber data, dan teksnya diblokir dari seluruh split.
+- **Challenge v2 ditulis oleh pihak yang sama dengan penyusun data sintetis.** Cakupan sub-topik per kelas ditetapkan dari guideline sebelum penulisan, model tidak dijalankan pada set ini sebelum beku, dan kemiripan leksikal terhadap semua split dan v1 di bawah 0,5. Meski begitu, kesamaan gaya penulis tetap mungkin membuat skor optimistis. Validasi dengan chat nyata (pilot) tetap diperlukan.
+- **Challenge v2 sudah beku.** Ke-120 baris direview manusia (`human_reviewed`, reviewer `NanCyfeuy`), dan `raw_manifest.json` mencatat `frozen: true`. Reviewer memindahkan satu prompt kebijakan pembatalan ("Kalau batal H-1 uangnya balik nggak?") dari `product_inquiry` ke `transaction`, sehingga distribusinya 19 `product_inquiry` dan 21 `transaction`. Jumlahnya sengaja tidak diseimbangkan ulang dengan prompt baru yang belum direview. Gunakan macro-F1 dan metrik per kelas.
+- **Urutan v2.** Challenge v2 dibekukan **sebelum** data train tambahan v2.1 ditulis. Urutan ini bisa dicek di riwayat git.
+- **Supplement v2.1 dan challenge v2 ditulis oleh penulis yang sama.** Untuk menekan bias:
+  - kategori supplement diambil dari error validation, bukan dari challenge;
+  - parafrase langsung dari kalimat challenge sengaja dihindari;
+  - gate leksikal (Jaccard < 0,5) memastikan tidak ada kemiripan permukaan.
+
+  Kesamaan gaya penulis tetap tidak bisa dihilangkan sepenuhnya. Skor challenge v2 sebaiknya dibaca sebagai batas atas yang optimistis, dan validasi dengan chat nyata tetap diperlukan.
+
+- **Validation v2.1 ≠ validation v2.0.** Validation v2.1 berisi 25 baris supplement baru. Untuk membandingkan model v2.0 dan v2.1 secara adil, laporkan juga metrik pada subset baris `dataset_version=2.0.0`.
 - **Follow-up.** Hanya 10 baris supplement memuat konteks (4 follow-up lain sengaja tanpa konteks). Evaluasi multi-turn tetap memakai skenario E2E (M8).
 - **Atribusi MASSIVE.** FitzGerald et al., 2022, _MASSIVE: A 1M-Example Multilingual Natural Language Understanding Dataset with 51 Typologically-Diverse Languages_. Lisensi CC BY 4.0, © Amazon.com Inc. or its affiliates. Baris turunannya tetap berlisensi CC BY 4.0.

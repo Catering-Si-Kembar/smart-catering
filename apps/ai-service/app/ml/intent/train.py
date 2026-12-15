@@ -42,7 +42,12 @@ TARGET_SELECTIVE_ACCURACY: Final[float] = 0.95
 CONFIDENCE_GRID: Final[tuple[float, ...]] = tuple(round(0.30 + 0.05 * i, 2) for i in range(13))
 MARGIN_GRID: Final[tuple[float, ...]] = tuple(round(0.05 * i, 2) for i in range(9))
 WEIGHT_DECIMALS: Final[int] = 7
-MODEL_VERSION: Final[str] = "intent_v2.0.0"
+MODEL_VERSION: Final[str] = "intent_v2.1.0"
+# Rows that existed in dataset v2.0.0: metrics on this subset compare models fairly across
+# dataset versions, because v2.1 keeps every v2.0 row (and its split) byte-identical.
+BASE_ROW_VERSION: Final[str] = "2.0.0"
+# Challenge v1 was inspected after intent_v2.0.0: reported as a diagnostic, never a reference.
+SEEN_CHALLENGE_SPLIT: Final[str] = "archive/challenge_test_v1_seen"
 PARITY_PROBES: Final[tuple[str, ...]] = (
     "ada menu nasi box ayam bakar?",
     "kalau 150 box totalnya berapa?",
@@ -71,6 +76,7 @@ class Split:
     groups: list[str]
     ids: list[str]
     excluded_context_rows: int
+    versions: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -122,7 +128,19 @@ def load_split(name: str, *, include_context_rows: bool = False) -> Split:
         groups=[r["group_id"] for r in kept],
         ids=[r["id"] for r in kept],
         excluded_context_rows=len(rows) - len(kept),
+        versions=tuple(r.get("dataset_version", "") for r in kept),
     )
+
+
+def subset_metrics(
+    split: Split, y_pred: Sequence[str], version: str = BASE_ROW_VERSION
+) -> dict[str, Any]:
+    """Metrics on the rows of one dataset version (e.g. the v2.0 rows of a v2.1 split)."""
+    keep = [i for i, v in enumerate(split.versions) if v == version]
+    metrics = classification_metrics([split.labels[i] for i in keep], [y_pred[i] for i in keep])
+    metrics["rows"] = len(keep)
+    metrics["dataset_version"] = version
+    return metrics
 
 
 def classification_metrics(
@@ -241,6 +259,11 @@ def percentile(values: Sequence[float], q: float) -> float:
 def data_hashes() -> dict[str, str]:
     manifest = json.loads(DATA_MANIFEST.read_text(encoding="utf-8"))
     return {str(k): str(v) for k, v in manifest["outputs_sha256"].items()}
+
+
+def dataset_version() -> str:
+    manifest = json.loads(DATA_MANIFEST.read_text(encoding="utf-8"))
+    return str(manifest["dataset_version"])
 
 
 def challenge_is_frozen() -> bool:
@@ -491,7 +514,7 @@ def run_training() -> dict[str, Any]:  # pragma: no cover
     )
     metadata = {
         "modelName": "intent_classifier_v2",
-        "version": "2.0.0",
+        "version": MODEL_VERSION.removeprefix("intent_v"),
         "modelVersion": MODEL_VERSION,
         "algorithm": best["description"],
         "selectedExperiment": best["name"],
@@ -499,7 +522,7 @@ def run_training() -> dict[str, Any]:  # pragma: no cover
         "classes": classes,
         "confidenceThreshold": decision["confidence"],
         "marginThreshold": decision["margin"],
-        "datasetVersion": "2.0.0",
+        "datasetVersion": dataset_version(),
         "datasetSha256": data_hashes(),
         "isSynthetic": True,
         "weightsSha256": sha256_text_file(WEIGHTS_PATH),
@@ -515,6 +538,7 @@ def run_training() -> dict[str, Any]:  # pragma: no cover
             "status": "validation_only_pending_frozen_challenge",
             "cv": {"macro_f1": best["cv_macro_f1"], "macro_f1_std": best["cv_macro_f1_std"]},
             "validation": val_metrics,
+            "validation_v2_0_rows": subset_metrics(validation, val_pred),
             "test": None,
             "challenge": None,
         },
@@ -557,7 +581,7 @@ def run_final_evaluation() -> dict[str, Any]:  # pragma: no cover
     classes = [str(c) for c in pipeline.classes_]
     decision = (metadata["confidenceThreshold"], metadata["marginThreshold"])
     results: dict[str, Any] = {}
-    for name in ("test", "challenge_test"):
+    for name in ("test", "challenge_test", SEEN_CHALLENGE_SPLIT):
         split = load_split(name)
         probs = [list(map(float, p)) for p in pipeline.predict_proba(split.texts)]
         pred = [classes[max(range(len(p)), key=lambda k: p[k])] for p in probs]
@@ -586,7 +610,14 @@ def run_final_evaluation() -> dict[str, Any]:  # pragma: no cover
                 )
                 if y == "out_of_domain"
             ]
-        results["challenge" if name == "challenge_test" else "test"] = metrics
+        if name == "test":
+            results["test_v2_0_rows"] = subset_metrics(split, pred)
+        key = {"test": "test", "challenge_test": "challenge"}.get(name, "challenge_v1_seen")
+        results[key] = metrics
+    results["challenge_v1_seen"]["note"] = (
+        "Diagnostic only: challenge v1 errors were inspected after intent_v2.0.0 and v2.1 "
+        "training data was written afterwards, so this score is not a held-out reference."
+    )
     metadata["evaluation"].update(results)
     metadata["evaluation"]["status"] = "final"
     metadata["datasetSha256"] = data_hashes()
@@ -622,6 +653,17 @@ def _metrics_table(metrics: dict[str, Any]) -> list[str]:
             f"{values['f1']:.3f} | {values['support']} |"
         )
     return rows
+
+
+def _subset_line(metrics: dict[str, Any] | None) -> list[str]:
+    if not metrics:
+        return []
+    return [
+        "",
+        f"Subset baris dataset v{metrics['dataset_version']} ({metrics['rows']} baris, pembanding "
+        f"adil dengan model versi sebelumnya): macro-F1 {metrics['macro_f1']:.4f}, accuracy "
+        f"{metrics['accuracy']:.4f}.",
+    ]
 
 
 def write_notebook(metadata: dict[str, Any]) -> None:
@@ -667,6 +709,7 @@ def write_notebook(metadata: dict[str, Any]) -> None:
             f"{evaluation['validation']['weighted_f1']:.4f}.",
             "",
             *_metrics_table(evaluation["validation"]),
+            *_subset_line(evaluation.get("validation_v2_0_rows")),
         ),
         _code(
             "# Confusion matrix validation (baris = label benar)",
@@ -700,8 +743,15 @@ def write_notebook(metadata: dict[str, Any]) -> None:
         ),
     ]
     if evaluation["status"] == "final":
-        for name, title in (("test", "Held-out test"), ("challenge", "Challenge set independen")):
-            metrics = evaluation[name]
+        sections = (
+            ("test", "Held-out test"),
+            ("challenge", "Challenge set independen (v2, beku)"),
+            ("challenge_v1_seen", "Challenge v1 (sudah terlihat, hanya diagnosis)"),
+        )
+        for name, title in sections:
+            metrics = evaluation.get(name)
+            if not metrics:
+                continue
             cells.append(
                 _md(
                     f"## {title}",
@@ -710,6 +760,8 @@ def write_notebook(metadata: dict[str, Any]) -> None:
                     f"clarification rate {metrics['clarification_rate']:.4f}.",
                     "",
                     *_metrics_table(metrics),
+                    *_subset_line(evaluation.get("test_v2_0_rows") if name == "test" else None),
+                    *(["", f"_{metrics['note']}_"] if metrics.get("note") else []),
                 )
             )
             cells.append(_code(f"# Error analysis {name}", json.dumps(metrics["errors"], indent=1)))

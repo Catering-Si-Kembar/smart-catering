@@ -46,4 +46,10 @@ uv run --extra ml python -m app.ml.intent.train evaluate-final  # hanya setelah 
 
 - Model ini text-only. Baris follow-up yang butuh `context` tidak dipakai untuk training. Follow-up ditangani router lewat state percakapan.
 - Data training sebagian besar sintetis. Lihat `data/intent/README.md` dan evaluasi final di `apps/ai-service/README.md`.
-- Di challenge set independen, macro-F1 0.779 dan recall `complaint` 0.55. Model cenderung membaca keluhan yang tidak biasa sebagai `out_of_domain`. Router jangan menolak hanya berdasarkan label ini.
+- Hasil `intent_v2.1.0` di challenge v2 (beku, ditulis terpisah):
+  - Macro-F1 0.705 dan recall `complaint` 0.75 (`intent_v2.0.0`: 0.665 dan 0.50).
+  - Keluhan tidak lagi dibaca sebagai `out_of_domain`.
+  - Model sekarang terlalu cepat menebak `complaint` (precision 0.62).
+  - Sapaan daerah dan basa-basi sering terbaca OOD.
+  - Router jangan menolak hanya berdasarkan label OOD, dan jangan membuat tiket keluhan tanpa konfirmasi.
+- Confidence model ini underconfident (ECE 0.18), sehingga threshold-nya 0,45 tanpa syarat margin. Baca confidence sebagai skor urutan, bukan peluang benar.
