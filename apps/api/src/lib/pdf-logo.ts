@@ -11,10 +11,12 @@ const LOGO_FILENAME = 'logo-katering-si-kembar.png';
 export function resolveBusinessLogoPath(): string | null {
   const currentDir = path.dirname(fileURLToPath(import.meta.url));
   const candidates = [
+    path.resolve(process.cwd(), 'apps/api/assets', LOGO_FILENAME),
+    path.resolve(currentDir, '../../assets', LOGO_FILENAME),
+    path.resolve(currentDir, '../../../assets', LOGO_FILENAME),
     path.resolve(process.cwd(), 'apps/web/public', LOGO_FILENAME),
     path.resolve(process.cwd(), '../web/public', LOGO_FILENAME),
     path.resolve(currentDir, '../../../../web/public', LOGO_FILENAME),
-    path.resolve(currentDir, '../../../assets', LOGO_FILENAME),
   ];
 
   for (const candidate of candidates) {

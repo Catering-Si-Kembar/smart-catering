@@ -97,13 +97,13 @@ export function renderInvoicePdfBuffer(
       .font('Helvetica-Bold')
       .fontSize(18)
       .fillColor('#111827')
-      .text(config.businessName, textX, 48);
+      .text(config.businessName, textX, 48, { width: 260 });
     doc
       .font('Helvetica')
       .fontSize(9.5)
       .fillColor('#4B5563')
-      .text(config.businessAddress, textX, 70)
-      .text(`Telp / WA: ${config.businessPhone}`, textX, 84);
+      .text(config.businessAddress, textX, 70, { width: 260 })
+      .text(`Telp / WA: ${config.businessPhone}`, textX, 84, { width: 260 });
 
     doc
       .font('Helvetica-Bold')

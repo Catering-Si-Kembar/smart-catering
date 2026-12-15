@@ -77,6 +77,7 @@ function toInvoiceSummaryDto(invoice: InvoiceRecord): InvoiceSummaryDto {
     totalDpPaid: computeTotalDpPaid(invoice.payments),
     remainingBalance,
     paymentStatus: invoice.paymentStatus,
+    paymentMethods: Object.freeze(Array.from(new Set(invoice.payments.map((p) => p.method)))),
     issuedAt: invoice.issuedAt.toISOString(),
     dueDate: invoice.dueDate ? invoice.dueDate.toISOString() : null,
     dpPaidAt: invoice.dpPaidAt ? invoice.dpPaidAt.toISOString() : null,
