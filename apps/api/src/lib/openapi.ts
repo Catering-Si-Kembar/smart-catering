@@ -1951,7 +1951,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
           operationId: 'receiveWhatsappWahaWebhook',
           summary: 'Receive inbound WhatsApp message webhook from WAHA',
           description:
-            'Authenticates WAHA webhook requests via X-WAHA-Token, enforces strict staff whitelist & RBAC role mapping, deduplicates by payload.id, forwards relevant messages to Agentic RAG (/api/v1/rag/chat), logs ChatLog (channel=WHATSAPP), and replies via WAHA with graceful fallback.',
+            'Authenticates WAHA webhook requests via X-WAHA-Token, safely ignores unsupported non-message events (e.g. session.status) with HTTP 200, resolves @lid senders via WAHA Identity API, enforces strict staff whitelist & database RBAC role mapping, deduplicates by payload.id, forwards relevant messages to Agentic RAG (/api/v1/rag/chat), logs ChatLog (channel=WHATSAPP), and replies using the verified chat ID (@c.us or @lid) with graceful fallback.',
           tags: ['Integrations'],
           security: [{ WahaTokenAuth: [] }],
           requestBody: {
@@ -1960,16 +1960,19 @@ export function generateOpenApiDocument(): OpenAPIObject {
               'application/json': {
                 schema: {
                   type: 'object',
-                  required: ['event', 'payload'],
+                  required: ['event'],
                   properties: {
                     event: { type: 'string', example: 'message' },
                     session: { type: 'string', example: 'default' },
                     payload: {
                       type: 'object',
-                      required: ['id', 'from'],
                       properties: {
                         id: { type: 'string', example: 'true_6281200000001@c.us_ABC123' },
-                        from: { type: 'string', example: '6281200000001@c.us' },
+                        from: {
+                          type: 'string',
+                          description: 'Sender WhatsApp JID (@c.us or @lid).',
+                          example: '6281200000001@c.us',
+                        },
                         body: { type: 'string', example: 'Berapa minimal DP pesanan nasi box?' },
                         fromMe: { type: 'boolean', example: false },
                       },

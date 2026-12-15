@@ -1,3 +1,4 @@
+import { WhatsappIdentityResolver } from './identity-resolver.js';
 import { maskPhoneForLog, normalizeWhatsappNumber } from './phone.js';
 import type {
   WahaActorRole,
@@ -15,6 +16,7 @@ import type {
   WahaStatusResponseData,
   WahaUserDirectoryPort,
   WahaWebhookHandlingResult,
+  WhatsappIdentityResolverPort,
 } from './types.js';
 
 export const WAHA_PROTOTYPE_NOTICE =
@@ -266,6 +268,7 @@ export interface WahaIntegrationServiceDeps {
   readonly userDirectory: WahaUserDirectoryPort;
   readonly chatLogStore: WahaChatLogPort;
   readonly ragClient: WahaRagClientPort;
+  readonly identityResolver?: WhatsappIdentityResolverPort;
   readonly fallbackMode?: 'IN_APP_AND_EMAIL' | 'CLOUD_API_TEST';
   readonly maxProcessedInboundIds?: number;
   readonly logger?: WahaLogger;
@@ -284,6 +287,7 @@ export class WahaIntegrationService {
   private readonly userDirectory: WahaUserDirectoryPort;
   private readonly chatLogStore: WahaChatLogPort;
   private readonly ragClient: WahaRagClientPort;
+  private readonly identityResolver: WhatsappIdentityResolverPort;
   private readonly fallbackMode: 'IN_APP_AND_EMAIL' | 'CLOUD_API_TEST';
   private readonly maxProcessedInboundIds: number;
   private readonly logger: WahaLogger;
@@ -302,6 +306,13 @@ export class WahaIntegrationService {
     );
     this.logger = deps.logger ?? DEFAULT_LOGGER;
     this.nowImpl = deps.nowImpl ?? (() => new Date());
+    const clientResolveLid = deps.wahaClient.resolveLid?.bind(deps.wahaClient);
+    this.identityResolver =
+      deps.identityResolver ??
+      new WhatsappIdentityResolver({
+        ...(clientResolveLid ? { lidLookup: { resolveLid: clientResolveLid } } : {}),
+        logger: this.logger,
+      });
   }
 
   private markInboundProcessed(messageId: string): void {
@@ -341,17 +352,49 @@ export class WahaIntegrationService {
       };
     }
 
-    const normalizedPhone = normalizeWhatsappNumber(webhook.payload.from);
-    if (!normalizedPhone) {
-      return { action: 'ignored', eventId: messageId, isFallback: false };
+    const resolvedIdentity = await this.identityResolver.resolve(
+      webhook.payload.from,
+      webhook.session,
+      requestId,
+    );
+
+    if (resolvedIdentity.status !== 'resolved') {
+      if (resolvedIdentity.status === 'invalid') {
+        this.logger.warn({
+          event: 'waha_invalid_sender_identity_ignored',
+          errorCode: resolvedIdentity.errorCode,
+          eventId: messageId,
+          requestId,
+        });
+        return { action: 'ignored', eventId: messageId, isFallback: false };
+      }
+
+      if (resolvedIdentity.status === 'unresolved') {
+        this.markInboundProcessed(messageId);
+      }
+      this.logger.warn({
+        event: 'waha_identity_resolution_rejected',
+        sender: maskPhoneForLog(resolvedIdentity.lid),
+        status: resolvedIdentity.status,
+        errorCode: resolvedIdentity.errorCode,
+        eventId: messageId,
+        requestId,
+      });
+      return {
+        action: 'rejected_identity_unresolved',
+        eventId: messageId,
+        isFallback: false,
+      };
     }
 
+    const normalizedPhone = resolvedIdentity.normalizedPhone;
     const registeredUser = await this.userDirectory.findByWhatsappNumber(normalizedPhone);
     if (!registeredUser) {
       this.markInboundProcessed(messageId);
       this.logger.warn({
         event: 'waha_unregistered_sender_rejected',
         sender: maskPhoneForLog(normalizedPhone),
+        senderKind: resolvedIdentity.senderKind,
         eventId: messageId,
         requestId,
       });
@@ -405,7 +448,8 @@ export class WahaIntegrationService {
     }
 
     const delivery = await this.wahaClient.sendTextMessage({
-      to: registeredUser.whatsappNumber,
+      to: resolvedIdentity.replyChatId,
+      normalizedPhone: registeredUser.whatsappNumber,
       text: ragOutput.reply,
       idempotencyKey: `wa_reply:${messageId}`,
       session: webhook.session,
