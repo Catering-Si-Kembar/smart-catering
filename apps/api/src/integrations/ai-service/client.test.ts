@@ -238,6 +238,69 @@ describe('AiServiceClient internal integration bridge (Express -> FastAPI)', () 
     expect(insightCall.headers[ACTOR_ID_HEADER]).toBe('usr_admin_1');
   });
 
+  it('calls V2 intent prediction and metadata endpoints with internal auth headers', async () => {
+    const secret = 'intent-internal-secret-for-tests-123456';
+    const { fetchImpl, calls } = makeStubFetch(({ url }) => {
+      if (url.endsWith('/api/v1/ml/predict-intent')) {
+        return jsonEnvelope({
+          intent: 'complaint',
+          confidence: 0.91,
+          top_candidates: [
+            { intent: 'complaint', probability: 0.91 },
+            { intent: 'transaction', probability: 0.06 },
+            { intent: 'product_inquiry', probability: 0.02 },
+          ],
+          needs_clarification: false,
+          model_version: 'intent_v2.0.0',
+        });
+      }
+      return jsonEnvelope({
+        modelName: 'intent_classifier_v2',
+        version: '2.0.0',
+        modelVersion: 'intent_v2.0.0',
+        algorithm: 'Word (1-2) + Char_wb (3-5) TF-IDF + LogisticRegression',
+        classes: ['complaint', 'other'],
+        confidenceThreshold: 0.55,
+        marginThreshold: 0.2,
+        datasetVersion: '2.0.0',
+        isSynthetic: true,
+        backend: 'portable_json',
+        evaluation: {
+          status: 'validation_only_pending_frozen_challenge',
+          cvMacroF1: 0.84,
+          validationMacroF1: 0.88,
+          validationAccuracy: 0.89,
+          testMacroF1: null,
+          challengeMacroF1: null,
+        },
+        comparison: [],
+      });
+    });
+    const client = createAiServiceClient({
+      baseUrl: 'http://ai-service:8001',
+      internalServiceSecret: secret,
+      fetchImpl,
+    });
+
+    const prediction = await client.predictIntent({ text: 'Nasi pesanan saya basi' });
+    expect(prediction.intent).toBe('complaint');
+    expect(prediction.top_candidates).toHaveLength(3);
+    expect(prediction.needs_clarification).toBe(false);
+
+    const metadata = await client.getIntentMetadata();
+    expect(metadata.evaluation.testMacroF1).toBeNull();
+    expect(metadata.confidenceThreshold).toBe(0.55);
+
+    expect(calls.map((call) => [call.init.method, new URL(call.url).pathname])).toEqual([
+      ['POST', '/api/v1/ml/predict-intent'],
+      ['GET', '/api/v1/ml/intent/metadata'],
+    ]);
+    for (const call of calls) {
+      expect(call.headers[INTERNAL_TOKEN_HEADER]).toBe(secret);
+    }
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ text: 'Nasi pesanan saya basi' });
+  });
+
   it('enforces fail-closed ADMIN role guard locally before calling generateBusinessInsight', async () => {
     const { fetchImpl, calls } = makeStubFetch(() => jsonEnvelope({}));
     const client = createAiServiceClient({ fetchImpl });

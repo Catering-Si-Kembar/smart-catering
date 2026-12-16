@@ -33,6 +33,69 @@ export type RelevanceMetadataData = Readonly<{
 
 export type RelevanceMetadataResponse = ApiSuccess<RelevanceMetadataData>;
 
+// AI-10: V2 six-class intent classification
+export type IntentLabel =
+  | 'product_inquiry'
+  | 'transaction'
+  | 'complaint'
+  | 'business_operations'
+  | 'other'
+  | 'out_of_domain';
+
+export type IntentPredictRequest = Readonly<{
+  text: string;
+}>;
+
+export type IntentCandidate = Readonly<{
+  intent: IntentLabel;
+  probability: number;
+}>;
+
+export type IntentPredictData = Readonly<{
+  intent: IntentLabel;
+  confidence: number;
+  top_candidates: readonly IntentCandidate[];
+  needs_clarification: boolean;
+  model_version: string;
+}>;
+
+export type IntentPredictResponse = ApiSuccess<IntentPredictData>;
+
+export type IntentEvaluationSummary = Readonly<{
+  status: string;
+  cvMacroF1: number | null;
+  validationMacroF1: number | null;
+  validationAccuracy: number | null;
+  testMacroF1: number | null;
+  challengeMacroF1: number | null;
+}>;
+
+export type IntentModelComparison = Readonly<{
+  name: string;
+  description: string;
+  cvMacroF1: number;
+  cvMacroF1Std: number;
+  validationMacroF1: number;
+  selected: boolean;
+}>;
+
+export type IntentMetadataData = Readonly<{
+  modelName: string;
+  version: string;
+  modelVersion: string;
+  algorithm: string;
+  classes: readonly IntentLabel[];
+  confidenceThreshold: number;
+  marginThreshold: number;
+  datasetVersion: string;
+  isSynthetic: boolean;
+  backend: string;
+  evaluation: IntentEvaluationSummary;
+  comparison: readonly IntentModelComparison[];
+}>;
+
+export type IntentMetadataResponse = ApiSuccess<IntentMetadataData>;
+
 // AI-03: Customer Feedback Sentiment Analysis
 export type SentimentLabel = 'positive' | 'negative';
 
