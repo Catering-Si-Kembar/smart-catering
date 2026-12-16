@@ -811,9 +811,7 @@ class SharedAgentHarness:
         }
 
     @staticmethod
-    def _preserve_pending_complaint_on_topic_switch(
-        state: AgentState, reply: str
-    ) -> AgentState:
+    def _preserve_pending_complaint_on_topic_switch(state: AgentState, reply: str) -> AgentState:
         """Keep unconfirmed complaint draft alive on explicit topic switch unless expired/denied."""
         active_workflow = state.get("active_workflow")
         if (
