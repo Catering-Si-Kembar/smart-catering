@@ -410,7 +410,9 @@ Setelah kedua perbaikan itu, `candidate` diuji lagi pada 28 skenario (27 yang sa
 - `conv-099` masuk ke agen dan tool yang benar, tetapi perbandingannya belum bisa dinilai. Fixture hanya berisi data Oktober, dan runner mengembalikannya juga untuk permintaan November.
 - Rubrik 1–5: `not run`.
 
-Sesudah uji itu, tool tagihan mendapat filter `OUTSTANDING` yang menghitung total sisa tagihan di kode. Total tidak diberikan bila daftarnya mungkin terpotong (20 tagihan atau lebih per status). Fixture November juga ditambahkan ke `conv-099`. Uji LLM setelah perubahan ini: `not run`.
+Sesudah uji itu, tool tagihan mendapat filter `OUTSTANDING` yang menghitung total sisa tagihan di kode. Total tidak diberikan bila daftarnya mungkin terpotong (20 tagihan atau lebih per status). Fixture November juga ditambahkan ke `conv-099`.
+
+Uji ketiga pada 28 skenario yang sama, satu kali jalan: p50 6.200 ms, p95 10.154 ms, 178.768 token, tanpa fallback. Tidak ada tool wajib yang terlewat dan tidak ditemukan gagal fatal. Satu dugaan otomatis (`conv-050`) adalah harga tawaran pelanggan sendiri. `conv-113` memakai total dari tool dan `conv-099` membandingkan Oktober dengan November dengan benar. Balasan diperiksa LLM, bukan manusia; rubrik 1–5: `not run`.
 
 #### Memilih dan mengembalikan susunan prompt
 
@@ -419,7 +421,7 @@ Sesudah uji itu, tool tagihan mendapat filter `OUTSTANDING` yang menghitung tota
 | `AI_V2_PROMPT_VERSION`     | `1.0.0`     | `1.0.0` (lama), `2.0.0-persona`, `2.0.0`                                                                                      |
 | `AI_V2_GENERATION_PROFILE` | `legacy_v1` | `legacy_v1` (lama), `auto` (`tool_calling` sampai ada hasil tool, lalu `external_reply` atau `internal_reply` sesuai audiens) |
 
-`AI_V2_PROMPT_VERSION=2.0.0` dengan profil `legacy_v1` sama dengan varian `candidate`, yaitu `E4` ditambah state percakapan. Default tetap susunan lama karena `candidate` belum bebas pelanggaran grounding. Nilai yang tidak dikenal dicatat di log lalu kembali ke susunan lama. Versi prompt, hash, dan profil yang dipakai tercatat pada log `agent_v2_chat_completed`.
+`AI_V2_PROMPT_VERSION=2.0.0` dengan profil `legacy_v1` sama dengan varian `candidate`, yaitu `E4` ditambah state percakapan. Default tetap susunan lama sampai `candidate` lulus penilaian akhir pada split `heldout`. Nilai yang tidak dikenal dicatat di log lalu kembali ke susunan lama. Versi prompt, hash, dan profil yang dipakai tercatat pada log `agent_v2_chat_completed`.
 
 State percakapan pada prompt `2.0.0` diambil dari pesan pengguna: jumlah porsi, tanggal acara, dan nomor pesanan yang disebut. Nomor pesanan itu ditandai belum terverifikasi. Nama menu tidak diekstrak; model membacanya dari delapan giliran terakhir.
 
