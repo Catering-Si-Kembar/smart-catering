@@ -207,9 +207,11 @@ export function ExternalChatView() {
       writeStoredSessionId(response.sessionId);
       setShowFallbackNotice(response.isFallback);
       setIsCustomerVerified(response.isCustomerVerified);
+      // One submission is one verification attempt. Resending rejected data with every later
+      // question would use up the server-side attempt limit.
+      setPendingVerification(null);
       if (response.verifiedOrderNumber) {
         setVerifiedOrderNumber(response.verifiedOrderNumber);
-        setPendingVerification(null);
       }
       if (response.verificationNote) {
         setVerificationFeedback(response.verificationNote);
@@ -238,6 +240,10 @@ export function ExternalChatView() {
       setSendError(feedback);
       setLastFailedQuestion(trimmed);
       setDraft(trimmed);
+      if (feedback.status === 403) {
+        // The session is bound to another phone; drop the data so later questions still work.
+        setPendingVerification(null);
+      }
       if (feedback.status === 404) {
         setSessionId(null);
         writeStoredSessionId(null);

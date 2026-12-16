@@ -40,6 +40,8 @@ import {
   type CreateExternalChatSessionInput,
   type VerifiedExternalOrderMatch,
 } from './index.js';
+import { ChatService } from './service.js';
+import { hydrateActiveWorkflow, serializeWorkflowState } from './workflow-state.js';
 
 const mockPrismaChat = {
   chatSession: {
@@ -1090,4 +1092,79 @@ describe('PrismaChatRepository unit tests', () => {
     );
     expect(ownerMatch?.customerId).toBe('cust_bu_sari');
   });
+
+  it('keeps answering general questions after the verification attempt limit is reached', async () => {
+    const chatRepo = new InMemoryChatRepository([
+      {
+        orderNumber: 'ORD-20261215-001',
+        customerId: 'cust_bu_sari',
+        customerName: 'Bu Sari',
+        normalizedPhone: '6281234567890',
+      },
+    ]);
+    const roles: string[] = [];
+    const service = new ChatService({
+      repository: chatRepo,
+      aiV2Enabled: true,
+      aiClient: {
+        ragChat: async () => {
+          throw new Error('V1 must not be called');
+        },
+        agentChat: async (payload): Promise<AgentChatData> => {
+          roles.push(payload.actor.role);
+          return buildAgentChatData();
+        },
+      },
+    });
+
+    const send = (orderNumber: string) =>
+      service.sendExternalMessage({
+        message: 'ada menu apa aja?',
+        clientKey: 'ip-1',
+        verification: { orderNumber, phone: '081234567890' },
+      });
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      expect((await send('ORD-SALAH-0001')).verificationNote).toContain('belum cocok');
+    }
+
+    // Even the correct order number must not verify once the limit is reached.
+    const limited = await send('ORD-20261215-001');
+    expect(limited.reply).toBe('Baik.');
+    expect(limited.isCustomerVerified).toBe(false);
+    expect(limited.verificationNote).toContain('terlalu sering');
+    expect(roles).toEqual(Array.from({ length: 6 }, () => 'GUEST'));
+  });
+
+  it('stores a paused complaint draft under complaint_agent after a topic switch', () => {
+    const state = serializeWorkflowState({
+      ...buildAgentChatData(),
+      route: 'knowledge_agent',
+      agent_id: 'knowledge_agent',
+      pending_confirmation: {
+        workflow_type: 'complaint_escalation',
+        summary: 'Nasi basi',
+        confirmation_paused: true,
+      },
+    });
+    expect(state?.agent_id).toBe('complaint_agent');
+    expect(hydrateActiveWorkflow(state)?.verified_entities['confirmation_paused']).toBe(true);
+  });
 });
+
+function buildAgentChatData(): AgentChatData {
+  return {
+    reply: 'Baik.',
+    route: 'knowledge_agent',
+    agent_id: 'knowledge_agent',
+    status: 'completed',
+    intent_prediction: null,
+    override_reason: null,
+    selected_skills: [],
+    allowed_tools: [],
+    tools_called: [],
+    sources: [],
+    pending_confirmation: null,
+    is_fallback: false,
+  } as unknown as AgentChatData;
+}

@@ -18,6 +18,7 @@ import type {
 import type { AiCallContext } from '../../integrations/ai-service/client.js';
 import { normalizeWhatsappNumber } from '../../integrations/waha/phone.js';
 import {
+  ApiHttpError,
   createForbiddenError,
   createNotFoundError,
   createServiceUnavailableError,
@@ -521,10 +522,19 @@ export class ChatService {
 
     if (command.verification !== undefined) {
       const normalizedIncomingPhone = normalizeWhatsappNumber(command.verification.phone);
-      // PR #135 Minor 9: Rate-limit verification attempts per phone number to prevent
-      // brute-forcing short order number suffixes across rotating IPs.
+      // Rate-limit verification attempts per phone number to prevent brute-forcing short order
+      // number suffixes across rotating IPs. Only the verification is skipped when the limit is
+      // reached; general questions in the same message are still answered.
+      let verificationAllowed = true;
       if (normalizedIncomingPhone !== null) {
-        this.verificationRateLimiter.consume(`verify:${normalizedIncomingPhone}`);
+        try {
+          this.verificationRateLimiter.consume(`verify:${normalizedIncomingPhone}`);
+        } catch (error) {
+          if (!(error instanceof ApiHttpError) || error.status !== 429) {
+            throw error;
+          }
+          verificationAllowed = false;
+        }
       }
       if (
         verifiedPhone !== null &&
@@ -541,6 +551,7 @@ export class ChatService {
           ? buildIndonesianPhoneVariants(normalizedIncomingPhone)
           : [];
       const matched =
+        verificationAllowed &&
         normalizedIncomingPhone !== null &&
         typeof this.repository.verifyExternalOrderOwnership === 'function'
           ? await this.repository.verifyExternalOrderOwnership(
@@ -562,8 +573,9 @@ export class ChatService {
         }
       } else {
         // Generic non-enumerating feedback: never reveal whether orderNumber exists.
-        verificationNote =
-          'Kombinasi nomor pesanan dan nomor WhatsApp belum cocok. Anda tetap dapat menanyakan menu, harga, atau aturan pemesanan, lalu periksa kembali data pesanan Anda.';
+        verificationNote = !verificationAllowed
+          ? 'Percobaan verifikasi untuk nomor ini sudah terlalu sering. Silakan coba lagi sekitar 15 menit lagi. Anda tetap dapat menanyakan menu, harga, atau aturan pemesanan.'
+          : 'Kombinasi nomor pesanan dan nomor WhatsApp belum cocok. Anda tetap dapat menanyakan menu, harga, atau aturan pemesanan, lalu periksa kembali data pesanan Anda.';
       }
     }
 

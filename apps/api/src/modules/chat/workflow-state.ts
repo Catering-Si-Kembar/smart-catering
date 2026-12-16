@@ -65,8 +65,11 @@ export function serializeWorkflowState(data: AgentChatData): ActiveWorkflowState
   const workflowType =
     asNonEmptyString(verifiedEntities['workflow_type']) ?? 'complaint_escalation';
   const step = asNonEmptyString(verifiedEntities['step']) ?? 'awaiting_confirmation';
+  // A complaint draft can outlive a topic switch, where agent_id is the agent of the new topic.
   const agentId: SpecializedAgentId =
-    data.agent_id !== null && VALID_SPECIALIZED_AGENTS.has(data.agent_id)
+    workflowType !== 'complaint_escalation' &&
+    data.agent_id !== null &&
+    VALID_SPECIALIZED_AGENTS.has(data.agent_id)
       ? data.agent_id
       : 'complaint_agent';
 
