@@ -1,5 +1,6 @@
 import { getDb, Prisma } from '@smart-catering/db';
 import type { ChatAudience } from '@smart-catering/types';
+import { normalizeWhatsappNumber } from '../../integrations/waha/phone.js';
 import type {
   ChatLogRecord,
   ChatPage,
@@ -129,6 +130,9 @@ export class PrismaChatRepository implements ChatRepository {
         orderNumber: true,
         customerId: true,
         customerName: true,
+        customer: {
+          select: { phone: true },
+        },
       },
     });
 
@@ -136,9 +140,18 @@ export class PrismaChatRepository implements ChatRepository {
       return null;
     }
 
+    // PR #135 Point 5: Only bind customerId when Customer.phone itself matches the verified phone.
+    // Otherwise bind only the phone number so a contact person on one order cannot unlock other
+    // orders belonging to the same organization/customerId.
+    const customerPhoneNormalized = normalizeWhatsappNumber(matched.customer?.phone);
+    const boundCustomerId =
+      matched.customerId !== null && customerPhoneNormalized === normalizedPhone
+        ? matched.customerId
+        : null;
+
     return Object.freeze({
       orderNumber: matched.orderNumber,
-      customerId: matched.customerId,
+      customerId: boundCustomerId,
       customerName: matched.customerName,
       normalizedPhone,
     });

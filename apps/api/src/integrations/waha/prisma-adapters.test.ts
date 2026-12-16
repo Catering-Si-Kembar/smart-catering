@@ -10,6 +10,9 @@ const mockDb = {
   customer: {
     findFirst: vi.fn(),
   },
+  order: {
+    findFirst: vi.fn(),
+  },
   chatSession: {
     findFirst: vi.fn(),
     create: vi.fn(),
@@ -82,6 +85,21 @@ describe('WAHA Prisma DB-backed adapters (AI-14)', () => {
       phone: '6281234567890',
     });
 
+    // PR #135 Point 4: Falls back to Order.customerPhone when Customer row is absent,
+    // binding customerId only if Customer.phone matches.
+    mockDb.customer.findFirst.mockResolvedValueOnce(null);
+    mockDb.order.findFirst.mockResolvedValueOnce({
+      customerId: 'cust_corp_hq',
+      customerName: 'Panitia Acara PT Besar',
+      customer: { phone: '6281111111111' },
+    });
+    const orderContact = await dir.findExternalCustomerByPhone('6281500001234');
+    expect(orderContact).toEqual({
+      customerId: null,
+      name: 'Panitia Acara PT Besar',
+      phone: '6281500001234',
+    });
+
     mockDb.user.count.mockResolvedValueOnce(3);
     expect(await dir.countWhitelistedUsers()).toBe(3);
   });
@@ -145,5 +163,58 @@ describe('WAHA Prisma DB-backed adapters (AI-14)', () => {
         createdAt: '2026-12-15T12:00:00.000Z',
       }),
     ).resolves.toBeUndefined();
+  });
+
+  it('PR #135 Blockers 1 & 2: clamps oversized history to <= 2000 chars and isolates INTERNAL sessions by userId and role', async () => {
+    const store = new PrismaWahaChatStore();
+
+    // Blocker 1: Long message (>2000) and long reply (>2000) are clamped to <= 2000 chars
+    mockDb.chatLog.findMany.mockResolvedValueOnce([
+      {
+        message: 'P'.repeat(2800),
+        reply: 'R'.repeat(3200),
+      },
+    ]);
+    const history = await store.getRecentHistory('ses_long', 6);
+    expect(history).toHaveLength(2);
+    expect(history[0]?.content.length).toBeLessThanOrEqual(2000);
+    expect(history[1]?.content.length).toBeLessThanOrEqual(2000);
+    expect(history[0]?.content.endsWith('…')).toBe(true);
+    expect(history[1]?.content.endsWith('…')).toBe(true);
+
+    // Blocker 2: INTERNAL session query includes userId and role prefix, and clears stale workflows
+    mockDb.chatSession.updateMany.mockResolvedValueOnce({ count: 1 });
+    mockDb.chatSession.findFirst.mockResolvedValueOnce(null);
+    mockDb.chatSession.create.mockResolvedValueOnce({
+      id: 'ses_staff_clean',
+      audience: 'INTERNAL',
+      whatsappNumber: '6281200000001',
+      userId: 'usr_staff_02',
+      workflowStateJson: null,
+    });
+
+    const staffSession = await store.getOrCreateSession({
+      audience: 'INTERNAL',
+      whatsappNumber: '6281200000001',
+      userId: 'usr_staff_02',
+      userRole: 'STAFF',
+      title: 'Cek jadwal dapur',
+    });
+    expect(staffSession.id).toBe('ses_staff_clean');
+    expect(mockDb.chatSession.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          audience: 'INTERNAL',
+          channel: 'WHATSAPP',
+          userId: 'usr_staff_02',
+          title: { startsWith: '[STAFF]' },
+        }),
+      }),
+    );
+    expect(mockDb.chatSession.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { workflowStateJson: Prisma.DbNull },
+      }),
+    );
   });
 });

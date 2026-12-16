@@ -46,6 +46,8 @@ export const MAX_HISTORY_LOGS = 4;
 export const MAX_CHAT_HISTORY_CONTENT_LENGTH = 2000;
 export const CHAT_AI_TIMEOUT_MS = 15_000;
 export const DEFAULT_EXTERNAL_CHAT_RATE_LIMIT = 10;
+export const DEFAULT_VERIFICATION_RATE_LIMIT = 5;
+export const DEFAULT_VERIFICATION_RATE_WINDOW_MS = 15 * 60_000;
 const SESSION_TITLE_MAX_LENGTH = 60;
 
 const VALID_INTENTS: ReadonlySet<string> = new Set<IntentLabel>([
@@ -78,6 +80,7 @@ export interface ChatServiceDependencies {
   aiClient: ChatAiClient;
   rateLimiter?: ChatRateLimiter | undefined;
   externalRateLimiter?: ChatRateLimiter | undefined;
+  verificationRateLimiter?: ChatRateLimiter | undefined;
   aiV2Enabled?: boolean | undefined;
   envOverride?: Readonly<Record<string, string | undefined>> | undefined;
   now?: (() => number) | undefined;
@@ -245,6 +248,7 @@ export class ChatService {
   private readonly aiClient: ChatAiClient;
   private readonly rateLimiter: ChatRateLimiter;
   private readonly externalRateLimiter: ChatRateLimiter;
+  private readonly verificationRateLimiter: ChatRateLimiter;
   private readonly aiV2Enabled: boolean;
   private readonly now: () => number;
   private readonly timeoutMs: number;
@@ -267,6 +271,13 @@ export class ChatService {
       new SlidingWindowRateLimiter({
         limit: DEFAULT_EXTERNAL_CHAT_RATE_LIMIT,
         windowMs: DEFAULT_CHAT_RATE_WINDOW_MS,
+        now: this.now,
+      });
+    this.verificationRateLimiter =
+      dependencies.verificationRateLimiter ??
+      new SlidingWindowRateLimiter({
+        limit: DEFAULT_VERIFICATION_RATE_LIMIT,
+        windowMs: DEFAULT_VERIFICATION_RATE_WINDOW_MS,
         now: this.now,
       });
     this.timeoutMs = dependencies.timeoutMs ?? CHAT_AI_TIMEOUT_MS;
@@ -510,6 +521,11 @@ export class ChatService {
 
     if (command.verification !== undefined) {
       const normalizedIncomingPhone = normalizeWhatsappNumber(command.verification.phone);
+      // PR #135 Minor 9: Rate-limit verification attempts per phone number to prevent
+      // brute-forcing short order number suffixes across rotating IPs.
+      if (normalizedIncomingPhone !== null) {
+        this.verificationRateLimiter.consume(`verify:${normalizedIncomingPhone}`);
+      }
       if (
         verifiedPhone !== null &&
         normalizedIncomingPhone !== null &&

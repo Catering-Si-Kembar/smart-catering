@@ -1,11 +1,17 @@
 import type { AgentChatData, ChatSourceItem } from '@smart-catering/types';
 import { ApiHttpError } from '../../lib/errors.js';
 import {
+  DEFAULT_CHAT_RATE_WINDOW_MS,
+  SlidingWindowRateLimiter,
+} from '../../modules/chat/rate-limit.js';
+import type { ChatRateLimiter } from '../../modules/chat/service.js';
+import {
   hydrateActiveWorkflow,
   sanitizeExternalSources,
   serializeWorkflowState,
 } from '../../modules/chat/workflow-state.js';
 import { maskPhoneForLog, normalizeWhatsappNumber } from './phone.js';
+import { clampWahaHistoryContent } from './prisma-adapters.js';
 import type {
   WahaActorRole,
   WahaAgentClientPort,
@@ -44,6 +50,11 @@ export const AI_TIMEOUT_FALLBACK_REPLY =
 
 export const EXTERNAL_V2_DISABLED_REPLY =
   'Maaf, asisten otomatis pelanggan Catering Si Kembar sedang dalam pemeliharaan sementara. Silakan hubungi admin kami atau coba kembali beberapa saat lagi.';
+
+export const EXTERNAL_RATE_LIMIT_REPLY =
+  'Mohon maaf, terlalu banyak pesan dalam waktu singkat. Silakan tunggu sekitar satu menit sebelum mengirim pertanyaan berikutnya.';
+
+export const DEFAULT_WAHA_EXTERNAL_RATE_LIMIT = 10;
 
 const DEFAULT_HISTORY_LIMIT = 6;
 const DEFAULT_RAG_TIMEOUT_MS = 18_000;
@@ -183,18 +194,55 @@ export class InMemoryWahaChatLogStore implements WahaChatLogPort {
   }
 
   public async getOrCreateSession(input: WahaGetOrCreateSessionInput): Promise<WahaSessionRecord> {
+    if (input.audience === 'INTERNAL' && input.userId) {
+      const roleTag = input.userRole ?? 'STAFF';
+      // PR #135 Blocker 2: Clear stale workflow states for other users on this phone or old roles of this user
+      for (const [key, session] of this.sessions.entries()) {
+        if (session.audience !== 'INTERNAL') {
+          continue;
+        }
+        const differentUserSamePhone =
+          session.whatsappNumber === input.whatsappNumber && session.userId !== input.userId;
+        const sameUserDifferentRole =
+          session.userId === input.userId && session.userRole !== roleTag;
+        if (differentUserSamePhone || sameUserDifferentRole) {
+          this.sessions.set(key, Object.freeze({ ...session, workflowStateJson: null }));
+        }
+      }
+
+      const key = `INTERNAL:${input.userId}:${roleTag}`;
+      const existing = this.sessions.get(key);
+      if (existing) {
+        return existing;
+      }
+
+      this.seq += 1;
+      const hasPriorRoleForUser = Array.from(this.sessions.values()).some(
+        (s) => s.audience === 'INTERNAL' && s.userId === input.userId,
+      );
+      const sessionId = hasPriorRoleForUser
+        ? `wa_${input.userId}_${roleTag.toLowerCase()}_${this.seq}`
+        : `wa_${input.userId}`;
+      const created: WahaSessionRecord = Object.freeze({
+        id: sessionId,
+        audience: 'INTERNAL',
+        whatsappNumber: input.whatsappNumber,
+        userId: input.userId,
+        userRole: roleTag,
+        workflowStateJson: null,
+      });
+      this.sessions.set(key, created);
+      return created;
+    }
+
     const key = `${input.audience}:${input.whatsappNumber}`;
     const existing = this.sessions.get(key);
     if (existing) {
       return existing;
     }
     this.seq += 1;
-    const sessionId =
-      input.audience === 'INTERNAL' && input.userId
-        ? `wa_${input.userId}`
-        : `wa_${input.audience.toLowerCase()}_${input.whatsappNumber}_${this.seq}`;
     const created: WahaSessionRecord = Object.freeze({
-      id: sessionId,
+      id: `wa_${input.audience.toLowerCase()}_${input.whatsappNumber}_${this.seq}`,
       audience: input.audience,
       whatsappNumber: input.whatsappNumber,
       workflowStateJson: null,
@@ -208,10 +256,10 @@ export class InMemoryWahaChatLogStore implements WahaChatLogPort {
     if (!normalized) {
       return;
     }
-    const key = `INTERNAL:${normalized}`;
-    const existing = this.sessions.get(key);
-    if (existing) {
-      this.sessions.set(key, Object.freeze({ ...existing, workflowStateJson: null }));
+    for (const [key, session] of this.sessions.entries()) {
+      if (session.audience === 'INTERNAL' && session.whatsappNumber === normalized) {
+        this.sessions.set(key, Object.freeze({ ...session, workflowStateJson: null }));
+      }
     }
   }
 
@@ -238,11 +286,18 @@ export class InMemoryWahaChatLogStore implements WahaChatLogPort {
     conversationId: string,
     limit = DEFAULT_HISTORY_LIMIT,
   ): Promise<readonly WahaChatHistoryTurn[]> {
-    const matching = this.entries.filter((entry) => entry.conversationId === conversationId);
+    const matching = this.entries.filter(
+      (entry) => entry.conversationId === conversationId && !entry.isFallback,
+    );
     const turns: WahaChatHistoryTurn[] = [];
     for (const entry of matching) {
-      turns.push({ role: 'user', content: entry.userMessage });
-      turns.push({ role: 'assistant', content: entry.assistantReply });
+      const userContent = clampWahaHistoryContent(entry.userMessage);
+      const assistantContent = clampWahaHistoryContent(entry.assistantReply);
+      if (userContent.length === 0 || assistantContent.length === 0) {
+        continue;
+      }
+      turns.push({ role: 'user', content: userContent });
+      turns.push({ role: 'assistant', content: assistantContent });
     }
     return turns.slice(-Math.max(0, limit));
   }
@@ -259,7 +314,10 @@ export class InMemoryWahaChatLogStore implements WahaChatLogPort {
     if (!normalized) {
       return undefined;
     }
-    return this.sessions.get(`${audience}:${normalized}`);
+    const matching = Array.from(this.sessions.values()).filter(
+      (s) => s.audience === audience && s.whatsappNumber === normalized,
+    );
+    return matching.at(-1);
   }
 }
 
@@ -381,6 +439,7 @@ export interface WahaIntegrationServiceDeps {
   readonly externalChatEnabled?: boolean;
   /** Future-ready hook for multi-session (2-number) topologies without changing DB/harness. */
   readonly sessionAudienceOverrides?: Readonly<Record<string, WahaAudience>>;
+  readonly externalRateLimiter?: ChatRateLimiter;
   readonly fallbackMode?: 'IN_APP_AND_EMAIL' | 'CLOUD_API_TEST';
   readonly maxProcessedInboundIds?: number;
   readonly logger?: WahaLogger;
@@ -417,11 +476,14 @@ export class WahaIntegrationService {
   private readonly aiV2Enabled: boolean;
   private readonly externalChatEnabled: boolean;
   private readonly sessionAudienceOverrides: Readonly<Record<string, WahaAudience>>;
+  private readonly externalRateLimiter: ChatRateLimiter;
   private readonly fallbackMode: 'IN_APP_AND_EMAIL' | 'CLOUD_API_TEST';
   private readonly maxProcessedInboundIds: number;
   private readonly logger: WahaLogger;
   private readonly nowImpl: () => Date;
   private readonly processedInboundIds = new Set<string>();
+  private readonly inFlightInboundIds = new Set<string>();
+  private readonly phoneLocks = new Map<string, Promise<void>>();
 
   public constructor(deps: WahaIntegrationServiceDeps) {
     this.wahaClient = deps.wahaClient;
@@ -439,6 +501,33 @@ export class WahaIntegrationService {
     );
     this.logger = deps.logger ?? DEFAULT_LOGGER;
     this.nowImpl = deps.nowImpl ?? (() => new Date());
+    this.externalRateLimiter =
+      deps.externalRateLimiter ??
+      new SlidingWindowRateLimiter({
+        limit: DEFAULT_WAHA_EXTERNAL_RATE_LIMIT,
+        windowMs: DEFAULT_CHAT_RATE_WINDOW_MS,
+        now: () => this.nowImpl().getTime(),
+      });
+  }
+
+  private async withPhoneLock<T>(phoneKey: string, task: () => Promise<T>): Promise<T> {
+    const previous = this.phoneLocks.get(phoneKey) ?? Promise.resolve();
+    let releaseCurrent!: () => void;
+    const current = new Promise<void>((resolve) => {
+      releaseCurrent = resolve;
+    });
+    const chained = previous.then(() => current);
+    this.phoneLocks.set(phoneKey, chained);
+
+    await previous;
+    try {
+      return await task();
+    } finally {
+      releaseCurrent();
+      if (this.phoneLocks.get(phoneKey) === chained) {
+        this.phoneLocks.delete(phoneKey);
+      }
+    }
   }
 
   private markInboundProcessed(messageId: string): void {
@@ -465,12 +554,10 @@ export class WahaIntegrationService {
     }
 
     const messageId = webhook.payload.id.trim();
-    const isDuplicateInMemory = this.processedInboundIds.has(messageId);
-    const isDuplicateInStore =
-      !isDuplicateInMemory && typeof this.chatLogStore.hasProcessedInboundMessage === 'function'
-        ? await this.chatLogStore.hasProcessedInboundMessage(messageId)
-        : false;
-    if (isDuplicateInMemory || isDuplicateInStore) {
+    // PR #135 Point 7: Synchronously claim in-flight messageId BEFORE any await to close
+    // concurrent duplicate webhook races. Claim is released in finally without marking
+    // processed if a transient DB/lookup failure aborts before delivery.
+    if (this.processedInboundIds.has(messageId) || this.inFlightInboundIds.has(messageId)) {
       this.logger.info({
         event: 'waha_webhook_duplicate_skipped',
         eventId: messageId,
@@ -488,6 +575,47 @@ export class WahaIntegrationService {
       return { action: 'ignored', eventId: messageId, isFallback: false };
     }
 
+    this.inFlightInboundIds.add(messageId);
+    try {
+      return await this.withPhoneLock(normalizedPhone, async () => {
+        const isDuplicateInStore =
+          typeof this.chatLogStore.hasProcessedInboundMessage === 'function'
+            ? await this.chatLogStore.hasProcessedInboundMessage(messageId)
+            : false;
+        if (isDuplicateInStore) {
+          this.markInboundProcessed(messageId);
+          this.logger.info({
+            event: 'waha_webhook_duplicate_skipped',
+            eventId: messageId,
+            requestId,
+          });
+          return {
+            action: 'duplicate_skipped',
+            eventId: messageId,
+            isFallback: false,
+          };
+        }
+
+        return this.processClaimedInboundWebhook(
+          webhook,
+          messageId,
+          normalizedPhone,
+          messageText,
+          requestId,
+        );
+      });
+    } finally {
+      this.inFlightInboundIds.delete(messageId);
+    }
+  }
+
+  private async processClaimedInboundWebhook(
+    webhook: WahaInboundWebhookPayload,
+    messageId: string,
+    normalizedPhone: string,
+    messageText: string,
+    requestId: string,
+  ): Promise<WahaWebhookHandlingResult> {
     // Future-ready 2-number hook: sessionAudienceOverrides can force a dedicated session to EXTERNAL.
     const forcedAudience = this.sessionAudienceOverrides[webhook.session];
     const registeredUser =
@@ -538,8 +666,6 @@ export class WahaIntegrationService {
       }
     }
 
-    this.markInboundProcessed(messageId);
-
     const ragMessage =
       messageText.length > MAX_RAG_MESSAGE_LENGTH
         ? messageText.slice(0, MAX_RAG_MESSAGE_LENGTH)
@@ -551,6 +677,7 @@ export class WahaIntegrationService {
             audience,
             whatsappNumber: normalizedPhone,
             userId: principalUserId,
+            userRole: registeredUser?.role ?? null,
             customerId: externalCustomerId,
             customerPhone: audience === 'EXTERNAL' ? normalizedPhone : null,
             title: ragMessage,
@@ -581,9 +708,27 @@ export class WahaIntegrationService {
     let nextWorkflowState: unknown = null;
     let updateWorkflowState = false;
 
+    let externalRateLimited = false;
+    if (audience === 'EXTERNAL') {
+      try {
+        this.externalRateLimiter.consume(`waha:external:${normalizedPhone}`);
+      } catch {
+        externalRateLimited = true;
+        aiFallbackTriggered = true;
+        isFallback = true;
+        reply = EXTERNAL_RATE_LIMIT_REPLY;
+        this.logger.warn({
+          event: 'waha_external_rate_limited',
+          sender: maskPhoneForLog(normalizedPhone),
+          eventId: messageId,
+          requestId,
+        });
+      }
+    }
+
     const useV2Agent = this.aiV2Enabled && this.agentClient !== undefined;
 
-    if (useV2Agent && this.agentClient) {
+    if (!externalRateLimited && useV2Agent && this.agentClient) {
       const activeWorkflow = hydrateActiveWorkflow(sessionRecord?.workflowStateJson);
       try {
         const aiData = await this.agentClient.agentChat(
@@ -629,7 +774,7 @@ export class WahaIntegrationService {
           requestId,
         });
       }
-    } else if (audience === 'INTERNAL' && registeredUser) {
+    } else if (!externalRateLimited && audience === 'INTERNAL' && registeredUser) {
       try {
         const ragOutput = await this.ragClient.chat({
           message: ragMessage,
@@ -656,7 +801,7 @@ export class WahaIntegrationService {
           requestId,
         });
       }
-    } else {
+    } else if (!externalRateLimited) {
       // Never route EXTERNAL traffic to V1 internal RAG when AI_V2_ENABLED=false.
       aiFallbackTriggered = true;
       isFallback = true;
@@ -696,6 +841,8 @@ export class WahaIntegrationService {
       requestId,
       createdAt: this.nowImpl().toISOString(),
     });
+
+    this.markInboundProcessed(messageId);
 
     if (delivery.status === 'FAILED_FALLBACK') {
       return {

@@ -14,6 +14,15 @@ import type {
 
 const DEFAULT_HISTORY_LIMIT = 6;
 const SESSION_TITLE_MAX_LENGTH = 60;
+export const MAX_WAHA_HISTORY_CONTENT_LENGTH = 2_000;
+
+export function clampWahaHistoryContent(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= MAX_WAHA_HISTORY_CONTENT_LENGTH) {
+    return trimmed;
+  }
+  return `${trimmed.slice(0, MAX_WAHA_HISTORY_CONTENT_LENGTH - 1).trimEnd()}…`;
+}
 
 function isPrismaUniqueConstraintError(error: unknown): boolean {
   return (
@@ -24,14 +33,17 @@ function isPrismaUniqueConstraintError(error: unknown): boolean {
   );
 }
 
-function buildWhatsappSessionTitle(raw: string | null | undefined, fallback: string): string {
+function buildWhatsappSessionTitle(
+  raw: string | null | undefined,
+  fallback: string,
+  rolePrefix?: string | null,
+): string {
+  const prefix = rolePrefix ? `[${rolePrefix}] ` : '';
   const compact = (raw ?? '').replace(/\s+/g, ' ').trim();
-  if (compact.length === 0) {
-    return fallback;
-  }
-  return compact.length > SESSION_TITLE_MAX_LENGTH
-    ? `${compact.slice(0, SESSION_TITLE_MAX_LENGTH - 1)}…`
-    : compact;
+  const base = compact.length === 0 ? fallback : compact;
+  const maxBodyLen = Math.max(10, SESSION_TITLE_MAX_LENGTH - prefix.length);
+  const body = base.length > maxBodyLen ? `${base.slice(0, maxBodyLen - 1)}…` : base;
+  return `${prefix}${body}`;
 }
 
 /**
@@ -101,13 +113,41 @@ export class PrismaWahaUserDirectory implements WahaUserDirectoryPort {
       },
     });
 
-    if (!customer) {
+    if (customer) {
+      return Object.freeze({
+        customerId: customer.id,
+        name: customer.name,
+        phone: normalized,
+      });
+    }
+
+    // PR #135 Point 4: Orders created via normal flow often store phone only in Order.customerPhone
+    // without creating a separate Customer row; recognize them as verified CUSTOMER scoped by phone.
+    const order = await db.order.findFirst({
+      where: {
+        customerPhone: { in: [...variants] },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        customerId: true,
+        customerName: true,
+        customer: {
+          select: { phone: true },
+        },
+      },
+    });
+
+    if (!order) {
       return null;
     }
 
+    const customerPhoneNormalized = normalizeWhatsappNumber(order.customer?.phone);
+    const bindCustomerId =
+      order.customerId !== null && customerPhoneNormalized === normalized ? order.customerId : null;
+
     return Object.freeze({
-      customerId: customer.id,
-      name: customer.name,
+      customerId: bindCustomerId,
+      name: order.customerName,
       phone: normalized,
     });
   }
@@ -125,9 +165,9 @@ export class PrismaWahaUserDirectory implements WahaUserDirectoryPort {
 
 /**
  * Persistent PostgreSQL-backed WAHA ChatSession + ChatLog store (AI-14).
- * Provides restart-safe inboundMessageId deduplication, audience-isolated sessions
- * (INTERNAL vs EXTERNAL), workflowStateJson persistence, and instant internal workflow
- * cleanup on staff revocation (E13).
+ * Provides restart-safe inboundMessageId deduplication, principal + role isolated INTERNAL
+ * sessions (preventing ADMIN -> STAFF history/workflow leakage on phone transfer or role change),
+ * clamped history turns (<= 2000 chars), workflowStateJson persistence, and E13 workflow cleanup.
  */
 export class PrismaWahaChatStore implements WahaChatLogPort {
   public async hasProcessedInboundMessage(inboundMessageId: string): Promise<boolean> {
@@ -145,7 +185,98 @@ export class PrismaWahaChatStore implements WahaChatLogPort {
 
   public async getOrCreateSession(input: WahaGetOrCreateSessionInput): Promise<WahaSessionRecord> {
     const db = getDb();
-    const existing = await db.chatSession.findFirst({
+
+    // PR #135 Blocker 2: Isolate INTERNAL sessions strictly by (audience, channel, userId, role).
+    // Never reuse another user's session when a WhatsApp number is reassigned, and always start
+    // a clean session when an account's role changes (e.g. ADMIN -> STAFF).
+    if (input.audience === 'INTERNAL' && input.userId) {
+      const roleTag = input.userRole ?? 'STAFF';
+      const rolePrefix = `[${roleTag}]`;
+
+      // Clear any stale INTERNAL workflow state belonging to other users who previously used this number,
+      // or belonging to this user under a different role.
+      await db.chatSession.updateMany({
+        where: {
+          audience: 'INTERNAL',
+          channel: 'WHATSAPP',
+          OR: [
+            {
+              whatsappNumber: input.whatsappNumber,
+              NOT: { userId: input.userId },
+            },
+            {
+              userId: input.userId,
+              NOT: { title: { startsWith: rolePrefix } },
+            },
+          ],
+        },
+        data: { workflowStateJson: Prisma.DbNull },
+      });
+
+      const existingInternal = await db.chatSession.findFirst({
+        where: {
+          audience: 'INTERNAL',
+          channel: 'WHATSAPP',
+          userId: input.userId,
+          title: { startsWith: rolePrefix },
+        },
+        orderBy: { updatedAt: 'desc' },
+        select: {
+          id: true,
+          audience: true,
+          whatsappNumber: true,
+          userId: true,
+          workflowStateJson: true,
+        },
+      });
+
+      if (existingInternal) {
+        if (existingInternal.whatsappNumber !== input.whatsappNumber) {
+          await db.chatSession.update({
+            where: { id: existingInternal.id },
+            data: { whatsappNumber: input.whatsappNumber },
+          });
+        }
+        return Object.freeze({
+          id: existingInternal.id,
+          audience: existingInternal.audience,
+          whatsappNumber: input.whatsappNumber,
+          userId: existingInternal.userId,
+          userRole: roleTag,
+          workflowStateJson: existingInternal.workflowStateJson ?? null,
+        });
+      }
+
+      const createdInternal = await db.chatSession.create({
+        data: {
+          audience: 'INTERNAL',
+          channel: 'WHATSAPP',
+          whatsappNumber: input.whatsappNumber,
+          userId: input.userId,
+          customerId: null,
+          customerPhone: null,
+          title: buildWhatsappSessionTitle(input.title, 'WhatsApp Internal', roleTag),
+        },
+        select: {
+          id: true,
+          audience: true,
+          whatsappNumber: true,
+          userId: true,
+          workflowStateJson: true,
+        },
+      });
+
+      return Object.freeze({
+        id: createdInternal.id,
+        audience: createdInternal.audience,
+        whatsappNumber: createdInternal.whatsappNumber ?? input.whatsappNumber,
+        userId: createdInternal.userId,
+        userRole: roleTag,
+        workflowStateJson: createdInternal.workflowStateJson ?? null,
+      });
+    }
+
+    const existingExternal = await db.chatSession.findFirst({
       where: {
         audience: input.audience,
         channel: 'WHATSAPP',
@@ -156,49 +287,43 @@ export class PrismaWahaChatStore implements WahaChatLogPort {
         id: true,
         audience: true,
         whatsappNumber: true,
-        userId: true,
         customerId: true,
         customerPhone: true,
         workflowStateJson: true,
       },
     });
 
-    if (existing) {
-      const shouldSyncOwner =
-        (input.userId !== undefined && existing.userId !== input.userId) ||
-        (input.customerId !== undefined && existing.customerId !== input.customerId) ||
-        (input.customerPhone !== undefined && existing.customerPhone !== input.customerPhone);
-      if (shouldSyncOwner) {
+    if (existingExternal) {
+      const shouldSyncExternal =
+        (input.customerId !== undefined && existingExternal.customerId !== input.customerId) ||
+        (input.customerPhone !== undefined &&
+          existingExternal.customerPhone !== input.customerPhone);
+      if (shouldSyncExternal) {
         await db.chatSession.update({
-          where: { id: existing.id },
+          where: { id: existingExternal.id },
           data: {
-            ...(input.userId !== undefined ? { userId: input.userId } : {}),
             ...(input.customerId !== undefined ? { customerId: input.customerId } : {}),
             ...(input.customerPhone !== undefined ? { customerPhone: input.customerPhone } : {}),
           },
         });
       }
       return Object.freeze({
-        id: existing.id,
-        audience: existing.audience,
-        whatsappNumber: existing.whatsappNumber ?? input.whatsappNumber,
-        workflowStateJson: existing.workflowStateJson ?? null,
+        id: existingExternal.id,
+        audience: existingExternal.audience,
+        whatsappNumber: existingExternal.whatsappNumber ?? input.whatsappNumber,
+        workflowStateJson: existingExternal.workflowStateJson ?? null,
       });
     }
 
-    const created = await db.chatSession.create({
+    const createdExternal = await db.chatSession.create({
       data: {
         audience: input.audience,
         channel: 'WHATSAPP',
         whatsappNumber: input.whatsappNumber,
-        userId: input.audience === 'INTERNAL' ? (input.userId ?? null) : null,
-        customerId: input.audience === 'EXTERNAL' ? (input.customerId ?? null) : null,
-        customerPhone:
-          input.audience === 'EXTERNAL' ? (input.customerPhone ?? input.whatsappNumber) : null,
-        title: buildWhatsappSessionTitle(
-          input.title,
-          input.audience === 'INTERNAL' ? 'WhatsApp Internal' : 'WhatsApp Pelanggan',
-        ),
+        userId: null,
+        customerId: input.customerId ?? null,
+        customerPhone: input.customerPhone ?? input.whatsappNumber,
+        title: buildWhatsappSessionTitle(input.title, 'WhatsApp Pelanggan'),
       },
       select: {
         id: true,
@@ -209,10 +334,10 @@ export class PrismaWahaChatStore implements WahaChatLogPort {
     });
 
     return Object.freeze({
-      id: created.id,
-      audience: created.audience,
-      whatsappNumber: created.whatsappNumber ?? input.whatsappNumber,
-      workflowStateJson: created.workflowStateJson ?? null,
+      id: createdExternal.id,
+      audience: createdExternal.audience,
+      whatsappNumber: createdExternal.whatsappNumber ?? input.whatsappNumber,
+      workflowStateJson: createdExternal.workflowStateJson ?? null,
     });
   }
 
@@ -260,10 +385,18 @@ export class PrismaWahaChatStore implements WahaChatLogPort {
 
     const turns: WahaChatHistoryTurn[] = [];
     for (const row of rows.reverse()) {
-      if (row.reply !== null && row.reply.trim().length > 0) {
-        turns.push({ role: 'user', content: row.message });
-        turns.push({ role: 'assistant', content: row.reply });
+      if (row.reply === null) {
+        continue;
       }
+      // PR #135 Blocker 1: Clamp both user and assistant history turns to <= 2000 chars
+      // so oversized messages never cause FastAPI 422 validation loops.
+      const userContent = clampWahaHistoryContent(row.message);
+      const assistantContent = clampWahaHistoryContent(row.reply);
+      if (userContent.length === 0 || assistantContent.length === 0) {
+        continue;
+      }
+      turns.push({ role: 'user', content: userContent });
+      turns.push({ role: 'assistant', content: assistantContent });
     }
     return turns.slice(-limit);
   }

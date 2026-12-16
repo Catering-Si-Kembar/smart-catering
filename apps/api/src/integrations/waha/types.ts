@@ -18,7 +18,7 @@ export interface WahaRegisteredUser {
 }
 
 export interface WahaExternalCustomer {
-  readonly customerId: string;
+  readonly customerId: string | null;
   readonly name: string;
   readonly phone: string;
 }
@@ -27,6 +27,8 @@ export interface WahaSessionRecord {
   readonly id: string;
   readonly audience: WahaAudience;
   readonly whatsappNumber: string;
+  readonly userId?: string | null;
+  readonly userRole?: WahaActorRole | null;
   readonly workflowStateJson?: unknown;
 }
 
@@ -34,6 +36,7 @@ export interface WahaGetOrCreateSessionInput {
   readonly audience: WahaAudience;
   readonly whatsappNumber: string;
   readonly userId?: string | null;
+  readonly userRole?: WahaActorRole | null;
   readonly customerId?: string | null;
   readonly customerPhone?: string | null;
   readonly title?: string | null;

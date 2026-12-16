@@ -54,6 +54,9 @@ const mockPrismaChat = {
     findMany: vi.fn(),
     count: vi.fn(),
   },
+  order: {
+    findFirst: vi.fn(),
+  },
   $transaction: vi.fn(),
 };
 
@@ -1049,5 +1052,42 @@ describe('PrismaChatRepository unit tests', () => {
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+  });
+
+  it('PR #135 Point 5: verifyExternalOrderOwnership binds customerId ONLY when Customer.phone matches', async () => {
+    const repo = new PrismaChatRepository();
+
+    // Case 1: Order contact phone matches, but Customer.phone belongs to corporate HQ -> customerId MUST be null
+    mockPrismaChat.order.findFirst.mockResolvedValueOnce({
+      orderNumber: 'ORD-202612-0055',
+      customerId: 'cust_pt_besar',
+      customerName: 'PT Besar (Panitia A)',
+      customer: { phone: '081111111111' },
+    });
+    const contactMatch = await repo.verifyExternalOrderOwnership(
+      'ORD-202612-0055',
+      ['6281299998888', '081299998888', '+6281299998888'],
+      '6281299998888',
+    );
+    expect(contactMatch).toEqual({
+      orderNumber: 'ORD-202612-0055',
+      customerId: null,
+      customerName: 'PT Besar (Panitia A)',
+      normalizedPhone: '6281299998888',
+    });
+
+    // Case 2: Customer.phone itself matches -> binds customerId
+    mockPrismaChat.order.findFirst.mockResolvedValueOnce({
+      orderNumber: 'ORD-202612-0056',
+      customerId: 'cust_bu_sari',
+      customerName: 'Bu Sari',
+      customer: { phone: '+6281234567890' },
+    });
+    const ownerMatch = await repo.verifyExternalOrderOwnership(
+      'ORD-202612-0056',
+      ['6281234567890', '081234567890', '+6281234567890'],
+      '6281234567890',
+    );
+    expect(ownerMatch?.customerId).toBe('cust_bu_sari');
   });
 });

@@ -1,4 +1,5 @@
 import { getDb, Prisma } from '@smart-catering/db';
+import type { NotificationChannelValue, NotificationTypeValue } from '@smart-catering/types';
 import type {
   CreateNotificationLogInput,
   ListRemindersFilter,
