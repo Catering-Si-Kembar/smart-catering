@@ -494,6 +494,16 @@ class SharedAgentHarness:
                 if candidate not in skill_tool_union:
                     skill_tool_union.append(candidate)
 
+        # PR #128: Verified CUSTOMER and INTERNAL actors in transaction_agent should always
+        # retain get_order_details even if a phrasing selects order-consultation/price-estimation;
+        # PolicyEngine + Express ownership scoping still enforce strict RBAC.
+        if (
+            agent_id == "transaction_agent"
+            and actor.role in {"CUSTOMER", "ADMIN", "STAFF"}
+            and "get_order_details" not in skill_tool_union
+        ):
+            skill_tool_union.append("get_order_details")
+
         effective_allowed_tools = (
             self._policy_engine.resolve_allowed_tools(
                 actor=actor,

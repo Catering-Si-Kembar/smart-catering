@@ -3,9 +3,8 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
-from app.agents.configs import AGENT_CONFIGS
 from app.contracts import SpecializedAgentId
 from app.skills.loader import DEFAULT_MAX_SKILL_CHARS, load_skill_manifest
 from app.skills.schemas import (
@@ -16,6 +15,15 @@ from app.skills.schemas import (
     SkillValidationError,
     UnknownSkillError,
 )
+
+if TYPE_CHECKING:
+    from app.agents.configs import AgentConfig
+
+
+def _get_agent_configs() -> Mapping[SpecializedAgentId, AgentConfig]:
+    from app.agents.configs import AGENT_CONFIGS
+
+    return AGENT_CONFIGS
 
 DEFAULT_SKILLS_ROOT: Final[Path] = Path(__file__).resolve().parent
 
@@ -75,8 +83,9 @@ _SKILL_SELECTION_RULES: Final[
         (
             "order-tracking",
             re.compile(
-                r"\b(ord-|status\s+pesanan|status\s+order|cek\s+pesanan|cek\s+order|lacak|"
-                r"tracking|sudah\s+sampai|pesanan\s+saya|pesanan\s+terbaru)\b",
+                r"\b(ord-|status\s+pesanan|status\s+order|statusnya|cek\s+pesanan|cek\s+order|"
+                r"lacak|tracking|sudah\s+sampai|sampai\s+mana|pesanan\s+saya|pesananku|orderan|"
+                r"pesanan\s+terbaru|diantar|dikirim|diproses)\b",
                 re.IGNORECASE,
             ),
         ),
@@ -176,7 +185,7 @@ class SkillRegistry:
         include_shared: bool = True,
     ) -> list[SkillManifest]:
         """Progressive disclosure step 1: return only metadata authorized for this agent."""
-        config = AGENT_CONFIGS[agent_id]
+        config = _get_agent_configs()[agent_id]
         allowed_ids = frozenset(config.skill_ids)
         target_scope = _AGENT_ID_TO_SCOPE[agent_id]
         result: list[SkillManifest] = []
@@ -199,7 +208,7 @@ class SkillRegistry:
         """Progressive disclosure step 2: load & cache SKILL.md body on-demand with budget."""
         manifest = self.get_manifest(skill_name)
         if allowed_agent is not None:
-            config = AGENT_CONFIGS[allowed_agent]
+            config = _get_agent_configs()[allowed_agent]
             target_scope = _AGENT_ID_TO_SCOPE[allowed_agent]
             is_agent_skill = manifest.agent == target_scope and manifest.name in config.skill_ids
             is_shared_skill = manifest.agent == "shared"

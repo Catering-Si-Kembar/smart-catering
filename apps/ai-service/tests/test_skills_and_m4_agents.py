@@ -890,3 +890,76 @@ def test_order_estimate_schema_forbids_llm_dp_percentage_override() -> None:
     )
     assert outcome.status == "invalid"
     assert backend.calls == []
+
+
+@pytest.mark.parametrize(
+    "status_question",
+    [
+        "orderan saya kapan diantar?",
+        "pesanan atas nama Budi udah diproses belum?",
+        "pesanan 100 box saya statusnya gimana?",
+    ],
+)
+def test_customer_order_status_variants_always_retain_get_order_details(
+    status_question: str,
+) -> None:
+    """PR #128 review: natural order status phrasings keep order-tracking & get_order_details."""
+    from app.agents.router import IntentClassifierAdapter
+    from app.ml.intent.inference import IntentClassifierService
+
+    registry = SkillRegistry()
+    selected = registry.select_skills_for_turn(
+        agent_id="transaction_agent",
+        message=status_question,
+        allowed_tools=["get_order_details", "calculate_order_estimate", "search_menu_catalog"],
+    )
+    assert any(m.name == "order-tracking" for m in selected)
+
+    kb = _build_inmemory_chroma_kb()
+    backend = StubV2OperationalBackend()
+    llm = ScriptedLLMClient(
+        [
+            LLMResponse(content="Pesanan Anda sedang diproses.", tokens_used=40),
+            LLMResponse(
+                content="Mohon verifikasi nomor pesanan Anda terlebih dahulu.",
+                tokens_used=35,
+            ),
+        ]
+    )
+    service = AgentOrchestratorService(
+        intent_classifier=IntentClassifierAdapter(IntentClassifierService()),
+        knowledge_base=kb,
+        operational_backend=backend,
+        llm_client=llm,
+    )
+    res = asyncio.run(
+        service.chat(
+            AgentChatRequest(
+                message=status_question,
+                conversation_id="conv_m4_order_status",
+                actor=AgentTrustedActor(
+                    audience="external",
+                    role="CUSTOMER",
+                    channel="whatsapp",
+                    principal_id="cust_budi",
+                    verified_phone="6281234567890",
+                ),
+            ),
+            request_id="01941234-5678-7abc-8def-012345679025",
+        )
+    )
+    assert res.route == "transaction_agent"
+    assert "get_order_details" in res.allowed_tools
+
+    # GUEST must STILL never receive get_order_details even on the same phrasing.
+    guest_res = asyncio.run(
+        service.chat(
+            AgentChatRequest(
+                message=status_question,
+                conversation_id="conv_m4_order_status_guest",
+                actor=AgentTrustedActor(audience="external", role="GUEST", channel="web"),
+            ),
+            request_id="01941234-5678-7abc-8def-012345679026",
+        )
+    )
+    assert "get_order_details" not in guest_res.allowed_tools
