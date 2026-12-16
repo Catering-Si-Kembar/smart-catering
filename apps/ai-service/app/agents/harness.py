@@ -5,7 +5,7 @@ import json
 import logging
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, Final
 
 from app.agents.configs import get_agent_config
@@ -46,6 +46,11 @@ from app.rag.prompts import (
 from app.skills.registry import SkillRegistry
 
 agents_logger = logging.getLogger("smart_catering.ai_service.agents")
+
+_BASELINE_AGENT_TOOLS: Final[Mapping[str, tuple[str, ...]]] = {
+    "knowledge_agent": ("search_catering_knowledge", "get_menu_catalog"),
+    "transaction_agent": ("get_order_details", "get_menu_catalog", "calculate_order_estimate"),
+}
 
 _HONEST_ABSENCE_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"\b("
@@ -494,15 +499,12 @@ class SharedAgentHarness:
                 if candidate not in skill_tool_union:
                     skill_tool_union.append(candidate)
 
-        # PR #128: Verified CUSTOMER and INTERNAL actors in transaction_agent should always
-        # retain get_order_details even if a phrasing selects order-consultation/price-estimation;
-        # PolicyEngine + Express ownership scoping still enforce strict RBAC.
-        if (
-            agent_id == "transaction_agent"
-            and actor.role in {"CUSTOMER", "ADMIN", "STAFF"}
-            and "get_order_details" not in skill_tool_union
-        ):
-            skill_tool_union.append("get_order_details")
+        # Skill rules are keyword based, so an unusual phrasing must not remove the agent's core
+        # read-only tools. PolicyEngine still intersects them with role and ownership rules.
+        if skill_tool_union:
+            for tool_name in _BASELINE_AGENT_TOOLS.get(agent_id, ()):
+                if tool_name not in skill_tool_union:
+                    skill_tool_union.append(tool_name)
 
         effective_allowed_tools = (
             self._policy_engine.resolve_allowed_tools(
