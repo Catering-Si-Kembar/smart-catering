@@ -7,6 +7,7 @@ import logging
 
 from fastapi import APIRouter, Depends, Request, Response
 
+from app.agents.service import AgentOrchestratorService, build_default_agent_service
 from app.chroma.client import ChromaKnowledgeService, build_default_chroma_service
 from app.chroma.embedding import describe_embedding_provider
 from app.chroma.schemas import (
@@ -15,6 +16,8 @@ from app.chroma.schemas import (
 )
 from app.context import get_request_id
 from app.contracts import (
+    AgentChatRequest,
+    AgentChatResponse,
     ChromaChunkMetadata,
     ChromaIngestData,
     ChromaIngestRequest,
@@ -267,6 +270,7 @@ async def get_v1_readiness(request: Request) -> Response:
             relevance_model_loaded=relevance_loaded,
             sentiment_model_loaded=sentiment_loaded,
             intent_model_loaded=intent_loaded,
+            ai_v2_enabled=bool(getattr(settings, "ai_v2_enabled", False)) if settings else False,
             chroma_reachable=chroma_reachable,
             chroma_collection_ready=chroma_collection_ready,
             chroma_chunk_count=chroma_chunk_count,
@@ -450,6 +454,26 @@ def get_chroma_service(request: Request) -> ChromaKnowledgeService:
     return resolved
 
 
+def get_agent_service(request: Request) -> AgentOrchestratorService:
+    """Resolve AgentOrchestratorService via FastAPI dependency injection."""
+    service = getattr(request.app.state, "agent_service", None)
+    if isinstance(service, AgentOrchestratorService):
+        return service
+    settings = getattr(request.app.state, "settings", None)
+    if settings is None:
+        raise AppProblemError(
+            status_code=503,
+            detail="AI V2 agent orchestrator service is not initialized.",
+        )
+    resolved = build_default_agent_service(
+        settings,
+        intent_service=get_intent_service(request),
+        knowledge_base=get_chroma_service(request),
+    )
+    request.app.state.agent_service = resolved
+    return resolved
+
+
 @v1_router.post(
     "/rag/chat",
     response_model=RagChatResponse,
@@ -463,6 +487,28 @@ async def rag_chat(
     rag_service: AgenticRagService = Depends(get_rag_service),  # noqa: B008
 ) -> Response:
     result = await rag_service.chat(payload, request_id=get_request_id(request))
+    return create_success_response(request, result)
+
+
+@v1_router.post(
+    "/agents/chat",
+    response_model=AgentChatResponse,
+    tags=["Agents V2"],
+    summary="Run AI V2 role-aware router and shared specialized agent harness",
+    dependencies=[Depends(verify_internal_token)],
+)
+async def agents_chat(
+    request: Request,
+    payload: AgentChatRequest,
+    agent_service: AgentOrchestratorService = Depends(get_agent_service),  # noqa: B008
+) -> Response:
+    settings = getattr(request.app.state, "settings", None)
+    if not bool(getattr(settings, "ai_v2_enabled", False)):
+        raise AppProblemError(
+            status_code=503,
+            detail="AI V2 agent orchestrator is disabled (AI_V2_ENABLED=false).",
+        )
+    result = await agent_service.chat(payload, request_id=get_request_id(request))
     return create_success_response(request, result)
 
 

@@ -5,6 +5,11 @@ from typing import Any, Final
 from pydantic import BaseModel
 
 from app.contracts import (
+    ActiveWorkflowState,
+    AgentChatData,
+    AgentChatRequest,
+    AgentChatResponse,
+    AgentTrustedActor,
     ChromaChunkMetadata,
     ChromaIngestData,
     ChromaIngestRequest,
@@ -96,6 +101,11 @@ _SCHEMA_MODELS: Final[tuple[type[BaseModel], ...]] = (
     RagSourceItem,
     RagChatData,
     RagChatResponse,
+    AgentTrustedActor,
+    ActiveWorkflowState,
+    AgentChatRequest,
+    AgentChatData,
+    AgentChatResponse,
     InsightTopMenu,
     InsightMetricsInput,
     InsightGenerateRequest,
@@ -127,6 +137,7 @@ _V1_EXAMPLES: Final[dict[str, dict[str, Any]]] = {
             "relevance_model_loaded": True,
             "sentiment_model_loaded": True,
             "intent_model_loaded": True,
+            "ai_v2_enabled": False,
             "chroma_reachable": True,
             "chroma_collection_ready": True,
             "chroma_chunk_count": 20,
@@ -252,6 +263,48 @@ _V1_EXAMPLES: Final[dict[str, dict[str, Any]]] = {
             ],
             "tokens_used": 240,
             "is_fallback": False,
+        },
+        "meta": {"requestId": EXAMPLE_REQUEST_ID},
+    },
+    "/api/v1/agents/chat": {
+        "data": {
+            "reply": (
+                "Catering Si Kembar menyediakan paket Nasi Box Ayam Bakar Madu dan Ayam Goreng "
+                "Lengkuas mulai minimal pemesanan 20 box sesuai katalog resmi."
+            ),
+            "route": "knowledge_agent",
+            "agent_id": "knowledge_agent",
+            "status": "completed",
+            "intent_prediction": {
+                "intent": "product_inquiry",
+                "confidence": 0.9124,
+                "top_candidates": [
+                    {"intent": "product_inquiry", "probability": 0.9124},
+                    {"intent": "transaction", "probability": 0.0521},
+                    {"intent": "other", "probability": 0.0155},
+                ],
+                "needs_clarification": False,
+                "model_version": "intent_v2.0.0",
+            },
+            "override_reason": None,
+            "selected_skills": [],
+            "allowed_tools": ["search_catering_knowledge"],
+            "tools_called": ["search_catering_knowledge"],
+            "sources": [
+                {
+                    "source": "menus.md",
+                    "category": "menu",
+                    "chunk_id": "menu_nasibox_01_c1",
+                    "version": "1.0",
+                    "validated_at": "2026-11-24",
+                    "validation_status": "verified",
+                    "is_verified": True,
+                }
+            ],
+            "pending_confirmation": None,
+            "tokens_used": 210,
+            "is_fallback": False,
+            "trace_id": EXAMPLE_REQUEST_ID,
         },
         "meta": {"requestId": EXAMPLE_REQUEST_ID},
     },
@@ -543,6 +596,13 @@ def build_openapi_schema(document: dict[str, Any]) -> dict[str, Any]:
             {
                 "name": "RAG",
                 "description": "Interactive operational and SOP chat assistant.",
+            },
+            {
+                "name": "Agents V2",
+                "description": (
+                    "AI V2 role-aware intent router and shared LangGraph multi-agent harness "
+                    "(AI-11)."
+                ),
             },
             {
                 "name": "Insights",
