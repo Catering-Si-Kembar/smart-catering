@@ -166,7 +166,8 @@ _SKILL_SELECTION_RULES: Final[
         (
             "sales-analysis",
             re.compile(
-                r"\b(omzet|omset|penjualan|revenue|pendapatan|kpi|piutang|tagihan\s+belum\s+lunas|"
+                r"\b(omzet|omset|penjualan|revenue|pendapatan|kpi|piutang|tagihan|invoice|"
+                r"melunasi|belum\s+(?:lunas|dibayar|bayar)|(?:me)?nunggak|"
                 r"performa\s+penjualan|laporan\s+penjualan|top\s+menu|menu\s+terlaris)\b",
                 re.IGNORECASE,
             ),

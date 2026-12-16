@@ -1679,3 +1679,188 @@ def test_pr132_identical_complaint_text_at_different_times_gets_distinct_idempot
         first.pending_confirmation["idempotency_key"]
         != second.pending_confirmation["idempotency_key"]
     )
+
+
+_COMPLAINT_OPENING = "Nasinya sudah basi waktu sampai"
+
+
+def _run_real_classifier_turns(*messages: str) -> tuple[list[Any], InMemoryM5Backend]:
+    """Run a conversation with the real classifier, persisting workflow state like Express does."""
+    from app.agents.router import IntentClassifierAdapter
+    from app.ml.intent.inference import IntentClassifierService
+
+    backend = InMemoryM5Backend()
+    service = AgentOrchestratorService(
+        intent_classifier=IntentClassifierAdapter(IntentClassifierService()),
+        knowledge_base=StubKnowledgeBase(),
+        operational_backend=backend,
+        llm_client=StubLLMClient(
+            [LLMResponse(content="Baik, berikut informasinya.", tokens_used=20) for _ in messages]
+        ),
+        sentiment_service=StubSentimentService(),
+    )
+    actor = AgentTrustedActor(
+        audience="external", role="CUSTOMER", channel="whatsapp", principal_id="cust_1"
+    )
+    results: list[Any] = []
+    workflow: ActiveWorkflowState | None = None
+    for message in messages:
+        result = asyncio.run(
+            service.chat(
+                AgentChatRequest(
+                    message=message,
+                    conversation_id="conv_real_turns",
+                    actor=actor,
+                    active_workflow=workflow,
+                ),
+                request_id="01941234-5678-7abc-8def-012345678972",
+            )
+        )
+        results.append(result)
+        workflow = (
+            ActiveWorkflowState(
+                workflow_type="complaint_escalation",
+                # Express stores the agent of the latest turn, not always complaint_agent.
+                agent_id=result.agent_id or "complaint_agent",
+                step="awaiting_confirmation",
+                pending_confirmation=True,
+                verified_entities=result.pending_confirmation,
+            )
+            if result.pending_confirmation
+            else None
+        )
+    return results, backend
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "ya kak, konfirm ya bikin tiketnya",
+        "iya bener",
+        "ya, saya setuju",
+        "iya saya mau",
+        "ya tolong diproses",
+        "oke kak ditunggu",
+        "👍",
+    ],
+)
+def test_natural_confirmations_create_exactly_one_ticket(reply: str) -> None:
+    results, backend = _run_real_classifier_turns(_COMPLAINT_OPENING, reply)
+    assert len(backend.created_tickets) == 1
+    assert results[-1].pending_confirmation is None
+
+
+@pytest.mark.parametrize(
+    "reply", ["ya batalin aja", "oke ga jadi", "iya ga usah deh", "gajadi deh kak, gpp"]
+)
+def test_cancellations_that_start_with_yes_drop_the_draft(reply: str) -> None:
+    results, backend = _run_real_classifier_turns(_COMPLAINT_OPENING, reply)
+    assert len(backend.created_tickets) == 0
+    assert results[-1].pending_confirmation is None
+    assert "dibatalkan" in results[-1].reply
+
+
+@pytest.mark.parametrize(
+    "reply", ["jangan batalkan ya", "jangan dibatalkan", "tidak, buatkan tiketnya", "boleh?"]
+)
+def test_ambiguous_replies_ask_again_without_changing_the_draft(reply: str) -> None:
+    results, backend = _run_real_classifier_turns(_COMPLAINT_OPENING, reply)
+    assert len(backend.created_tickets) == 0
+    assert results[-1].pending_confirmation is not None
+    assert results[-1].pending_confirmation["summary"] == _COMPLAINT_OPENING
+    assert "Ya, konfirmasi" in results[-1].reply
+
+
+@pytest.mark.parametrize("short_reply", ["oke makasih", "ya", "iya boleh", "👍"])
+@pytest.mark.parametrize(
+    "other_question", ["daftar menu apa saja?", "berapa harga nasi box ayam bakar?"]
+)
+def test_short_reply_after_topic_switch_never_creates_a_ticket(
+    other_question: str, short_reply: str
+) -> None:
+    results, backend = _run_real_classifier_turns(_COMPLAINT_OPENING, other_question, short_reply)
+    assert len(backend.created_tickets) == 0
+    assert results[-1].pending_confirmation is not None
+
+
+def test_explicit_confirmation_after_topic_switch_still_creates_the_ticket() -> None:
+    results, backend = _run_real_classifier_turns(
+        _COMPLAINT_OPENING, "daftar menu apa saja?", "Ya, konfirmasi"
+    )
+    assert results[1].agent_id == "knowledge_agent"
+    assert results[2].route == "complaint_agent"
+    assert len(backend.created_tickets) == 1
+
+
+@pytest.mark.parametrize(
+    ("question", "expected_route"),
+    [
+        ("mau pesan 100 box buat besok", "transaction_agent"),
+        ("bisa kirim invoice pesanan saya?", "transaction_agent"),
+        ("status pesanan saya yang satunya gimana?", "transaction_agent"),
+        ("nasi box ayam bakar harganya brp?", "knowledge_agent"),
+        ("siapa presiden sekarang", "rejection_handler"),
+    ],
+)
+def test_other_questions_are_answered_and_not_added_to_the_complaint(
+    question: str, expected_route: str
+) -> None:
+    results, backend = _run_real_classifier_turns(_COMPLAINT_OPENING, question)
+    assert results[-1].route == expected_route
+    assert results[-1].pending_confirmation is not None
+    assert results[-1].pending_confirmation["summary"] == _COMPLAINT_OPENING
+    assert len(backend.created_tickets) == 0
+
+
+def test_denied_question_keeps_the_complaint_draft() -> None:
+    results, _backend = _run_real_classifier_turns(_COMPLAINT_OPENING, "berapa omzet bulan ini?")
+    assert results[-1].status == "access_denied"
+    assert results[-1].pending_confirmation is not None
+    assert "Draf keluhan" in results[-1].reply
+
+
+def test_router_uses_the_injected_clock_for_draft_expiry() -> None:
+    from app.agents.router import DeterministicRoleAwareRouter
+
+    expires_at = datetime(2030, 1, 1, 12, 0, tzinfo=UTC)
+    workflow = ActiveWorkflowState(
+        workflow_type="complaint_escalation",
+        agent_id="complaint_agent",
+        step="awaiting_confirmation",
+        pending_confirmation=True,
+        verified_entities={"expires_at": expires_at.isoformat(), "summary": "Nasi basi"},
+    )
+
+    def _route(now: datetime) -> str:
+        return (
+            DeterministicRoleAwareRouter()
+            .decide(
+                message="kemarin jam 12 siang",
+                actor=AgentTrustedActor(audience="external", role="GUEST", channel="web"),
+                prediction=_prediction("other"),
+                active_workflow=workflow,
+                available_tools=[],
+                now=now,
+            )
+            .route
+        )
+
+    assert _route(expires_at - timedelta(minutes=1)) == "complaint_agent"
+    assert _route(expires_at + timedelta(minutes=1)) == "general_handler"
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Daftar pelanggan yang belum melunasi tagihan ada siapa saja?",
+        "invoice yang belum lunas apa saja?",
+    ],
+)
+def test_unpaid_invoice_questions_select_sales_analysis(question: str) -> None:
+    selected = SkillRegistry().select_skills_for_turn(
+        agent_id="operations_agent",
+        message=question,
+        allowed_tools=["get_invoice_and_payment_status"],
+    )
+    assert "sales-analysis" in {manifest.name for manifest in selected}
+    assert any("get_invoice_and_payment_status" in m.tool_candidates for m in selected)
