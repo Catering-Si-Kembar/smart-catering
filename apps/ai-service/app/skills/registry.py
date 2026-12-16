@@ -25,6 +25,7 @@ def _get_agent_configs() -> Mapping[SpecializedAgentId, AgentConfig]:
 
     return AGENT_CONFIGS
 
+
 DEFAULT_SKILLS_ROOT: Final[Path] = Path(__file__).resolve().parent
 
 _AGENT_ID_TO_SCOPE: Final[Mapping[SpecializedAgentId, SkillAgentScope]] = {
