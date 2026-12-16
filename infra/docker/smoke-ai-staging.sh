@@ -223,7 +223,6 @@ if REQUIRE_LIVE_INSIGHT and insight_data.get("is_fallback"):
     sys.exit(1)
 
 
-
 def fail(message: str) -> None:
     print(f"ERROR: {message}", file=sys.stderr)
     sys.exit(1)
@@ -253,6 +252,10 @@ def run_v2_checks() -> str:
     print(
         f"  OK: status={ready.get('status')}, ai_v2_enabled={ready.get('ai_v2_enabled')}, "
         f"chunks={ready.get('chroma_chunk_count')}"
+    )
+    print(
+        f"  INFO: prompt={os.environ.get('AI_V2_PROMPT_VERSION') or '1.0.0'}, "
+        f"profile={os.environ.get('AI_V2_GENERATION_PROFILE') or 'legacy_v1'}"
     )
     if ready.get("status") != "ready":
         print("  WARN: readiness is degraded; inspect the non-secret readiness fields.")

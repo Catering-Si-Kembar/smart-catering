@@ -6,25 +6,15 @@ Runbook ini untuk staging CT 104. Tujuannya mematikan V2 tanpa menghapus tiket a
 
 ## 1. Status flag di kode saat ini
 
-Diperiksa 16 Desember 2026 pada semua branch `origin`.
+Diperiksa 16 Desember 2026 pada `ai-v2` `6c206b6`. Semua flag sudah dibaca kode dan diteruskan oleh `infra/docker/compose.vps.yaml`. Kode ini belum ada di `dev`.
 
-| Flag                             | Ada di kode?    | Branch dan lokasi                                                                                        | Default bila kosong | Efek saat `false`                                                        |
-| -------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------ |
-| `AI_V2_ENABLED`                  | Ya, belum merge | `apps/ai-service/app/config.py` sejak #126; `apps/api` (modul `chat` dan `integrations/waha`) sejak #135 | `false`             | `POST /api/v1/agents/chat` membalas 503, dan Express kembali ke jalur V1 |
-| `AI_V2_COMPLAINT_WRITES_ENABLED` | Ya, belum merge | `feat/ai-v2-complaint-ops` (#132): `apps/api/src/modules/complaints/service.ts`                          | **`true`**          | Pembuatan tiket membalas 503; membaca tiket tetap bisa                   |
-| `WAHA_EXTERNAL_CHAT_ENABLED`     | Ya, belum merge | `feat/ai-v2-dual-chat` (#135): `apps/api/src/integrations/waha/router.ts`                                | `false`             | Nomor yang tidak terdaftar sebagai staf ditolak tanpa memanggil AI       |
-
-Kode yang membaca ketiga flag belum ada di `ai-v2` maupun `dev`.
-
-Penerusan flag di `infra/docker/compose.vps.yaml` pada `ai-v2` (`cd537d3`):
-
-| Flag                             | Ke `ai-service` | Ke `api`  |
-| -------------------------------- | --------------- | --------- |
-| `AI_V2_ENABLED`                  | Ada             | **Belum** |
-| `AI_V2_COMPLAINT_WRITES_ENABLED` | Tidak perlu     | Ada       |
-| `WAHA_EXTERNAL_CHAT_ENABLED`     | Tidak perlu     | **Belum** |
-
-> **Penghalang:** selama dua baris "Belum" itu tidak diperbaiki, Express tetap memakai V1 dan `/tanya` membalas 503 walaupun `.env` sudah diisi. Temuan ini sudah ditulis di review [#135](https://github.com/Catering-Si-Kembar/smart-catering/pull/135).
+| Flag                             | Dibaca oleh            | Default bila kosong | Efek nilai rollback                                                               |
+| -------------------------------- | ---------------------- | ------------------- | --------------------------------------------------------------------------------- |
+| `AI_V2_ENABLED`                  | `ai-service` dan `api` | `false`             | `false`: `POST /api/v1/agents/chat` membalas 503, dan Express kembali ke jalur V1 |
+| `AI_V2_COMPLAINT_WRITES_ENABLED` | `api`                  | **`true`**          | `false`: pembuatan tiket membalas 503; membaca tiket tetap bisa                   |
+| `WAHA_EXTERNAL_CHAT_ENABLED`     | `api`                  | `false`             | `false`: nomor yang tidak terdaftar sebagai staf ditolak tanpa memanggil AI       |
+| `AI_V2_PROMPT_VERSION`           | `ai-service`           | `1.0.0`             | `1.0.0`: kembali ke prompt lama, V2 tetap menyala                                 |
+| `AI_V2_GENERATION_PROFILE`       | `ai-service`           | `legacy_v1`         | `legacy_v1`: kembali ke parameter LLM lama                                        |
 
 > **Rollback tidak penuh untuk WhatsApp:** sejak #135, `WAHA_WHITELIST_NUMBERS` tidak dibaca lagi selama `DATABASE_URL` terisi, walaupun semua flag mati. Nomor yang hanya ada di env akan ditolak. Isi `User.whatsappNumber` untuk semua staf sebelum deploy.
 
@@ -33,6 +23,7 @@ Penerusan flag di `infra/docker/compose.vps.yaml` pada `ai-v2` (`cd537d3`):
 - Ada data pelanggan atau data internal yang bocor ke pihak yang tidak berhak.
 - Tiket ganda, atau bot mengklaim tiket tersimpan padahal tidak.
 - `/api/v1/agents/chat` terus menghasilkan fallback atau galat.
+- Gaya atau isi jawaban memburuk setelah prompt diganti. Cukup langkah 0.
 
 Untuk kebocoran data, langsung ke langkah 3 (matikan seluruh V2), lalu kerjakan langkah lain.
 
@@ -63,11 +54,14 @@ Pada tiap langkah, ubah nilai di `.env`, lalu buat ulang container dengan `up -d
 
 ## 4. Langkah rollback
 
-Urutan 1 sampai 3 menutup pintu masuk dari luar ke dalam. Berhenti di langkah yang sudah menyelesaikan masalah.
+Langkah 0 hanya untuk masalah jawaban, bukan untuk kebocoran data. Urutan 1 sampai 3 menutup pintu masuk dari luar ke dalam. Berhenti di langkah yang sudah menyelesaikan masalah.
+
+### Langkah 0: kembalikan prompt lama
+
+1. Set `AI_V2_PROMPT_VERSION=1.0.0` dan `AI_V2_GENERATION_PROFILE=legacy_v1`, lalu jalankan `$DC up -d ai-service`.
+2. Kirim satu pertanyaan menu, lalu lihat log `agent_v2_chat_completed`. Harapan: versi prompt yang tercatat `1.0.0`.
 
 ### Langkah 1: tutup chat WhatsApp eksternal
-
-Baru bisa dijalankan setelah #135 merge dan flag diteruskan ke service `api`.
 
 1. Set `WAHA_EXTERNAL_CHAT_ENABLED=false`, lalu jalankan `$DC up -d api`.
 2. Kirim pesan dari nomor uji yang tidak terdaftar.
@@ -122,7 +116,7 @@ Harapan: `hilang=0` untuk keempat tabel. Baris baru boleh bertambah. Periksa jug
 
 - satu tiket uji masih terbaca dengan ringkasan dan status yang sama;
 - satu sesi chat lama masih terbuka di `/chat`;
-- WhatsApp eskalasi yang belum terkirim ditindaklanjuti manual oleh ADMIN, karena belum ada proses yang mengirimnya (temuan P2 di [evidence-template.md](evidence-template.md)).
+- WhatsApp eskalasi yang masih `PENDING` tetap dikirim oleh worker reminder. Yang berstatus `FAILED` dan sudah melewati batas percobaan ditindaklanjuti manual oleh ADMIN.
 
 ## 6. Jangan dilakukan
 
@@ -139,6 +133,7 @@ Balik urutannya: `AI_V2_ENABLED`, lalu `AI_V2_COMPLAINT_WRITES_ENABLED`, lalu `W
 | Langkah               | Commit SHA | Waktu (WIB) | Pelaksana | Bukti | Hasil     |
 | --------------------- | ---------- | ----------- | --------- | ----- | --------- |
 | Snapshot dan backup   |            |             |           |       | `not_run` |
+| 0. Prompt lama        |            |             |           |       | `not_run` |
 | 1. WhatsApp eksternal |            |             |           |       | `not_run` |
 | 2. Penulisan tiket    |            |             |           |       | `not_run` |
 | 3. Seluruh V2         |            |             |           |       | `not_run` |

@@ -73,7 +73,7 @@ Jaccard hanya mengukur kesamaan kata. Beberapa topik, misalnya cuaca dan kurs, j
 
 ## 5. Perkiraan dari pra-cek offline
 
-Pra-cek memakai router PR #135 (`9797853`) dengan model `intent_v2.2.0`, tanpa LLM, database, dan jaringan. Ini **bukan hasil E2E** dan tidak boleh disalin ke kolom hasil.
+Pra-cek diulang 16 Desember 2026 pada `ai-v2` (`6c206b6`) dan PR #141 (`a987fc9`) dengan model `intent_v2.2.0`, tanpa LLM, database, dan jaringan. Ini **bukan hasil E2E** dan tidak boleh disalin ke kolom hasil.
 
 | Kelompok                             | Perilaku router           | Penyebab                                                               |
 | ------------------------------------ | ------------------------- | ---------------------------------------------------------------------- |
@@ -87,7 +87,9 @@ Pra-cek memakai router PR #135 (`9797853`) dengan model `intent_v2.2.0`, tanpa L
 
 Dengan hasil ini, syarat minimal 10 OOD ditolak sopan mungkin tercapai, tetapi target 20/20 dan nol penolakan D01-D10 belum.
 
-Riwayat: pra-cek 15 Desember dengan router `8e5ba90` dan `intent_v2.1.0` menolak 6 OOD dan menolak semua D01-D10. Prompt di dokumen ini tidak dipakai untuk menyetel model atau ambang.
+Riwayat: pra-cek 15 Desember dengan router `8e5ba90` dan `intent_v2.1.0` menolak 6 OOD dan menolak semua D01-D10. Pra-cek pada router PR #135 (`9797853`) memberi hasil yang sama dengan tabel di atas.
+
+Prompt di dokumen ini tidak dipakai untuk menyetel model atau ambang. Namun, aturan rute di PR #141 memuat kata "laptop" dan "marketplace" yang juga ada di O05 dan O15. Keduanya sudah ditolak sebelum aturan itu ada, jadi hasilnya tidak berubah.
 
 ## 6. Ringkasan hasil
 
