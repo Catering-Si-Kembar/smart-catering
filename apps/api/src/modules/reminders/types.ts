@@ -160,6 +160,13 @@ export interface RemindersRepository {
   ): Promise<ReminderLogRecord>;
   markNotificationLogAsRead(id: string, readAt: Date): Promise<ReminderLogRecord>;
   findRetryableFailedLogs(filter: RetryableFailedLogsFilter): Promise<readonly ReminderLogRecord[]>;
+  findPendingOutboxLogs?(
+    filter: Readonly<{
+      types: readonly NotificationTypeValue[];
+      channels?: readonly NotificationChannelValue[] | undefined;
+    }>,
+  ): Promise<readonly ReminderLogRecord[]>;
+  claimPendingOutboxLog?(log: ReminderLogRecord): Promise<ReminderLogRecord | null>;
   /**
    * Atomically claims an existing log for (re)delivery with compare-and-set on
    * status + updatedAt, so two concurrent runs can never deliver the same log.

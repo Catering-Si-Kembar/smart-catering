@@ -1,4 +1,12 @@
 import { createForbiddenError, createValidationError } from '../../lib/errors.js';
+import { AnalyticsService, buildInsightRequest, type AnalyticsFilter } from '../analytics/index.js';
+import {
+  ComplaintsService,
+  type ComplaintEscalationResultDto,
+  type ComplaintTicketDto,
+  type CreateComplaintBodyInput,
+  type ListComplaintsQueryInput,
+} from '../complaints/index.js';
 import {
   calculateIngredientsForMenuItems,
   type CalculableMenuRecord,
@@ -15,6 +23,7 @@ import {
   parseStartOfUtcDay,
   type AgentIngredientsQueryInput,
   type AgentInvoicesQueryInput,
+  type AgentKpiQueryInput,
   type AgentMenusQueryInput,
   type AgentOrderEstimateBodyInput,
   type AgentOrdersQueryInput,
@@ -23,6 +32,7 @@ import {
 import type {
   AgentActorAudience,
   AgentActorContext,
+  AgentBusinessKpiDto,
   AgentIngredientCalculationDto,
   AgentInvoiceDto,
   AgentMenuCatalogItemDto,
@@ -37,7 +47,14 @@ import type {
 } from './types.js';
 
 export type AgentToolAuditName =
-  'orders' | 'schedule' | 'invoices' | 'ingredients' | 'menus' | 'order-estimate';
+  | 'orders'
+  | 'schedule'
+  | 'invoices'
+  | 'ingredients'
+  | 'menus'
+  | 'order-estimate'
+  | 'complaints'
+  | 'kpi';
 
 export type SecurityAuditEvent = Readonly<{
   event: 'agent_tool_rbac_denied';
@@ -60,6 +77,8 @@ export const DEFAULT_SCHEDULE_WINDOW_DAYS = 7;
 
 export interface AgentToolsServiceDependencies {
   repository?: AgentToolsRepository | undefined;
+  analyticsService?: Pick<AnalyticsService, 'getOverview'> | undefined;
+  complaintsService?: ComplaintsService | undefined;
   securityAuditLogger?: SecurityAuditLogger | undefined;
   now?: (() => Date) | undefined;
 }
@@ -219,11 +238,15 @@ function toInvoiceDto(record: InvoiceToolRecord): AgentInvoiceDto {
 
 export class AgentToolsService {
   private readonly repository: AgentToolsRepository;
+  private readonly analyticsService: Pick<AnalyticsService, 'getOverview'>;
+  private readonly complaintsService: ComplaintsService;
   private readonly auditLogger: SecurityAuditLogger;
   private readonly now: () => Date;
 
   public constructor(dependencies: AgentToolsServiceDependencies = {}) {
     this.repository = dependencies.repository ?? new PrismaAgentToolsRepository();
+    this.analyticsService = dependencies.analyticsService ?? new AnalyticsService();
+    this.complaintsService = dependencies.complaintsService ?? new ComplaintsService();
     this.auditLogger = dependencies.securityAuditLogger ?? defaultSecurityAuditLogger;
     this.now = dependencies.now ?? (() => new Date());
   }
@@ -505,5 +528,54 @@ export class AgentToolsService {
         summary: calculated.summary,
       });
     });
+  }
+
+  public async lookupBusinessKpi(
+    actor: AgentActorContext,
+    query: AgentKpiQueryInput,
+    auditContext: Readonly<{ requestId: string; instance: string }>,
+  ): Promise<AgentBusinessKpiDto> {
+    const audience = resolveActorAudience(actor);
+    if (audience !== 'INTERNAL' || actor.role !== 'ADMIN') {
+      this.auditLogger({
+        event: 'agent_tool_rbac_denied',
+        tool: 'kpi',
+        actorRole: actor.role,
+        actorId: actor.actorId,
+        requestId: auditContext.requestId,
+        instance: auditContext.instance,
+        reason: `Role ${actor.role} (${audience}) attempted to query ADMIN-only business KPI tool.`,
+      });
+      throw createForbiddenError(
+        'Only ADMIN users are authorized to access business KPI and sales summaries.',
+      );
+    }
+
+    validateDateRange(query.dateFrom, query.dateTo);
+    const filter: AnalyticsFilter = {
+      dateFrom: query.dateFrom !== undefined ? parseStartOfUtcDay(query.dateFrom) : undefined,
+      dateTo: query.dateTo !== undefined ? parseEndOfUtcDay(query.dateTo) : undefined,
+      includeSynthetic: query.includeSynthetic === 'true',
+    };
+    const overview = await this.analyticsService.getOverview(filter);
+    const insightRequest = buildInsightRequest(overview);
+    return Object.freeze({
+      overview,
+      insightRequest,
+    });
+  }
+
+  public async createComplaintTicket(
+    actor: AgentActorContext,
+    body: CreateComplaintBodyInput,
+  ): Promise<ComplaintEscalationResultDto> {
+    return this.complaintsService.createComplaintTicket(actor, body);
+  }
+
+  public async listComplaintTickets(
+    actor: AgentActorContext,
+    query: ListComplaintsQueryInput,
+  ): Promise<readonly ComplaintTicketDto[]> {
+    return this.complaintsService.listComplaintTickets(actor, query);
   }
 }

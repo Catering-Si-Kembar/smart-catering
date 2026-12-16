@@ -347,6 +347,10 @@ def test_real_m2_classifier_routes_all_six_intent_classes(
 
     if expected_agent is None:
         assert llm.calls == []
+    elif expected_agent == "complaint_agent":
+        assert llm.calls == []
+        assert result.pending_confirmation is not None
+        assert result.pending_confirmation["workflow_type"] == "complaint_escalation"
     else:
         assert len(llm.calls) == 1
 
@@ -485,7 +489,9 @@ def test_complaint_safety_net_rescues_natural_complaints_from_ood(
     assert result.route == "complaint_agent"
     assert result.agent_id == "complaint_agent"
     assert result.override_reason == "complaint_safety_net"
-    assert len(llm.calls) == 1
+    assert result.pending_confirmation is not None
+    assert result.pending_confirmation["workflow_type"] == "complaint_escalation"
+    assert llm.calls == []
 
 
 def test_mid_confidence_ood_without_hint_routes_to_clarification() -> None:

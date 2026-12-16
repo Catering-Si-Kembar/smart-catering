@@ -469,6 +469,8 @@ def get_agent_service(request: Request) -> AgentOrchestratorService:
         settings,
         intent_service=get_intent_service(request),
         knowledge_base=get_chroma_service(request),
+        sentiment_service=get_sentiment_service(request),
+        insight_service=get_insight_service(request),
     )
     request.app.state.agent_service = resolved
     return resolved

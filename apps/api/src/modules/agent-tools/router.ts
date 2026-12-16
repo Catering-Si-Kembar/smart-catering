@@ -17,14 +17,22 @@ import {
   validateQueryMiddleware,
 } from '../../lib/validation.js';
 import {
+  createComplaintBodySchema,
+  listComplaintsQuerySchema,
+  type CreateComplaintBodyInput,
+  type ListComplaintsQueryInput,
+} from '../complaints/schemas.js';
+import {
   agentIngredientsQuerySchema,
   agentInvoicesQuerySchema,
+  agentKpiQuerySchema,
   agentMenusQuerySchema,
   agentOrderEstimateBodySchema,
   agentOrdersQuerySchema,
   agentScheduleQuerySchema,
   type AgentIngredientsQueryInput,
   type AgentInvoicesQueryInput,
+  type AgentKpiQueryInput,
   type AgentMenusQueryInput,
   type AgentOrderEstimateBodyInput,
   type AgentOrdersQueryInput,
@@ -184,6 +192,19 @@ export function createAgentToolsRouter(
     ['ADMIN', 'STAFF', 'CUSTOMER', 'GUEST'],
     ['INTERNAL', 'EXTERNAL'],
   );
+  const requireCreateComplaintActor = createRequireActorContext(
+    'complaints',
+    service,
+    ['ADMIN', 'STAFF', 'CUSTOMER', 'GUEST'],
+    ['INTERNAL', 'EXTERNAL'],
+  );
+  const requireListComplaintsActor = createRequireActorContext(
+    'complaints',
+    service,
+    ['ADMIN', 'STAFF', 'CUSTOMER'],
+    ['INTERNAL', 'EXTERNAL'],
+  );
+  const requireKpiActor = createRequireActorContext('kpi', service, ['ADMIN'], ['INTERNAL']);
 
   const handleOrders: RequestHandler = async (req, res) => {
     const actor = getActorContext(req);
@@ -233,6 +254,31 @@ export function createAgentToolsRouter(
     sendSuccess(res, estimate);
   };
 
+  const handleCreateComplaint: RequestHandler = async (req, res) => {
+    const actor = getActorContext(req);
+    const body = getValidatedBody<CreateComplaintBodyInput>(req);
+    const result = await service.createComplaintTicket(actor, body);
+    sendSuccess(res, result, { status: result.isDuplicate ? 200 : 201 });
+  };
+
+  const handleListComplaints: RequestHandler = async (req, res) => {
+    const actor = getActorContext(req);
+    const query = getValidatedQuery<ListComplaintsQueryInput>(req);
+    const items = await service.listComplaintTickets(actor, query);
+    sendSuccess(res, items);
+  };
+
+  const handleKpi: RequestHandler = async (req, res) => {
+    const actor = getActorContext(req);
+    const context = resolveRequestContext(req);
+    const query = getValidatedQuery<AgentKpiQueryInput>(req);
+    const result = await service.lookupBusinessKpi(actor, query, {
+      requestId: context.requestId,
+      instance: context.instance,
+    });
+    sendSuccess(res, result);
+  };
+
   const rejectNonGet: RequestHandler = (
     _req: ExpressRequest,
     _res: ExpressResponse,
@@ -247,6 +293,14 @@ export function createAgentToolsRouter(
     next: NextFunction,
   ) => {
     next(createMethodNotAllowedError(['POST']));
+  };
+
+  const rejectNonGetOrPost: RequestHandler = (
+    _req: ExpressRequest,
+    _res: ExpressResponse,
+    next: NextFunction,
+  ) => {
+    next(createMethodNotAllowedError(['GET', 'HEAD', 'POST']));
   };
 
   router
@@ -338,6 +392,44 @@ export function createAgentToolsRouter(
       handleOrderEstimate,
     )
     .all(rejectNonPost);
+
+  router
+    .route('/complaints')
+    .get(
+      verifyInternalToken,
+      requireListComplaintsActor,
+      validateQueryMiddleware(listComplaintsQuerySchema),
+      handleListComplaints,
+    )
+    .head(
+      verifyInternalToken,
+      requireListComplaintsActor,
+      validateQueryMiddleware(listComplaintsQuerySchema),
+      handleListComplaints,
+    )
+    .post(
+      verifyInternalToken,
+      requireCreateComplaintActor,
+      validateBody(createComplaintBodySchema),
+      handleCreateComplaint,
+    )
+    .all(rejectNonGetOrPost);
+
+  router
+    .route('/kpi')
+    .get(
+      verifyInternalToken,
+      requireKpiActor,
+      validateQueryMiddleware(agentKpiQuerySchema),
+      handleKpi,
+    )
+    .head(
+      verifyInternalToken,
+      requireKpiActor,
+      validateQueryMiddleware(agentKpiQuerySchema),
+      handleKpi,
+    )
+    .all(rejectNonGet);
 
   return router;
 }

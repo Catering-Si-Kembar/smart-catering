@@ -36,6 +36,7 @@ import {
   type ChatRateLimiter,
   type ChatRepository,
 } from '../../modules/chat/index.js';
+import { ComplaintsService, type ComplaintsRepository } from '../../modules/complaints/index.js';
 import {
   FinanceService,
   createFinanceRouter,
@@ -81,6 +82,8 @@ export interface V1RouterOptions {
   agentToolsRepository?: AgentToolsRepository | undefined;
   agentToolsAuditLogger?: SecurityAuditLogger | undefined;
   agentToolsNow?: (() => Date) | undefined;
+  complaintsService?: ComplaintsService | undefined;
+  complaintsRepository?: ComplaintsRepository | undefined;
   remindersService?: RemindersService | undefined;
   remindersRepository?: RemindersRepository | undefined;
   remindersWahaClient?: WahaOutboundPort | undefined;
@@ -135,10 +138,30 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
       rateLimiter: options.chatRateLimiter,
     });
 
+  const analyticsService =
+    options.analyticsService ??
+    new AnalyticsService({
+      repository: options.analyticsRepository,
+      uploadRepository: options.analyticsUploadRepository,
+      aiClient:
+        options.analyticsAiClient ??
+        createAiServiceClient(options.envOverride ? { env: options.envOverride } : undefined),
+    });
+
+  const complaintsService =
+    options.complaintsService ??
+    new ComplaintsService({
+      repository: options.complaintsRepository,
+      envOverride: options.envOverride,
+      now: options.agentToolsNow,
+    });
+
   const agentToolsService =
     options.agentToolsService ??
     new AgentToolsService({
       repository: options.agentToolsRepository,
+      analyticsService,
+      complaintsService,
       securityAuditLogger: options.agentToolsAuditLogger,
       now: options.agentToolsNow,
     });
@@ -162,16 +185,6 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
       emailNotifier: remindersEmailNotifier,
       logger: options.remindersLogger,
       now: options.remindersNow,
-    });
-
-  const analyticsService =
-    options.analyticsService ??
-    new AnalyticsService({
-      repository: options.analyticsRepository,
-      uploadRepository: options.analyticsUploadRepository,
-      aiClient:
-        options.analyticsAiClient ??
-        createAiServiceClient(options.envOverride ? { env: options.envOverride } : undefined),
     });
 
   router.use(requireBackendApiKey(options.envOverride));

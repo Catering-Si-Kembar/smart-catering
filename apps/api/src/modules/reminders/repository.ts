@@ -1,4 +1,5 @@
 import { getDb, Prisma } from '@smart-catering/db';
+import type { NotificationChannelValue, NotificationTypeValue } from '@smart-catering/types';
 import type {
   CreateNotificationLogInput,
   ListRemindersFilter,
@@ -149,6 +150,42 @@ export class PrismaRemindersRepository implements RemindersRepository {
       where,
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
+  }
+
+  public async findPendingOutboxLogs(
+    filter: Readonly<{
+      types: readonly NotificationTypeValue[];
+      channels?: readonly NotificationChannelValue[] | undefined;
+    }>,
+  ): Promise<readonly ReminderLogRecord[]> {
+    const db = getDb();
+    const where: Prisma.NotificationLogWhereInput = {
+      status: 'PENDING',
+      type: { in: [...filter.types] },
+    };
+    if (filter.channels !== undefined && filter.channels.length > 0) {
+      where.channel = { in: [...filter.channels] };
+    }
+    return db.notificationLog.findMany({
+      where,
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+  }
+
+  public async claimPendingOutboxLog(log: ReminderLogRecord): Promise<ReminderLogRecord | null> {
+    if (log.status !== 'PENDING') {
+      return null;
+    }
+    const db = getDb();
+    const claimedAt = new Date(Math.max(Date.now(), log.updatedAt.getTime() + 1));
+    const result = await db.notificationLog.updateMany({
+      where: { id: log.id, status: 'PENDING', updatedAt: log.updatedAt },
+      data: { updatedAt: claimedAt },
+    });
+    if (result.count !== 1) {
+      return null;
+    }
+    return Object.freeze({ ...log, updatedAt: claimedAt });
   }
 
   public async claimNotificationLogForDelivery(

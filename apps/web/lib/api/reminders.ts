@@ -63,6 +63,11 @@ export const REMINDER_TYPE_META: Readonly<Record<NotificationTypeValue, Reminder
     badgeClass: 'border-[#e9d5ff] bg-[#f5eff8] text-[#5c3271]',
     adminOnly: true,
   },
+  COMPLAINT_ESCALATION: {
+    label: 'Eskalasi Keluhan',
+    badgeClass: 'border-[#fecaca] bg-[#fef2f2] text-[#991b1b]',
+    adminOnly: true,
+  },
   GENERAL: {
     label: 'Umum',
     badgeClass: 'border-[#dad9d6] bg-[#f1f0ef] text-[#21201c]',
@@ -107,6 +112,7 @@ const ADMIN_REMINDER_TYPES: readonly NotificationTypeValue[] = [
   'SHOPPING_LIST',
   'DP_REMINDER',
   'WEEKLY_FINANCE_SUMMARY',
+  'COMPLAINT_ESCALATION',
   'GENERAL',
 ];
 

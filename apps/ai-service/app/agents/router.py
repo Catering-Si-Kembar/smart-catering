@@ -3,7 +3,8 @@ from __future__ import annotations
 import asyncio
 import re
 from collections.abc import Iterable, Sequence
-from typing import Final
+from datetime import UTC, datetime
+from typing import Final, Literal
 
 from app.agents.configs import AGENT_CONFIGS, INTENT_TO_ROUTE, SPECIALIZED_AGENT_ROUTES
 from app.agents.policy import PolicyEngine
@@ -25,6 +26,11 @@ from app.rag.guardrails import is_conversational_followup, sanitize_untrusted_te
 # - In-domain topic switches stabilize at 0.60 (222/303 correct vs 192/303 at 0.70, 2 wrong).
 OOD_REJECTION_MIN_CONFIDENCE: Final[float] = 0.62
 TOPIC_SWITCH_MIN_CONFIDENCE: Final[float] = 0.60
+
+WorkflowReplyKind = Literal["confirm", "cancel", "unclear"]
+
+# Entity flag carried inside pending_confirmation once the user has switched topic.
+COMPLAINT_DRAFT_PAUSED_KEY: Final[str] = "confirmation_paused"
 
 _OOD_HINT_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"\b("
@@ -73,9 +79,226 @@ _COMPLAINT_SAFETY_NON_RAW_PATTERN: Final[re.Pattern[str]] = re.compile(
 
 _RAW_FOOD_COMPLAINT_PATTERN: Final[re.Pattern[str]] = re.compile(r"\bmentah\b", re.IGNORECASE)
 
-_SHORT_CONFIRMATION_PATTERN: Final[re.Pattern[str]] = re.compile(
-    r"^\s*(?:ya|iya|iyaa|oke|ok|okey|sip|siap|setuju|betul|benar|lanjut|boleh|gas|jadi|"
-    r"tidak|nggak|enggak|ga|batal|belum)(?:\s+(?:min|admin|kak|dong|ya|saja|aja))?[\s!.,?]*$",
+_WORKFLOW_CONFIRM_LEADERS: Final[frozenset[str]] = frozenset(
+    {
+        "benar",
+        "bener",
+        "betul",
+        "bikinin",
+        "boleh",
+        "buatin",
+        "buatkan",
+        "catat",
+        "catatkan",
+        "confirm",
+        "dibuatin",
+        "dibuatkan",
+        "diproses",
+        "gas",
+        "iya",
+        "iyaa",
+        "jadi",
+        "konfirm",
+        "konfirmasi",
+        "lanjut",
+        "lanjutkan",
+        "ok",
+        "oke",
+        "okey",
+        "setuju",
+        "siap",
+        "sip",
+        "y",
+        "ya",
+        "yes",
+    }
+)
+
+_WORKFLOW_CANCEL_TOKENS: Final[frozenset[str]] = frozenset(
+    {
+        "batal",
+        "batalin",
+        "batalkan",
+        "cancel",
+        "dibatalkan",
+        "gajadi",
+        "gausah",
+        "jangan",
+        "tahan",
+        "urung",
+    }
+)
+
+_WORKFLOW_NEGATION_TOKENS: Final[frozenset[str]] = frozenset(
+    {
+        "enggak",
+        "ga",
+        "gak",
+        "nggak",
+        "tidak",
+    }
+)
+
+_WORKFLOW_NEGATED_INTENT_TOKENS: Final[frozenset[str]] = frozenset(
+    {"jadi", "usah", "perlu", "mau", "dulu"}
+)
+
+_WORKFLOW_CREATE_TOKENS: Final[frozenset[str]] = frozenset(
+    {
+        "bikin",
+        "bikinin",
+        "buat",
+        "buatin",
+        "buatkan",
+        "catat",
+        "catatkan",
+        "dibuatin",
+        "dibuatkan",
+        "dicatat",
+        "diproses",
+        "kirim",
+        "lanjut",
+        "lanjutkan",
+        "proses",
+    }
+)
+
+_WORKFLOW_NO_PROBLEM_TOKENS: Final[frozenset[str]] = frozenset({"gpp", "gapapa", "papa"})
+
+_WORKFLOW_POLITE_FILLERS: Final[frozenset[str]] = frozenset(
+    {
+        "admin",
+        "aja",
+        "aku",
+        "bang",
+        "banget",
+        "bapak",
+        "bro",
+        "bu",
+        "deh",
+        "ditunggu",
+        "dong",
+        "dulu",
+        "eskalasi",
+        "gapapa",
+        "gpp",
+        "ibu",
+        "kak",
+        "kakak",
+        "kasih",
+        "keluhan",
+        "keluhannya",
+        "kok",
+        "komplain",
+        "komplainnya",
+        "lah",
+        "maaf",
+        "makasih",
+        "mas",
+        "mau",
+        "mba",
+        "mbak",
+        "min",
+        "mohon",
+        "nanti",
+        "nih",
+        "pak",
+        "papa",
+        "perlu",
+        "saja",
+        "saya",
+        "segera",
+        "sekarang",
+        "silahkan",
+        "silakan",
+        "sis",
+        "sudah",
+        "terima",
+        "thanks",
+        "tiket",
+        "tiketnya",
+        "tolong",
+        "tq",
+        "trims",
+        "tunggu",
+        "udah",
+        "usah",
+        "yaa",
+    }
+)
+
+_WORKFLOW_REPLY_VOCABULARY: Final[frozenset[str]] = (
+    _WORKFLOW_CONFIRM_LEADERS
+    | _WORKFLOW_CANCEL_TOKENS
+    | _WORKFLOW_NEGATION_TOKENS
+    | _WORKFLOW_CREATE_TOKENS
+    | _WORKFLOW_POLITE_FILLERS
+)
+
+# After a topic switch, only replies naming the ticket/complaint or the taught phrases
+# ("Ya, konfirmasi" / "Batal") may act on the paused draft.
+_WORKFLOW_EXPLICIT_TOKENS: Final[frozenset[str]] = frozenset(
+    {
+        "konfirmasi",
+        "konfirm",
+        "confirm",
+        "tiket",
+        "tiketnya",
+        "keluhan",
+        "keluhannya",
+        "komplain",
+        "komplainnya",
+        "batal",
+        "batalkan",
+        "batalin",
+        "dibatalkan",
+        "cancel",
+    }
+)
+
+_WORKFLOW_PREFIX_IGNORE: Final[frozenset[str]] = frozenset(
+    {"tolong", "silakan", "silahkan", "mohon", "udah", "sudah", "maaf"}
+)
+
+# "jangan batalkan" / "ga jadi batal" keep the draft; "jangan, batalkan saja" does not match.
+_WORKFLOW_KEEP_DRAFT_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:jangan|(?:tidak|nggak|enggak|gak?)\s+jadi)\s+(?:di)?batal",
+    re.IGNORECASE,
+)
+
+_AFFIRMATIVE_EMOJI_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"^(?:[\U0001F44D\U0001F44C\u2705][\U0001F3FB-\U0001F3FF\uFE0F]?\s*)+$"
+)
+
+_COMPLAINT_ORDER_REF_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\bORD-[0-9A-Za-z-]{4,32}\b",
+    re.IGNORECASE,
+)
+
+_COMPLAINT_PHONE_DETAIL_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"(?:\b(?:no(?:mor)?\s*(?:hp|wa|whatsapp|telepon|telp)|hp\s+saya|wa\s+saya)\b|"
+    r"(?:\+?62|0)8\d{7,12}\b)",
+    re.IGNORECASE,
+)
+
+_COMPLAINT_DETAIL_SIGNAL_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(jam\s+\d|pukul\s+\d|kantor|alamat|lokasi|gedung|jalan|jl\.?|telat|terlambat|"
+    r"kurir|hujan|macet|antar|pengiriman|porsi|box|boks|kotak|pesanan|lunas|transfer|"
+    r"atas\s+nama|penerima|waktu\s+itu|tadi|kemarin|pagi|siang|sore|malam)\b",
+    re.IGNORECASE,
+)
+
+_EXPLICIT_SEPARATE_TOPIC_QUESTION_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(daftar\s+menu|menu\s+apa|paket\s+apa|berapa\s+(?:harga|total|biaya|dp|omzet|pendapatan)|"
+    r"estimasi|hitung(?:kan|in)?|mau\s+pesan\s+baru|pesan\s+baru|aturan\s+dp|"
+    r"minimal\s+order|jadwal\s+produksi|omzet|pendapatan|laporan\s+penjualan|"
+    r"insight\s+bisnis|prediksi\s+permintaan|(?:mau|ingin|bisa)\s+(?:pesan|order)|invoice|"
+    r"harga(?:nya)?|rekening|status\s+(?:pesanan|order))\b",
+    re.IGNORECASE,
+)
+
+_QUESTION_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\?|\b(?:apa|apakah|berapa|brp|bagaimana|gimana|kapan|siapa|mana|dimana)\b",
     re.IGNORECASE,
 )
 
@@ -84,6 +307,108 @@ _ANAPHORIC_FOLLOWUP_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"kalau\s+\d+|kalo\s+\d+|detailnya|rinciannya|harganya|totalnya|statusnya)\b",
     re.IGNORECASE,
 )
+
+
+def _tokenize_short_reply(text: str) -> list[str]:
+    cleaned = re.sub(r"[^0-9a-zA-Z\s]", " ", text.strip().lower())
+    return [tok for tok in cleaned.split() if tok]
+
+
+def classify_workflow_reply(text: str, *, paused: bool = False) -> WorkflowReplyKind | None:
+    """Classify a short reply to a pending confirmation, or None when it is something else.
+
+    "unclear" means the reply only holds confirmation vocabulary but no safe decision, so the
+    caller must ask again instead of writing or discarding the draft. With ``paused=True`` (the
+    conversation moved to another topic) the reply must name the ticket or use the taught phrase.
+    """
+    stripped = text.strip()
+    if _AFFIRMATIVE_EMOJI_PATTERN.match(stripped):
+        return None if paused else "confirm"
+
+    tokens = _tokenize_short_reply(stripped)
+    if not tokens or len(tokens) > 8:
+        return None
+    if any(tok not in _WORKFLOW_REPLY_VOCABULARY for tok in tokens):
+        return None
+    if paused and not any(tok in _WORKFLOW_EXPLICIT_TOKENS for tok in tokens):
+        return None
+    if "?" in stripped or _WORKFLOW_KEEP_DRAFT_PATTERN.search(stripped):
+        return "unclear"
+
+    negated_intent = any(
+        first in _WORKFLOW_NEGATION_TOKENS and second in _WORKFLOW_NEGATED_INTENT_TOKENS
+        for first, second in zip(tokens, tokens[1:], strict=False)
+    )
+    if negated_intent or any(tok in _WORKFLOW_CANCEL_TOKENS for tok in tokens):
+        return "cancel"
+    if tokens[0] == "nanti":
+        return "cancel"
+
+    says_no_problem = any(tok in _WORKFLOW_NO_PROBLEM_TOKENS for tok in tokens)
+    if any(tok in _WORKFLOW_NEGATION_TOKENS for tok in tokens):
+        wants_ticket = any(tok in _WORKFLOW_CREATE_TOKENS for tok in tokens)
+        return "unclear" if wants_ticket or says_no_problem else "cancel"
+
+    first_meaningful = next((tok for tok in tokens if tok not in _WORKFLOW_PREFIX_IGNORE), None)
+    if first_meaningful in _WORKFLOW_CONFIRM_LEADERS and not says_no_problem:
+        return "confirm"
+    return "unclear"
+
+
+def is_workflow_confirm_message(text: str) -> bool:
+    """Return True for explicit confirmation replies (including polite Indonesian fillers)."""
+    return classify_workflow_reply(text) == "confirm"
+
+
+def is_workflow_cancel_message(text: str) -> bool:
+    """Return True for explicit cancellation replies (including polite Indonesian fillers)."""
+    return classify_workflow_reply(text) == "cancel"
+
+
+def is_complaint_draft_paused(active_workflow: ActiveWorkflowState | None) -> bool:
+    """Return True when the conversation moved on while a complaint draft awaits confirmation."""
+    return active_workflow is not None and bool(
+        active_workflow.verified_entities.get(COMPLAINT_DRAFT_PAUSED_KEY, False)
+    )
+
+
+def _is_complaint_detail_message(text: str) -> bool:
+    """Return True when text provides additional context for a pending complaint draft."""
+    stripped = text.strip()
+    if not stripped or len(stripped) > 300:
+        return False
+    if _EXPLICIT_SEPARATE_TOPIC_QUESTION_PATTERN.search(stripped):
+        return False
+    return bool(
+        _COMPLAINT_ORDER_REF_PATTERN.search(stripped)
+        or _COMPLAINT_PHONE_DETAIL_PATTERN.search(stripped)
+        or _COMPLAINT_DETAIL_SIGNAL_PATTERN.search(stripped)
+    )
+
+
+def is_workflow_expired(
+    active_workflow: ActiveWorkflowState | None,
+    *,
+    now: datetime | None = None,
+) -> bool:
+    """Return True when a pending complaint workflow has missing/malformed or past expires_at."""
+    if (
+        active_workflow is None
+        or active_workflow.workflow_type != "complaint_escalation"
+        or not active_workflow.pending_confirmation
+    ):
+        return False
+    raw_expires = active_workflow.verified_entities.get("expires_at")
+    if not isinstance(raw_expires, str) or not raw_expires.strip():
+        return True
+    try:
+        parsed = datetime.fromisoformat(raw_expires.replace("Z", "+00:00"))
+    except ValueError:
+        return True
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    current = now if now is not None else datetime.now(UTC)
+    return current >= parsed
 
 
 def has_out_of_domain_hint(text: str) -> bool:
@@ -112,7 +437,8 @@ def is_workflow_followup_message(text: str) -> bool:
     if not stripped or len(stripped) > 160 or has_out_of_domain_hint(stripped):
         return False
     return bool(
-        _SHORT_CONFIRMATION_PATTERN.match(stripped)
+        is_workflow_confirm_message(stripped)
+        or is_workflow_cancel_message(stripped)
         or _ANAPHORIC_FOLLOWUP_PATTERN.search(stripped)
         or is_conversational_followup(stripped)
     )
@@ -194,6 +520,7 @@ class DeterministicRoleAwareRouter:
         prediction: IntentPredictData,
         active_workflow: ActiveWorkflowState | None,
         available_tools: Iterable[str],
+        now: datetime | None = None,
     ) -> RouteDecision:
         """Compute deterministic final route, override audit reason, and authorized tools."""
         override_reason: str | None = None
@@ -202,7 +529,41 @@ class DeterministicRoleAwareRouter:
         candidate_route: AgentRoute = INTENT_TO_ROUTE[prediction.intent]
 
         if active_workflow is not None:
-            if (
+            is_pending_complaint = (
+                active_workflow.workflow_type == "complaint_escalation"
+                and active_workflow.pending_confirmation
+            )
+            expired_pending_complaint = is_pending_complaint and is_workflow_expired(
+                active_workflow, now=now
+            )
+            paused = is_pending_complaint and is_complaint_draft_paused(active_workflow)
+            reply_kind = classify_workflow_reply(message, paused=paused)
+            is_confirm_or_cancel = reply_kind in {"confirm", "cancel"}
+
+            # An expired pending complaint must NOT hijack unrelated fresh messages like "halo"
+            # or "terima kasih"; only explicit confirm/cancel reaches complaint_agent to report
+            # expiry or confirm cancellation.
+            if expired_pending_complaint and not is_confirm_or_cancel:
+                candidate_route, reason, override_reason = self._apply_prediction_gates(
+                    message=message,
+                    prediction=prediction,
+                )
+            elif active_workflow.pending_confirmation and is_confirm_or_cancel:
+                # The persisted agent_id can be the agent of the last topic, so a complaint
+                # draft always returns to complaint_agent.
+                candidate_route = (
+                    "complaint_agent" if is_pending_complaint else active_workflow.agent_id
+                )
+                override_reason = "active_workflow_followup"
+                reason = f"workflow_confirmation:{active_workflow.workflow_type}"
+            elif is_pending_complaint:
+                candidate_route, reason, override_reason = self._route_pending_complaint(
+                    message=message,
+                    prediction=prediction,
+                    reply_kind=reply_kind,
+                    paused=paused,
+                )
+            elif (
                 has_complaint_safety_signal(message)
                 and active_workflow.agent_id != "complaint_agent"
             ):
@@ -284,6 +645,50 @@ class DeterministicRoleAwareRouter:
             allowed_tools=[],
             status=status_map[candidate_route],  # type: ignore[arg-type]
         )
+
+    def _route_pending_complaint(
+        self,
+        *,
+        message: str,
+        prediction: IntentPredictData,
+        reply_kind: WorkflowReplyKind | None,
+        paused: bool,
+    ) -> tuple[AgentRoute, str, str | None]:
+        """Route a non-decision message while a complaint draft awaits confirmation.
+
+        The harness keeps the draft on a topic switch, so answering a new question is safe.
+        Statements stay with the complaint because they usually add details to it.
+        """
+        if reply_kind == "unclear":
+            return "complaint_agent", "complaint_confirmation_unclear", "active_workflow_followup"
+
+        separate_topic = bool(_EXPLICIT_SEPARATE_TOPIC_QUESTION_PATTERN.search(message))
+        tentative_complaint = prediction.needs_clarification and (paused or separate_topic)
+        if has_complaint_safety_signal(message) or (
+            prediction.intent == "complaint" and not tentative_complaint
+        ):
+            return "complaint_agent", "complaint_pending_detail", "active_workflow_followup"
+
+        route, reason, override_reason = self._apply_prediction_gates(
+            message=message,
+            prediction=prediction,
+        )
+        if paused:
+            return route, reason, override_reason
+
+        confident = (
+            not prediction.needs_clarification
+            and prediction.confidence >= self._topic_switch_min_confidence
+        )
+        switch = (route, f"topic_switch_to:{prediction.intent}", "explicit_topic_switch")
+        if separate_topic:
+            return switch
+        if confident and route != "general_handler":
+            if _QUESTION_PATTERN.search(message):
+                return switch
+            if route != "rejection_handler" and not _is_complaint_detail_message(message):
+                return switch
+        return "complaint_agent", "complaint_pending_detail", "active_workflow_followup"
 
     def _apply_prediction_gates(
         self,

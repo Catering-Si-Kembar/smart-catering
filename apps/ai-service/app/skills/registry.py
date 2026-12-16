@@ -111,13 +111,83 @@ _SKILL_SELECTION_RULES: Final[
             ),
         ),
     ),
-    "complaint_agent": (),
-    "operations_agent": (),
+    "complaint_agent": (
+        (
+            "complaint-escalation",
+            re.compile(
+                r"\b(cmp-|tiket|eskalasi|lapor(?:kan)?\s+(?:ke\s+)?(?:admin|owner|pemilik)|"
+                r"status\s+keluhan|konfirmasi|ya\s+buat(?:kan)?)\b",
+                re.IGNORECASE,
+            ),
+        ),
+        (
+            "food-quality-complaint",
+            re.compile(
+                r"\b(basi|bau|dingin|keras|asin|hambar|gosong|benda\s+asing|rambut|serangga|"
+                r"keracunan|sakit\s+perut|mual|kualitas\s+makanan|tidak\s+layak|alergi|"
+                r"higienis|higiene)\b",
+                re.IGNORECASE,
+            ),
+        ),
+        (
+            "delivery-complaint",
+            re.compile(
+                r"\b(telat|terlambat|belum\s+sampai|belum\s+datang|kurir|pengiriman|antar|"
+                r"salah\s+alamat|kurang\s+\d+|porsi\s+kurang|box\s+kurang|rusak|tumpah|"
+                r"kemasan)\b",
+                re.IGNORECASE,
+            ),
+        ),
+        (
+            "complaint-intake",
+            re.compile(
+                r"\b(komplain|keluhan|kecewa|parah|buruk|tidak\s+sesuai|masalah|kendala)\b",
+                re.IGNORECASE,
+            ),
+        ),
+    ),
+    "operations_agent": (
+        (
+            "business-insight",
+            re.compile(
+                r"\b(insight|rekomendasi\s+bisnis|rekomendasi\s+operasional|evaluasi\s+bisnis|"
+                r"ringkasan\s+eksekutif|saran\s+bisnis|analisis\s+bisnis)\b",
+                re.IGNORECASE,
+            ),
+        ),
+        (
+            "demand-forecasting",
+            re.compile(
+                r"\b(forecast|prediksi|proyeksi|perkiraan\s+permintaan|minggu\s+depan|"
+                r"bulan\s+depan|permintaan\s+porsi)\b",
+                re.IGNORECASE,
+            ),
+        ),
+        (
+            "sales-analysis",
+            re.compile(
+                r"\b(omzet|omset|penjualan|revenue|pendapatan|kpi|piutang|tagihan|invoice|"
+                r"melunasi|belum\s+(?:lunas|dibayar|bayar)|(?:me)?nunggak|"
+                r"performa\s+penjualan|laporan\s+penjualan|top\s+menu|menu\s+terlaris)\b",
+                re.IGNORECASE,
+            ),
+        ),
+        (
+            "production-planning",
+            re.compile(
+                r"\b(jadwal\s+produksi|jadwal\s+dapur|produksi|masak|dapur|bahan\s+baku|resep|"
+                r"belanja|kebutuhan\s+bahan|persiapan)\b",
+                re.IGNORECASE,
+            ),
+        ),
+    ),
 }
 
 _DEFAULT_AGENT_SKILL: Final[Mapping[SpecializedAgentId, str]] = {
     "knowledge_agent": "catering-faq",
     "transaction_agent": "order-consultation",
+    "complaint_agent": "complaint-intake",
+    "operations_agent": "production-planning",
 }
 
 
