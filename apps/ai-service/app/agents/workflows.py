@@ -8,7 +8,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
-from app.agents.router import is_workflow_cancel_message, is_workflow_confirm_message
+from app.agents.router import (
+    COMPLAINT_DRAFT_PAUSED_KEY,
+    classify_workflow_reply,
+    is_complaint_draft_paused,
+)
 from app.agents.state import ToolResultRecord
 from app.agents.tools import ScopedToolExecutor
 from app.contracts import (
@@ -167,6 +171,10 @@ class ComplaintEscalationWorkflow:
         self._tool_executor = tool_executor
         self._now = now_fn or (lambda: datetime.now(UTC))
         self._ttl_minutes = confirmation_ttl_minutes
+
+    def now(self) -> datetime:
+        """Return the workflow clock so routing and expiry checks share one time source."""
+        return self._now()
 
     async def execute(
         self,
@@ -481,10 +489,17 @@ class ComplaintEscalationWorkflow:
         active_workflow: ActiveWorkflowState,
         request_id: str,
     ) -> ComplaintWorkflowOutcome:
-        entities = active_workflow.verified_entities
+        reply_kind = classify_workflow_reply(
+            message, paused=is_complaint_draft_paused(active_workflow)
+        )
+        entities = {
+            key: value
+            for key, value in active_workflow.verified_entities.items()
+            if key != COMPLAINT_DRAFT_PAUSED_KEY
+        }
 
         # 1. Explicit cancel -> clear pending state with zero writes.
-        if is_workflow_cancel_message(message):
+        if reply_kind == "cancel":
             return ComplaintWorkflowOutcome(
                 reply=(
                     "Baik, pembuatan tiket keluhan telah dibatalkan dan belum ada data yang "
@@ -497,9 +512,7 @@ class ComplaintEscalationWorkflow:
 
         # PR #132 M5-5: Check expiry BEFORE handling non-confirm follow-up details so an old
         # expired draft is never revived by unrelated messages like "halo" or "terima kasih".
-        if _is_expired(entities.get("expires_at"), self._now()) and not is_workflow_confirm_message(
-            message
-        ):
+        if _is_expired(entities.get("expires_at"), self._now()) and reply_kind != "confirm":
             return await self._handle_intake_turn(
                 message=message,
                 conversation_id=conversation_id,
@@ -509,7 +522,7 @@ class ComplaintEscalationWorkflow:
             )
 
         # 2. Explicit confirmation -> validate session binding & expiry, then persist idempotently.
-        if is_workflow_confirm_message(message):
+        if reply_kind == "confirm":
             bound_session = str(entities.get("session_id") or "")
             if bound_session and bound_session != conversation_id:
                 return ComplaintWorkflowOutcome(
@@ -669,7 +682,20 @@ class ComplaintEscalationWorkflow:
                 sources=list(outcome.sources),
             )
 
-        # 3. User provided additional detail before confirming -> refresh summary (0 writes).
+        # 3. Ambiguous short reply ("jangan batalkan", "tidak, buatkan") -> ask again, draft as is.
+        if reply_kind == "unclear":
+            return ComplaintWorkflowOutcome(
+                reply=(
+                    "Draf keluhan Anda masih tersimpan dan belum dibuat menjadi tiket.\n"
+                    f"- Ringkasan: {entities.get('summary') or '-'}\n\n"
+                    "Balas **'Ya, konfirmasi'** untuk membuat tiket atau **'Batal'** untuk "
+                    "membatalkan."
+                ),
+                status="clarification",
+                pending_confirmation=dict(entities),
+            )
+
+        # 4. User provided additional detail before confirming -> refresh summary (0 writes).
         prior_summary = str(entities.get("summary") or "").strip()
         merged_summary = f"{prior_summary} | Tambahan: {message}".strip(" |")[:950]
         category, is_food_safety = _classify_complaint(merged_summary)
