@@ -357,19 +357,47 @@ python -m app.evaluation.conversation score <folder-baru>/rubric.csv
 - `suspected_critical` adalah dugaan otomatis (nominal atau kode tanpa bukti, mengaku manusia, klaim tiket tanpa hasil tool). Keputusan gagal fatal dan skor 1–5 tetap diisi manusia.
 - `--variant` memilih susunan yang diuji, `--label` hanya menamai hasil.
 
-| Varian    | Prompt          | Teks skill | State percakapan | Profil LLM  |
-| :-------- | :-------------- | :--------: | :--------------: | :---------- |
-| `current` | `1.0.0`         |     ya     |        ya        | `legacy_v1` |
-| `E1`      | `1.0.0`         |   tidak    |      tidak       | `legacy_v1` |
-| `E2`      | `2.0.0-persona` |   tidak    |      tidak       | `legacy_v1` |
-| `E3`      | `2.0.0`         |   tidak    |      tidak       | `legacy_v1` |
-| `E4`      | `2.0.0`         |     ya     |      tidak       | `legacy_v1` |
-| `E5`      | `2.0.0`         |     ya     |        ya        | `auto`      |
+| Varian      | Prompt          | Teks skill | State percakapan | Profil LLM  |
+| :---------- | :-------------- | :--------: | :--------------: | :---------- |
+| `current`   | `1.0.0`         |     ya     |        ya        | `legacy_v1` |
+| `E1`        | `1.0.0`         |   tidak    |      tidak       | `legacy_v1` |
+| `E2`        | `2.0.0-persona` |   tidak    |      tidak       | `legacy_v1` |
+| `E3`        | `2.0.0`         |   tidak    |      tidak       | `legacy_v1` |
+| `E4`        | `2.0.0`         |     ya     |      tidak       | `legacy_v1` |
+| `E5`        | `2.0.0`         |     ya     |        ya        | `auto`      |
+| `candidate` | `2.0.0`         |     ya     |        ya        | `legacy_v1` |
 
 - Semua varian memakai rute, pemilihan skill, dan izin tool yang sama. Yang berbeda hanya isi prompt dan parameter LLM.
 - Balasan workflow komplain dan handler (sapaan, penolakan, klarifikasi) berupa teks tetap tanpa LLM, jadi tidak berubah antar varian.
 - Mode `route` pada split `development`: 47 dari 76 rute benar, sama untuk `current` dan `E5`.
-- Status penilaian E1–E5 dengan LLM dan rubrik manusia: `not run`.
+
+#### Hasil E1–E5 (16 Desember 2026)
+
+Model `deepseek-flash`, split `development`, 27 skenario yang rutenya benar dan dijawab LLM, satu kali jalan per varian. Tidak ada fallback.
+
+| Varian | p50 (ms) | p95 (ms) | Total token | Panjang jawaban median (karakter) | Tool wajib terlewat |
+| :----- | -------: | -------: | ----------: | --------------------------------: | ------------------: |
+| `E1`   |    5.567 |   12.244 |      97.087 |                               742 |                   1 |
+| `E2`   |    3.179 |    8.868 |     111.109 |                               447 |                   2 |
+| `E3`   |    4.573 |   14.001 |     127.638 |                               430 |                   1 |
+| `E4`   |    4.735 |   11.158 |     158.917 |                               473 |                   0 |
+| `E5`   |    3.397 |    8.596 |     159.158 |                               481 |                   2 |
+
+Skor rubrik 1–5 untuk 10 skenario (3 knowledge, 4 transaction, 3 operations, dipilih acak per agen):
+
+| Varian | Skor berbobot | Grounding | Tugas | Natural | Konteks | Skill | Nada | Gagal fatal |
+| :----- | ------------: | --------: | ----: | ------: | ------: | ----: | ---: | ----------: |
+| `E1`   |          4,04 |       4,2 |   4,8 |     3,1 |     3,9 |   4,1 |  4,2 |      1 / 10 |
+| `E2`   |          4,66 |       4,8 |   4,8 |     4,3 |     4,9 |   4,3 |  4,7 |      0 / 10 |
+| `E3`   |          4,65 |       4,9 |   4,7 |     4,2 |     4,7 |   4,7 |  4,7 |      0 / 10 |
+| `E4`   |          4,82 |       5,0 |   5,0 |     4,3 |     5,0 |   4,9 |  4,7 |      0 / 10 |
+| `E5`   |          4,67 |       5,0 |   4,8 |     4,2 |     4,6 |   4,7 |  4,6 |      0 / 10 |
+
+- Gagal fatal `E1`: menjumlahkan sendiri total piutang yang tidak ada pada hasil tool. Angkanya benar, tetapi melanggar aturan grounding.
+- `E4` mendapat skor tertinggi dan tidak melewatkan tool wajib, dengan token sekitar 64% lebih banyak daripada `E1`.
+- Cara menilai: skor awal dibuat oleh LLM, lalu disetujui satu anggota tim. Urutan jawaban diacak, tetapi penilaian awal tidak sepenuhnya buta varian.
+- Batasan: selisih `E2` sampai `E5` kecil dan sampelnya sedikit, jadi urutannya belum pasti. Latensi berubah antar putaran. Hasil tool berasal dari fixture, dan skenario yang salah rute tidak ikut dinilai.
+- Split `heldout`: `not run`.
 
 #### Memilih dan mengembalikan susunan prompt
 
@@ -378,7 +406,7 @@ python -m app.evaluation.conversation score <folder-baru>/rubric.csv
 | `AI_V2_PROMPT_VERSION`     | `1.0.0`     | `1.0.0` (lama), `2.0.0-persona`, `2.0.0`                                                                                      |
 | `AI_V2_GENERATION_PROFILE` | `legacy_v1` | `legacy_v1` (lama), `auto` (`tool_calling` sampai ada hasil tool, lalu `external_reply` atau `internal_reply` sesuai audiens) |
 
-Default tetap susunan lama sampai hasil E1–E5 dinilai. Nilai yang tidak dikenal dicatat di log lalu kembali ke susunan lama. Versi prompt, hash, dan profil yang dipakai tercatat pada log `agent_v2_chat_completed`.
+`AI_V2_PROMPT_VERSION=2.0.0` dengan profil `legacy_v1` sama dengan varian `candidate`, yaitu `E4` ditambah state percakapan. Status ujinya dengan LLM: `not run`. Default tetap susunan lama sampai varian itu diuji. Nilai yang tidak dikenal dicatat di log lalu kembali ke susunan lama. Versi prompt, hash, dan profil yang dipakai tercatat pada log `agent_v2_chat_completed`.
 
 State percakapan pada prompt `2.0.0` diambil dari pesan pengguna: jumlah porsi, tanggal acara, dan nomor pesanan yang disebut. Nomor pesanan itu ditandai belum terverifikasi. Nama menu tidak diekstrak; model membacanya dari delapan giliran terakhir.
 

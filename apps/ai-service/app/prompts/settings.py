@@ -66,6 +66,8 @@ EXPERIMENT_VARIANTS: Final[Mapping[str, ResponseSettings]] = {
     "E3": ResponseSettings("2.0.0", use_skills=False, use_state=False),
     "E4": ResponseSettings("2.0.0", use_state=False),
     "E5": ResponseSettings("2.0.0", generation_mode="auto"),
+    # E4 as it would run in production, where the conversation state is always on.
+    "candidate": ResponseSettings("2.0.0"),
 }
 
 
