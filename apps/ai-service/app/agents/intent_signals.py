@@ -36,6 +36,46 @@ _REPORTED_INCIDENT_PATTERN: Final[re.Pattern[str]] = re.compile(
     re.IGNORECASE,
 )
 
+# A catering delivery that was late by a stated time.
+_LATE: Final[str] = r"(?:telat|terlambat|ngaret|molor)"
+_LATE_DELIVERY_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:ORD-\w|(?:pesanan|pesenan|order(?:an)?|makanan|catering|katering|kurir|kiriman|"
+    r"pengiriman|nasi|box|boks)(?:nya|ku)?\b)"
+    rf"[^?]{{0,40}}\b{_LATE}\s+(?:(?:hampir|sekitar|lebih\s+dari|sampai)\s+)?"
+    r"(?:sejam|sehari|(?:\d+(?:[.,]\d+)?|setengah|satu|dua|tiga|empat|lima)\s*(?:jam|menit|hari))\b",
+    re.IGNORECASE,
+)
+# Past its schedule and still not here.
+_OVERDUE_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:sudah|udah|udh|sdh)\s+(?:lewat|lebih)\b"
+    rf"[^?]{{0,50}}\b(?:belum|blm|blom)\s+(?:juga\s+)?{_ARRIVE}\b",
+    re.IGNORECASE,
+)
+# Not reports: hypothetical lateness, a request to deliver later, the customer's own late payment,
+# and lists for staff.
+_NOT_A_LATE_REPORT_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:kalau|kalo|klo|jika|bila|apabila|misal(?:nya|kan)?|seandainya|semisal|jangan\s+sampai|"
+    r"bayar|pembayaran(?:nya)?|transfer|tf|dp|pelunasan(?:nya)?|tagihan(?:nya)?|"
+    r"mana\s+(?:saja|aja|yang|yg)|siapa|mundur|diundur|digeser|telat\s+\S+\s+\S+\s+(?:aja|saja))\b",
+    re.IGNORECASE,
+)
+
+# The total for a stated quantity needs the price calculator of the transaction agent.
+_QUANTITY: Final[str] = (
+    r"(?:\d+|dua|tiga|empat|lima)\s*(?:box|boks|kotak|porsi|pax|orang|org|paket|tumpeng)"
+)
+_HOW_MUCH: Final[str] = r"(?:berapa|brapa|brp)"
+_QUANTITY_TOTAL_PATTERN: Final[re.Pattern[str]] = re.compile(
+    rf"\b{_QUANTITY}\b[^?]{{0,25}}\b(?:(?:jadi|total|semua|habis|jatuh)(?:nya)?|kena)\s+"
+    rf"{_HOW_MUCH}\b|"
+    rf"\b{_QUANTITY}\b[^?]{{0,15}}\b{_HOW_MUCH}\s+(?:total|semua)(?:nya)?\b|"
+    # The unit may be missing when the question is clearly about a total.
+    rf"\b(?:pesan|pesen|order|ambil)\s+\d+\b[^?]{{0,15}}\btotal(?:nya)?\s+{_HOW_MUCH}\b|"
+    # A bare "kalau 150 box?" continues a price question.
+    rf"^\W*(?:(?:oke|ok|terus|trus|lalu)\W+)?(?:kalau|kalo|klo)\s+(?:yang\s+tadi\s+)?(?:{_QUANTITY}|\d{{2,}})\W*$",
+    re.IGNORECASE,
+)
+
 _PAYMENT_OR_CANCEL_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"\b(?:dp|uang\s*muka(?:nya)?|refund|pelunasan|melunasi|invoice|tagihan(?:nya)?|rekening|"
     r"bukti\s+(?:transfer|tf|bayar|pembayaran)(?:nya)?|(?:di)?batal(?:kan|in)?|pembatalan)\b",
@@ -90,7 +130,19 @@ _ORDER_STATEMENT_PATTERN: Final[re.Pattern[str]] = re.compile(
 
 def has_reported_incident(text: str) -> bool:
     """Return True when the text reports a delivery, order, or payment problem that happened."""
-    return bool(_REPORTED_INCIDENT_PATTERN.search(text))
+    if _REPORTED_INCIDENT_PATTERN.search(text) or reports_late_catering_delivery(text):
+        return True
+    return bool(_OVERDUE_PATTERN.search(text) and not _NOT_A_LATE_REPORT_PATTERN.search(text))
+
+
+def reports_late_catering_delivery(text: str) -> bool:
+    """Return True when the text names a catering order or courier that was late by some time."""
+    return bool(_LATE_DELIVERY_PATTERN.search(text) and not _NOT_A_LATE_REPORT_PATTERN.search(text))
+
+
+def asks_total_for_quantity(text: str) -> bool:
+    """Return True when the text asks what a stated number of portions costs in total."""
+    return bool(_QUANTITY_TOTAL_PATTERN.search(text))
 
 
 def route_from_signals(
@@ -117,6 +169,11 @@ def route_from_signals(
         and not _BUSINESS_REPORT_PATTERN.search(message)
     ):
         return "knowledge_agent", "signal:best_seller"
+
+    if (
+        intent == "product_inquiry" or (unsure and intent == "transaction")
+    ) and asks_total_for_quantity(message):
+        return "transaction_agent", "signal:quantity_total"
 
     about_payment = bool(
         _PAYMENT_OR_CANCEL_PATTERN.search(message) or _ORDER_CODE_PATTERN.search(message)

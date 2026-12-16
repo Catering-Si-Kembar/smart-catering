@@ -7,7 +7,11 @@ from datetime import UTC, datetime
 from typing import Final, Literal
 
 from app.agents.configs import AGENT_CONFIGS, INTENT_TO_ROUTE, SPECIALIZED_AGENT_ROUTES
-from app.agents.intent_signals import has_reported_incident, route_from_signals
+from app.agents.intent_signals import (
+    has_reported_incident,
+    reports_late_catering_delivery,
+    route_from_signals,
+)
 from app.agents.policy import PolicyEngine
 from app.agents.state import RouteDecision
 from app.contracts import (
@@ -685,7 +689,10 @@ class DeterministicRoleAwareRouter:
         *, message: str, actor: AgentTrustedActor, prediction: IntentPredictData
     ) -> tuple[AgentRoute, str] | None:
         """Apply wording rules, except for messages clearly about something else."""
-        if _NON_CATERING_COMPLAINT_EXCLUSION.search(message) or has_out_of_domain_hint(message):
+        if _NON_CATERING_COMPLAINT_EXCLUSION.search(message):
+            return None
+        # Rain or traffic is often the stated reason of a late delivery, not the topic.
+        if has_out_of_domain_hint(message) and not reports_late_catering_delivery(message):
             return None
         return route_from_signals(message=message, actor=actor, prediction=prediction)
 
