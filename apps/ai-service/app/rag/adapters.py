@@ -268,17 +268,26 @@ class ExpressReadOnlyToolsAdapter:
     def _build_headers(
         self,
         *,
-        actor_role: RagUserRole,
+        actor_role: str,
         actor_id: str | None,
         request_id: str,
+        actor_audience: str | None = None,
+        customer_id: str | None = None,
+        verified_phone: str | None = None,
     ) -> dict[str, str]:
         headers: dict[str, str] = {
             "Accept": "application/json",
             "X-Actor-Role": actor_role,
             "X-Request-Id": request_id,
         }
+        if actor_audience:
+            headers["X-Actor-Audience"] = actor_audience
         if actor_id:
             headers["X-Actor-Id"] = actor_id
+        if customer_id:
+            headers["X-Customer-Id"] = customer_id
+        if verified_phone:
+            headers["X-Verified-Phone"] = verified_phone
         if self._internal_secret:
             headers["X-Internal-Token"] = self._internal_secret
         return headers
@@ -290,23 +299,34 @@ class ExpressReadOnlyToolsAdapter:
         source_label: str,
         path: str,
         params: Mapping[str, str],
-        actor_role: RagUserRole,
+        actor_role: str,
         actor_id: str | None,
         request_id: str,
         reference_hint: str | None = None,
+        method: str = "GET",
+        json_body: dict[str, Any] | None = None,
+        actor_audience: str | None = None,
+        customer_id: str | None = None,
+        verified_phone: str | None = None,
     ) -> OperationalToolResult:
         url = f"{self._base_url}{path}"
         headers = self._build_headers(
             actor_role=actor_role,
             actor_id=actor_id,
             request_id=request_id,
+            actor_audience=actor_audience,
+            customer_id=customer_id,
+            verified_phone=verified_phone,
         )
+        if json_body is not None:
+            headers["Content-Type"] = "application/json"
         try:
             status_code, body = await _http_request_json(
-                method="GET",
+                method=method,
                 url=url,
                 headers=headers,
-                params=params,
+                json_body=json_body,
+                params=params or None,
                 timeout_seconds=self._timeout_seconds,
             )
         except RagTimeoutError:
@@ -345,12 +365,18 @@ class ExpressReadOnlyToolsAdapter:
                 status="invalid_input",
                 message="Parameter pencarian data operasional tidak valid.",
             )
-        if status_code != 200:
+        if status_code not in {200, 201}:
+            detail = body.get("detail") if isinstance(body, Mapping) else None
+            msg = (
+                str(detail).strip()
+                if isinstance(detail, str) and detail.strip()
+                else "Backend Express mengembalikan status gangguan layanan."
+            )
             return OperationalToolResult(
                 tool_name=tool_name,
                 source=source_label,
                 status="unavailable",
-                message="Backend Express mengembalikan status gangguan layanan.",
+                message=msg,
             )
 
         data = body.get("data") if isinstance(body, Mapping) else None
@@ -364,9 +390,16 @@ class ExpressReadOnlyToolsAdapter:
 
         ref_id = reference_hint
         if isinstance(data, Mapping):
+            nested_ticket = data.get("ticket")
+            ticket_num = (
+                nested_ticket.get("ticketNumber")
+                if isinstance(nested_ticket, Mapping)
+                else data.get("ticketNumber")
+            )
             ref_id = (
                 str(
-                    data.get("orderNumber")
+                    ticket_num
+                    or data.get("orderNumber")
                     or data.get("invoiceNumber")
                     or data.get("id")
                     or reference_hint
@@ -378,7 +411,8 @@ class ExpressReadOnlyToolsAdapter:
             first = data[0]
             ref_id = (
                 str(
-                    first.get("orderNumber")
+                    first.get("ticketNumber")
+                    or first.get("orderNumber")
                     or first.get("invoiceNumber")
                     or first.get("id")
                     or reference_hint
@@ -402,9 +436,12 @@ class ExpressReadOnlyToolsAdapter:
         query: str | None = None,
         status: str | None = None,
         limit: int = 5,
-        actor_role: RagUserRole,
+        actor_role: str,
         actor_id: str | None,
         request_id: str,
+        actor_audience: str | None = None,
+        customer_id: str | None = None,
+        verified_phone: str | None = None,
     ) -> OperationalToolResult:
         params: dict[str, str] = {"limit": str(max(1, min(20, limit)))}
         cleaned_query = query.strip() if query else ""
@@ -421,6 +458,9 @@ class ExpressReadOnlyToolsAdapter:
             actor_id=actor_id,
             request_id=request_id,
             reference_hint=cleaned_query or "orders:latest",
+            actor_audience=actor_audience,
+            customer_id=customer_id,
+            verified_phone=verified_phone,
         )
 
     async def get_production_schedule(
@@ -457,9 +497,12 @@ class ExpressReadOnlyToolsAdapter:
         query: str | None = None,
         payment_status: str | None = None,
         limit: int = 5,
-        actor_role: RagUserRole,
+        actor_role: str,
         actor_id: str | None,
         request_id: str,
+        actor_audience: str | None = None,
+        customer_id: str | None = None,
+        verified_phone: str | None = None,
     ) -> OperationalToolResult:
         params: dict[str, str] = {"limit": str(max(1, min(20, limit)))}
         cleaned_query = query.strip() if query else ""
@@ -476,6 +519,72 @@ class ExpressReadOnlyToolsAdapter:
             actor_id=actor_id,
             request_id=request_id,
             reference_hint=cleaned_query or "invoices:latest",
+            actor_audience=actor_audience,
+            customer_id=customer_id,
+            verified_phone=verified_phone,
+        )
+
+    async def get_menu_catalog(
+        self,
+        *,
+        query: str | None = None,
+        category: str | None = None,
+        is_active: bool = True,
+        limit: int = 10,
+        actor_role: str,
+        actor_audience: str,
+        actor_id: str | None,
+        request_id: str,
+    ) -> OperationalToolResult:
+        params: dict[str, str] = {
+            "limit": str(max(1, min(30, limit))),
+            "isActive": "true" if is_active else "false",
+        }
+        cleaned_query = query.strip() if query else ""
+        if cleaned_query:
+            params["q"] = cleaned_query
+        cleaned_category = category.strip() if category else ""
+        if cleaned_category:
+            params["category"] = cleaned_category
+        return await self._call_read_only_endpoint(
+            tool_name="get_menu_catalog",
+            source_label="postgresql:menus",
+            path="/api/v1/internal/agent-tools/menus",
+            params=params,
+            actor_role=actor_role,
+            actor_id=actor_id,
+            request_id=request_id,
+            reference_hint=cleaned_query or cleaned_category or "menus:active",
+            actor_audience=actor_audience,
+        )
+
+    async def calculate_order_estimate(
+        self,
+        *,
+        items: Sequence[Mapping[str, Any]],
+        min_dp_percentage: int | None = None,
+        actor_role: str,
+        actor_audience: str,
+        actor_id: str | None,
+        request_id: str,
+    ) -> OperationalToolResult:
+        payload: dict[str, Any] = {
+            "items": [dict(item) for item in items],
+        }
+        if min_dp_percentage is not None:
+            payload["minDpPercentage"] = min_dp_percentage
+        return await self._call_read_only_endpoint(
+            tool_name="calculate_order_estimate",
+            source_label="postgresql:order_estimate",
+            path="/api/v1/internal/agent-tools/order-estimate",
+            params={},
+            actor_role=actor_role,
+            actor_id=actor_id,
+            request_id=request_id,
+            reference_hint="estimate:read_only",
+            method="POST",
+            json_body=payload,
+            actor_audience=actor_audience,
         )
 
     async def calculate_menu_ingredients(
@@ -500,6 +609,131 @@ class ExpressReadOnlyToolsAdapter:
             actor_id=actor_id,
             request_id=request_id,
             reference_hint=f"{cleaned_query} ({portions} porsi)",
+        )
+
+    async def create_complaint_ticket(
+        self,
+        *,
+        idempotency_key: str,
+        customer_name: str,
+        summary: str,
+        channel: str = "WEB",
+        category: str = "GENERAL",
+        sentiment: str | None = None,
+        needs_attention: bool = False,
+        order_id: str | None = None,
+        order_number: str | None = None,
+        customer_phone: str | None = None,
+        is_synthetic: bool = False,
+        actor_role: str,
+        actor_audience: str,
+        actor_id: str | None,
+        customer_id: str | None = None,
+        verified_phone: str | None = None,
+        request_id: str,
+    ) -> OperationalToolResult:
+        payload: dict[str, Any] = {
+            "idempotencyKey": idempotency_key,
+            "customerName": customer_name,
+            "summary": summary,
+            "channel": channel,
+            "category": category,
+            "needsAttention": needs_attention,
+            "isSynthetic": is_synthetic,
+        }
+        if sentiment:
+            payload["sentiment"] = sentiment
+        if order_id:
+            payload["orderId"] = order_id
+        if order_number:
+            payload["orderNumber"] = order_number
+        if customer_phone:
+            payload["customerPhone"] = customer_phone
+
+        return await self._call_read_only_endpoint(
+            tool_name="create_complaint_ticket",
+            source_label="postgresql:complaints",
+            path="/api/v1/internal/agent-tools/complaints",
+            params={},
+            actor_role=actor_role,
+            actor_id=actor_id,
+            request_id=request_id,
+            reference_hint=idempotency_key,
+            method="POST",
+            json_body=payload,
+            actor_audience=actor_audience,
+            customer_id=customer_id,
+            verified_phone=verified_phone,
+        )
+
+    async def get_complaint_status(
+        self,
+        *,
+        ticket_number: str | None = None,
+        status: str | None = None,
+        category: str | None = None,
+        limit: int = 10,
+        actor_role: str,
+        actor_audience: str,
+        actor_id: str | None,
+        customer_id: str | None = None,
+        verified_phone: str | None = None,
+        request_id: str,
+    ) -> OperationalToolResult:
+        params: dict[str, str] = {"limit": str(max(1, min(20, limit)))}
+        if ticket_number and ticket_number.strip():
+            params["ticketNumber"] = ticket_number.strip()
+        if status and status.strip():
+            params["status"] = status.strip()
+        if category and category.strip():
+            params["category"] = category.strip()
+        return await self._call_read_only_endpoint(
+            tool_name="get_complaint_status",
+            source_label="postgresql:complaints",
+            path="/api/v1/internal/agent-tools/complaints",
+            params=params,
+            actor_role=actor_role,
+            actor_id=actor_id,
+            request_id=request_id,
+            reference_hint=ticket_number or "complaints:latest",
+            actor_audience=actor_audience,
+            customer_id=customer_id,
+            verified_phone=verified_phone,
+        )
+
+    async def get_business_kpi(
+        self,
+        *,
+        date_from: str | None = None,
+        date_to: str | None = None,
+        include_synthetic: bool = False,
+        actor_role: str,
+        actor_audience: str = "INTERNAL",
+        actor_id: str | None,
+        request_id: str,
+    ) -> OperationalToolResult:
+        params: dict[str, str] = {
+            "includeSynthetic": "true" if include_synthetic else "false",
+        }
+        if date_from and date_from.strip():
+            params["dateFrom"] = date_from.strip()
+        if date_to and date_to.strip():
+            params["dateTo"] = date_to.strip()
+        period_hint = (
+            f"{date_from or 'all'}:{date_to or 'all'}"
+            if (date_from or date_to)
+            else "kpi:all_periods"
+        )
+        return await self._call_read_only_endpoint(
+            tool_name="get_business_kpi",
+            source_label="postgresql:analytics_kpi",
+            path="/api/v1/internal/agent-tools/kpi",
+            params=params,
+            actor_role=actor_role,
+            actor_id=actor_id,
+            request_id=request_id,
+            reference_hint=period_hint,
+            actor_audience=actor_audience,
         )
 
 
@@ -561,6 +795,7 @@ class OpenAICompatibleLLMClient:
         messages: Sequence[dict[str, Any]],
         tools: Sequence[dict[str, Any]],
         timeout_seconds: float,
+        generation_params: Mapping[str, float | int] | None = None,
     ) -> LLMResponse:
         if not self._api_key or not self._base_url or not self._model:
             raise RagConfigurationError(
@@ -576,6 +811,7 @@ class OpenAICompatibleLLMClient:
             "model": self._model,
             "messages": self._serialize_messages_for_wire(messages),
             "temperature": 0.1,
+            **(generation_params or {}),
         }
         if tools:
             payload["tools"] = list(tools)
@@ -613,7 +849,19 @@ class OpenAICompatibleLLMClient:
                     retryable=False,
                 )
 
-            return self._parse_completion_response(body)
+            response = self._parse_completion_response(body)
+            if (
+                generation_params
+                and response.truncated
+                and not response.content
+                and not response.tool_calls
+            ):
+                # The whole output budget went to reasoning. That is not "data not found".
+                raise RagUpstreamError(
+                    "LLM provider hit the output token limit before writing a reply.",
+                    retryable=False,
+                )
+            return response
 
         raise last_exc or RagUpstreamError("LLM request failed after retries.")
 
@@ -667,4 +915,6 @@ class OpenAICompatibleLLMClient:
             content=content,
             tool_calls=parsed_calls,
             tokens_used=tokens_used,
+            truncated=isinstance(choices[0], Mapping)
+            and choices[0].get("finish_reason") == "length",
         )

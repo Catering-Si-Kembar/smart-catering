@@ -35,6 +35,9 @@ ALLOWED_SETTING_KEYS: Final[frozenset[str]] = frozenset(
         "MODAL_TIMEOUT_SECONDS",
         "MODAL_MAX_TOKENS",
         "MODAL_DISABLE_THINKING",
+        "AI_V2_ENABLED",
+        "AI_V2_PROMPT_VERSION",
+        "AI_V2_GENERATION_PROFILE",
     }
 )
 
@@ -66,6 +69,9 @@ class AppSettings:
     modal_timeout_seconds: float = 18.0
     modal_max_tokens: int = 1024
     modal_disable_thinking: bool = False
+    ai_v2_enabled: bool = False
+    ai_v2_prompt_version: str = "1.0.0"
+    ai_v2_generation_profile: str = "legacy_v1"
 
     def __repr__(self) -> str:
         return (
@@ -91,7 +97,10 @@ class AppSettings:
             f"modal_slm_fallback_model={self.modal_slm_fallback_model!r}, "
             f"modal_timeout_seconds={self.modal_timeout_seconds!r}, "
             f"modal_max_tokens={self.modal_max_tokens!r}, "
-            f"modal_disable_thinking={self.modal_disable_thinking!r})"
+            f"modal_disable_thinking={self.modal_disable_thinking!r}, "
+            f"ai_v2_enabled={self.ai_v2_enabled!r}, "
+            f"ai_v2_prompt_version={self.ai_v2_prompt_version!r}, "
+            f"ai_v2_generation_profile={self.ai_v2_generation_profile!r})"
         )
 
     def __str__(self) -> str:
@@ -217,6 +226,9 @@ def load_settings(
     raw_disable_thinking = (merged.get("MODAL_DISABLE_THINKING") or "").strip().lower()
     modal_disable_thinking = raw_disable_thinking in {"true", "1", "yes"}
 
+    raw_ai_v2_enabled = (merged.get("AI_V2_ENABLED") or "").strip().lower()
+    ai_v2_enabled = raw_ai_v2_enabled in {"true", "1", "yes"}
+
     return AppSettings(
         app_env=app_env,
         backend_api_url=backend_api_url,
@@ -241,4 +253,9 @@ def load_settings(
         modal_timeout_seconds=modal_timeout_seconds,
         modal_max_tokens=modal_max_tokens,
         modal_disable_thinking=modal_disable_thinking,
+        ai_v2_enabled=ai_v2_enabled,
+        ai_v2_prompt_version=(merged.get("AI_V2_PROMPT_VERSION") or "").strip() or "1.0.0",
+        ai_v2_generation_profile=(
+            (merged.get("AI_V2_GENERATION_PROFILE") or "").strip() or "legacy_v1"
+        ),
     )

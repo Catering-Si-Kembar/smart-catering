@@ -6,6 +6,7 @@ version: '1.1'
 validated_at: '2026-12-02'
 validation_status: verified
 is_verified: true
+visibility: public
 ---
 
 # Tanya Jawab Umum (FAQ) Catering Si Kembar

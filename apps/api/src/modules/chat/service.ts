@@ -1,24 +1,44 @@
+import { randomBytes } from 'node:crypto';
 import type { Request as ExpressRequest } from 'express';
 import type {
+  AgentChatData,
+  AgentChatRequest,
   ChatHistoryEntry,
   ChatSessionSummary,
   ChatSourceItem,
+  IntentLabel,
   RagChatData,
   RagChatHistoryItem,
   RagChatRequest,
   RagSourceItem,
   SendChatMessageData,
+  SendExternalChatMessageData,
+  SpecializedAgentId,
 } from '@smart-catering/types';
 import type { AiCallContext } from '../../integrations/ai-service/client.js';
-import { createNotFoundError } from '../../lib/errors.js';
+import { normalizeWhatsappNumber } from '../../integrations/waha/phone.js';
+import {
+  ApiHttpError,
+  createForbiddenError,
+  createNotFoundError,
+  createServiceUnavailableError,
+} from '../../lib/errors.js';
 import type { PaginationQuery } from '../../lib/pagination.js';
+import { buildIndonesianPhoneVariants } from '../agent-tools/service.js';
 import {
   DEFAULT_CHAT_RATE_LIMIT,
   DEFAULT_CHAT_RATE_WINDOW_MS,
   SlidingWindowRateLimiter,
 } from './rate-limit.js';
 import { PrismaChatRepository } from './repository.js';
+import type { ExternalVerificationInput } from './schemas.js';
 import type { ChatLogRecord, ChatPage, ChatRepository, ChatSessionRecord } from './types.js';
+import {
+  hydrateActiveWorkflow,
+  sanitizeExternalSources,
+  serializeWorkflowState,
+  toClientPendingConfirmation,
+} from './workflow-state.js';
 import type { PublicUser } from '../auth/types.js';
 
 /** Only the last few turns are forwarded to FastAPI to keep token usage bounded (FS-07). */
@@ -26,10 +46,30 @@ export const MAX_HISTORY_LOGS = 4;
 /** Mirrors FastAPI NonEmptyText max_length (2000) for RagChatHistoryItem.content (AI-05). */
 export const MAX_CHAT_HISTORY_CONTENT_LENGTH = 2000;
 export const CHAT_AI_TIMEOUT_MS = 15_000;
+export const DEFAULT_EXTERNAL_CHAT_RATE_LIMIT = 10;
+export const DEFAULT_VERIFICATION_RATE_LIMIT = 5;
+export const DEFAULT_VERIFICATION_RATE_WINDOW_MS = 15 * 60_000;
 const SESSION_TITLE_MAX_LENGTH = 60;
+
+const VALID_INTENTS: ReadonlySet<string> = new Set<IntentLabel>([
+  'product_inquiry',
+  'transaction',
+  'complaint',
+  'business_operations',
+  'other',
+  'out_of_domain',
+]);
+
+const VALID_AGENTS: ReadonlySet<string> = new Set<SpecializedAgentId>([
+  'knowledge_agent',
+  'transaction_agent',
+  'complaint_agent',
+  'operations_agent',
+]);
 
 export interface ChatAiClient {
   ragChat(payload: RagChatRequest, call?: AiCallContext): Promise<RagChatData>;
+  agentChat?(payload: AgentChatRequest, call?: AiCallContext): Promise<AgentChatData>;
 }
 
 export interface ChatRateLimiter {
@@ -40,6 +80,10 @@ export interface ChatServiceDependencies {
   repository?: ChatRepository | undefined;
   aiClient: ChatAiClient;
   rateLimiter?: ChatRateLimiter | undefined;
+  externalRateLimiter?: ChatRateLimiter | undefined;
+  verificationRateLimiter?: ChatRateLimiter | undefined;
+  aiV2Enabled?: boolean | undefined;
+  envOverride?: Readonly<Record<string, string | undefined>> | undefined;
   now?: (() => number) | undefined;
   timeoutMs?: number | undefined;
 }
@@ -50,6 +94,22 @@ export type SendChatMessageCommand = Readonly<{
   sessionId?: string | undefined;
   request?: ExpressRequest | undefined;
 }>;
+
+export type SendExternalChatMessageCommand = Readonly<{
+  message: string;
+  sessionId?: string | undefined;
+  verification?: ExternalVerificationInput | undefined;
+  clientKey?: string | undefined;
+  request?: ExpressRequest | undefined;
+}>;
+
+function parseBooleanFlag(raw: string | undefined): boolean {
+  return raw?.trim().toLowerCase() === 'true';
+}
+
+function generateExternalSessionId(): string {
+  return `ext_${randomBytes(24).toString('base64url')}`;
+}
 
 function toSourceItem(source: RagSourceItem): ChatSourceItem {
   return Object.freeze({
@@ -65,6 +125,16 @@ function toSourceItem(source: RagSourceItem): ChatSourceItem {
 
 function asNullableString(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+function asIntentLabel(value: unknown): IntentLabel | null {
+  return typeof value === 'string' && VALID_INTENTS.has(value) ? (value as IntentLabel) : null;
+}
+
+function asSpecializedAgentId(value: unknown): SpecializedAgentId | null {
+  return typeof value === 'string' && VALID_AGENTS.has(value)
+    ? (value as SpecializedAgentId)
+    : null;
 }
 
 function normalizeStoredSources(value: unknown): readonly ChatSourceItem[] {
@@ -117,6 +187,14 @@ export function toSessionSummary(record: ChatSessionRecord): ChatSessionSummary 
 }
 
 export function toHistoryEntry(record: ChatLogRecord): ChatHistoryEntry {
+  const intent = asIntentLabel(record.intent);
+  const agentId = asSpecializedAgentId(record.agentId);
+  const skillsUsed = normalizeStoredStringArray(record.skillsUsed);
+  const confidence =
+    typeof record.confidence === 'number' && Number.isFinite(record.confidence)
+      ? record.confidence
+      : null;
+
   return Object.freeze({
     id: record.id,
     message: record.message,
@@ -127,6 +205,10 @@ export function toHistoryEntry(record: ChatLogRecord): ChatHistoryEntry {
     isFallback: record.isFallback,
     latencyMs: record.latencyMs,
     createdAt: record.createdAt.toISOString(),
+    ...(intent !== null ? { intent } : {}),
+    ...(confidence !== null ? { confidence } : {}),
+    ...(agentId !== null ? { agentId } : {}),
+    ...(skillsUsed.length > 0 ? { skillsUsed } : {}),
   });
 }
 
@@ -166,6 +248,9 @@ export class ChatService {
   private readonly repository: ChatRepository;
   private readonly aiClient: ChatAiClient;
   private readonly rateLimiter: ChatRateLimiter;
+  private readonly externalRateLimiter: ChatRateLimiter;
+  private readonly verificationRateLimiter: ChatRateLimiter;
+  private readonly aiV2Enabled: boolean;
   private readonly now: () => number;
   private readonly timeoutMs: number;
 
@@ -173,6 +258,8 @@ export class ChatService {
     this.repository = dependencies.repository ?? new PrismaChatRepository();
     this.aiClient = dependencies.aiClient;
     this.now = dependencies.now ?? (() => Date.now());
+    const env = dependencies.envOverride ?? process.env;
+    this.aiV2Enabled = dependencies.aiV2Enabled ?? parseBooleanFlag(env['AI_V2_ENABLED']);
     this.rateLimiter =
       dependencies.rateLimiter ??
       new SlidingWindowRateLimiter({
@@ -180,10 +267,28 @@ export class ChatService {
         windowMs: DEFAULT_CHAT_RATE_WINDOW_MS,
         now: this.now,
       });
+    this.externalRateLimiter =
+      dependencies.externalRateLimiter ??
+      new SlidingWindowRateLimiter({
+        limit: DEFAULT_EXTERNAL_CHAT_RATE_LIMIT,
+        windowMs: DEFAULT_CHAT_RATE_WINDOW_MS,
+        now: this.now,
+      });
+    this.verificationRateLimiter =
+      dependencies.verificationRateLimiter ??
+      new SlidingWindowRateLimiter({
+        limit: DEFAULT_VERIFICATION_RATE_LIMIT,
+        windowMs: DEFAULT_VERIFICATION_RATE_WINDOW_MS,
+        now: this.now,
+      });
     this.timeoutMs = dependencies.timeoutMs ?? CHAT_AI_TIMEOUT_MS;
   }
 
   public async sendMessage(command: SendChatMessageCommand): Promise<SendChatMessageData> {
+    return this.sendInternalMessage(command);
+  }
+
+  public async sendInternalMessage(command: SendChatMessageCommand): Promise<SendChatMessageData> {
     const message = command.message.trim();
     this.rateLimiter.consume(command.user.id);
 
@@ -204,6 +309,19 @@ export class ChatService {
       });
     }
 
+    if (this.aiV2Enabled && typeof this.aiClient.agentChat === 'function') {
+      return this.executeInternalV2Turn(session, command, message, history);
+    }
+
+    return this.executeInternalV1Turn(session, command, message, history);
+  }
+
+  private async executeInternalV1Turn(
+    session: ChatSessionRecord,
+    command: SendChatMessageCommand,
+    message: string,
+    history: readonly RagChatHistoryItem[],
+  ): Promise<SendChatMessageData> {
     const startedAt = this.now();
     let aiData: RagChatData;
 
@@ -261,6 +379,286 @@ export class ChatService {
       sources,
       isFallback: aiData.is_fallback,
       latencyMs,
+    });
+  }
+
+  private async executeInternalV2Turn(
+    session: ChatSessionRecord,
+    command: SendChatMessageCommand,
+    message: string,
+    history: readonly RagChatHistoryItem[],
+  ): Promise<SendChatMessageData> {
+    const startedAt = this.now();
+    const activeWorkflow = hydrateActiveWorkflow(session.workflowStateJson);
+    let aiData: AgentChatData;
+
+    try {
+      aiData = await this.aiClient.agentChat!(
+        {
+          message,
+          conversation_id: session.id,
+          actor: {
+            audience: 'internal',
+            role: command.user.role,
+            channel: 'web',
+            principal_id: command.user.id,
+            verified_phone: null,
+            permissions: [],
+          },
+          history,
+          active_workflow: activeWorkflow ?? null,
+        },
+        {
+          ...(command.request !== undefined ? { request: command.request } : {}),
+          timeoutMs: this.timeoutMs,
+        },
+      );
+    } catch (error) {
+      await this.repository.createLog({
+        sessionId: session.id,
+        userId: command.user.id,
+        message,
+        reply: null,
+        isRelevant: null,
+        toolsCalled: [],
+        sources: [],
+        latencyMs: Math.max(0, this.now() - startedAt),
+        isFallback: true,
+      });
+      throw error;
+    }
+
+    const latencyMs = Math.max(0, this.now() - startedAt);
+    const sources = aiData.sources.map(toSourceItem);
+    const toolsCalled = [...aiData.tools_called];
+    const skillsUsed = [...aiData.selected_skills];
+    const intent = aiData.intent_prediction?.intent ?? null;
+    const confidence = aiData.intent_prediction?.confidence ?? null;
+    const isRelevant = aiData.status !== 'rejected';
+    const nextWorkflowState = serializeWorkflowState(aiData);
+
+    await this.repository.createLog({
+      sessionId: session.id,
+      userId: command.user.id,
+      message,
+      reply: aiData.reply,
+      isRelevant,
+      intent,
+      confidence,
+      agentId: aiData.agent_id,
+      skillsUsed,
+      toolsCalled,
+      sources,
+      latencyMs,
+      isFallback: aiData.is_fallback,
+      workflowStateJson: nextWorkflowState,
+      updateWorkflowState: true,
+    });
+
+    return Object.freeze({
+      sessionId: session.id,
+      reply: aiData.reply,
+      isRelevant,
+      toolsCalled,
+      sources,
+      isFallback: aiData.is_fallback,
+      latencyMs,
+      intent,
+      confidence,
+      agentId: aiData.agent_id,
+      route: aiData.route,
+      status: aiData.status,
+      skillsUsed,
+      needsClarification:
+        aiData.status === 'clarification' || aiData.intent_prediction?.needs_clarification === true,
+      pendingConfirmation: toClientPendingConfirmation(aiData.pending_confirmation),
+    });
+  }
+
+  public async sendExternalMessage(
+    command: SendExternalChatMessageCommand,
+  ): Promise<SendExternalChatMessageData> {
+    const rateKey = `external:${command.clientKey?.trim() || 'anonymous'}`;
+    this.externalRateLimiter.consume(rateKey);
+
+    if (!this.aiV2Enabled || typeof this.aiClient.agentChat !== 'function') {
+      throw createServiceUnavailableError(
+        'Layanan asisten pelanggan sedang tidak aktif saat ini. Silakan hubungi tim Catering Si Kembar.',
+      );
+    }
+
+    if (
+      typeof this.repository.createExternalSession !== 'function' ||
+      typeof this.repository.findExternalWebSession !== 'function'
+    ) {
+      throw createServiceUnavailableError('Penyimpanan sesi pelanggan belum tersedia.');
+    }
+
+    const message = command.message.trim();
+    let session: ChatSessionRecord;
+    let history: RagChatHistoryItem[] = [];
+
+    if (command.sessionId !== undefined) {
+      // Strictly scoped to audience=EXTERNAL & channel=WEB (E24).
+      const existing = await this.repository.findExternalWebSession(command.sessionId);
+      if (!existing) {
+        throw createNotFoundError('Sesi percakapan tidak ditemukan.');
+      }
+      session = existing;
+      history = buildHistory(await this.repository.listRecentLogs(session.id, MAX_HISTORY_LOGS));
+    } else {
+      session = await this.repository.createExternalSession({
+        id: generateExternalSessionId(),
+        title: buildSessionTitle(message),
+        customerId: null,
+        customerPhone: null,
+      });
+    }
+
+    let verifiedPhone = session.customerPhone ?? null;
+    let verifiedCustomerId = session.customerId ?? null;
+    let verifiedOrderNumber: string | null = null;
+    let verificationNote: string | null = null;
+
+    if (command.verification !== undefined) {
+      const normalizedIncomingPhone = normalizeWhatsappNumber(command.verification.phone);
+      // Rate-limit verification attempts per phone number to prevent brute-forcing short order
+      // number suffixes across rotating IPs. Only the verification is skipped when the limit is
+      // reached; general questions in the same message are still answered.
+      let verificationAllowed = true;
+      if (normalizedIncomingPhone !== null) {
+        try {
+          this.verificationRateLimiter.consume(`verify:${normalizedIncomingPhone}`);
+        } catch (error) {
+          if (!(error instanceof ApiHttpError) || error.status !== 429) {
+            throw error;
+          }
+          verificationAllowed = false;
+        }
+      }
+      if (
+        verifiedPhone !== null &&
+        normalizedIncomingPhone !== null &&
+        normalizedIncomingPhone !== verifiedPhone
+      ) {
+        throw createForbiddenError(
+          'Sesi ini sudah terikat pada nomor WhatsApp lain. Mulai percakapan baru untuk menggunakan nomor berbeda.',
+        );
+      }
+
+      const phoneVariants =
+        normalizedIncomingPhone !== null
+          ? buildIndonesianPhoneVariants(normalizedIncomingPhone)
+          : [];
+      const matched =
+        verificationAllowed &&
+        normalizedIncomingPhone !== null &&
+        typeof this.repository.verifyExternalOrderOwnership === 'function'
+          ? await this.repository.verifyExternalOrderOwnership(
+              command.verification.orderNumber,
+              phoneVariants,
+              normalizedIncomingPhone,
+            )
+          : null;
+
+      if (matched) {
+        verifiedPhone = matched.normalizedPhone;
+        verifiedCustomerId = matched.customerId;
+        verifiedOrderNumber = matched.orderNumber;
+        if (typeof this.repository.bindExternalCustomer === 'function') {
+          await this.repository.bindExternalCustomer(session.id, {
+            customerId: matched.customerId,
+            customerPhone: matched.normalizedPhone,
+          });
+        }
+      } else {
+        // Generic non-enumerating feedback: never reveal whether orderNumber exists.
+        verificationNote = !verificationAllowed
+          ? 'Percobaan verifikasi untuk nomor ini sudah terlalu sering. Silakan coba lagi sekitar 15 menit lagi. Anda tetap dapat menanyakan menu, harga, atau aturan pemesanan.'
+          : 'Kombinasi nomor pesanan dan nomor WhatsApp belum cocok. Anda tetap dapat menanyakan menu, harga, atau aturan pemesanan, lalu periksa kembali data pesanan Anda.';
+      }
+    }
+
+    const isCustomerVerified = verifiedPhone !== null;
+    const startedAt = this.now();
+    const activeWorkflow = hydrateActiveWorkflow(session.workflowStateJson);
+    let aiData: AgentChatData;
+
+    try {
+      aiData = await this.aiClient.agentChat(
+        {
+          message,
+          conversation_id: session.id,
+          // Strictly server-derived EXTERNAL actor; never accepts role/audience from request body.
+          actor: {
+            audience: 'external',
+            role: isCustomerVerified ? 'CUSTOMER' : 'GUEST',
+            channel: 'web',
+            principal_id: verifiedCustomerId,
+            verified_phone: verifiedPhone,
+            permissions: [],
+          },
+          history,
+          active_workflow: activeWorkflow ?? null,
+        },
+        {
+          ...(command.request !== undefined ? { request: command.request } : {}),
+          timeoutMs: this.timeoutMs,
+        },
+      );
+    } catch (error) {
+      await this.repository.createLog({
+        sessionId: session.id,
+        userId: null,
+        message,
+        reply: null,
+        isRelevant: null,
+        toolsCalled: [],
+        sources: [],
+        latencyMs: Math.max(0, this.now() - startedAt),
+        isFallback: true,
+      });
+      throw error;
+    }
+
+    const latencyMs = Math.max(0, this.now() - startedAt);
+    const safeSources = sanitizeExternalSources(aiData.sources.map(toSourceItem));
+    const intent = aiData.intent_prediction?.intent ?? null;
+    const confidence = aiData.intent_prediction?.confidence ?? null;
+    const isRelevant = aiData.status !== 'rejected';
+    const nextWorkflowState = serializeWorkflowState(aiData);
+
+    await this.repository.createLog({
+      sessionId: session.id,
+      userId: null,
+      message,
+      reply: aiData.reply,
+      isRelevant,
+      intent,
+      confidence,
+      agentId: aiData.agent_id,
+      skillsUsed: [...aiData.selected_skills],
+      toolsCalled: [...aiData.tools_called],
+      sources: safeSources,
+      latencyMs,
+      isFallback: aiData.is_fallback,
+      workflowStateJson: nextWorkflowState,
+      updateWorkflowState: true,
+    });
+
+    // External responses strictly omit internal debug metadata (allowedTools, overrideReason, traceId, raw confidence, tokensUsed).
+    return Object.freeze({
+      sessionId: session.id,
+      reply: aiData.reply,
+      status: aiData.status,
+      needsClarification:
+        aiData.status === 'clarification' || aiData.intent_prediction?.needs_clarification === true,
+      pendingConfirmation: toClientPendingConfirmation(aiData.pending_confirmation),
+      sources: safeSources,
+      isFallback: aiData.is_fallback,
+      isCustomerVerified,
+      verifiedOrderNumber,
+      ...(verificationNote !== null ? { verificationNote } : {}),
     });
   }
 

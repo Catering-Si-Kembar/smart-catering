@@ -238,6 +238,69 @@ describe('AiServiceClient internal integration bridge (Express -> FastAPI)', () 
     expect(insightCall.headers[ACTOR_ID_HEADER]).toBe('usr_admin_1');
   });
 
+  it('calls V2 intent prediction and metadata endpoints with internal auth headers', async () => {
+    const secret = 'intent-internal-secret-for-tests-123456';
+    const { fetchImpl, calls } = makeStubFetch(({ url }) => {
+      if (url.endsWith('/api/v1/ml/predict-intent')) {
+        return jsonEnvelope({
+          intent: 'complaint',
+          confidence: 0.91,
+          top_candidates: [
+            { intent: 'complaint', probability: 0.91 },
+            { intent: 'transaction', probability: 0.06 },
+            { intent: 'product_inquiry', probability: 0.02 },
+          ],
+          needs_clarification: false,
+          model_version: 'intent_v2.0.0',
+        });
+      }
+      return jsonEnvelope({
+        modelName: 'intent_classifier_v2',
+        version: '2.0.0',
+        modelVersion: 'intent_v2.0.0',
+        algorithm: 'Word (1-2) + Char_wb (3-5) TF-IDF + LogisticRegression',
+        classes: ['complaint', 'other'],
+        confidenceThreshold: 0.55,
+        marginThreshold: 0.2,
+        datasetVersion: '2.0.0',
+        isSynthetic: true,
+        backend: 'portable_json',
+        evaluation: {
+          status: 'validation_only_pending_frozen_challenge',
+          cvMacroF1: 0.84,
+          validationMacroF1: 0.88,
+          validationAccuracy: 0.89,
+          testMacroF1: null,
+          challengeMacroF1: null,
+        },
+        comparison: [],
+      });
+    });
+    const client = createAiServiceClient({
+      baseUrl: 'http://ai-service:8001',
+      internalServiceSecret: secret,
+      fetchImpl,
+    });
+
+    const prediction = await client.predictIntent({ text: 'Nasi pesanan saya basi' });
+    expect(prediction.intent).toBe('complaint');
+    expect(prediction.top_candidates).toHaveLength(3);
+    expect(prediction.needs_clarification).toBe(false);
+
+    const metadata = await client.getIntentMetadata();
+    expect(metadata.evaluation.testMacroF1).toBeNull();
+    expect(metadata.confidenceThreshold).toBe(0.55);
+
+    expect(calls.map((call) => [call.init.method, new URL(call.url).pathname])).toEqual([
+      ['POST', '/api/v1/ml/predict-intent'],
+      ['GET', '/api/v1/ml/intent/metadata'],
+    ]);
+    for (const call of calls) {
+      expect(call.headers[INTERNAL_TOKEN_HEADER]).toBe(secret);
+    }
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ text: 'Nasi pesanan saya basi' });
+  });
+
   it('enforces fail-closed ADMIN role guard locally before calling generateBusinessInsight', async () => {
     const { fetchImpl, calls } = makeStubFetch(() => jsonEnvelope({}));
     const client = createAiServiceClient({ fetchImpl });
@@ -335,5 +398,67 @@ describe('AiServiceClient internal integration bridge (Express -> FastAPI)', () 
       fetchImpl: async () => new Response(JSON.stringify({ ok: true }), { status: 200 }),
     });
     await expect(missingEnvelopeClient.checkHealth()).rejects.toMatchObject({ status: 502 });
+  });
+
+  it('calls POST /api/v1/agents/chat with trusted actor context, internal token, and request ID', async () => {
+    const secret = 'internal-v2-secret-token';
+    const requestId = '9c0f3c91-5984-47f4-99f3-21b05d402901';
+    const { fetchImpl, calls } = makeStubFetch(() =>
+      jsonEnvelope({
+        reply: 'Estimasi 100 porsi Nasi Box mulai Rp 2.500.000.',
+        route: 'transaction_agent',
+        agent_id: 'transaction_agent',
+        status: 'completed',
+        intent_prediction: {
+          intent: 'transaction',
+          confidence: 0.94,
+          top_candidates: [{ intent: 'transaction', probability: 0.94 }],
+          needs_clarification: false,
+          model_version: 'intent_v2.1.0',
+        },
+        override_reason: null,
+        selected_skills: ['order-consultation@1.0.0'],
+        allowed_tools: ['estimate_order_price', 'search_menu_catalog'],
+        tools_called: ['estimate_order_price'],
+        sources: [],
+        pending_confirmation: null,
+        tokens_used: 180,
+        is_fallback: false,
+        trace_id: 'trace-abc-123',
+      }),
+    );
+
+    const client = createAiServiceClient({
+      baseUrl: 'http://ai-service:8001',
+      internalServiceSecret: secret,
+      fetchImpl,
+    });
+
+    const data = await client.agentChat(
+      {
+        message: 'Estimasi 100 nasi box',
+        conversation_id: 'ext_session_01',
+        actor: {
+          audience: 'external',
+          role: 'GUEST',
+          channel: 'web',
+          principal_id: null,
+          verified_phone: null,
+          permissions: [],
+        },
+        history: [],
+        active_workflow: null,
+      },
+      { requestId },
+    );
+
+    expect(data.agent_id).toBe('transaction_agent');
+    expect(data.intent_prediction?.intent).toBe('transaction');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe('http://ai-service:8001/api/v1/agents/chat');
+    expect(calls[0]?.headers[INTERNAL_TOKEN_HEADER]).toBe(secret);
+    expect(calls[0]?.headers['x-request-id']).toBe(requestId);
+    expect(calls[0]?.headers[ACTOR_ROLE_HEADER]).toBe('GUEST');
+    expect(calls[0]?.headers[ACTOR_ID_HEADER]).toBeUndefined();
   });
 });

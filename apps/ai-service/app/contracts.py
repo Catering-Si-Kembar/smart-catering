@@ -125,6 +125,110 @@ class RelevanceMetadataResponse(BaseModel):
     meta: ApiMeta
 
 
+# AI-10: V2 intent classifier (6 classes)
+IntentLabel = Literal[
+    "product_inquiry",
+    "transaction",
+    "complaint",
+    "business_operations",
+    "other",
+    "out_of_domain",
+]
+
+
+class IntentPredictRequest(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    text: NonEmptyText = Field(
+        description="User message to classify into one of the six V2 intents.",
+    )
+
+
+class IntentCandidate(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    intent: IntentLabel = Field(description="Candidate intent label.")
+    probability: float = Field(ge=0.0, le=1.0, description="Model probability for the label.")
+
+
+class IntentPredictData(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    intent: IntentLabel = Field(description="Top-1 predicted intent.")
+    confidence: float = Field(
+        ge=0.0,
+        le=1.0,
+        description="Top-1 probability. A model score, not a calibrated guarantee of correctness.",
+    )
+    top_candidates: list[IntentCandidate] = Field(
+        description="Top-3 intents ordered by probability.",
+    )
+    needs_clarification: bool = Field(
+        description=(
+            "True when confidence is below the validation-selected threshold or the top-1/top-2 "
+            "margin is too small; the router should ask a clarifying question."
+        ),
+    )
+    model_version: str = Field(description="Identifier of the intent model artifact.")
+
+
+class IntentPredictResponse(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    data: IntentPredictData
+    meta: ApiMeta
+
+
+class IntentEvaluationSummary(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    status: str = Field(
+        description="Evaluation stage, e.g. 'validation_only_pending_frozen_challenge' or 'final'.",
+    )
+    cvMacroF1: float | None = Field(default=None, ge=0.0, le=1.0)
+    validationMacroF1: float | None = Field(default=None, ge=0.0, le=1.0)
+    validationAccuracy: float | None = Field(default=None, ge=0.0, le=1.0)
+    testMacroF1: float | None = Field(default=None, ge=0.0, le=1.0)
+    challengeMacroF1: float | None = Field(default=None, ge=0.0, le=1.0)
+
+
+class IntentModelComparison(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: str = Field(description="Experiment identifier (B1-B4).")
+    description: str = Field(description="Feature set and classifier.")
+    cvMacroF1: float = Field(ge=0.0, le=1.0, description="Mean group-aware 5-fold CV macro F1.")
+    cvMacroF1Std: float = Field(ge=0.0, description="Std of CV macro F1 across folds.")
+    validationMacroF1: float = Field(ge=0.0, le=1.0, description="Macro F1 on validation.csv.")
+    selected: bool = Field(description="Whether this configuration was exported.")
+
+
+class IntentMetadataData(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    modelName: str
+    version: str
+    modelVersion: str
+    algorithm: str
+    classes: list[IntentLabel]
+    confidenceThreshold: float = Field(ge=0.0, le=1.0)
+    marginThreshold: float = Field(ge=0.0, le=1.0)
+    datasetVersion: str
+    isSynthetic: bool = Field(
+        description="Whether training data is predominantly synthetic (see data/intent/README.md).",
+    )
+    backend: str = Field(description="Loaded inference backend: 'joblib' or 'portable_json'.")
+    evaluation: IntentEvaluationSummary
+    comparison: list[IntentModelComparison]
+
+
+class IntentMetadataResponse(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    data: IntentMetadataData
+    meta: ApiMeta
+
+
 # AI-03: Sentiment
 SentimentLabel = Literal["positive", "negative"]
 
@@ -475,6 +579,10 @@ class ChromaChunkMetadata(BaseModel):
     is_verified: bool = Field(
         description="Boolean indicating whether chunk is verified by PIC.",
     )
+    visibility: Literal["public", "internal"] = Field(
+        default="public",
+        description="Access visibility scope ('public' or 'internal').",
+    )
 
 
 class ChromaQueryRequest(BaseModel):
@@ -492,6 +600,10 @@ class ChromaQueryRequest(BaseModel):
     category: ChromaCategory | None = Field(
         default=None,
         description="Optional domain category filter.",
+    )
+    visibility: Literal["public", "internal"] | None = Field(
+        default=None,
+        description="Optional visibility scope filter ('public' or 'internal').",
     )
 
 
@@ -631,6 +743,17 @@ class ReadinessData(BaseModel):
     sentiment_model_loaded: bool = Field(
         description="Whether AI-03 sentiment model artifacts are available.",
     )
+    intent_model_loaded: bool = Field(
+        default=False,
+        description=(
+            "Whether AI-10 V2 intent model artifacts are available. Informational only until "
+            "the V2 router is enabled; it does not change the overall readiness status."
+        ),
+    )
+    ai_v2_enabled: bool = Field(
+        default=False,
+        description="Whether AI V2 agent orchestrator (/api/v1/agents/chat) is enabled.",
+    )
     chroma_reachable: bool = Field(
         description="Whether ChromaDB responded to a collection check.",
     )
@@ -647,4 +770,194 @@ class ReadinessResponse(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     data: ReadinessData
+    meta: ApiMeta
+
+
+# AI-11: V2 Shared LangGraph Harness & Role-Aware Multi-Agent Chat
+AgentAudience = Literal["internal", "external"]
+AgentActorRole = Literal["ADMIN", "STAFF", "CUSTOMER", "GUEST"]
+AgentChannel = Literal["web", "whatsapp"]
+SpecializedAgentId = Literal[
+    "knowledge_agent",
+    "transaction_agent",
+    "complaint_agent",
+    "operations_agent",
+]
+AgentRoute = Literal[
+    "knowledge_agent",
+    "transaction_agent",
+    "complaint_agent",
+    "operations_agent",
+    "general_handler",
+    "rejection_handler",
+    "clarification",
+    "access_denied",
+]
+AgentStatus = Literal[
+    "completed",
+    "clarification",
+    "rejected",
+    "access_denied",
+    "fallback",
+]
+EntityScalar = str | int | float | bool
+
+
+class AgentTrustedActor(BaseModel):
+    """Server-verified caller identity forwarded by Express (never authored by the LLM)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    audience: AgentAudience = Field(
+        description="Caller profile scope: 'internal' (owner/staff) or 'external' (customer/guest)."
+    )
+    role: AgentActorRole = Field(description="Server-verified role aligned with audience.")
+    channel: AgentChannel = Field(
+        default="web",
+        description="Originating messaging channel ('web' or 'whatsapp').",
+    )
+    principal_id: str | None = Field(
+        default=None,
+        max_length=128,
+        description="Authenticated user/customer identifier resolved by Express, if available.",
+    )
+    verified_phone: str | None = Field(
+        default=None,
+        max_length=32,
+        description="Server-verified customer phone number for ownership scoping, never logged.",
+    )
+    permissions: list[NonEmptyShortText] = Field(
+        default_factory=list,
+        max_length=32,
+        description=(
+            "Explicit server-granted permission scopes (empty falls back to role defaults)."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def validate_audience_role_alignment(self) -> AgentTrustedActor:
+        if self.audience == "internal" and self.role not in {"ADMIN", "STAFF"}:
+            raise ValueError("Internal audience requires role ADMIN or STAFF.")
+        if self.audience == "external" and self.role not in {"CUSTOMER", "GUEST"}:
+            raise ValueError("External audience requires role CUSTOMER or GUEST.")
+        return self
+
+
+class ActiveWorkflowState(BaseModel):
+    """Verified pending workflow metadata carried across turns for safe follow-up routing."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    workflow_type: NonEmptyShortText = Field(
+        description="Identifier of the active multi-turn workflow (e.g. 'order_consultation').",
+    )
+    agent_id: SpecializedAgentId = Field(
+        description="Specialized agent owning the active workflow.",
+    )
+    step: NonEmptyShortText = Field(
+        description="Current step in the pending workflow.",
+    )
+    pending_confirmation: bool = Field(
+        default=False,
+        description="True when the workflow is waiting for explicit user confirmation.",
+    )
+    verified_entities: dict[str, EntityScalar] = Field(
+        default_factory=dict,
+        description="Server-verified structured entities bound to the current session.",
+    )
+
+
+class AgentChatRequest(BaseModel):
+    """Request contract for POST /api/v1/agents/chat (AI-11)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    message: NonEmptyText = Field(
+        description="Latest message from the user.",
+    )
+    conversation_id: NonEmptyShortText = Field(
+        description="Session/conversation identifier scoped by Express.",
+    )
+    actor: AgentTrustedActor = Field(
+        description="Server-verified identity and RBAC context.",
+    )
+    history: list[RagChatHistoryItem] = Field(
+        default_factory=list,
+        max_length=20,
+        description="Bounded recent conversation turns treated strictly as DATA.",
+    )
+    active_workflow: ActiveWorkflowState | None = Field(
+        default=None,
+        description="Optional verified pending workflow state from the prior turn.",
+    )
+
+
+class AgentChatData(BaseModel):
+    """Structured response contract returned by the AI V2 shared harness."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    reply: str = Field(description="Grounded Indonesian response or deterministic handler message.")
+    route: AgentRoute = Field(
+        description="Final deterministic route selected by the role-aware router."
+    )
+    agent_id: SpecializedAgentId | None = Field(
+        default=None,
+        description="Specialized agent executed, or null when handled deterministically.",
+    )
+    status: AgentStatus = Field(
+        description=(
+            "Outcome status ('completed', 'clarification', 'rejected', "
+            "'access_denied', 'fallback')."
+        )
+    )
+    intent_prediction: IntentPredictData | None = Field(
+        default=None,
+        description="Raw 6-class ML intent prediction from AI-10, if executed.",
+    )
+    override_reason: str | None = Field(
+        default=None,
+        description=(
+            "Audit reason when router overrode raw ML label "
+            "(e.g. followup, topic switch, safety net)."
+        ),
+    )
+    selected_skills: list[str] = Field(
+        default_factory=list,
+        description="Skill IDs selected for this turn (populated dynamically in M4).",
+    )
+    allowed_tools: list[str] = Field(
+        default_factory=list,
+        description="Authorized tool allowlist computed from agent config, role, and permissions.",
+    )
+    tools_called: list[str] = Field(
+        default_factory=list,
+        description="Deduplicated list of tools actually invoked during this turn.",
+    )
+    sources: list[RagSourceItem] = Field(
+        default_factory=list,
+        description="Verified evidence sources from ChromaDB or Express backend tools.",
+    )
+    pending_confirmation: dict[str, EntityScalar] | None = Field(
+        default=None,
+        description="Optional pending confirmation state for multi-turn workflows.",
+    )
+    tokens_used: int | None = Field(
+        default=None,
+        ge=0,
+        description="Total LLM tokens consumed, or null for deterministic handlers.",
+    )
+    is_fallback: bool = Field(
+        default=False,
+        description="True when a safe fallback occurred due to classifier/LLM/tool failure.",
+    )
+    trace_id: str = Field(
+        description="Correlation trace identifier for non-PII observability logs.",
+    )
+
+
+class AgentChatResponse(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    data: AgentChatData
     meta: ApiMeta

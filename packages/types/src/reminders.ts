@@ -1,9 +1,17 @@
 // FS-09: Automated reminders & NotificationLog wire contracts (Express /api/v1/reminders/*).
 
 export type NotificationTypeValue =
-  'H_MINUS_1' | 'DP_REMINDER' | 'SHOPPING_LIST' | 'WEEKLY_FINANCE_SUMMARY' | 'GENERAL';
+  | 'H_MINUS_1'
+  | 'DP_REMINDER'
+  | 'SHOPPING_LIST'
+  | 'WEEKLY_FINANCE_SUMMARY'
+  | 'COMPLAINT_ESCALATION'
+  | 'GENERAL';
 
-export type ScheduledReminderType = Exclude<NotificationTypeValue, 'GENERAL'>;
+export type ScheduledReminderType = Exclude<
+  NotificationTypeValue,
+  'GENERAL' | 'COMPLAINT_ESCALATION'
+>;
 
 export type NotificationChannelValue = 'IN_APP' | 'WHATSAPP' | 'EMAIL';
 

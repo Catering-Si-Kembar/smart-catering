@@ -6,6 +6,7 @@ version: '1.0'
 validated_at: '2026-11-27'
 validation_status: verified
 is_verified: true
+visibility: internal
 ---
 
 # Standar Operasional Prosedur (SOP) Catering Si Kembar

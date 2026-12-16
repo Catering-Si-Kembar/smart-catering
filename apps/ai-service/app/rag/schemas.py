@@ -60,6 +60,7 @@ class KnowledgeChunk(BaseModel):
     validated_at: str
     validation_status: Literal["verified", "draft"]
     is_verified: bool
+    visibility: Literal["public", "internal"] = "public"
 
 
 class OperationalToolResult(BaseModel):
@@ -93,6 +94,9 @@ class LLMResponse(BaseModel):
     content: str = ""
     tool_calls: list[ToolCallRequest] = Field(default_factory=list)
     tokens_used: int | None = Field(default=None, ge=0)
+    truncated: bool = Field(
+        default=False, description="True when the provider stopped at the output token limit."
+    )
 
 
 class AgentContext(BaseModel):

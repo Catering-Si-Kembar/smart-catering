@@ -49,12 +49,12 @@ Simpan artifact lengkap pipeline, model version, data hash/version, label order,
   "intent": "complaint",
   "confidence": 0.91,
   "top_candidates": [
-    { "intent": "complaint", "confidence": 0.91 },
-    { "intent": "transaction", "confidence": 0.05 }
+    { "intent": "complaint", "probability": 0.91 },
+    { "intent": "transaction", "probability": 0.05 }
   ],
   "needs_clarification": false,
   "model_version": "intent-v2-example"
 }
 ```
 
-Nilai ilustratif. Input tervalidasi, batas panjang, error typed, timeouts; tidak terima role dari user sebagai dasar route. Metadata tidak membuka dataset privat atau secret. Model dimuat sekali saat startup. Log versi model dan prediksi minimal, jangan simpan raw PII yang tidak diperlukan. Tambahkan unit test label mapping, artifact load, error path, serialization parity, inference latency benchmark, router integration. Contract changes disepakati dengan backend. Expose Swagger/OpenAPI sesuai konvensi repo.
+Nilai ilustratif. `confidence` adalah probabilitas kandidat teratas. Setiap item `top_candidates` memakai field `probability` (kontrak AI-10, PR #125), bukan `confidence`. Input tervalidasi, batas panjang, error typed, timeouts; tidak terima role dari user sebagai dasar route. Metadata tidak membuka dataset privat atau secret. Model dimuat sekali saat startup. Log versi model dan prediksi minimal, jangan simpan raw PII yang tidak diperlukan. Tambahkan unit test label mapping, artifact load, error path, serialization parity, inference latency benchmark, router integration. Contract changes disepakati dengan backend. Expose Swagger/OpenAPI sesuai konvensi repo.

@@ -10,40 +10,79 @@ import { createForbiddenError, createMethodNotAllowedError } from '../../lib/err
 import { requireInternalToken } from '../../lib/internal-auth.js';
 import { resolveRequestContext } from '../../lib/request-context.js';
 import { sendSuccess } from '../../lib/responses.js';
-import { getValidatedQuery, validateQueryMiddleware } from '../../lib/validation.js';
-import type { UserRole } from '../auth/types.js';
+import {
+  getValidatedBody,
+  getValidatedQuery,
+  validateBody,
+  validateQueryMiddleware,
+} from '../../lib/validation.js';
+import {
+  createComplaintBodySchema,
+  listComplaintsQuerySchema,
+  type CreateComplaintBodyInput,
+  type ListComplaintsQueryInput,
+} from '../complaints/schemas.js';
 import {
   agentIngredientsQuerySchema,
   agentInvoicesQuerySchema,
+  agentKpiQuerySchema,
+  agentMenusQuerySchema,
+  agentOrderEstimateBodySchema,
   agentOrdersQuerySchema,
   agentScheduleQuerySchema,
   type AgentIngredientsQueryInput,
   type AgentInvoicesQueryInput,
+  type AgentKpiQueryInput,
+  type AgentMenusQueryInput,
+  type AgentOrderEstimateBodyInput,
   type AgentOrdersQueryInput,
   type AgentScheduleQueryInput,
 } from './schemas.js';
-import type { AgentToolsService } from './service.js';
-import type { AgentActorContext } from './types.js';
+import type { AgentToolAuditName, AgentToolsService } from './service.js';
+import type { AgentActorAudience, AgentActorContext, AgentActorRole } from './types.js';
 
 export const ACTOR_ROLE_HEADER = 'X-Actor-Role';
 export const ACTOR_ID_HEADER = 'X-Actor-Id';
+export const ACTOR_AUDIENCE_HEADER = 'X-Actor-Audience';
+export const CUSTOMER_ID_HEADER = 'X-Customer-Id';
+export const VERIFIED_PHONE_HEADER = 'X-Verified-Phone';
 
 const CRLF_REGEX = /[\r\n]/;
 const actorContextMap = new WeakMap<ExpressRequest, AgentActorContext>();
 
+function sanitizeHeaderValue(raw: string | undefined, maxLen = 64): string | null {
+  const trimmed = raw?.trim();
+  if (!trimmed || trimmed.length === 0 || trimmed.length > maxLen || CRLF_REGEX.test(trimmed)) {
+    return null;
+  }
+  return trimmed;
+}
+
 function extractActorContext(
   req: ExpressRequest,
-  tool: 'orders' | 'schedule' | 'invoices' | 'ingredients',
+  tool: AgentToolAuditName,
   service: AgentToolsService,
 ): AgentActorContext {
   const rawRole = req.get(ACTOR_ROLE_HEADER)?.trim();
-  const rawActorId = req.get(ACTOR_ID_HEADER)?.trim();
-  const actorId =
-    rawActorId && rawActorId.length > 0 && rawActorId.length <= 64 && !CRLF_REGEX.test(rawActorId)
-      ? rawActorId
-      : null;
+  const rawAudience = req.get(ACTOR_AUDIENCE_HEADER)?.trim().toUpperCase();
+  const actorId = sanitizeHeaderValue(req.get(ACTOR_ID_HEADER), 64);
+  const customerId = sanitizeHeaderValue(req.get(CUSTOMER_ID_HEADER), 64);
+  const verifiedPhone = sanitizeHeaderValue(req.get(VERIFIED_PHONE_HEADER), 32);
 
-  if (rawRole !== 'ADMIN' && rawRole !== 'STAFF') {
+  const isInternalRole = rawRole === 'ADMIN' || rawRole === 'STAFF';
+  const isExternalRole = rawRole === 'CUSTOMER' || rawRole === 'GUEST';
+
+  let audience: AgentActorAudience | null = null;
+  if (rawAudience === undefined || rawAudience === '') {
+    audience = isInternalRole ? 'INTERNAL' : isExternalRole ? 'EXTERNAL' : null;
+  } else if (rawAudience === 'INTERNAL' || rawAudience === 'EXTERNAL') {
+    audience = rawAudience;
+  }
+
+  const validAlignment =
+    (audience === 'INTERNAL' && isInternalRole) || (audience === 'EXTERNAL' && isExternalRole);
+
+  if (!audience || !validAlignment) {
     const context = resolveRequestContext(req);
     service.logRbacDenial({
       event: 'agent_tool_rbac_denied',
@@ -52,26 +91,33 @@ function extractActorContext(
       actorId,
       requestId: context.requestId,
       instance: context.instance,
-      reason: 'Missing or invalid X-Actor-Role header on internal agent tool request.',
+      reason: 'Missing or invalid X-Actor-Role / X-Actor-Audience header on agent tool request.',
     });
-    throw createForbiddenError('Valid X-Actor-Role context header (ADMIN or STAFF) is required.');
+    throw createForbiddenError(
+      'Valid X-Actor-Role and aligned X-Actor-Audience context headers are required.',
+    );
   }
 
   return Object.freeze({
-    role: rawRole as UserRole,
+    audience,
+    role: rawRole as AgentActorRole,
     actorId,
+    customerId,
+    verifiedPhone,
   });
 }
 
 function createRequireActorContext(
-  tool: 'orders' | 'schedule' | 'invoices' | 'ingredients',
+  tool: AgentToolAuditName,
   service: AgentToolsService,
-  allowedRoles: readonly UserRole[],
+  allowedRoles: readonly AgentActorRole[],
+  allowedAudiences: readonly AgentActorAudience[] = ['INTERNAL'],
 ): RequestHandler {
   return (req: ExpressRequest, _res: ExpressResponse, next: NextFunction): void => {
     try {
       const actor = extractActorContext(req, tool, service);
-      if (!allowedRoles.includes(actor.role)) {
+      const actorAudience = actor.audience ?? 'INTERNAL';
+      if (!allowedAudiences.includes(actorAudience) || !allowedRoles.includes(actor.role)) {
         const context = resolveRequestContext(req);
         service.logRbacDenial({
           event: 'agent_tool_rbac_denied',
@@ -80,11 +126,11 @@ function createRequireActorContext(
           actorId: actor.actorId,
           requestId: context.requestId,
           instance: context.instance,
-          reason: `Role ${actor.role} is not permitted to access internal agent tool "${tool}".`,
+          reason: `Role ${actor.role} (${actorAudience}) is not permitted to access agent tool "${tool}".`,
         });
         throw createForbiddenError(
           tool === 'invoices'
-            ? 'Only ADMIN users are authorized to access invoice and payment details.'
+            ? 'Only ADMIN or verified CUSTOMER users are authorized to access invoice details.'
             : 'You do not have permission to access this internal tool.',
         );
       }
@@ -110,18 +156,64 @@ export function createAgentToolsRouter(
 ): Router {
   const router = Router();
   const verifyInternalToken = requireInternalToken(envOverride);
-  const requireOrdersActor = createRequireActorContext('orders', service, ['ADMIN', 'STAFF']);
-  const requireScheduleActor = createRequireActorContext('schedule', service, ['ADMIN', 'STAFF']);
-  const requireInvoicesAdmin = createRequireActorContext('invoices', service, ['ADMIN']);
-  const requireIngredientsActor = createRequireActorContext('ingredients', service, [
-    'ADMIN',
-    'STAFF',
-  ]);
+  const requireOrdersActor = createRequireActorContext(
+    'orders',
+    service,
+    ['ADMIN', 'STAFF', 'CUSTOMER'],
+    ['INTERNAL', 'EXTERNAL'],
+  );
+  const requireScheduleActor = createRequireActorContext(
+    'schedule',
+    service,
+    ['ADMIN', 'STAFF'],
+    ['INTERNAL'],
+  );
+  const requireInvoicesActor = createRequireActorContext(
+    'invoices',
+    service,
+    ['ADMIN', 'CUSTOMER'],
+    ['INTERNAL', 'EXTERNAL'],
+  );
+  const requireIngredientsActor = createRequireActorContext(
+    'ingredients',
+    service,
+    ['ADMIN', 'STAFF'],
+    ['INTERNAL'],
+  );
+  const requireMenusActor = createRequireActorContext(
+    'menus',
+    service,
+    ['ADMIN', 'STAFF', 'CUSTOMER', 'GUEST'],
+    ['INTERNAL', 'EXTERNAL'],
+  );
+  const requireOrderEstimateActor = createRequireActorContext(
+    'order-estimate',
+    service,
+    ['ADMIN', 'STAFF', 'CUSTOMER', 'GUEST'],
+    ['INTERNAL', 'EXTERNAL'],
+  );
+  const requireCreateComplaintActor = createRequireActorContext(
+    'complaints',
+    service,
+    ['ADMIN', 'STAFF', 'CUSTOMER', 'GUEST'],
+    ['INTERNAL', 'EXTERNAL'],
+  );
+  const requireListComplaintsActor = createRequireActorContext(
+    'complaints',
+    service,
+    ['ADMIN', 'STAFF', 'CUSTOMER'],
+    ['INTERNAL', 'EXTERNAL'],
+  );
+  const requireKpiActor = createRequireActorContext('kpi', service, ['ADMIN'], ['INTERNAL']);
 
   const handleOrders: RequestHandler = async (req, res) => {
     const actor = getActorContext(req);
+    const context = resolveRequestContext(req);
     const query = getValidatedQuery<AgentOrdersQueryInput>(req);
-    const items = await service.lookupOrders(actor, query);
+    const items = await service.lookupOrders(actor, query, {
+      requestId: context.requestId,
+      instance: context.instance,
+    });
     sendSuccess(res, items);
   };
 
@@ -148,12 +240,67 @@ export function createAgentToolsRouter(
     sendSuccess(res, items);
   };
 
+  const handleMenus: RequestHandler = async (req, res) => {
+    const actor = getActorContext(req);
+    const query = getValidatedQuery<AgentMenusQueryInput>(req);
+    const items = await service.lookupMenus(actor, query);
+    sendSuccess(res, items);
+  };
+
+  const handleOrderEstimate: RequestHandler = async (req, res) => {
+    const actor = getActorContext(req);
+    const body = getValidatedBody<AgentOrderEstimateBodyInput>(req);
+    const estimate = await service.calculateOrderEstimate(actor, body);
+    sendSuccess(res, estimate);
+  };
+
+  const handleCreateComplaint: RequestHandler = async (req, res) => {
+    const actor = getActorContext(req);
+    const body = getValidatedBody<CreateComplaintBodyInput>(req);
+    const result = await service.createComplaintTicket(actor, body);
+    sendSuccess(res, result, { status: result.isDuplicate ? 200 : 201 });
+  };
+
+  const handleListComplaints: RequestHandler = async (req, res) => {
+    const actor = getActorContext(req);
+    const query = getValidatedQuery<ListComplaintsQueryInput>(req);
+    const items = await service.listComplaintTickets(actor, query);
+    sendSuccess(res, items);
+  };
+
+  const handleKpi: RequestHandler = async (req, res) => {
+    const actor = getActorContext(req);
+    const context = resolveRequestContext(req);
+    const query = getValidatedQuery<AgentKpiQueryInput>(req);
+    const result = await service.lookupBusinessKpi(actor, query, {
+      requestId: context.requestId,
+      instance: context.instance,
+    });
+    sendSuccess(res, result);
+  };
+
   const rejectNonGet: RequestHandler = (
     _req: ExpressRequest,
     _res: ExpressResponse,
     next: NextFunction,
   ) => {
     next(createMethodNotAllowedError(['GET', 'HEAD']));
+  };
+
+  const rejectNonPost: RequestHandler = (
+    _req: ExpressRequest,
+    _res: ExpressResponse,
+    next: NextFunction,
+  ) => {
+    next(createMethodNotAllowedError(['POST']));
+  };
+
+  const rejectNonGetOrPost: RequestHandler = (
+    _req: ExpressRequest,
+    _res: ExpressResponse,
+    next: NextFunction,
+  ) => {
+    next(createMethodNotAllowedError(['GET', 'HEAD', 'POST']));
   };
 
   router
@@ -192,13 +339,13 @@ export function createAgentToolsRouter(
     .route('/invoices')
     .get(
       verifyInternalToken,
-      requireInvoicesAdmin,
+      requireInvoicesActor,
       validateQueryMiddleware(agentInvoicesQuerySchema),
       handleInvoices,
     )
     .head(
       verifyInternalToken,
-      requireInvoicesAdmin,
+      requireInvoicesActor,
       validateQueryMiddleware(agentInvoicesQuerySchema),
       handleInvoices,
     )
@@ -217,6 +364,70 @@ export function createAgentToolsRouter(
       requireIngredientsActor,
       validateQueryMiddleware(agentIngredientsQuerySchema),
       handleIngredients,
+    )
+    .all(rejectNonGet);
+
+  router
+    .route('/menus')
+    .get(
+      verifyInternalToken,
+      requireMenusActor,
+      validateQueryMiddleware(agentMenusQuerySchema),
+      handleMenus,
+    )
+    .head(
+      verifyInternalToken,
+      requireMenusActor,
+      validateQueryMiddleware(agentMenusQuerySchema),
+      handleMenus,
+    )
+    .all(rejectNonGet);
+
+  router
+    .route('/order-estimate')
+    .post(
+      verifyInternalToken,
+      requireOrderEstimateActor,
+      validateBody(agentOrderEstimateBodySchema),
+      handleOrderEstimate,
+    )
+    .all(rejectNonPost);
+
+  router
+    .route('/complaints')
+    .get(
+      verifyInternalToken,
+      requireListComplaintsActor,
+      validateQueryMiddleware(listComplaintsQuerySchema),
+      handleListComplaints,
+    )
+    .head(
+      verifyInternalToken,
+      requireListComplaintsActor,
+      validateQueryMiddleware(listComplaintsQuerySchema),
+      handleListComplaints,
+    )
+    .post(
+      verifyInternalToken,
+      requireCreateComplaintActor,
+      validateBody(createComplaintBodySchema),
+      handleCreateComplaint,
+    )
+    .all(rejectNonGetOrPost);
+
+  router
+    .route('/kpi')
+    .get(
+      verifyInternalToken,
+      requireKpiActor,
+      validateQueryMiddleware(agentKpiQuerySchema),
+      handleKpi,
+    )
+    .head(
+      verifyInternalToken,
+      requireKpiActor,
+      validateQueryMiddleware(agentKpiQuerySchema),
+      handleKpi,
     )
     .all(rejectNonGet);
 

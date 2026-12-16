@@ -1368,6 +1368,100 @@ export function generateOpenApiDocument(): OpenAPIObject {
           },
         },
       },
+      '/api/v1/chat/internal/messages': {
+        post: {
+          operationId: 'sendInternalChatMessage',
+          summary: 'Send an internal staff/admin chat message (AI V2 / V1 fallback)',
+          description:
+            'Authenticates the caller (ADMIN or STAFF), enforces per-user rate limiting, forwards the message with bounded session history and active workflow state to FastAPI /api/v1/agents/chat when AI_V2_ENABLED=true (or /api/v1/rag/chat when false), persists the turn to an INTERNAL ChatSession/ChatLog, and returns the reply with metadata.',
+          tags: ['Chat'],
+          security: [{ BearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/SendChatMessageRequest',
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'AI assistant reply and validated metadata.',
+              headers: {
+                'X-Request-Id': {
+                  $ref: '#/components/headers/XRequestId',
+                },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    $ref: '#/components/schemas/SendChatMessageResponse',
+                  },
+                },
+              },
+            },
+            '400': { $ref: '#/components/responses/BadRequestProblem' },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '404': { $ref: '#/components/responses/NotFoundProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '429': { $ref: '#/components/responses/TooManyRequestsProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+            '502': { $ref: '#/components/responses/BadGatewayProblem' },
+            '503': { $ref: '#/components/responses/ServiceUnavailableProblem' },
+            '504': { $ref: '#/components/responses/GatewayTimeoutProblem' },
+          },
+        },
+      },
+      '/api/v1/chat/external/messages': {
+        post: {
+          operationId: 'sendExternalChatMessage',
+          summary: 'Send an external customer/guest chat message (public via BFF)',
+          description:
+            'Accepts customer/guest messages without staff JWT (protected by server-to-server X-API-Key and strict rate limiting). Optionally verifies orderNumber + phone against PostgreSQL to establish a server-trusted CUSTOMER principal; never accepts role/audience claims from the request body and strips all internal debug fields from the response.',
+          tags: ['Chat'],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/SendExternalChatMessageRequest',
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Customer-safe AI assistant reply.',
+              headers: {
+                'X-Request-Id': {
+                  $ref: '#/components/headers/XRequestId',
+                },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    $ref: '#/components/schemas/SendExternalChatMessageResponse',
+                  },
+                },
+              },
+            },
+            '400': { $ref: '#/components/responses/BadRequestProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '404': { $ref: '#/components/responses/NotFoundProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '429': { $ref: '#/components/responses/TooManyRequestsProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+            '502': { $ref: '#/components/responses/BadGatewayProblem' },
+            '503': { $ref: '#/components/responses/ServiceUnavailableProblem' },
+            '504': { $ref: '#/components/responses/GatewayTimeoutProblem' },
+          },
+        },
+      },
       '/api/v1/chat/sessions': {
         get: {
           operationId: 'listChatSessions',
@@ -1686,6 +1780,30 @@ export function generateOpenApiDocument(): OpenAPIObject {
               schema: { type: 'string', maxLength: 64 },
             },
             {
+              name: 'X-Actor-Audience',
+              in: 'header',
+              required: false,
+              description:
+                'Caller audience scope (INTERNAL or EXTERNAL). Defaults to INTERNAL for ADMIN/STAFF.',
+              schema: { type: 'string', enum: ['INTERNAL', 'EXTERNAL'] },
+            },
+            {
+              name: 'X-Customer-Id',
+              in: 'header',
+              required: false,
+              description:
+                'Server-verified customer ID required for EXTERNAL CUSTOMER order ownership scoping.',
+              schema: { type: 'string', maxLength: 64 },
+            },
+            {
+              name: 'X-Verified-Phone',
+              in: 'header',
+              required: false,
+              description:
+                'Server-verified customer phone number for EXTERNAL CUSTOMER order ownership scoping.',
+              schema: { type: 'string', maxLength: 32 },
+            },
+            {
               name: 'q',
               in: 'query',
               required: false,
@@ -1935,6 +2053,396 @@ export function generateOpenApiDocument(): OpenAPIObject {
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/AgentIngredientsResponse' },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+      },
+      '/api/v1/internal/agent-tools/menus': {
+        get: {
+          operationId: 'agentToolGetMenuCatalog',
+          summary: 'Internal read-only menu catalog lookup for AI V2 Knowledge/Transaction agents',
+          description:
+            'Parameterized read-only lookup of Catering Si Kembar menu catalog with authoritative server prices. Accessible to INTERNAL (ADMIN/STAFF) and EXTERNAL (CUSTOMER/GUEST; forced isActive=true).',
+          tags: ['Internal Agent Tools'],
+          security: [{ InternalTokenAuth: [] }],
+          parameters: [
+            {
+              name: 'X-Actor-Role',
+              in: 'header',
+              required: true,
+              description: 'Verified caller role (ADMIN, STAFF, CUSTOMER, or GUEST).',
+              schema: { type: 'string', enum: ['ADMIN', 'STAFF', 'CUSTOMER', 'GUEST'] },
+            },
+            {
+              name: 'X-Actor-Audience',
+              in: 'header',
+              required: false,
+              description: 'Caller audience scope (INTERNAL or EXTERNAL).',
+              schema: { type: 'string', enum: ['INTERNAL', 'EXTERNAL'] },
+            },
+            {
+              name: 'q',
+              in: 'query',
+              required: false,
+              description: 'Optional case-insensitive menu name, description, or category search.',
+              schema: { type: 'string', minLength: 1, maxLength: 120 },
+            },
+            {
+              name: 'category',
+              in: 'query',
+              required: false,
+              description: 'Optional category filter (e.g. Nasi Box, Prasmanan, Snack Box).',
+              schema: { type: 'string', minLength: 1, maxLength: 60 },
+            },
+            {
+              name: 'isActive',
+              in: 'query',
+              required: false,
+              description: 'Filter active menus (forced true for EXTERNAL callers).',
+              schema: { type: 'string', enum: ['true', 'false'] },
+            },
+            {
+              name: 'limit',
+              in: 'query',
+              required: false,
+              description: 'Maximum rows returned (default 10, max 30).',
+              schema: { type: 'integer', minimum: 1, maximum: 30, default: 10 },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Matching menu catalog entries.',
+              headers: {
+                'X-Request-Id': { $ref: '#/components/headers/XRequestId' },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['data', 'meta'],
+                    properties: {
+                      data: { type: 'array', items: { type: 'object' } },
+                      meta: { $ref: '#/components/schemas/ApiMeta' },
+                    },
+                  },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+      },
+      '/api/v1/internal/agent-tools/order-estimate': {
+        post: {
+          operationId: 'agentToolCalculateOrderEstimate',
+          summary: 'Deterministic read-only order total and 60% DP price estimator',
+          description:
+            'Computes authoritative server-side subtotals, totalAmount, and minDpAmount (default 60%) for requested menu items and portions without persisting or committing any order.',
+          tags: ['Internal Agent Tools'],
+          security: [{ InternalTokenAuth: [] }],
+          parameters: [
+            {
+              name: 'X-Actor-Role',
+              in: 'header',
+              required: true,
+              description: 'Verified caller role (ADMIN, STAFF, CUSTOMER, or GUEST).',
+              schema: { type: 'string', enum: ['ADMIN', 'STAFF', 'CUSTOMER', 'GUEST'] },
+            },
+            {
+              name: 'X-Actor-Audience',
+              in: 'header',
+              required: false,
+              description: 'Caller audience scope (INTERNAL or EXTERNAL).',
+              schema: { type: 'string', enum: ['INTERNAL', 'EXTERNAL'] },
+            },
+          ],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['items'],
+                  properties: {
+                    items: {
+                      type: 'array',
+                      minItems: 1,
+                      maxItems: 20,
+                      items: {
+                        type: 'object',
+                        required: ['portions'],
+                        properties: {
+                          menuId: { type: 'string', maxLength: 64 },
+                          menuQuery: { type: 'string', maxLength: 120 },
+                          portions: { type: 'integer', minimum: 1, maximum: 100000 },
+                        },
+                      },
+                    },
+                    minDpPercentage: { type: 'integer', minimum: 1, maximum: 100, default: 60 },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Read-only deterministic order estimate.',
+              headers: {
+                'X-Request-Id': { $ref: '#/components/headers/XRequestId' },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['data', 'meta'],
+                    properties: {
+                      data: { type: 'object' },
+                      meta: { $ref: '#/components/schemas/ApiMeta' },
+                    },
+                  },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+      },
+      '/api/v1/internal/agent-tools/complaints': {
+        get: {
+          operationId: 'agentToolListComplaints',
+          summary: 'List complaint tickets scoped by caller role and ownership',
+          description:
+            'Returns complaint tickets for INTERNAL ADMIN/STAFF or ownership-verified EXTERNAL CUSTOMER callers.',
+          tags: ['Internal Agent Tools'],
+          security: [{ InternalTokenAuth: [] }],
+          parameters: [
+            {
+              name: 'X-Actor-Role',
+              in: 'header',
+              required: true,
+              schema: { type: 'string', enum: ['ADMIN', 'STAFF', 'CUSTOMER'] },
+            },
+            {
+              name: 'X-Actor-Audience',
+              in: 'header',
+              required: false,
+              schema: { type: 'string', enum: ['INTERNAL', 'EXTERNAL'] },
+            },
+            {
+              name: 'ticketNumber',
+              in: 'query',
+              required: false,
+              schema: { type: 'string', maxLength: 40 },
+            },
+            {
+              name: 'status',
+              in: 'query',
+              required: false,
+              schema: { type: 'string', enum: ['OPEN', 'IN_REVIEW', 'RESOLVED', 'CLOSED'] },
+            },
+            {
+              name: 'category',
+              in: 'query',
+              required: false,
+              schema: { type: 'string', enum: ['DELIVERY', 'FOOD_QUALITY', 'PAYMENT', 'GENERAL'] },
+            },
+            {
+              name: 'limit',
+              in: 'query',
+              required: false,
+              schema: { type: 'integer', minimum: 1, maximum: 20, default: 10 },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Scoped complaint ticket list.',
+              headers: { 'X-Request-Id': { $ref: '#/components/headers/XRequestId' } },
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['data', 'meta'],
+                    properties: {
+                      data: { type: 'array', items: { type: 'object' } },
+                      meta: { $ref: '#/components/schemas/ApiMeta' },
+                    },
+                  },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+        post: {
+          operationId: 'agentToolCreateComplaint',
+          summary:
+            'Idempotently create a ComplaintTicket and enqueue ADMIN escalation outbox notification',
+          description:
+            'Persists a complaint ticket after user confirmation using idempotencyKey deduplication, enqueues COMPLAINT_ESCALATION NotificationLog outbox entries for active ADMIN recipients (IN_APP and WHATSAPP when configured), and returns honest partial-success status if notification enqueue fails. Gated by AI_V2_COMPLAINT_WRITES_ENABLED.',
+          tags: ['Internal Agent Tools'],
+          security: [{ InternalTokenAuth: [] }],
+          parameters: [
+            {
+              name: 'X-Actor-Role',
+              in: 'header',
+              required: true,
+              schema: { type: 'string', enum: ['ADMIN', 'STAFF', 'CUSTOMER', 'GUEST'] },
+            },
+            {
+              name: 'X-Actor-Audience',
+              in: 'header',
+              required: false,
+              schema: { type: 'string', enum: ['INTERNAL', 'EXTERNAL'] },
+            },
+          ],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['idempotencyKey', 'customerName', 'summary'],
+                  properties: {
+                    idempotencyKey: { type: 'string', minLength: 8, maxLength: 120 },
+                    orderId: { type: 'string', maxLength: 64 },
+                    orderNumber: { type: 'string', maxLength: 40 },
+                    customerName: { type: 'string', maxLength: 120 },
+                    customerPhone: { type: 'string', maxLength: 32 },
+                    channel: {
+                      type: 'string',
+                      enum: ['WEB', 'WHATSAPP', 'INTERNAL'],
+                      default: 'WEB',
+                    },
+                    category: {
+                      type: 'string',
+                      enum: ['DELIVERY', 'FOOD_QUALITY', 'PAYMENT', 'GENERAL'],
+                      default: 'GENERAL',
+                    },
+                    summary: { type: 'string', minLength: 5, maxLength: 1000 },
+                    sentiment: { type: 'string', enum: ['POSITIVE', 'NEGATIVE'] },
+                    needsAttention: { type: 'boolean', default: false },
+                    isSynthetic: { type: 'boolean', default: false },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description:
+                'Idempotent replay returned existing ComplaintTicket without duplicate creation.',
+              headers: { 'X-Request-Id': { $ref: '#/components/headers/XRequestId' } },
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['data', 'meta'],
+                    properties: {
+                      data: { type: 'object' },
+                      meta: { $ref: '#/components/schemas/ApiMeta' },
+                    },
+                  },
+                },
+              },
+            },
+            '201': {
+              description: 'New ComplaintTicket created and escalation outbox processed.',
+              headers: { 'X-Request-Id': { $ref: '#/components/headers/XRequestId' } },
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['data', 'meta'],
+                    properties: {
+                      data: { type: 'object' },
+                      meta: { $ref: '#/components/schemas/ApiMeta' },
+                    },
+                  },
+                },
+              },
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/UnprocessableContentProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+            '503': { $ref: '#/components/responses/ServiceUnavailableProblem' },
+          },
+        },
+      },
+      '/api/v1/internal/agent-tools/kpi': {
+        get: {
+          operationId: 'agentToolGetBusinessKpi',
+          summary: 'ADMIN-only deterministic business KPI summary reusing AnalyticsService',
+          description:
+            'Computes authoritative KPI figures and AI-06 InsightGenerateRequest using the exact AnalyticsService.getOverview() contract (primary data only by default, matching /analitik and PDF reports). Strictly restricted to INTERNAL ADMIN.',
+          tags: ['Internal Agent Tools'],
+          security: [{ InternalTokenAuth: [] }],
+          parameters: [
+            {
+              name: 'X-Actor-Role',
+              in: 'header',
+              required: true,
+              schema: { type: 'string', enum: ['ADMIN'] },
+            },
+            {
+              name: 'X-Actor-Audience',
+              in: 'header',
+              required: false,
+              schema: { type: 'string', enum: ['INTERNAL'] },
+            },
+            {
+              name: 'dateFrom',
+              in: 'query',
+              required: false,
+              schema: { type: 'string', format: 'date' },
+            },
+            {
+              name: 'dateTo',
+              in: 'query',
+              required: false,
+              schema: { type: 'string', format: 'date' },
+            },
+            {
+              name: 'includeSynthetic',
+              in: 'query',
+              required: false,
+              schema: { type: 'string', enum: ['true', 'false'], default: 'false' },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Deterministic business KPI overview and insight payload.',
+              headers: { 'X-Request-Id': { $ref: '#/components/headers/XRequestId' } },
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['data', 'meta'],
+                    properties: {
+                      data: { type: 'object' },
+                      meta: { $ref: '#/components/schemas/ApiMeta' },
+                    },
+                  },
                 },
               },
             },
@@ -4185,6 +4693,19 @@ export function generateOpenApiDocument(): OpenAPIObject {
             },
             isFallback: { type: 'boolean' },
             latencyMs: { type: 'integer', minimum: 0 },
+            intent: { type: ['string', 'null'] },
+            confidence: { type: ['number', 'null'] },
+            agentId: { type: ['string', 'null'] },
+            route: { type: ['string', 'null'] },
+            status: { type: ['string', 'null'] },
+            skillsUsed: { type: 'array', items: { type: 'string' } },
+            needsClarification: { type: 'boolean' },
+            pendingConfirmation: {
+              oneOf: [
+                { $ref: '#/components/schemas/ChatPendingConfirmationSummary' },
+                { type: 'null' },
+              ],
+            },
           },
           required: [
             'sessionId',
@@ -4195,6 +4716,90 @@ export function generateOpenApiDocument(): OpenAPIObject {
             'isFallback',
             'latencyMs',
           ],
+          additionalProperties: false,
+        },
+        ChatPendingConfirmationSummary: {
+          type: 'object',
+          properties: {
+            workflowType: { type: 'string', example: 'complaint_escalation' },
+            category: { type: ['string', 'null'] },
+            summary: { type: ['string', 'null'] },
+            orderNumber: { type: ['string', 'null'] },
+            expiresAt: { type: ['string', 'null'] },
+          },
+          required: ['workflowType'],
+          additionalProperties: false,
+        },
+        SendExternalChatMessageRequest: {
+          type: 'object',
+          properties: {
+            message: {
+              type: 'string',
+              minLength: 1,
+              maxLength: 2000,
+              example: 'Estimasi biaya 100 porsi nasi box berapa ya?',
+            },
+            sessionId: {
+              type: 'string',
+              minLength: 20,
+              maxLength: 68,
+              pattern: '^ext_[A-Za-z0-9_-]{16,64}$',
+            },
+            verification: {
+              type: 'object',
+              properties: {
+                orderNumber: { type: 'string', minLength: 3, maxLength: 40 },
+                phone: { type: 'string', minLength: 8, maxLength: 24 },
+              },
+              required: ['orderNumber', 'phone'],
+              additionalProperties: false,
+            },
+          },
+          required: ['message'],
+          additionalProperties: false,
+        },
+        SendExternalChatMessageData: {
+          type: 'object',
+          properties: {
+            sessionId: { type: 'string' },
+            reply: { type: 'string' },
+            status: { type: 'string' },
+            needsClarification: { type: 'boolean' },
+            pendingConfirmation: {
+              oneOf: [
+                { $ref: '#/components/schemas/ChatPendingConfirmationSummary' },
+                { type: 'null' },
+              ],
+            },
+            sources: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/ChatSourceItem' },
+            },
+            isFallback: { type: 'boolean' },
+            isCustomerVerified: { type: 'boolean' },
+            verifiedOrderNumber: { type: ['string', 'null'] },
+            verificationNote: { type: ['string', 'null'] },
+          },
+          required: [
+            'sessionId',
+            'reply',
+            'status',
+            'needsClarification',
+            'pendingConfirmation',
+            'sources',
+            'isFallback',
+            'isCustomerVerified',
+            'verifiedOrderNumber',
+          ],
+          additionalProperties: false,
+        },
+        SendExternalChatMessageResponse: {
+          type: 'object',
+          properties: {
+            data: { $ref: '#/components/schemas/SendExternalChatMessageData' },
+            meta: { $ref: '#/components/schemas/ApiMeta' },
+          },
+          required: ['data', 'meta'],
           additionalProperties: false,
         },
         SendChatMessageResponse: {
@@ -4521,7 +5126,14 @@ export function generateOpenApiDocument(): OpenAPIObject {
         },
         NotificationType: {
           type: 'string',
-          enum: ['H_MINUS_1', 'DP_REMINDER', 'SHOPPING_LIST', 'WEEKLY_FINANCE_SUMMARY', 'GENERAL'],
+          enum: [
+            'H_MINUS_1',
+            'DP_REMINDER',
+            'SHOPPING_LIST',
+            'WEEKLY_FINANCE_SUMMARY',
+            'COMPLAINT_ESCALATION',
+            'GENERAL',
+          ],
         },
         ScheduledReminderType: {
           type: 'string',

@@ -12,3 +12,8 @@ packages/db/src/generated/
 .ruff_cache/
 uv.lock
 **/uv.lock
+
+# Generated and hash-locked artifacts (AI-09 dataset, AI-10 intent model)
+data/intent/raw_manifest.json
+data/intent/quality_report.json
+apps/ai-service/app/ml/intent/artifacts/*.json

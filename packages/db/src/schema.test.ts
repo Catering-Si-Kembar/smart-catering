@@ -15,6 +15,9 @@ import {
   NotificationType,
   NotificationChannel,
   NotificationStatus,
+  ComplaintStatus,
+  ComplaintCategory,
+  ChatAudience,
 } from './index.js';
 
 describe('packages/db: Database URL resolution', () => {
@@ -89,6 +92,21 @@ describe('packages/db: Schema Model & Enum Validation (FS-02)', () => {
       DP_REMINDER: 'DP_REMINDER',
       SHOPPING_LIST: 'SHOPPING_LIST',
       WEEKLY_FINANCE_SUMMARY: 'WEEKLY_FINANCE_SUMMARY',
+      COMPLAINT_ESCALATION: 'COMPLAINT_ESCALATION',
+      GENERAL: 'GENERAL',
+    });
+
+    expect(ComplaintStatus).toEqual({
+      OPEN: 'OPEN',
+      IN_REVIEW: 'IN_REVIEW',
+      RESOLVED: 'RESOLVED',
+      CLOSED: 'CLOSED',
+    });
+
+    expect(ComplaintCategory).toEqual({
+      DELIVERY: 'DELIVERY',
+      FOOD_QUALITY: 'FOOD_QUALITY',
+      PAYMENT: 'PAYMENT',
       GENERAL: 'GENERAL',
     });
 
@@ -102,6 +120,11 @@ describe('packages/db: Schema Model & Enum Validation (FS-02)', () => {
       PENDING: 'PENDING',
       SENT: 'SENT',
       FAILED: 'FAILED',
+    });
+
+    expect(ChatAudience).toEqual({
+      INTERNAL: 'INTERNAL',
+      EXTERNAL: 'EXTERNAL',
     });
   });
 
@@ -120,6 +143,7 @@ describe('packages/db: Schema Model & Enum Validation (FS-02)', () => {
       'ChatLog',
       'NotificationLog',
       'Feedback',
+      'ComplaintTicket',
     ] as const;
 
     for (const model of requiredModels) {
@@ -157,6 +181,14 @@ describe('packages/db: Schema Model & Enum Validation (FS-02)', () => {
   it('verifies NotificationLog has unique idempotencyKey and optional readAt timestamp', () => {
     expect(Prisma.NotificationLogScalarFieldEnum.idempotencyKey).toBe('idempotencyKey');
     expect(Prisma.NotificationLogScalarFieldEnum.readAt).toBe('readAt');
+    expect(Prisma.ComplaintTicketScalarFieldEnum).toMatchObject({
+      ticketNumber: 'ticketNumber',
+      idempotencyKey: 'idempotencyKey',
+      needsAttention: 'needsAttention',
+      status: 'status',
+      notificationLogId: 'notificationLogId',
+      isSynthetic: 'isSynthetic',
+    });
 
     const schemaPath = resolve(import.meta.dirname, '../prisma/schema.prisma');
     const schemaContent = readFileSync(schemaPath, 'utf8');
@@ -174,6 +206,30 @@ describe('packages/db: Schema Model & Enum Validation (FS-02)', () => {
     expect(schemaContent).toContain('minDpPercentage Decimal       @default(0.60)');
     expect(schemaContent).toContain('dpPaidAt        DateTime?');
     expect(schemaContent).toContain('paidOffAt       DateTime?');
+  });
+
+  it('verifies ChatSession and ChatLog dual-audience and WAHA persistence fields (AI-14)', () => {
+    expect(Prisma.ChatSessionScalarFieldEnum).toMatchObject({
+      audience: 'audience',
+      customerId: 'customerId',
+      customerPhone: 'customerPhone',
+      workflowStateJson: 'workflowStateJson',
+    });
+    expect(Prisma.ChatLogScalarFieldEnum).toMatchObject({
+      intent: 'intent',
+      confidence: 'confidence',
+      agentId: 'agentId',
+      skillsUsed: 'skillsUsed',
+      deliveryStatus: 'deliveryStatus',
+      inboundMessageId: 'inboundMessageId',
+    });
+
+    const schemaPath = resolve(import.meta.dirname, '../prisma/schema.prisma');
+    const schemaContent = readFileSync(schemaPath, 'utf8');
+    expect(schemaContent).toContain('audience          ChatAudience @default(INTERNAL)');
+    expect(schemaContent).toContain('inboundMessageId String?  @unique');
+    expect(schemaContent).toContain('@@index([audience, channel, userId])');
+    expect(schemaContent).toContain('@@index([audience, channel, whatsappNumber])');
   });
 });
 

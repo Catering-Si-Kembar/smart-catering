@@ -1,0 +1,37 @@
+sup_id,text,intent,audience,group_key,context,ambiguity_flag,note
+greet-02,halo min,other,both,greet-short,,0,sapaan pendek + panggilan admin
+greet-03,hai kak,other,both,greet-short,,0,sapaan pendek
+greet-04,halooo,other,both,greet-short,,0,sapaan dengan huruf berulang
+greet-05,assalamualaikum,other,both,greet-salam,,0,salam keagamaan
+greet-06,Assalamualaikum wr wb,other,both,greet-salam,,0,salam keagamaan lengkap
+greet-07,pagi min,other,both,greet-time,,0,sapaan waktu singkat
+greet-08,malam kak,other,both,greet-time,,0,sapaan waktu singkat
+greet-09,selamat sore admin,other,both,greet-time,,0,sapaan waktu formal
+greet-10,permisi,other,both,greet-short,,0,pembuka percakapan
+thanks-01,makasih min,other,both,thanks,,0,terima kasih informal
+thanks-02,terima kasih kak,other,both,thanks,,0,terima kasih
+thanks-03,thanks ya,other,both,thanks,,0,code-switching Inggris
+thanks-04,thank you,other,both,thanks,,0,code-switching Inggris
+thanks-05,oke siap,other,both,ack,,0,konfirmasi singkat
+thanks-06,sip min,other,both,ack,,0,konfirmasi singkat
+thanks-07,siap kak,other,both,ack,,0,konfirmasi singkat
+thanks-08,ok,other,both,ack,,0,konfirmasi satu kata
+ident-01,kamu siapa?,other,both,identity,,0,identitas asisten (_BOT_IDENTITY_PATTERN)
+ident-02,bot ini bisa bantu apa aja?,other,both,identity,,0,kemampuan asisten
+ident-03,bisa bantu apa saja?,other,both,identity,,0,kemampuan asisten
+ident-04,cara pakai asisten ini gimana,other,both,identity,,0,panduan penggunaan
+ident-05,help,other,both,identity,,0,bantuan umum satu kata
+fu-01,iya yang tadi 100,transaction,external,followup-order-qty,Asisten: Untuk paket nasi box ayam bakar mau pesan berapa box?,1,follow-up pendek; label hanya valid bersama konteks
+fu-02,kalo yang ikan?,product_inquiry,both,followup-menu,Asisten: Harga nasi box ayam bakar Rp25.000 per box.,1,follow-up pendek; label hanya valid bersama konteks
+fu-03,terus kapan dikirimnya?,transaction,external,followup-order-status,Asisten: Pesanan Anda sedang diproduksi dapur.,1,follow-up pendek; label hanya valid bersama konteks
+fu-04,kapan ada kabarnya?,complaint,external,followup-complaint,Asisten: Keluhan Anda sudah dicatat dan diteruskan ke admin.,1,follow-up pendek; label hanya valid bersama konteks
+fu-05,kalau bulan lalu?,business_operations,internal,followup-revenue,Asisten: Omzet minggu ini tercatat Rp12.000.000.,1,follow-up pendek; label hanya valid bersama konteks
+fu-06,detailnya dong,business_operations,internal,followup-complaint-agg,Asisten: Ada 3 keluhan baru minggu ini.,1,follow-up pendek; label hanya valid bersama konteks
+fu-07,minimal berapa porsi?,product_inquiry,both,followup-menu,Asisten: Paket prasmanan mulai Rp45.000 per porsi.,1,follow-up pendek; label hanya valid bersama konteks
+fu-08,oke lanjut,transaction,external,followup-order-qty,Asisten: Estimasi total 150 box adalah Rp3.750.000. Lanjutkan pesanan?,1,follow-up pendek; label hanya valid bersama konteks
+fu-09,sisanya berapa?,transaction,external,followup-invoice,Asisten: Invoice pesanan Anda belum lunas.,1,follow-up pendek; label hanya valid bersama konteks
+fu-10,trus solusinya gimana?,complaint,external,followup-complaint,Asisten: Mohon maaf atas keterlambatan pengantaran pesanan Anda.,1,follow-up pendek; label hanya valid bersama konteks
+fu-11,yang tadi gimana?,other,both,followup-nocontext,,1,follow-up tanpa konteks; router harus klarifikasi
+fu-12,iya,other,both,followup-nocontext,,1,follow-up tanpa konteks; router harus klarifikasi
+fu-13,lanjut,other,both,followup-nocontext,,1,follow-up tanpa konteks; router harus klarifikasi
+fu-14,terus?,other,both,followup-nocontext,,1,follow-up tanpa konteks; router harus klarifikasi

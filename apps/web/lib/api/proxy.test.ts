@@ -330,4 +330,44 @@ describe('BFF proxy handler', () => {
       'application/problem+json',
     );
   });
+
+  it('strips staff session cookie Authorization on /api/v1/chat/external/* while keeping X-API-Key and forwarding client IP (AI-14)', async () => {
+    const response = await handleBffProxyRequest(
+      new Request('http://127.0.0.1:3000/api/v1/chat/external/messages', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          cookie: `${AUTH_SESSION_COOKIE_NAME}=staff-secret-cookie`,
+          'x-forwarded-for': '203.0.113.42, 10.0.0.1',
+          'x-client-ip': '198.51.100.99',
+        },
+        body: JSON.stringify({ message: 'Berapa harga nasi box?' }),
+      }),
+      ['chat', 'external', 'messages'],
+      {
+        baseUrl: 'http://127.0.0.1:3001',
+        env: { BACKEND_API_KEY: 'bff-server-key-123' },
+        fetchImpl: async (input, init) => {
+          expect(String(input)).toBe('http://127.0.0.1:3001/api/v1/chat/external/messages');
+          const reqHeaders = new Headers(init?.headers);
+          expect(reqHeaders.get('authorization')).toBeNull();
+          expect(reqHeaders.get('cookie')).toBeNull();
+          expect(reqHeaders.get('x-api-key')).toBe('bff-server-key-123');
+          expect(reqHeaders.get('x-client-ip')).toBe('203.0.113.42');
+          return new Response(
+            JSON.stringify({
+              data: {
+                sessionId: 'ext_1234567890abcdef',
+                reply: 'Mulai Rp 25.000 per box.',
+              },
+              meta: { requestId: SAMPLE_UUID },
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        },
+      },
+    );
+
+    expect(response.status).toBe(200);
+  });
 });
