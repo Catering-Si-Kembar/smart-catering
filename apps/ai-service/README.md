@@ -369,7 +369,8 @@ python -m app.evaluation.conversation score <folder-baru>/rubric.csv
 
 - Semua varian memakai rute, pemilihan skill, dan izin tool yang sama. Yang berbeda hanya isi prompt dan parameter LLM.
 - Balasan workflow komplain dan handler (sapaan, penolakan, klarifikasi) berupa teks tetap tanpa LLM, jadi tidak berubah antar varian.
-- Mode `route` pada split `development`: 48 dari 76 rute benar. Varian tidak memengaruhi rute.
+- Mode `route` pada split `development`: 70 dari 76 rute benar, naik dari 48 setelah aturan kalimat di `app/agents/intent_signals.py`. Varian tidak memengaruhi rute.
+- Angka 70 terlalu optimistis karena aturannya disusun dengan melihat skenario yang sama. Pada `data/intent/validation.csv` (395 pesan) rute benar naik dari 330 ke 334 dan tidak ada yang memburuk. Pada dua set kalimat baru, saat pertama kali diuji, hasilnya naik dari 31 ke 35 (46 kalimat) dan dari 29 ke 33 (40 kalimat). Tiap set menemukan dua pesan yang justru memburuk; keduanya sudah diperbaiki dan dijadikan test.
 
 #### Hasil E1–E5 (16 Desember 2026)
 
