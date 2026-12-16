@@ -369,7 +369,7 @@ python -m app.evaluation.conversation score <folder-baru>/rubric.csv
 
 - Semua varian memakai rute, pemilihan skill, dan izin tool yang sama. Yang berbeda hanya isi prompt dan parameter LLM.
 - Balasan workflow komplain dan handler (sapaan, penolakan, klarifikasi) berupa teks tetap tanpa LLM, jadi tidak berubah antar varian.
-- Mode `route` pada split `development`: 47 dari 76 rute benar, sama untuk `current` dan `E5`.
+- Mode `route` pada split `development`: 48 dari 76 rute benar. Varian tidak memengaruhi rute.
 
 #### Hasil E1–E5 (16 Desember 2026)
 
@@ -400,6 +400,8 @@ Skor rubrik 1–5 untuk 10 skenario (3 knowledge, 4 transaction, 3 operations, d
 - Split `heldout`: `not run`.
 
 Varian `candidate` diuji terpisah pada 27 skenario yang sama: p50 4.473 ms, p95 11.074 ms, 156.345 token, tanpa fallback. Dua skenario melewatkan tool wajib. Pada salah satunya (`conv-035`) bot mengalikan sendiri harga dan porsi; angkanya benar, tetapi itu pelanggaran grounding yang sama dengan `E1`. Rubrik 1–5 untuk varian ini: `not run`.
+
+Semua angka LLM di atas diambil sebelum perbaikan skill `price-estimation` 1.1.0 (permintaan seperti "itungin" kini memakai skill estimasi) dan sebelum pertanyaan lanjutan omzet ("dibanding okt naik ga") diarahkan ke `operations_agent`. Uji LLM setelah perbaikan: `not run`.
 
 #### Memilih dan mengembalikan susunan prompt
 

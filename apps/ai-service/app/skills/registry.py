@@ -86,7 +86,7 @@ _SKILL_SELECTION_RULES: Final[
             "order-tracking",
             re.compile(
                 # Delivery verbs alone do not mean tracking when the message asks for a calculation.
-                r"^(?![\s\S]*\b(?:hitung(?:kan|in)?|estimasi|total(?:nya)?|biaya)\b)"
+                r"^(?![\s\S]*\b(?:(?:h?itung|total)(?:kan|in|nya)?|estimasi|biaya)\b)"
                 r"[\s\S]*\b(?:diantar|dikirim|diproses)\b|"
                 r"\b(ord-|status\s+pesanan|status\s+order|statusnya|cek\s+pesanan|cek\s+order|"
                 r"lacak|tracking|sudah\s+sampai|sampai\s+mana|pesanan\s+saya|pesananku|orderan|"
@@ -97,8 +97,9 @@ _SKILL_SELECTION_RULES: Final[
         (
             "price-estimation",
             re.compile(
-                r"\b(estimasi|hitung(?:kan|in)?|total(?:nya)?|biaya|\d+\s*(?:box|boks|kotak|"
-                r"porsi|pax|orang))\b",
+                r"\b(estimasi|(?:h?itung|total)(?:kan|in|nya)?|biaya|"
+                r"jadi(?:nya)?\s+(?:berapa|brapa|brp)|"
+                r"\d+\s*(?:box|boks|kotak|porsi|pax|orang))\b",
                 re.IGNORECASE,
             ),
         ),
@@ -319,8 +320,13 @@ class SkillRegistry:
         message: str,
         allowed_tools: Sequence[str],
         max_skills: int = 2,
+        resolved_text: str | None = None,
     ) -> list[SkillManifest]:
-        """Deterministically select authorized skill(s) for a turn without extra LLM calls."""
+        """Deterministically select authorized skill(s) for a turn without extra LLM calls.
+
+        ``resolved_text`` (the message joined with the turn it refers to) is only consulted when
+        the message alone matches no skill, so an explicit request always wins.
+        """
         authorized_manifests = {
             manifest.name: manifest
             for manifest in self.list_metadata_for_agent(agent_id, include_shared=False)
@@ -330,13 +336,16 @@ class SkillRegistry:
 
         selected: list[SkillManifest] = []
         rules = _SKILL_SELECTION_RULES.get(agent_id, ())
-        for skill_name, pattern in rules:
-            if skill_name not in authorized_manifests:
+        for text in (message, resolved_text):
+            if selected or not text:
                 continue
-            if pattern.search(message):
-                selected.append(authorized_manifests[skill_name])
-                if len(selected) >= max_skills:
-                    break
+            for skill_name, pattern in rules:
+                if skill_name not in authorized_manifests:
+                    continue
+                if pattern.search(text):
+                    selected.append(authorized_manifests[skill_name])
+                    if len(selected) >= max_skills:
+                        break
 
         if not selected:
             default_skill = _DEFAULT_AGENT_SKILL.get(agent_id)

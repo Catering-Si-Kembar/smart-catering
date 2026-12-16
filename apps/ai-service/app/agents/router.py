@@ -290,7 +290,7 @@ _COMPLAINT_DETAIL_SIGNAL_PATTERN: Final[re.Pattern[str]] = re.compile(
 
 _EXPLICIT_SEPARATE_TOPIC_QUESTION_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"\b(daftar\s+menu|menu\s+apa|paket\s+apa|berapa\s+(?:harga|total|biaya|dp|omzet|pendapatan)|"
-    r"estimasi|hitung(?:kan|in)?|mau\s+pesan\s+baru|pesan\s+baru|aturan\s+dp|"
+    r"estimasi|h?itung(?:kan|in)?|mau\s+pesan\s+baru|pesan\s+baru|aturan\s+dp|"
     r"minimal\s+order|jadwal\s+produksi|omzet|pendapatan|laporan\s+penjualan|"
     r"insight\s+bisnis|prediksi\s+permintaan|(?:mau|ingin|bisa)\s+(?:pesan|order)|invoice|"
     r"harga(?:nya)?|rekening|status\s+(?:pesanan|order))\b",
@@ -305,6 +305,20 @@ _QUESTION_PATTERN: Final[re.Pattern[str]] = re.compile(
 _ANAPHORIC_FOLLOWUP_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"\b(yang\s+(?:tadi|itu|ini|pertama|kedua|terakhir)|tadi|barusan|sebelumnya|"
     r"kalau\s+\d+|kalo\s+\d+|detailnya|rinciannya|harganya|totalnya|statusnya)\b",
+    re.IGNORECASE,
+)
+
+# A short comparison after a sales question ("dibanding okt naik ga", "kalau bulan lalu?") only
+# has meaning together with that question.
+_PERIOD_COMPARISON_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:(?:di)?banding(?:kan|in)?|naik|turun|(?:bulan|minggu|tahun)\s+(?:lalu|kemarin|"
+    r"sebelumnya|ini)|jan(?:uari)?|feb(?:ruari)?|mar(?:et)?|apr(?:il)?|mei|juni?|juli?|"
+    r"agu(?:stus)?|agt|sep(?:t|tember)?|okt(?:ober)?|nov(?:ember)?|des(?:ember)?)\b",
+    re.IGNORECASE,
+)
+
+_BUSINESS_METRIC_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:omzet|omset|penjualan|pendapatan|revenue|kpi|piutang)(?:nya)?\b",
     re.IGNORECASE,
 )
 
@@ -444,6 +458,18 @@ def is_workflow_followup_message(text: str) -> bool:
     )
 
 
+def _find_compared_metric_turn(message: str, user_turns: Sequence[str]) -> str | None:
+    """Return the business-metric question that a period comparison ("dibanding okt") refers to."""
+    if not _PERIOD_COMPARISON_PATTERN.search(message):
+        return None
+    for turn in reversed(user_turns):
+        if _BUSINESS_METRIC_PATTERN.search(turn):
+            return turn
+        if not _PERIOD_COMPARISON_PATTERN.search(turn):
+            return None
+    return None
+
+
 def resolve_context(
     *,
     message: str,
@@ -475,14 +501,15 @@ def resolve_context(
     stripped = message.strip()
     if (
         len(stripped) <= 60
-        and _ANAPHORIC_FOLLOWUP_PATTERN.search(stripped)
         and not has_out_of_domain_hint(stripped)
         and not has_complaint_safety_signal(stripped)
-        and recent
     ):
-        last_user_turns = [turn.content for turn in recent if turn.role == "user"]
-        if last_user_turns:
-            prior = sanitize_untrusted_text(last_user_turns[-1], max_chars=120)
+        user_turns = [turn.content for turn in recent if turn.role == "user"]
+        referenced = _find_compared_metric_turn(stripped, user_turns)
+        if referenced is None and user_turns and _ANAPHORIC_FOLLOWUP_PATTERN.search(stripped):
+            referenced = user_turns[-1]
+        if referenced is not None:
+            prior = sanitize_untrusted_text(referenced, max_chars=120)
             return f"{prior} | {stripped}", context_summary
 
     return stripped, context_summary

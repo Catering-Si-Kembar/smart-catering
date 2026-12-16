@@ -529,6 +529,7 @@ class SharedAgentHarness:
             agent_id=agent_id,
             message=state["message"],
             allowed_tools=base_allowed_tools,
+            resolved_text=state.get("resolved_text"),
         )
         if (
             agent_id == "complaint_agent"
