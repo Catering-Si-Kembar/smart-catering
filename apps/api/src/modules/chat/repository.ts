@@ -1,4 +1,6 @@
-import { getDb, type Prisma } from '@smart-catering/db';
+import { getDb, Prisma } from '@smart-catering/db';
+import type { ChatAudience } from '@smart-catering/types';
+import { normalizeWhatsappNumber } from '../../integrations/waha/phone.js';
 import type {
   ChatLogRecord,
   ChatPage,
@@ -7,13 +9,19 @@ import type {
   ChatSessionRecord,
   CreateChatLogInput,
   CreateChatSessionInput,
+  CreateExternalChatSessionInput,
+  VerifiedExternalOrderMatch,
 } from './types.js';
 
 type SessionRow = Readonly<{
   id: string;
+  audience?: ChatAudience | undefined;
   channel: string;
   userId: string | null;
+  customerId?: string | null | undefined;
+  customerPhone?: string | null | undefined;
   title: string | null;
+  workflowStateJson?: unknown;
   createdAt: Date;
   updatedAt: Date;
   _count: Readonly<{ logs: number }>;
@@ -22,9 +30,13 @@ type SessionRow = Readonly<{
 function toSessionRecord(row: SessionRow): ChatSessionRecord {
   return Object.freeze({
     id: row.id,
+    audience: row.audience ?? 'INTERNAL',
     channel: row.channel,
     userId: row.userId,
+    customerId: row.customerId ?? null,
+    customerPhone: row.customerPhone ?? null,
     title: row.title,
+    workflowStateJson: row.workflowStateJson ?? null,
     messageCount: row._count.logs,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -37,7 +49,26 @@ export class PrismaChatRepository implements ChatRepository {
   public async createSession(input: CreateChatSessionInput): Promise<ChatSessionRecord> {
     const db = getDb();
     const row = await db.chatSession.create({
-      data: { channel: 'WEB', userId: input.userId, title: input.title },
+      data: { audience: 'INTERNAL', channel: 'WEB', userId: input.userId, title: input.title },
+      include: SESSION_INCLUDE,
+    });
+    return toSessionRecord(row);
+  }
+
+  public async createExternalSession(
+    input: CreateExternalChatSessionInput,
+  ): Promise<ChatSessionRecord> {
+    const db = getDb();
+    const row = await db.chatSession.create({
+      data: {
+        id: input.id,
+        audience: 'EXTERNAL',
+        channel: 'WEB',
+        userId: null,
+        customerId: input.customerId ?? null,
+        customerPhone: input.customerPhone ?? null,
+        title: input.title,
+      },
       include: SESSION_INCLUDE,
     });
     return toSessionRecord(row);
@@ -49,10 +80,81 @@ export class PrismaChatRepository implements ChatRepository {
   ): Promise<ChatSessionRecord | null> {
     const db = getDb();
     const row = await db.chatSession.findFirst({
-      where: { id: sessionId, userId, channel: 'WEB' },
+      where: { id: sessionId, userId, channel: 'WEB', audience: 'INTERNAL' },
       include: SESSION_INCLUDE,
     });
     return row ? toSessionRecord(row) : null;
+  }
+
+  public async findExternalWebSession(sessionId: string): Promise<ChatSessionRecord | null> {
+    const db = getDb();
+    const row = await db.chatSession.findFirst({
+      where: { id: sessionId, channel: 'WEB', audience: 'EXTERNAL' },
+      include: SESSION_INCLUDE,
+    });
+    return row ? toSessionRecord(row) : null;
+  }
+
+  public async bindExternalCustomer(
+    sessionId: string,
+    input: Readonly<{ customerId: string | null; customerPhone: string }>,
+  ): Promise<void> {
+    const db = getDb();
+    await db.chatSession.update({
+      where: { id: sessionId },
+      data: {
+        customerId: input.customerId,
+        customerPhone: input.customerPhone,
+      },
+    });
+  }
+
+  public async verifyExternalOrderOwnership(
+    orderNumber: string,
+    phoneVariants: readonly string[],
+    normalizedPhone: string,
+  ): Promise<VerifiedExternalOrderMatch | null> {
+    if (phoneVariants.length === 0) {
+      return null;
+    }
+    const db = getDb();
+    const matched = await db.order.findFirst({
+      where: {
+        orderNumber: { equals: orderNumber.trim(), mode: 'insensitive' },
+        OR: [
+          { customerPhone: { in: [...phoneVariants] } },
+          { customer: { phone: { in: [...phoneVariants] } } },
+        ],
+      },
+      select: {
+        orderNumber: true,
+        customerId: true,
+        customerName: true,
+        customer: {
+          select: { phone: true },
+        },
+      },
+    });
+
+    if (!matched) {
+      return null;
+    }
+
+    // PR #135 Point 5: Only bind customerId when Customer.phone itself matches the verified phone.
+    // Otherwise bind only the phone number so a contact person on one order cannot unlock other
+    // orders belonging to the same organization/customerId.
+    const customerPhoneNormalized = normalizeWhatsappNumber(matched.customer?.phone);
+    const boundCustomerId =
+      matched.customerId !== null && customerPhoneNormalized === normalizedPhone
+        ? matched.customerId
+        : null;
+
+    return Object.freeze({
+      orderNumber: matched.orderNumber,
+      customerId: boundCustomerId,
+      customerName: matched.customerName,
+      normalizedPhone,
+    });
   }
 
   public async listSessionsForUser(
@@ -60,7 +162,7 @@ export class PrismaChatRepository implements ChatRepository {
     query: ChatPageQuery,
   ): Promise<ChatPage<ChatSessionRecord>> {
     const db = getDb();
-    const where: Prisma.ChatSessionWhereInput = { userId, channel: 'WEB' };
+    const where: Prisma.ChatSessionWhereInput = { userId, channel: 'WEB', audience: 'INTERNAL' };
     const [rows, total] = await Promise.all([
       db.chatSession.findMany({
         where,
@@ -101,6 +203,18 @@ export class PrismaChatRepository implements ChatRepository {
 
   public async createLog(input: CreateChatLogInput): Promise<ChatLogRecord> {
     const db = getDb();
+    const sessionUpdateData: Prisma.ChatSessionUpdateInput = {
+      updatedAt: new Date(),
+      ...(input.updateWorkflowState
+        ? {
+            workflowStateJson:
+              input.workflowStateJson === null || input.workflowStateJson === undefined
+                ? Prisma.DbNull
+                : (input.workflowStateJson as Prisma.InputJsonValue),
+          }
+        : {}),
+    };
+
     const [log] = await db.$transaction([
       db.chatLog.create({
         data: {
@@ -110,15 +224,20 @@ export class PrismaChatRepository implements ChatRepository {
           message: input.message,
           reply: input.reply,
           isRelevant: input.isRelevant,
+          ...(input.intent !== undefined ? { intent: input.intent } : {}),
+          ...(input.confidence !== undefined ? { confidence: input.confidence } : {}),
+          ...(input.agentId !== undefined ? { agentId: input.agentId } : {}),
+          ...(input.skillsUsed !== undefined ? { skillsUsed: [...input.skillsUsed] } : {}),
           toolsCalled: [...input.toolsCalled],
           sourcesJson: input.sources as unknown as Prisma.InputJsonValue,
           latencyMs: input.latencyMs,
           isFallback: input.isFallback,
+          ...(input.deliveryStatus !== undefined ? { deliveryStatus: input.deliveryStatus } : {}),
         },
       }),
       db.chatSession.update({
         where: { id: input.sessionId },
-        data: { updatedAt: new Date() },
+        data: sessionUpdateData,
       }),
     ]);
     return log;

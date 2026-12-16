@@ -77,6 +77,11 @@ enum NotificationStatus {
   FAILED
 }
 
+enum ChatAudience {
+  INTERNAL
+  EXTERNAL
+}
+
 // -----------------------------------------------------------------------------
 // Core Domain Models
 // -----------------------------------------------------------------------------
@@ -107,8 +112,9 @@ model Customer {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  orders     Order[]
-  complaints ComplaintTicket[]
+  orders       Order[]
+  complaints   ComplaintTicket[]
+  chatSessions ChatSession[]
 
   @@index([isSynthetic])
   @@map("customers")
@@ -267,35 +273,49 @@ model Payment {
 }
 
 model ChatSession {
-  id             String   @id @default(cuid())
-  channel        String   @default("WEB") // 'WEB' | 'WHATSAPP'
-  userId         String?
-  whatsappNumber String?
-  title          String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id                String       @id @default(cuid())
+  audience          ChatAudience @default(INTERNAL)
+  channel           String       @default("WEB") // 'WEB' | 'WHATSAPP'
+  userId            String?
+  customerId        String?
+  customerPhone     String?
+  whatsappNumber    String?
+  title             String?
+  workflowStateJson Json?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
 
-  user User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
-  logs ChatLog[]
+  user     User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  logs     ChatLog[]
 
   @@index([userId])
   @@index([whatsappNumber])
+  @@index([customerId])
+  @@index([audience, channel, userId])
+  @@index([audience, channel, whatsappNumber])
   @@map("chat_sessions")
 }
 
 model ChatLog {
-  id          String   @id @default(cuid())
-  sessionId   String
-  userId      String?
-  channel     String   @default("WEB")
-  message     String
-  reply       String?
-  isRelevant  Boolean?
-  toolsCalled Json?
-  sourcesJson Json?
-  latencyMs   Int?
-  isFallback  Boolean  @default(false)
-  createdAt   DateTime @default(now())
+  id               String   @id @default(cuid())
+  sessionId        String
+  userId           String?
+  channel          String   @default("WEB")
+  message          String
+  reply            String?
+  isRelevant       Boolean?
+  intent           String?
+  confidence       Float?
+  agentId          String?
+  skillsUsed       Json?
+  toolsCalled      Json?
+  sourcesJson      Json?
+  latencyMs        Int?
+  isFallback       Boolean  @default(false)
+  deliveryStatus   String?
+  inboundMessageId String?  @unique
+  createdAt        DateTime @default(now())
 
   session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 

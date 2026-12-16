@@ -399,4 +399,66 @@ describe('AiServiceClient internal integration bridge (Express -> FastAPI)', () 
     });
     await expect(missingEnvelopeClient.checkHealth()).rejects.toMatchObject({ status: 502 });
   });
+
+  it('calls POST /api/v1/agents/chat with trusted actor context, internal token, and request ID', async () => {
+    const secret = 'internal-v2-secret-token';
+    const requestId = '9c0f3c91-5984-47f4-99f3-21b05d402901';
+    const { fetchImpl, calls } = makeStubFetch(() =>
+      jsonEnvelope({
+        reply: 'Estimasi 100 porsi Nasi Box mulai Rp 2.500.000.',
+        route: 'transaction_agent',
+        agent_id: 'transaction_agent',
+        status: 'completed',
+        intent_prediction: {
+          intent: 'transaction',
+          confidence: 0.94,
+          top_candidates: [{ intent: 'transaction', probability: 0.94 }],
+          needs_clarification: false,
+          model_version: 'intent_v2.1.0',
+        },
+        override_reason: null,
+        selected_skills: ['order-consultation@1.0.0'],
+        allowed_tools: ['estimate_order_price', 'search_menu_catalog'],
+        tools_called: ['estimate_order_price'],
+        sources: [],
+        pending_confirmation: null,
+        tokens_used: 180,
+        is_fallback: false,
+        trace_id: 'trace-abc-123',
+      }),
+    );
+
+    const client = createAiServiceClient({
+      baseUrl: 'http://ai-service:8001',
+      internalServiceSecret: secret,
+      fetchImpl,
+    });
+
+    const data = await client.agentChat(
+      {
+        message: 'Estimasi 100 nasi box',
+        conversation_id: 'ext_session_01',
+        actor: {
+          audience: 'external',
+          role: 'GUEST',
+          channel: 'web',
+          principal_id: null,
+          verified_phone: null,
+          permissions: [],
+        },
+        history: [],
+        active_workflow: null,
+      },
+      { requestId },
+    );
+
+    expect(data.agent_id).toBe('transaction_agent');
+    expect(data.intent_prediction?.intent).toBe('transaction');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe('http://ai-service:8001/api/v1/agents/chat');
+    expect(calls[0]?.headers[INTERNAL_TOKEN_HEADER]).toBe(secret);
+    expect(calls[0]?.headers['x-request-id']).toBe(requestId);
+    expect(calls[0]?.headers[ACTOR_ROLE_HEADER]).toBe('GUEST');
+    expect(calls[0]?.headers[ACTOR_ID_HEADER]).toBeUndefined();
+  });
 });

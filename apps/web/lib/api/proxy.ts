@@ -30,6 +30,7 @@ const STRIPPED_REQUEST_HEADERS = new Set([
   'transfer-encoding',
   'upgrade',
   'x-api-key',
+  'x-client-ip',
   'x-internal-token',
 ]);
 
@@ -113,11 +114,31 @@ function buildProblemResponse(
   });
 }
 
+const CLIENT_IP_PATTERN = /^[0-9a-fA-F:.]{3,64}$/;
+
+function extractClientIp(request: Pick<Request, 'headers'>): string | null {
+  const forwardedFor = request.headers.get('x-forwarded-for');
+  const firstForwarded = forwardedFor?.split(',')[0]?.trim();
+  if (firstForwarded && CLIENT_IP_PATTERN.test(firstForwarded)) {
+    return firstForwarded;
+  }
+  const realIp = request.headers.get('x-real-ip')?.trim();
+  if (realIp && CLIENT_IP_PATTERN.test(realIp)) {
+    return realIp;
+  }
+  return null;
+}
+
+function isExternalPublicChatPath(relativePath: string): boolean {
+  return relativePath === 'chat/external/messages' || relativePath.startsWith('chat/external/');
+}
+
 function buildForwardedHeaders(
   request: Request,
   requestId: string,
   sessionToken: string | null,
   backendApiKey?: string,
+  clientIp?: string | null,
 ): Headers {
   const headers = new Headers();
 
@@ -138,6 +159,9 @@ function buildForwardedHeaders(
   }
   if (backendApiKey) {
     headers.set(BACKEND_API_KEY_HEADER, backendApiKey);
+  }
+  if (clientIp) {
+    headers.set('x-client-ip', clientIp);
   }
 
   return headers;
@@ -212,8 +236,11 @@ export async function handleBffProxyRequest(
   const incomingUrl = new URL(request.url);
   const upstreamUrl = `${baseUrl}${instancePath}${incomingUrl.search}`;
   const method = request.method.toUpperCase();
-  const sessionToken = readSessionTokenFromRequest(request);
-  const headers = buildForwardedHeaders(request, requestId, sessionToken, backendApiKey);
+  const isExternalChat = isExternalPublicChatPath(relativePath);
+  // Defense in depth: never leak a staff session cookie into public external chat endpoints.
+  const sessionToken = isExternalChat ? null : readSessionTokenFromRequest(request);
+  const clientIp = isExternalChat ? extractClientIp(request) : null;
+  const headers = buildForwardedHeaders(request, requestId, sessionToken, backendApiKey, clientIp);
   const fetchFn = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_PROXY_TIMEOUT_MS;
 
@@ -344,7 +371,7 @@ export async function handleBffProxyRequest(
     headers: responseHeaders,
   });
 
-  if (upstreamResponse.status === 401 && !isAuthLogin) {
+  if (upstreamResponse.status === 401 && !isAuthLogin && !isExternalChat) {
     nextResponse.cookies.set(createClearedSessionCookieOptions(secureCookie));
   }
 

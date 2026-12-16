@@ -1,12 +1,14 @@
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AgentChatData, AgentChatRequest } from '@smart-catering/types';
 import { createApiApp } from '../../app.js';
 import {
   AI_QUOTA_FALLBACK_REPLY,
   AI_TIMEOUT_FALLBACK_REPLY,
   AI_UNAVAILABLE_FALLBACK_REPLY,
   AiServiceUpstreamError,
+  EXTERNAL_V2_DISABLED_REPLY,
   HttpWahaRagClient,
   InMemoryWahaChatLogStore,
   InMemoryWahaUserDirectory,
@@ -17,6 +19,7 @@ import {
   normalizeWhatsappNumber,
   parseWhitelistUsersFromEnv,
   toWahaChatId,
+  type WahaAgentClientPort,
   type WahaLogger,
   type WahaOutboundPort,
   type WahaRagClientPort,
@@ -819,6 +822,459 @@ describe('WAHA WhatsApp integration & AI-07 resilience', () => {
         'req-4',
       );
       expect(stillDup.action).toBe('duplicate_skipped');
+    });
+
+    it('AI-14 Dual WAHA (Option A): routes INTERNAL vs EXTERNAL (CUSTOMER/GUEST), revokes immediately on unlink (E13), deduplicates across restart, and supports session override hook', async () => {
+      const logger = createSilentLogger();
+      const userDirectory = new InMemoryWahaUserDirectory(
+        [{ userId: 'usr_staff_01', role: 'STAFF', whatsappNumber: '6281200000002' }],
+        [{ customerId: 'cust_bu_ani', name: 'Bu Ani', phone: '6281300000099' }],
+      );
+      const chatLogStore = new InMemoryWahaChatLogStore(100);
+      const sentMessages: Array<{ to: string; text: string; idempotencyKey: string }> = [];
+      const wahaClient: WahaOutboundPort = {
+        sendTextMessage: vi.fn(async (input) => {
+          sentMessages.push({
+            to: input.to,
+            text: input.text,
+            idempotencyKey: input.idempotencyKey,
+          });
+          return {
+            status: 'SENT' as const,
+            normalizedPhone: input.to,
+            attempts: 1,
+            messageId: `sent_${sentMessages.length}`,
+          };
+        }),
+        getSessionStatus: vi.fn(async () => ({
+          connected: true,
+          state: 'WORKING' as const,
+          session: 'default',
+        })),
+      };
+
+      const agentCalls: AgentChatRequest[] = [];
+      const agentClient: WahaAgentClientPort = {
+        agentChat: vi.fn(async (payload): Promise<AgentChatData> => {
+          agentCalls.push(payload);
+          const isComplaint = payload.message.includes('komplain');
+          return {
+            reply: isComplaint
+              ? 'Konfirmasi tiket keluhan? Balas Ya, konfirmasi atau Batal.'
+              : `Balasan (${payload.actor.audience}/${payload.actor.role})`,
+            route: isComplaint ? 'complaint_agent' : 'knowledge_agent',
+            agent_id: isComplaint ? 'complaint_agent' : 'knowledge_agent',
+            status: isComplaint ? 'clarification' : 'completed',
+            intent_prediction: {
+              intent: isComplaint ? 'complaint' : 'product_inquiry',
+              confidence: 0.92,
+              top_candidates: [
+                { intent: isComplaint ? 'complaint' : 'product_inquiry', probability: 0.92 },
+              ],
+              needs_clarification: false,
+              model_version: 'intent_v2.1.0',
+            },
+            override_reason: null,
+            selected_skills: ['menu-catalog@1.0.0'],
+            allowed_tools: ['search_menu_catalog'],
+            tools_called: [],
+            sources: [],
+            pending_confirmation: isComplaint
+              ? {
+                  workflow_type: 'complaint_escalation',
+                  step: 'awaiting_confirmation',
+                  category: 'DELIVERY',
+                  summary: 'Telat kirim',
+                }
+              : null,
+            tokens_used: 80,
+            is_fallback: false,
+            trace_id: 'trace-waha',
+          };
+        }),
+      };
+
+      const ragClient: WahaRagClientPort = {
+        chat: vi.fn(async () => {
+          throw new Error('V1 ragClient should not be used when AI_V2_ENABLED=true');
+        }),
+      };
+
+      const service = new WahaIntegrationService({
+        wahaClient,
+        userDirectory,
+        chatLogStore,
+        ragClient,
+        agentClient,
+        aiV2Enabled: true,
+        externalChatEnabled: true,
+        sessionAudienceOverrides: { customer_only: 'EXTERNAL' },
+        logger,
+      });
+
+      // 1. Registered STAFF triggers pending_confirmation on INTERNAL session
+      const staffRes = await service.handleInboundWebhook(
+        {
+          event: 'message',
+          session: 'default',
+          payload: { id: 'wa_msg_1', from: '6281200000002@c.us', body: 'Ada komplain pengiriman' },
+        },
+        'req-m6-1',
+      );
+      expect(staffRes.action).toBe('replied');
+      expect(staffRes.audience).toBe('INTERNAL');
+      expect(staffRes.userRole).toBe('STAFF');
+      expect(
+        chatLogStore.getSessionByAudienceAndPhone('INTERNAL', '6281200000002')?.workflowStateJson,
+      ).not.toBeNull();
+
+      // 2. Registered Customer -> EXTERNAL CUSTOMER on same single WAHA number (Option A)
+      const custRes = await service.handleInboundWebhook(
+        {
+          event: 'message',
+          session: 'default',
+          payload: { id: 'wa_msg_2', from: '081300000099@c.us', body: 'Status pesanan saya?' },
+        },
+        'req-m6-2',
+      );
+      expect(custRes.action).toBe('replied');
+      expect(custRes.audience).toBe('EXTERNAL');
+      expect(custRes.userRole).toBe('CUSTOMER');
+      expect(agentCalls[1]?.actor).toEqual({
+        audience: 'external',
+        role: 'CUSTOMER',
+        channel: 'whatsapp',
+        principal_id: 'cust_bu_ani',
+        verified_phone: '6281300000099',
+        permissions: [],
+      });
+
+      // 3. Unknown number -> EXTERNAL GUEST
+      const guestRes = await service.handleInboundWebhook(
+        {
+          event: 'message',
+          session: 'default',
+          payload: { id: 'wa_msg_3', from: '6281900000077@c.us', body: 'Daftar menu nasi box?' },
+        },
+        'req-m6-3',
+      );
+      expect(guestRes.action).toBe('replied');
+      expect(guestRes.audience).toBe('EXTERNAL');
+      expect(guestRes.userRole).toBe('GUEST');
+      expect(agentCalls[2]?.actor.role).toBe('GUEST');
+
+      // 4. E13: Revoke/unlink STAFF number -> next webhook IMMEDIATELY drops to EXTERNAL GUEST,
+      //    clears INTERNAL pending workflowStateJson, and uses a separate EXTERNAL session!
+      userDirectory.removeUserByWhatsappNumber('6281200000002');
+      const revokedRes = await service.handleInboundWebhook(
+        {
+          event: 'message',
+          session: 'default',
+          payload: { id: 'wa_msg_4', from: '6281200000002@c.us', body: 'Ya, konfirmasi' },
+        },
+        'req-m6-4',
+      );
+      expect(revokedRes.action).toBe('replied');
+      expect(revokedRes.audience).toBe('EXTERNAL');
+      expect(revokedRes.userRole).toBe('GUEST');
+      // Internal pending workflow cleared immediately
+      expect(
+        chatLogStore.getSessionByAudienceAndPhone('INTERNAL', '6281200000002')?.workflowStateJson,
+      ).toBeNull();
+      // External call received NO leaked internal active_workflow and NO internal history
+      expect(agentCalls[3]?.active_workflow).toBeNull();
+      expect(agentCalls[3]?.history).toEqual([]);
+      expect(agentCalls[3]?.conversation_id).not.toBe(agentCalls[0]?.conversation_id);
+
+      // 5. Persistent dedup across service restart (new WahaIntegrationService instance, empty in-memory Set)
+      const restartedService = new WahaIntegrationService({
+        wahaClient,
+        userDirectory,
+        chatLogStore,
+        ragClient,
+        agentClient,
+        aiV2Enabled: true,
+        externalChatEnabled: true,
+        logger,
+      });
+      const dupAfterRestart = await restartedService.handleInboundWebhook(
+        {
+          event: 'message',
+          session: 'default',
+          payload: { id: 'wa_msg_2', from: '081300000099@c.us', body: 'Status pesanan saya?' },
+        },
+        'req-m6-5',
+      );
+      expect(dupAfterRestart.action).toBe('duplicate_skipped');
+      expect(agentCalls).toHaveLength(4);
+
+      // 6. Future-ready multi-session override forces session 'customer_only' to EXTERNAL even for staff
+      const staffAgainDir = new InMemoryWahaUserDirectory([
+        { userId: 'usr_admin_01', role: 'ADMIN', whatsappNumber: '6281200000001' },
+      ]);
+      const overrideSvc = new WahaIntegrationService({
+        wahaClient,
+        userDirectory: staffAgainDir,
+        chatLogStore,
+        ragClient,
+        agentClient,
+        aiV2Enabled: true,
+        externalChatEnabled: true,
+        sessionAudienceOverrides: { customer_only: 'EXTERNAL' },
+        logger,
+      });
+      const overrideRes = await overrideSvc.handleInboundWebhook(
+        {
+          event: 'message',
+          session: 'customer_only',
+          payload: { id: 'wa_msg_6', from: '6281200000001@c.us', body: 'Cek menu' },
+        },
+        'req-m6-6',
+      );
+      expect(overrideRes.audience).toBe('EXTERNAL');
+      expect(overrideRes.userRole).toBe('GUEST');
+
+      // 7. Safety rollback: when externalChatEnabled=true but aiV2Enabled=false, external never hits V1 RAG
+      const v1OnlyExternalSvc = new WahaIntegrationService({
+        wahaClient,
+        userDirectory,
+        chatLogStore,
+        ragClient,
+        aiV2Enabled: false,
+        externalChatEnabled: true,
+        logger,
+      });
+      const disabledV2Res = await v1OnlyExternalSvc.handleInboundWebhook(
+        {
+          event: 'message',
+          session: 'default',
+          payload: { id: 'wa_msg_7', from: '6281900000077@c.us', body: 'Halo' },
+        },
+        'req-m6-7',
+      );
+      expect(disabledV2Res.action).toBe('replied_with_ai_fallback');
+      expect(sentMessages.at(-1)?.text).toBe(EXTERNAL_V2_DISABLED_REPLY);
+      expect(ragClient.chat).not.toHaveBeenCalled();
+    });
+
+    it('PR #135 fixes: blocks @lid phone mangling, clamps >2000-char history, isolates ADMIN->STAFF transfer/demote, prevents concurrent duplicate replies, releases claim on failure, and rate-limits external WA', async () => {
+      const logger = createSilentLogger();
+
+      // Point 6: @lid JIDs must NEVER be normalized into fake phone numbers
+      expect(normalizeWhatsappNumber('246813579024680@lid')).toBeNull();
+      expect(normalizeWhatsappNumber('6281234567890@c.us')).toBe('6281234567890');
+      expect(normalizeWhatsappNumber('6281234567890@s.whatsapp.net')).toBe('6281234567890');
+
+      const userDirectory = new InMemoryWahaUserDirectory([
+        { userId: 'usr_admin_01', role: 'ADMIN', whatsappNumber: '6281200000001' },
+      ]);
+      const chatLogStore = new InMemoryWahaChatLogStore(100);
+      const sentTexts: string[] = [];
+      const wahaClient: WahaOutboundPort = {
+        sendTextMessage: vi.fn(async (input) => {
+          sentTexts.push(input.text);
+          return {
+            status: 'SENT' as const,
+            normalizedPhone: input.to,
+            attempts: 1,
+            messageId: `msg_${sentTexts.length}`,
+          };
+        }),
+        getSessionStatus: vi.fn(async () => ({
+          connected: true,
+          state: 'WORKING' as const,
+          session: 'default',
+        })),
+      };
+
+      const agentCalls: AgentChatRequest[] = [];
+      const agentClient: WahaAgentClientPort = {
+        agentChat: vi.fn(async (payload): Promise<AgentChatData> => {
+          agentCalls.push(payload);
+          await new Promise((resolve) => setTimeout(resolve, 15));
+          return {
+            reply: payload.message.includes('panjang')
+              ? 'J'.repeat(2600)
+              : `OK (${payload.actor.role})`,
+            route: 'operations_agent',
+            agent_id: 'operations_agent',
+            status: 'completed',
+            intent_prediction: {
+              intent: 'business_operations',
+              confidence: 0.9,
+              top_candidates: [{ intent: 'business_operations', probability: 0.9 }],
+              needs_clarification: false,
+              model_version: 'intent_v2.2.0',
+            },
+            override_reason: null,
+            selected_skills: [],
+            allowed_tools: [],
+            tools_called: [],
+            sources: [],
+            pending_confirmation:
+              payload.actor.role === 'ADMIN'
+                ? {
+                    workflow_type: 'complaint_escalation',
+                    step: 'awaiting_confirmation',
+                    summary: 'Draft milik admin',
+                  }
+                : null,
+            tokens_used: 50,
+            is_fallback: false,
+            trace_id: 'trace-pr135',
+          };
+        }),
+      };
+
+      const ragClient: WahaRagClientPort = {
+        chat: vi.fn(async () => ({
+          reply: 'ok',
+          isRelevant: true,
+          toolsCalled: [],
+          isFallback: false,
+        })),
+      };
+
+      const service = new WahaIntegrationService({
+        wahaClient,
+        userDirectory,
+        chatLogStore,
+        ragClient,
+        agentClient,
+        aiV2Enabled: true,
+        externalChatEnabled: true,
+        logger,
+      });
+
+      // Point 6: @lid webhook is ignored (0 outbound sends to bogus @c.us)
+      const lidRes = await service.handleInboundWebhook(
+        {
+          event: 'message',
+          session: 'default',
+          payload: { id: 'lid_1', from: '246813579024680@lid', body: 'Halo' },
+        },
+        'req-lid',
+      );
+      expect(lidRes.action).toBe('ignored');
+      expect(sentTexts).toHaveLength(0);
+
+      // Blocker 1: Long message (>2000) & long reply (>2000) never poison subsequent history
+      await service.handleInboundWebhook(
+        {
+          event: 'message',
+          session: 'default',
+          payload: {
+            id: 'long_1',
+            from: '6281200000001@c.us',
+            body: `panjang ${'X'.repeat(2500)}`,
+          },
+        },
+        'req-long-1',
+      );
+      await service.handleInboundWebhook(
+        {
+          event: 'message',
+          session: 'default',
+          payload: { id: 'long_2', from: '6281200000001@c.us', body: 'Omzet bulan ini?' },
+        },
+        'req-long-2',
+      );
+      const historyPassedToTurn2 = agentCalls[1]?.history ?? [];
+      expect(historyPassedToTurn2).toHaveLength(2);
+      expect(historyPassedToTurn2.every((turn) => turn.content.length <= 2000)).toBe(true);
+
+      // Blocker 2: Move phone 6281200000001 from ADMIN to STAFF -> zero ADMIN history or workflow leak!
+      const reassignedDir = new InMemoryWahaUserDirectory([
+        { userId: 'usr_staff_new', role: 'STAFF', whatsappNumber: '6281200000001' },
+      ]);
+      const serviceAfterTransfer = new WahaIntegrationService({
+        wahaClient,
+        userDirectory: reassignedDir,
+        chatLogStore,
+        ragClient,
+        agentClient,
+        aiV2Enabled: true,
+        externalChatEnabled: true,
+        logger,
+      });
+      await serviceAfterTransfer.handleInboundWebhook(
+        {
+          event: 'message',
+          session: 'default',
+          payload: { id: 'after_transfer_1', from: '6281200000001@c.us', body: 'Halo dapur' },
+        },
+        'req-transfer',
+      );
+      const staffCall = agentCalls.at(-1);
+      expect(staffCall?.actor.role).toBe('STAFF');
+      expect(staffCall?.history).toEqual([]);
+      expect(staffCall?.active_workflow).toBeNull();
+
+      // Point 7a: Two simultaneous webhooks with the SAME ID trigger ONLY 1 AI call and 1 reply
+      const countBeforeRace = agentCalls.length;
+      const [r1, r2] = await Promise.all([
+        serviceAfterTransfer.handleInboundWebhook(
+          {
+            event: 'message',
+            session: 'default',
+            payload: { id: 'race_same_id', from: '6281200000001@c.us', body: 'Tes paralel' },
+          },
+          'req-race-1',
+        ),
+        serviceAfterTransfer.handleInboundWebhook(
+          {
+            event: 'message',
+            session: 'default',
+            payload: { id: 'race_same_id', from: '6281200000001@c.us', body: 'Tes paralel' },
+          },
+          'req-race-2',
+        ),
+      ]);
+      expect([r1.action, r2.action].sort()).toEqual(['duplicate_skipped', 'replied']);
+      expect(agentCalls.length - countBeforeRace).toBe(1);
+
+      // Point 7b: Transient DB failure before delivery releases claim so WAHA retry succeeds
+      let failOnce = true;
+      const flakyDir = {
+        findByWhatsappNumber: async (phone: string) => {
+          if (failOnce) {
+            failOnce = false;
+            throw new Error('Transient DB connection blip');
+          }
+          return reassignedDir.findByWhatsappNumber(phone);
+        },
+        countWhitelistedUsers: async () => 1,
+      };
+      const retrySvc = new WahaIntegrationService({
+        wahaClient,
+        userDirectory: flakyDir,
+        chatLogStore,
+        ragClient,
+        agentClient,
+        aiV2Enabled: true,
+        externalChatEnabled: true,
+        logger,
+      });
+      await expect(
+        retrySvc.handleInboundWebhook(
+          {
+            event: 'message',
+            session: 'default',
+            payload: { id: 'retry_after_db_err', from: '6281200000001@c.us', body: 'Coba lagi' },
+          },
+          'req-retry-1',
+        ),
+      ).rejects.toThrow('Transient DB connection blip');
+
+      const retryRes = await retrySvc.handleInboundWebhook(
+        {
+          event: 'message',
+          session: 'default',
+          payload: { id: 'retry_after_db_err', from: '6281200000001@c.us', body: 'Coba lagi' },
+        },
+        'req-retry-2',
+      );
+      expect(retryRes.action).toBe('replied');
     });
   });
 });

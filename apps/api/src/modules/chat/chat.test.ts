@@ -2,6 +2,8 @@ import type { Server } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { hashPassword } from '@smart-catering/db';
 import type {
+  AgentChatData,
+  AgentChatRequest,
   ApiSuccess,
   ChatHistoryEntry,
   ChatSessionSummary,
@@ -9,6 +11,7 @@ import type {
   RagChatData,
   RagChatRequest,
   SendChatMessageData,
+  SendExternalChatMessageData,
 } from '@smart-catering/types';
 import { createApiApp } from '../../app.js';
 import {
@@ -34,7 +37,11 @@ import {
   type ChatSessionRecord,
   type CreateChatLogInput,
   type CreateChatSessionInput,
+  type CreateExternalChatSessionInput,
+  type VerifiedExternalOrderMatch,
 } from './index.js';
+import { ChatService } from './service.js';
+import { hydrateActiveWorkflow, serializeWorkflowState } from './workflow-state.js';
 
 const mockPrismaChat = {
   chatSession: {
@@ -48,6 +55,9 @@ const mockPrismaChat = {
     create: vi.fn(),
     findMany: vi.fn(),
     count: vi.fn(),
+  },
+  order: {
+    findFirst: vi.fn(),
   },
   $transaction: vi.fn(),
 };
@@ -94,16 +104,47 @@ class InMemoryAuthRepo implements AuthRepository {
 class InMemoryChatRepository implements ChatRepository {
   private readonly sessions = new Map<string, ChatSessionRecord>();
   private readonly logs: ChatLogRecord[] = [];
+  private readonly verifiedOrders: readonly VerifiedExternalOrderMatch[];
   private seq = 0;
+
+  public constructor(verifiedOrders: readonly VerifiedExternalOrderMatch[] = []) {
+    this.verifiedOrders = verifiedOrders;
+  }
 
   public async createSession(input: CreateChatSessionInput): Promise<ChatSessionRecord> {
     this.seq += 1;
     const now = new Date(Date.UTC(2026, 11, 1, 8, 0, this.seq));
     const record: ChatSessionRecord = Object.freeze({
       id: `ses_${this.seq}`,
+      audience: 'INTERNAL',
       channel: 'WEB',
       userId: input.userId,
+      customerId: null,
+      customerPhone: null,
       title: input.title,
+      workflowStateJson: null,
+      messageCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+    this.sessions.set(record.id, record);
+    return record;
+  }
+
+  public async createExternalSession(
+    input: CreateExternalChatSessionInput,
+  ): Promise<ChatSessionRecord> {
+    this.seq += 1;
+    const now = new Date(Date.UTC(2026, 11, 1, 8, 0, this.seq));
+    const record: ChatSessionRecord = Object.freeze({
+      id: input.id,
+      audience: 'EXTERNAL',
+      channel: 'WEB',
+      userId: null,
+      customerId: input.customerId ?? null,
+      customerPhone: input.customerPhone ?? null,
+      title: input.title,
+      workflowStateJson: null,
       messageCount: 0,
       createdAt: now,
       updatedAt: now,
@@ -117,10 +158,54 @@ class InMemoryChatRepository implements ChatRepository {
     userId: string,
   ): Promise<ChatSessionRecord | null> {
     const session = this.sessions.get(sessionId);
-    if (!session || session.userId !== userId || session.channel !== 'WEB') {
+    if (
+      !session ||
+      session.userId !== userId ||
+      session.channel !== 'WEB' ||
+      session.audience !== 'INTERNAL'
+    ) {
       return null;
     }
     return session;
+  }
+
+  public async findExternalWebSession(sessionId: string): Promise<ChatSessionRecord | null> {
+    const session = this.sessions.get(sessionId);
+    if (!session || session.channel !== 'WEB' || session.audience !== 'EXTERNAL') {
+      return null;
+    }
+    return session;
+  }
+
+  public async bindExternalCustomer(
+    sessionId: string,
+    input: Readonly<{ customerId: string | null; customerPhone: string }>,
+  ): Promise<void> {
+    const existing = this.sessions.get(sessionId);
+    if (existing) {
+      this.sessions.set(
+        sessionId,
+        Object.freeze({
+          ...existing,
+          customerId: input.customerId,
+          customerPhone: input.customerPhone,
+        }),
+      );
+    }
+  }
+
+  public async verifyExternalOrderOwnership(
+    orderNumber: string,
+    phoneVariants: readonly string[],
+  ): Promise<VerifiedExternalOrderMatch | null> {
+    const targetOrder = orderNumber.trim().toUpperCase();
+    return (
+      this.verifiedOrders.find(
+        (item) =>
+          item.orderNumber.toUpperCase() === targetOrder &&
+          phoneVariants.includes(item.normalizedPhone),
+      ) ?? null
+    );
   }
 
   public async listSessionsForUser(
@@ -128,7 +213,7 @@ class InMemoryChatRepository implements ChatRepository {
     query: ChatPageQuery,
   ): Promise<ChatPage<ChatSessionRecord>> {
     const owned = Array.from(this.sessions.values())
-      .filter((s) => s.userId === userId && s.channel === 'WEB')
+      .filter((s) => s.userId === userId && s.channel === 'WEB' && s.audience === 'INTERNAL')
       .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
     return Object.freeze({
       items: owned.slice(query.offset, query.offset + query.limit),
@@ -164,6 +249,10 @@ class InMemoryChatRepository implements ChatRepository {
       message: input.message,
       reply: input.reply,
       isRelevant: input.isRelevant,
+      intent: input.intent ?? null,
+      confidence: input.confidence ?? null,
+      agentId: input.agentId ?? null,
+      skillsUsed: input.skillsUsed ? [...input.skillsUsed] : null,
       toolsCalled: [...input.toolsCalled],
       sourcesJson: [...input.sources],
       latencyMs: input.latencyMs,
@@ -180,6 +269,9 @@ class InMemoryChatRepository implements ChatRepository {
           ...existing,
           messageCount: existing.messageCount + 1,
           updatedAt: now,
+          ...(input.updateWorkflowState
+            ? { workflowStateJson: input.workflowStateJson ?? null }
+            : {}),
         }),
       );
     }
@@ -722,4 +814,357 @@ describe('PrismaChatRepository unit tests', () => {
     });
     expect(inserted.id).toBe('log_3');
   });
+
+  it('AI-14 Dual Chat: internal V2 persists workflow state, external enforces GUEST/CUSTOMER verification, spoofing rejection, response redaction, and E24 session isolation', async () => {
+    const chatRepo = new InMemoryChatRepository([
+      {
+        orderNumber: 'ORD-20261215-001',
+        customerId: 'cust_bu_sari',
+        customerName: 'Bu Sari',
+        normalizedPhone: '6281234567890',
+      },
+    ]);
+    const agentCalls: AgentChatRequest[] = [];
+    const aiClient: ChatAiClient = {
+      ragChat: async () => {
+        throw new Error('V1 ragChat should not be called when AI_V2_ENABLED=true');
+      },
+      agentChat: async (payload): Promise<AgentChatData> => {
+        agentCalls.push(payload);
+        if (payload.message.includes('terlambat')) {
+          return {
+            reply: 'Mohon konfirmasi pembuatan tiket keluhan ini. Balas Ya, konfirmasi atau Batal.',
+            route: 'complaint_agent',
+            agent_id: 'complaint_agent',
+            status: 'clarification',
+            intent_prediction: {
+              intent: 'complaint',
+              confidence: 0.93,
+              top_candidates: [{ intent: 'complaint', probability: 0.93 }],
+              needs_clarification: false,
+              model_version: 'intent_v2.1.0',
+            },
+            override_reason: null,
+            selected_skills: ['complaint-escalation@1.0.0'],
+            allowed_tools: ['create_complaint_ticket'],
+            tools_called: [],
+            sources: [
+              {
+                source: 'sop-dapur-rahasia.md',
+                category: 'sop',
+                version: '1.0',
+                validated_at: '2026-12-01',
+                validation_status: 'verified',
+              },
+              {
+                source: 'faq-pelanggan.md',
+                category: 'faq',
+                version: '1.0',
+                validated_at: '2026-12-01',
+                validation_status: 'verified',
+              },
+            ],
+            pending_confirmation: {
+              workflow_type: 'complaint_escalation',
+              step: 'awaiting_confirmation',
+              category: 'DELIVERY',
+              summary: 'Pesanan terlambat 45 menit',
+              order_number: 'ORD-20261215-001',
+              idempotency_key: 'secret-idempotency-key-123456',
+              expires_at: '2026-12-15T15:00:00Z',
+            },
+            tokens_used: 120,
+            is_fallback: false,
+            trace_id: 'trace-internal-secret',
+          };
+        }
+        return {
+          reply: 'Baik, sudah diproses sesuai hak akses Anda.',
+          route: 'knowledge_agent',
+          agent_id: 'knowledge_agent',
+          status: 'completed',
+          intent_prediction: {
+            intent: 'product_inquiry',
+            confidence: 0.95,
+            top_candidates: [{ intent: 'product_inquiry', probability: 0.95 }],
+            needs_clarification: false,
+            model_version: 'intent_v2.1.0',
+          },
+          override_reason: null,
+          selected_skills: ['menu-catalog@1.0.0'],
+          allowed_tools: ['search_menu_catalog'],
+          tools_called: ['search_menu_catalog'],
+          sources: [],
+          pending_confirmation: null,
+          tokens_used: 95,
+          is_fallback: false,
+          trace_id: 'trace-2',
+        };
+      },
+    };
+
+    const { authService, adminToken } = createAuthServiceFixture();
+
+    const app = createApiApp(
+      { NODE_ENV: 'test', AUTH_TOKEN_SECRET: TOKEN_SECRET, AI_V2_ENABLED: 'true' },
+      {
+        authService,
+        chatRepository: chatRepo,
+        chatAiClient: aiClient,
+        externalChatRateLimiter: new SlidingWindowRateLimiter({ limit: 10, windowMs: 60_000 }),
+      },
+    );
+
+    const server = await new Promise<Server>((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    const addr = server.address();
+    const baseUrl = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}`;
+
+    try {
+      // 1. Call POST /api/v1/chat/internal/messages as ADMIN
+      const internalTurn1 = await fetch(`${baseUrl}/api/v1/chat/internal/messages`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ message: 'Catat pesanan terlambat 45 menit' }),
+      });
+      expect(internalTurn1.status).toBe(200);
+      const internalBody1 = (await internalTurn1.json()) as ApiSuccess<SendChatMessageData>;
+      expect(internalBody1.data.intent).toBe('complaint');
+      expect(internalBody1.data.agentId).toBe('complaint_agent');
+      expect(internalBody1.data.pendingConfirmation?.workflowType).toBe('complaint_escalation');
+      // Internal idempotency_key must never leak to client pendingConfirmation summary
+      expect(
+        (internalBody1.data.pendingConfirmation as Record<string, unknown>)['idempotency_key'],
+      ).toBeUndefined();
+
+      // Turn 2 on same internal session must hydrate active_workflow into FastAPI request!
+      const internalTurn2 = await fetch(`${baseUrl}/api/v1/chat/internal/messages`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({
+          sessionId: internalBody1.data.sessionId,
+          message: 'Ya, konfirmasi',
+        }),
+      });
+      expect(internalTurn2.status).toBe(200);
+      expect(agentCalls[1]?.active_workflow).toMatchObject({
+        workflow_type: 'complaint_escalation',
+        agent_id: 'complaint_agent',
+        pending_confirmation: true,
+      });
+
+      // 2. External Web Chat rejects role/audience spoofing (422)
+      const spoofRes = await fetch(`${baseUrl}/api/v1/chat/external/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: 'Halo', role: 'ADMIN', audience: 'internal' }),
+      });
+      expect(spoofRes.status).toBe(422);
+
+      // 3. External Web Chat as GUEST (ignores even if Authorization header is accidentally attached)
+      const guestRes = await fetch(`${baseUrl}/api/v1/chat/external/messages`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ message: 'Pesanan terlambat 45 menit' }),
+      });
+      expect(guestRes.status).toBe(200);
+      const guestJson = (await guestRes.json()) as ApiSuccess<SendExternalChatMessageData>;
+      expect(guestJson.data.sessionId).toMatch(/^ext_/);
+      expect(guestJson.data.isCustomerVerified).toBe(false);
+      // Verify FastAPI received strictly EXTERNAL GUEST actor
+      const guestAgentCall = agentCalls[2];
+      expect(guestAgentCall?.actor).toEqual({
+        audience: 'external',
+        role: 'GUEST',
+        channel: 'web',
+        principal_id: null,
+        verified_phone: null,
+        permissions: [],
+      });
+      // Verify SOP source and internal debug fields were stripped from external response
+      expect(guestJson.data.sources.map((s) => s.category)).toEqual(['faq']);
+      expect((guestJson.data as Record<string, unknown>)['traceId']).toBeUndefined();
+      expect((guestJson.data as Record<string, unknown>)['allowedTools']).toBeUndefined();
+
+      // 4. External Web Chat upgrades to CUSTOMER with valid orderNumber + phone
+      const verifiedRes = await fetch(`${baseUrl}/api/v1/chat/external/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: guestJson.data.sessionId,
+          message: 'Cek status pesanan saya',
+          verification: { orderNumber: 'ORD-20261215-001', phone: '081234567890' },
+        }),
+      });
+      expect(verifiedRes.status).toBe(200);
+      const verifiedJson = (await verifiedRes.json()) as ApiSuccess<SendExternalChatMessageData>;
+      expect(verifiedJson.data.isCustomerVerified).toBe(true);
+      expect(verifiedJson.data.verifiedOrderNumber).toBe('ORD-20261215-001');
+      expect(agentCalls[3]?.actor).toEqual({
+        audience: 'external',
+        role: 'CUSTOMER',
+        channel: 'web',
+        principal_id: 'cust_bu_sari',
+        verified_phone: '6281234567890',
+        permissions: [],
+      });
+
+      // 5. E24 Cross-customer session hijack attempt -> 403
+      const hijackRes = await fetch(`${baseUrl}/api/v1/chat/external/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: guestJson.data.sessionId,
+          message: 'Cek lagi',
+          verification: { orderNumber: 'ORD-20261215-001', phone: '089999999999' },
+        }),
+      });
+      expect(hijackRes.status).toBe(403);
+
+      // 6. E24 Internal /sessions never exposes external sessions
+      const listInternalRes = await fetch(`${baseUrl}/api/v1/chat/sessions`, {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      const listInternalJson = (await listInternalRes.json()) as ApiSuccess<
+        readonly ChatSessionSummary[]
+      >;
+      expect(listInternalJson.data.map((s) => s.id)).toEqual([internalBody1.data.sessionId]);
+      expect(listInternalJson.data.some((s) => s.id === guestJson.data.sessionId)).toBe(false);
+
+      // 7. E24 External cannot access an internal sessionId (404 / 422 rejected)
+      const crossAudienceRes = await fetch(`${baseUrl}/api/v1/chat/external/messages`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: 'ext_nonexistent_session_1234567890',
+          message: 'Tes akses sesi asing',
+        }),
+      });
+      expect(crossAudienceRes.status).toBe(404);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it('PR #135 Point 5: verifyExternalOrderOwnership binds customerId ONLY when Customer.phone matches', async () => {
+    const repo = new PrismaChatRepository();
+
+    // Case 1: Order contact phone matches, but Customer.phone belongs to corporate HQ -> customerId MUST be null
+    mockPrismaChat.order.findFirst.mockResolvedValueOnce({
+      orderNumber: 'ORD-202612-0055',
+      customerId: 'cust_pt_besar',
+      customerName: 'PT Besar (Panitia A)',
+      customer: { phone: '081111111111' },
+    });
+    const contactMatch = await repo.verifyExternalOrderOwnership(
+      'ORD-202612-0055',
+      ['6281299998888', '081299998888', '+6281299998888'],
+      '6281299998888',
+    );
+    expect(contactMatch).toEqual({
+      orderNumber: 'ORD-202612-0055',
+      customerId: null,
+      customerName: 'PT Besar (Panitia A)',
+      normalizedPhone: '6281299998888',
+    });
+
+    // Case 2: Customer.phone itself matches -> binds customerId
+    mockPrismaChat.order.findFirst.mockResolvedValueOnce({
+      orderNumber: 'ORD-202612-0056',
+      customerId: 'cust_bu_sari',
+      customerName: 'Bu Sari',
+      customer: { phone: '+6281234567890' },
+    });
+    const ownerMatch = await repo.verifyExternalOrderOwnership(
+      'ORD-202612-0056',
+      ['6281234567890', '081234567890', '+6281234567890'],
+      '6281234567890',
+    );
+    expect(ownerMatch?.customerId).toBe('cust_bu_sari');
+  });
+
+  it('keeps answering general questions after the verification attempt limit is reached', async () => {
+    const chatRepo = new InMemoryChatRepository([
+      {
+        orderNumber: 'ORD-20261215-001',
+        customerId: 'cust_bu_sari',
+        customerName: 'Bu Sari',
+        normalizedPhone: '6281234567890',
+      },
+    ]);
+    const roles: string[] = [];
+    const service = new ChatService({
+      repository: chatRepo,
+      aiV2Enabled: true,
+      aiClient: {
+        ragChat: async () => {
+          throw new Error('V1 must not be called');
+        },
+        agentChat: async (payload): Promise<AgentChatData> => {
+          roles.push(payload.actor.role);
+          return buildAgentChatData();
+        },
+      },
+    });
+
+    const send = (orderNumber: string) =>
+      service.sendExternalMessage({
+        message: 'ada menu apa aja?',
+        clientKey: 'ip-1',
+        verification: { orderNumber, phone: '081234567890' },
+      });
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      expect((await send('ORD-SALAH-0001')).verificationNote).toContain('belum cocok');
+    }
+
+    // Even the correct order number must not verify once the limit is reached.
+    const limited = await send('ORD-20261215-001');
+    expect(limited.reply).toBe('Baik.');
+    expect(limited.isCustomerVerified).toBe(false);
+    expect(limited.verificationNote).toContain('terlalu sering');
+    expect(roles).toEqual(Array.from({ length: 6 }, () => 'GUEST'));
+  });
+
+  it('stores a paused complaint draft under complaint_agent after a topic switch', () => {
+    const state = serializeWorkflowState({
+      ...buildAgentChatData(),
+      route: 'knowledge_agent',
+      agent_id: 'knowledge_agent',
+      pending_confirmation: {
+        workflow_type: 'complaint_escalation',
+        summary: 'Nasi basi',
+        confirmation_paused: true,
+      },
+    });
+    expect(state?.agent_id).toBe('complaint_agent');
+    expect(hydrateActiveWorkflow(state)?.verified_entities['confirmation_paused']).toBe(true);
+  });
 });
+
+function buildAgentChatData(): AgentChatData {
+  return {
+    reply: 'Baik.',
+    route: 'knowledge_agent',
+    agent_id: 'knowledge_agent',
+    status: 'completed',
+    intent_prediction: null,
+    override_reason: null,
+    selected_skills: [],
+    allowed_tools: [],
+    tools_called: [],
+    sources: [],
+    pending_confirmation: null,
+    is_fallback: false,
+  } as unknown as AgentChatData;
+}
