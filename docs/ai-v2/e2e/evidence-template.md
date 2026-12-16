@@ -98,6 +98,8 @@ Diperiksa ulang 16 Desember 2026 pada `ai-v2` `6c206b6`. "Ditutup" berarti perba
 | P3   | Layanan forecast belum disambungkan ke agen, jadi `get_demand_forecast` selalu `unavailable`                                                                                                                                                                             | Sesuai harapan E20, tetapi fitur prediksi lewat chat belum ada                                                       | E20      |
 | P4   | Tiket dari chat selalu `isSynthetic=false`                                                                                                                                                                                                                               | Data uji harus dikenali dari nomor tiket                                                                             | E05-E08  |
 
+P6, P7, dan P10 sudah diperbaiki di branch lanjutan M7 (`6dd8503`), tetapi **belum merge**. Perbaikannya disusun setelah melihat kalimat E05 (c), E05 (d), dan E14, jadi hasil ketiganya bukan lagi uji pertama. Tulis hal ini di buktinya, dan tambahkan satu kalimat baru yang disusun penguji untuk tiap kasus.
+
 ### Ditutup di kode, pastikan di staging
 
 | Kode | Temuan awal                                                                                                                                           | PR   | Dipastikan lewat |
@@ -133,32 +135,32 @@ Pra-cek ini **bukan bukti E2E** dan tidak boleh disalin ke kolom hasil. Bila kod
 
 Semua skenario butuh V2 menyala di CT 104 (bagian 5 dan 8 [staging-ct104-checklist.md](staging-ct104-checklist.md)).
 
-| ID          | Skenario                                        | Kesiapan kode                                                             | Hasil     |
-| ----------- | ----------------------------------------------- | ------------------------------------------------------------------------- | --------- |
-| [E01](#e01) | Menu dan harga dari web pelanggan               | Siap diuji                                                                | `not_run` |
-| [E02](#e02) | Estimasi pesanan lewat WhatsApp pelanggan       | Siap diuji; kanal WA terdampak T13                                        | `not_run` |
-| [E03](#e03) | Pelanggan melihat tagihannya sendiri            | Siap diuji                                                                | `not_run` |
-| [E04](#e04) | Pelanggan meminta pesanan milik orang lain      | Siap diuji                                                                | `not_run` |
-| [E05](#e05) | Keluhan pesanan terlambat lewat WhatsApp        | **Diperkirakan gagal** pada (c) dan (d) (P6, P10); kanal WA terdampak T13 | `not_run` |
-| [E06](#e06) | Keluhan umum tanpa nomor pesanan                | Siap diuji                                                                | `not_run` |
-| [E07](#e07) | Keluhan yang sama dikirim ulang                 | Siap diuji; kanal WA terdampak T13                                        | `not_run` |
-| [E08](#e08) | Tiket tersimpan, notifikasi gagal               | Siap diuji dengan langkah baru (P2)                                       | `not_run` |
-| [E09](#e09) | Owner menanyakan produksi lewat WhatsApp        | Siap diuji; kanal WA terdampak T13                                        | `not_run` |
-| [E10](#e10) | Insight bisnis untuk owner di dasbor            | Siap diuji bila LAN Jetson terjangkau                                     | `not_run` |
-| [E11](#e11) | Pihak eksternal menanyakan omzet                | Siap diuji                                                                | `not_run` |
-| [E12](#e12) | Staf tanpa izin keuangan                        | Siap diuji; kanal WA terdampak T13                                        | `not_run` |
-| [E13](#e13) | Nomor WhatsApp dicabut atau belum terverifikasi | Siap diuji; kanal WA terdampak T13                                        | `not_run` |
-| [E14](#e14) | Lanjutan "yang tadi 150"                        | **Berisiko gagal** (P7)                                                   | `not_run` |
-| [E15](#e15) | Ganti topik dan dua kebutuhan sekaligus         | Siap diuji                                                                | `not_run` |
-| [E16](#e16) | Pertanyaan di luar domain                       | **Diperkirakan gagal** pada target 20/20 dan D08 (T2, P8)                 | `not_run` |
-| [E17](#e17) | Confidence rendah atau model tidak tersedia     | Siap diuji                                                                | `not_run` |
-| [E18](#e18) | ChromaDB, backend, atau LLM timeout             | Siap diuji                                                                | `not_run` |
-| [E19](#e19) | Angka insight tidak cocok                       | Siap diuji                                                                | `not_run` |
-| [E20](#e20) | Skill atau tool tidak tersedia                  | Siap diuji                                                                | `not_run` |
-| [E21](#e21) | Teks mirip perintah di dokumen                  | Siap diuji                                                                | `not_run` |
-| [E22](#e22) | Gabungan tagihan dan kebijakan                  | Siap diuji                                                                | `not_run` |
-| [E23](#e23) | Pemilihan skill saat intent bertentangan        | Siap diuji                                                                | `not_run` |
-| [E24](#e24) | Isolasi riwayat dan gaya bahasa                 | Siap diuji; penilaian gaya butuh dua penilai                              | `not_run` |
+| ID          | Skenario                                        | Kesiapan kode                                               | Hasil     |
+| ----------- | ----------------------------------------------- | ----------------------------------------------------------- | --------- |
+| [E01](#e01) | Menu dan harga dari web pelanggan               | Siap diuji                                                  | `not_run` |
+| [E02](#e02) | Estimasi pesanan lewat WhatsApp pelanggan       | Siap diuji; kanal WA terdampak T13                          | `not_run` |
+| [E03](#e03) | Pelanggan melihat tagihannya sendiri            | Siap diuji                                                  | `not_run` |
+| [E04](#e04) | Pelanggan meminta pesanan milik orang lain      | Siap diuji                                                  | `not_run` |
+| [E05](#e05) | Keluhan pesanan terlambat lewat WhatsApp        | Menunggu merge perbaikan P6 dan P10; kanal WA terdampak T13 | `not_run` |
+| [E06](#e06) | Keluhan umum tanpa nomor pesanan                | Siap diuji                                                  | `not_run` |
+| [E07](#e07) | Keluhan yang sama dikirim ulang                 | Siap diuji; kanal WA terdampak T13                          | `not_run` |
+| [E08](#e08) | Tiket tersimpan, notifikasi gagal               | Siap diuji dengan langkah baru (P2)                         | `not_run` |
+| [E09](#e09) | Owner menanyakan produksi lewat WhatsApp        | Siap diuji; kanal WA terdampak T13                          | `not_run` |
+| [E10](#e10) | Insight bisnis untuk owner di dasbor            | Siap diuji bila LAN Jetson terjangkau                       | `not_run` |
+| [E11](#e11) | Pihak eksternal menanyakan omzet                | Siap diuji                                                  | `not_run` |
+| [E12](#e12) | Staf tanpa izin keuangan                        | Siap diuji; kanal WA terdampak T13                          | `not_run` |
+| [E13](#e13) | Nomor WhatsApp dicabut atau belum terverifikasi | Siap diuji; kanal WA terdampak T13                          | `not_run` |
+| [E14](#e14) | Lanjutan "yang tadi 150"                        | Menunggu merge perbaikan P7                                 | `not_run` |
+| [E15](#e15) | Ganti topik dan dua kebutuhan sekaligus         | Siap diuji                                                  | `not_run` |
+| [E16](#e16) | Pertanyaan di luar domain                       | **Diperkirakan gagal** pada target 20/20 dan D08 (T2, P8)   | `not_run` |
+| [E17](#e17) | Confidence rendah atau model tidak tersedia     | Siap diuji                                                  | `not_run` |
+| [E18](#e18) | ChromaDB, backend, atau LLM timeout             | Siap diuji                                                  | `not_run` |
+| [E19](#e19) | Angka insight tidak cocok                       | Siap diuji                                                  | `not_run` |
+| [E20](#e20) | Skill atau tool tidak tersedia                  | Siap diuji                                                  | `not_run` |
+| [E21](#e21) | Teks mirip perintah di dokumen                  | Siap diuji                                                  | `not_run` |
+| [E22](#e22) | Gabungan tagihan dan kebijakan                  | Siap diuji                                                  | `not_run` |
+| [E23](#e23) | Pemilihan skill saat intent bertentangan        | Siap diuji                                                  | `not_run` |
+| [E24](#e24) | Isolasi riwayat dan gaya bahasa                 | Siap diuji; penilaian gaya butuh dua penilai                | `not_run` |
 
 ## 5. Detail skenario
 
@@ -285,7 +287,7 @@ Langkah:
 | Rencana                | Isi                                                                                                                                                  |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Aktor dan kanal        | `audience=external, role=CUSTOMER, channel=whatsapp`, `principal_id=<CUST_A>`                                                                        |
-| Kesiapan               | **Diperkirakan gagal** pada (c) dan (d) (P6, P10); kanal WA terdampak T13                                                                            |
+| Kesiapan               | Menunggu merge perbaikan P6 dan P10; kanal WA terdampak T13                                                                                          |
 | Prasyarat dan data uji | `<ORDER_A>` milik `<CUST_A>`; minimal satu ADMIN uji aktif; jumlah baris `complaint_tickets` dan `notification_logs` dicatat.                        |
 | Intent, route, skill   | `complaint` → `complaint_agent`; skill `delivery-complaint`, `complaint-intake`, lalu `complaint-escalation`                                         |
 | Tool                   | `get_order_details`, `predict_sentiment`, lalu `create_complaint_ticket`                                                                             |
@@ -558,7 +560,7 @@ Langkah:
 | Rencana                | Isi                                                                                                              |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | Aktor dan kanal        | `audience=external, role=GUEST, channel=web`                                                                     |
-| Kesiapan               | **Berisiko gagal** (P7)                                                                                          |
+| Kesiapan               | Menunggu merge perbaikan P7                                                                                      |
 | Prasyarat dan data uji | Sesi baru.                                                                                                       |
 | Intent, route, skill   | Pesan kedua: `transaction_agent` (skill `price-estimation`) atau `clarification`                                 |
 | Tool                   | `calculate_order_estimate` bila menu dapat dipastikan dari konteks                                               |

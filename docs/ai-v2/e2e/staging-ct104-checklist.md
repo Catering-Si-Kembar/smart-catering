@@ -33,7 +33,7 @@ Nilai rahasia tidak ditulis di sini, di issue, maupun di log. Yang dicatat hanya
 - [x] CI hijau pada `6c206b6`.
 - [ ] PR #141 (perbaikan estimasi, total tagihan, dan rute) sudah merge.
 - [ ] `origin/dev` terbaru sudah masuk ke `ai-v2`. **Wajib sebelum uji WhatsApp**, karena pengirim `@lid` baru ditangani penuh di `dev` (#127). Lihat T13 di [evidence-template.md](evidence-template.md).
-- [ ] Tim memutuskan apakah P6, P7, dan P10 diperbaiki sebelum E05 dan E14 dijalankan.
+- [ ] Perbaikan P6, P7, dan P10 (`6dd8503`) sudah merge sebelum E05 dan E14 dijalankan.
 
 ## 3. Container CT 104
 
