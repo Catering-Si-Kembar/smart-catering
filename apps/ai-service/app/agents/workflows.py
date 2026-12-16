@@ -8,7 +8,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
-from app.agents.router import is_workflow_cancel_message, is_workflow_confirm_message
+from app.agents.router import (
+    COMPLAINT_DRAFT_PAUSED_KEY,
+    classify_workflow_reply,
+    is_complaint_draft_paused,
+)
 from app.agents.state import ToolResultRecord
 from app.agents.tools import ScopedToolExecutor
 from app.contracts import (
@@ -18,6 +22,7 @@ from app.contracts import (
     EntityScalar,
     RagSourceItem,
 )
+from app.rag.ports import RagTimeoutError, RagUpstreamError
 from app.rag.prompts import FORBIDDEN_DATA_REPLY
 
 COMPLAINT_WORKFLOW_TYPE: Final[str] = "complaint_escalation"
@@ -106,12 +111,14 @@ def _build_idempotency_key(
     actor: AgentTrustedActor,
     category: str,
     summary: str,
+    draft_created_at: str = "",
 ) -> str:
     normalized = re.sub(r"\s+", " ", summary.strip().lower())
     actor_anchor = actor.principal_id or actor.verified_phone or actor.role
-    digest = hashlib.sha256(
-        f"{session_id}|{actor_anchor}|{category}|{normalized}".encode()
-    ).hexdigest()[:24]
+    anchor = f"{session_id}|{actor_anchor}|{category}|{normalized}"
+    if draft_created_at.strip():
+        anchor = f"{anchor}|{draft_created_at.strip()}"
+    digest = hashlib.sha256(anchor.encode()).hexdigest()[:24]
     return f"cmp_{digest}"
 
 
@@ -164,6 +171,10 @@ class ComplaintEscalationWorkflow:
         self._tool_executor = tool_executor
         self._now = now_fn or (lambda: datetime.now(UTC))
         self._ttl_minutes = confirmation_ttl_minutes
+
+    def now(self) -> datetime:
+        """Return the workflow clock so routing and expiry checks share one time source."""
+        return self._now()
 
     async def execute(
         self,
@@ -421,14 +432,17 @@ class ComplaintEscalationWorkflow:
                 )
 
         summary = message[:950]
+        now_dt = self._now()
+        draft_created_at = now_dt.isoformat().replace("+00:00", "Z")
         idempotency_key = _build_idempotency_key(
             session_id=conversation_id,
             actor=actor,
             category=category,
             summary=summary,
+            draft_created_at=draft_created_at,
         )
         expires_at = (
-            (self._now() + timedelta(minutes=self._ttl_minutes)).isoformat().replace("+00:00", "Z")
+            (now_dt + timedelta(minutes=self._ttl_minutes)).isoformat().replace("+00:00", "Z")
         )
         customer_name = _resolve_customer_name(actor, verified_customer_name)
 
@@ -443,6 +457,7 @@ class ComplaintEscalationWorkflow:
             "order_number": verified_order_number or "",
             "customer_name": customer_name,
             "idempotency_key": idempotency_key,
+            "draft_created_at": draft_created_at,
             "expires_at": expires_at,
         }
 
@@ -474,10 +489,17 @@ class ComplaintEscalationWorkflow:
         active_workflow: ActiveWorkflowState,
         request_id: str,
     ) -> ComplaintWorkflowOutcome:
-        entities = active_workflow.verified_entities
+        reply_kind = classify_workflow_reply(
+            message, paused=is_complaint_draft_paused(active_workflow)
+        )
+        entities = {
+            key: value
+            for key, value in active_workflow.verified_entities.items()
+            if key != COMPLAINT_DRAFT_PAUSED_KEY
+        }
 
         # 1. Explicit cancel -> clear pending state with zero writes.
-        if is_workflow_cancel_message(message):
+        if reply_kind == "cancel":
             return ComplaintWorkflowOutcome(
                 reply=(
                     "Baik, pembuatan tiket keluhan telah dibatalkan dan belum ada data yang "
@@ -488,8 +510,19 @@ class ComplaintEscalationWorkflow:
                 pending_confirmation=None,
             )
 
+        # PR #132 M5-5: Check expiry BEFORE handling non-confirm follow-up details so an old
+        # expired draft is never revived by unrelated messages like "halo" or "terima kasih".
+        if _is_expired(entities.get("expires_at"), self._now()) and reply_kind != "confirm":
+            return await self._handle_intake_turn(
+                message=message,
+                conversation_id=conversation_id,
+                actor=actor,
+                allowed_tools=allowed_tools,
+                request_id=request_id,
+            )
+
         # 2. Explicit confirmation -> validate session binding & expiry, then persist idempotently.
-        if is_workflow_confirm_message(message):
+        if reply_kind == "confirm":
             bound_session = str(entities.get("session_id") or "")
             if bound_session and bound_session != conversation_id:
                 return ComplaintWorkflowOutcome(
@@ -553,14 +586,34 @@ class ComplaintEscalationWorkflow:
             if order_number:
                 tool_args["order_number"] = order_number
 
-            outcome = await self._tool_executor.execute(
-                tool_name="create_complaint_ticket",
-                raw_arguments=tool_args,
-                actor=actor,
-                allowed_tools=allowed_tools,
-                conversation_id=conversation_id,
-                request_id=request_id,
-            )
+            try:
+                outcome = await self._tool_executor.execute(
+                    tool_name="create_complaint_ticket",
+                    raw_arguments=tool_args,
+                    actor=actor,
+                    allowed_tools=allowed_tools,
+                    conversation_id=conversation_id,
+                    request_id=request_id,
+                )
+            except (RagTimeoutError, RagUpstreamError):
+                return ComplaintWorkflowOutcome(
+                    reply=(
+                        "Mohon maaf, layanan pencatatan tiket keluhan sedang mengalami gangguan "
+                        "sementara sehingga tiket belum berhasil disimpan. Draf keluhan Anda masih "
+                        "tersimpan, balas **'Ya, konfirmasi'** beberapa saat lagi untuk mencoba "
+                        "kembali, atau hubungi admin Catering Si Kembar secara langsung."
+                    ),
+                    status="fallback",
+                    is_fallback=True,
+                    pending_confirmation=dict(entities),
+                    tools_called=["create_complaint_ticket"],
+                    tool_results=[
+                        ToolResultRecord(
+                            tool_name="create_complaint_ticket",
+                            status="unavailable",
+                        )
+                    ],
+                )
             tools_called = ["create_complaint_ticket"] if outcome.status != "forbidden" else []
             first_src = outcome.sources[0] if outcome.sources else None
             tool_results = [
@@ -583,15 +636,18 @@ class ComplaintEscalationWorkflow:
                     tool_results=tool_results,
                 )
             if outcome.status != "ok":
+                # PR #132 M5-3: Preserve pending_confirmation (with the same idempotency_key)
+                # on transient backend failures so the user can retry once service recovers.
                 return ComplaintWorkflowOutcome(
                     reply=(
-                        "Mohon maaf, layanan pencatatan tiket keluhan sedang tidak tersedia saat "
-                        "ini sehingga tiket belum dapat dibuat otomatis. Mohon hubungi admin "
-                        "Catering Si Kembar secara langsung agar keluhan Anda segera ditangani."
+                        "Mohon maaf, layanan pencatatan tiket keluhan sedang mengalami gangguan "
+                        "sementara sehingga tiket belum berhasil disimpan. Draf keluhan Anda masih "
+                        "tersimpan, balas **'Ya, konfirmasi'** beberapa saat lagi untuk mencoba "
+                        "kembali, atau hubungi admin Catering Si Kembar secara langsung."
                     ),
                     status="fallback",
                     is_fallback=True,
-                    pending_confirmation=None,
+                    pending_confirmation=dict(entities),
                     tools_called=tools_called,
                     tool_results=tool_results,
                 )
@@ -626,7 +682,20 @@ class ComplaintEscalationWorkflow:
                 sources=list(outcome.sources),
             )
 
-        # 3. User provided additional detail before confirming -> refresh summary (0 writes).
+        # 3. Ambiguous short reply ("jangan batalkan", "tidak, buatkan") -> ask again, draft as is.
+        if reply_kind == "unclear":
+            return ComplaintWorkflowOutcome(
+                reply=(
+                    "Draf keluhan Anda masih tersimpan dan belum dibuat menjadi tiket.\n"
+                    f"- Ringkasan: {entities.get('summary') or '-'}\n\n"
+                    "Balas **'Ya, konfirmasi'** untuk membuat tiket atau **'Batal'** untuk "
+                    "membatalkan."
+                ),
+                status="clarification",
+                pending_confirmation=dict(entities),
+            )
+
+        # 4. User provided additional detail before confirming -> refresh summary (0 writes).
         prior_summary = str(entities.get("summary") or "").strip()
         merged_summary = f"{prior_summary} | Tambahan: {message}".strip(" |")[:950]
         category, is_food_safety = _classify_complaint(merged_summary)
@@ -694,11 +763,13 @@ class ComplaintEscalationWorkflow:
                     "(verifikasi detail pesanan memerlukan identitas pelanggan terdaftar)."
                 )
 
+        draft_created_at = str(entities.get("draft_created_at") or "").strip()
         new_idempotency = _build_idempotency_key(
             session_id=conversation_id,
             actor=actor,
             category=category,
             summary=merged_summary,
+            draft_created_at=draft_created_at,
         )
         updated: dict[str, EntityScalar] = {
             **entities,
@@ -710,6 +781,7 @@ class ComplaintEscalationWorkflow:
             "order_number": verified_order_number or "",
             "customer_name": customer_name,
             "idempotency_key": new_idempotency,
+            "draft_created_at": draft_created_at,
             "expires_at": (
                 (self._now() + timedelta(minutes=self._ttl_minutes))
                 .isoformat()

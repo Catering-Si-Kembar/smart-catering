@@ -1,12 +1,19 @@
 import type {
+  AgentRoute,
+  AgentStatus,
   ApiSuccess,
   ChatHistoryEntry,
+  ChatPendingConfirmationSummary,
   ChatSessionSummary,
   ChatSourceItem,
   ChatValidationStatus,
+  IntentLabel,
   PaginationMeta,
   SendChatMessageData,
   SendChatMessageRequest,
+  SendExternalChatMessageData,
+  SendExternalChatMessageRequest,
+  SpecializedAgentId,
 } from '@smart-catering/types';
 import { formatTanggalIndonesia, formatTanggalWaktuIndonesia } from '../formatters';
 import { apiClient, formatProblemMessageId, normalizeApiError } from './client';
@@ -36,6 +43,13 @@ export interface ChatTimelineMessage {
   readonly sources?: readonly ChatSourceItem[];
   readonly isFallback?: boolean;
   readonly latencyMs?: number | null;
+  readonly intent?: IntentLabel | null;
+  readonly agentId?: SpecializedAgentId | null;
+  readonly route?: AgentRoute | null;
+  readonly status?: AgentStatus | null;
+  readonly needsClarification?: boolean;
+  readonly pendingConfirmation?: ChatPendingConfirmationSummary | null;
+  readonly verificationNote?: string | null;
 }
 
 export interface ChatSourceMetadataDisplay {
@@ -58,13 +72,50 @@ export interface ChatErrorFeedback {
 
 const TOOL_LABEL_ID: Readonly<Record<string, string>> = {
   search_catering_knowledge: 'Basis Pengetahuan Katering',
+  search_menu_catalog: 'Katalog Menu Resmi',
+  estimate_order_price: 'Kalkulator Estimasi Harga',
   get_order_details: 'Data Pesanan',
   get_production_schedule: 'Jadwal Produksi',
   get_invoice_and_payment_status: 'Status Tagihan & Pembayaran',
   calculate_menu_ingredients: 'Kalkulator Bahan & Resep',
+  create_complaint_ticket: 'Pembuatan Tiket Keluhan',
+  get_complaint_status: 'Status Tiket Keluhan',
+  get_business_kpi: 'Ringkasan KPI & Penjualan',
+  forecast_menu_demand: 'Prediksi Permintaan Menu',
+  generate_business_insight: 'Ringkasan Insight Bisnis',
+};
+
+const AGENT_LABEL_ID: Readonly<Record<SpecializedAgentId, string>> = {
+  knowledge_agent: 'Agen Pengetahuan & Resep',
+  transaction_agent: 'Agen Transaksi & Pesanan',
+  complaint_agent: 'Agen Penanganan Keluhan',
+  operations_agent: 'Agen Operasional & Analisis',
+};
+
+const INTENT_LABEL_ID: Readonly<Record<IntentLabel, string>> = {
+  product_inquiry: 'Info Menu & Kebijakan',
+  transaction: 'Transaksi & Pesanan',
+  complaint: 'Keluhan Pelanggan',
+  business_operations: 'Operasional Bisnis',
+  other: 'Percakapan Umum',
+  out_of_domain: 'Di Luar Topik Katering',
 };
 
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+export function formatAgentLabel(agentId: SpecializedAgentId | null | undefined): string | null {
+  if (!agentId) {
+    return null;
+  }
+  return AGENT_LABEL_ID[agentId] ?? null;
+}
+
+export function formatIntentLabel(intent: IntentLabel | null | undefined): string | null {
+  if (!intent) {
+    return null;
+  }
+  return INTENT_LABEL_ID[intent] ?? null;
+}
 
 export function formatToolCalledLabel(toolName: string): string {
   const trimmed = toolName.trim();
@@ -150,6 +201,8 @@ export function historyEntriesToChatMessages(
         sources: entry.sources,
         isFallback: entry.isFallback,
         latencyMs: entry.latencyMs,
+        ...(entry.intent !== undefined ? { intent: entry.intent } : {}),
+        ...(entry.agentId !== undefined ? { agentId: entry.agentId } : {}),
       });
     }
   }
@@ -310,6 +363,53 @@ export async function sendChatMessage(
 
   const response = await apiClient.post<ApiSuccess<SendChatMessageData>>(
     '/v1/chat/messages',
+    body,
+    {
+      timeout: CHAT_MESSAGE_TIMEOUT_MS,
+    },
+  );
+
+  return response.data.data;
+}
+
+export async function sendInternalChatMessage(
+  payload: SendChatMessageRequest,
+): Promise<SendChatMessageData> {
+  const trimmedMessage = payload.message.trim();
+  const body: SendChatMessageRequest = payload.sessionId
+    ? { message: trimmedMessage, sessionId: payload.sessionId }
+    : { message: trimmedMessage };
+
+  const response = await apiClient.post<ApiSuccess<SendChatMessageData>>(
+    '/v1/chat/internal/messages',
+    body,
+    {
+      timeout: CHAT_MESSAGE_TIMEOUT_MS,
+    },
+  );
+
+  return response.data.data;
+}
+
+export async function sendExternalChatMessage(
+  payload: SendExternalChatMessageRequest,
+): Promise<SendExternalChatMessageData> {
+  const trimmedMessage = payload.message.trim();
+  const body: SendExternalChatMessageRequest = {
+    message: trimmedMessage,
+    ...(payload.sessionId ? { sessionId: payload.sessionId } : {}),
+    ...(payload.verification
+      ? {
+          verification: {
+            orderNumber: payload.verification.orderNumber.trim(),
+            phone: payload.verification.phone.trim(),
+          },
+        }
+      : {}),
+  };
+
+  const response = await apiClient.post<ApiSuccess<SendExternalChatMessageData>>(
+    '/v1/chat/external/messages',
     body,
     {
       timeout: CHAT_MESSAGE_TIMEOUT_MS,

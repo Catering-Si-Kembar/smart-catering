@@ -309,3 +309,58 @@ export type ForecastMetadataData = Readonly<{
 }>;
 
 export type ForecastMetadataResponse = ApiSuccess<ForecastMetadataData>;
+
+// AI-11 / AI-14: V2 Shared LangGraph Harness & Dual-Audience Multi-Agent Chat
+export type AgentAudience = 'internal' | 'external';
+export type AgentActorRole = 'ADMIN' | 'STAFF' | 'CUSTOMER' | 'GUEST';
+export type AgentChannel = 'web' | 'whatsapp';
+export type SpecializedAgentId =
+  'knowledge_agent' | 'transaction_agent' | 'complaint_agent' | 'operations_agent';
+export type AgentRoute =
+  SpecializedAgentId | 'general_handler' | 'rejection_handler' | 'clarification' | 'access_denied';
+export type AgentStatus = 'completed' | 'clarification' | 'rejected' | 'access_denied' | 'fallback';
+export type AgentEntityScalar = string | number | boolean;
+
+export type AgentTrustedActor = Readonly<{
+  audience: AgentAudience;
+  role: AgentActorRole;
+  channel: AgentChannel;
+  principal_id?: string | null;
+  verified_phone?: string | null;
+  permissions?: readonly string[];
+}>;
+
+export type ActiveWorkflowState = Readonly<{
+  workflow_type: string;
+  agent_id: SpecializedAgentId;
+  step: string;
+  pending_confirmation: boolean;
+  verified_entities: Readonly<Record<string, AgentEntityScalar>>;
+}>;
+
+export type AgentChatRequest = Readonly<{
+  message: string;
+  conversation_id: string;
+  actor: AgentTrustedActor;
+  history?: readonly RagChatHistoryItem[];
+  active_workflow?: ActiveWorkflowState | null;
+}>;
+
+export type AgentChatData = Readonly<{
+  reply: string;
+  route: AgentRoute;
+  agent_id: SpecializedAgentId | null;
+  status: AgentStatus;
+  intent_prediction: IntentPredictData | null;
+  override_reason: string | null;
+  selected_skills: readonly string[];
+  allowed_tools: readonly string[];
+  tools_called: readonly string[];
+  sources: readonly RagSourceItem[];
+  pending_confirmation: Readonly<Record<string, AgentEntityScalar>> | null;
+  tokens_used: number | null;
+  is_fallback: boolean;
+  trace_id: string;
+}>;
+
+export type AgentChatResponse = ApiSuccess<AgentChatData>;

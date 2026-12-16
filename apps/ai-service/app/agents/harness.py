@@ -5,7 +5,7 @@ import json
 import logging
 import re
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from typing import Any, Final
 
@@ -18,7 +18,12 @@ from app.agents.handlers import (
 )
 from app.agents.policy import PolicyEngine
 from app.agents.prompts import build_specialized_agent_messages
-from app.agents.router import DeterministicRoleAwareRouter, resolve_context
+from app.agents.router import (
+    COMPLAINT_DRAFT_PAUSED_KEY,
+    DeterministicRoleAwareRouter,
+    is_workflow_expired,
+    resolve_context,
+)
 from app.agents.state import AgentState, IntentClassifierPort, ToolResultRecord
 from app.agents.tools import ScopedToolExecutor
 from app.agents.workflows import COMPLAINT_WORKFLOW_TYPE, ComplaintEscalationWorkflow
@@ -49,6 +54,11 @@ from app.skills.registry import SkillRegistry
 
 agents_logger = logging.getLogger("smart_catering.ai_service.agents")
 _WIB_TZ: Final[timezone] = timezone(timedelta(hours=7))
+
+_BASELINE_AGENT_TOOLS: Final[Mapping[str, tuple[str, ...]]] = {
+    "knowledge_agent": ("search_catering_knowledge", "get_menu_catalog"),
+    "transaction_agent": ("get_order_details", "get_menu_catalog", "calculate_order_estimate"),
+}
 
 _HONEST_ABSENCE_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"\b("
@@ -452,6 +462,7 @@ class SharedAgentHarness:
             prediction=prediction,
             active_workflow=state.get("active_workflow"),
             available_tools=self._tool_executor.registered_tools,
+            now=self._complaint_workflow.now(),
         )
         update: AgentState = {
             "route": decision.route,
@@ -543,6 +554,13 @@ class SharedAgentHarness:
             for candidate in loaded.manifest.tool_candidates:
                 if candidate not in skill_tool_union:
                     skill_tool_union.append(candidate)
+
+        # Skill rules are keyword based, so an unusual phrasing must not remove the agent's core
+        # read-only tools. PolicyEngine still intersects them with role and ownership rules.
+        if skill_tool_union:
+            for tool_name in _BASELINE_AGENT_TOOLS.get(agent_id, ()):
+                if tool_name not in skill_tool_union:
+                    skill_tool_union.append(tool_name)
 
         effective_allowed_tools = (
             self._policy_engine.resolve_allowed_tools(
@@ -809,35 +827,44 @@ class SharedAgentHarness:
             "any_not_found": any_not_found,
         }
 
-    @staticmethod
-    def _append_abandoned_complaint_notice(state: AgentState, reply: str) -> str:
-        """Inform caller when switching topics drops an unconfirmed pending complaint draft."""
+    def _preserve_pending_complaint_on_topic_switch(
+        self, state: AgentState, reply: str
+    ) -> AgentState:
+        """Keep an unconfirmed complaint draft, marked as paused, when another topic is answered."""
         active_workflow = state.get("active_workflow")
         if (
             active_workflow is None
             or active_workflow.workflow_type != COMPLAINT_WORKFLOW_TYPE
             or not active_workflow.pending_confirmation
+            or is_workflow_expired(active_workflow, now=self._complaint_workflow.now())
             or state.get("route") == "complaint_agent"
-            or state.get("status") == "access_denied"
             or state.get("security_blocked", False)
         ):
-            return reply
+            return {"final_reply": reply} if reply != (state.get("final_reply") or "") else {}
+
         notice = (
-            "_Catatan: Keluhan Anda sebelumnya belum tercatat sebagai tiket karena belum "
-            "dikonfirmasi._"
+            "_Catatan: Draf keluhan Anda sebelumnya masih tersimpan dan belum dibuat menjadi "
+            "tiket. Balas **'Ya, konfirmasi'** jika tetap ingin mencatatnya atau **'Batal'**._"
         )
-        return f"{reply}\n\n{notice}" if reply else notice
+        updated_reply = f"{reply}\n\n{notice}" if reply else notice
+        return {
+            "final_reply": updated_reply,
+            "pending_confirmation": {
+                **active_workflow.verified_entities,
+                COMPLAINT_DRAFT_PAUSED_KEY: True,
+            },
+        }
 
     async def _node_finalize(self, state: AgentState) -> AgentState:
         if state.get("is_fallback", False) or state.get("agent_id") is None:
             existing = (state.get("final_reply") or "").strip()
-            updated = self._append_abandoned_complaint_notice(state, existing)
-            if updated != existing:
-                return {"final_reply": updated}
-            return {}
+            return self._preserve_pending_complaint_on_topic_switch(state, existing)
 
         if state.get("any_forbidden", False) and not state.get("any_found", False):
-            return {"final_reply": FORBIDDEN_DATA_REPLY}
+            return {
+                "final_reply": FORBIDDEN_DATA_REPLY,
+                **self._preserve_pending_complaint_on_topic_switch(state, FORBIDDEN_DATA_REPLY),
+            }
 
         reply = (state.get("final_reply") or "").strip()
         if not reply:
@@ -851,7 +878,10 @@ class SharedAgentHarness:
             ):
                 reply = NOT_FOUND_REPLY
 
-        return {"final_reply": self._append_abandoned_complaint_notice(state, reply)}
+        updates = self._preserve_pending_complaint_on_topic_switch(state, reply)
+        if "final_reply" not in updates:
+            updates["final_reply"] = reply
+        return updates
 
     def _dedupe_sources(self, items: list[RagSourceItem]) -> list[RagSourceItem]:
         seen: set[tuple[str, str, str | None, str | None]] = set()

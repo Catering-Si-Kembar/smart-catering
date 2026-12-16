@@ -890,3 +890,133 @@ def test_order_estimate_schema_forbids_llm_dp_percentage_override() -> None:
     )
     assert outcome.status == "invalid"
     assert backend.calls == []
+
+
+@pytest.mark.parametrize(
+    "status_question",
+    [
+        "orderan saya kapan diantar?",
+        "pesanan atas nama Budi udah diproses belum?",
+        "pesanan 100 box saya statusnya gimana?",
+    ],
+)
+def test_customer_order_status_variants_always_retain_get_order_details(
+    status_question: str,
+) -> None:
+    """PR #128 review: natural order status phrasings keep order-tracking & get_order_details."""
+    from app.agents.router import IntentClassifierAdapter
+    from app.ml.intent.inference import IntentClassifierService
+
+    registry = SkillRegistry()
+    selected = registry.select_skills_for_turn(
+        agent_id="transaction_agent",
+        message=status_question,
+        allowed_tools=["get_order_details", "calculate_order_estimate", "get_menu_catalog"],
+    )
+    assert any(m.name == "order-tracking" for m in selected)
+
+    kb = _build_inmemory_chroma_kb()
+    backend = StubV2OperationalBackend()
+    llm = ScriptedLLMClient(
+        [
+            LLMResponse(content="Pesanan Anda sedang diproses.", tokens_used=40),
+            LLMResponse(
+                content="Mohon verifikasi nomor pesanan Anda terlebih dahulu.",
+                tokens_used=35,
+            ),
+        ]
+    )
+    service = AgentOrchestratorService(
+        intent_classifier=IntentClassifierAdapter(IntentClassifierService()),
+        knowledge_base=kb,
+        operational_backend=backend,
+        llm_client=llm,
+    )
+    res = asyncio.run(
+        service.chat(
+            AgentChatRequest(
+                message=status_question,
+                conversation_id="conv_m4_order_status",
+                actor=AgentTrustedActor(
+                    audience="external",
+                    role="CUSTOMER",
+                    channel="whatsapp",
+                    principal_id="cust_budi",
+                    verified_phone="6281234567890",
+                ),
+            ),
+            request_id="01941234-5678-7abc-8def-012345679025",
+        )
+    )
+    assert res.route == "transaction_agent"
+    assert "get_order_details" in res.allowed_tools
+
+    # GUEST must STILL never receive get_order_details even on the same phrasing.
+    guest_res = asyncio.run(
+        service.chat(
+            AgentChatRequest(
+                message=status_question,
+                conversation_id="conv_m4_order_status_guest",
+                actor=AgentTrustedActor(audience="external", role="GUEST", channel="web"),
+            ),
+            request_id="01941234-5678-7abc-8def-012345679026",
+        )
+    )
+    assert "get_order_details" not in guest_res.allowed_tools
+
+
+@pytest.mark.parametrize(
+    ("guest_question", "expected_route", "required_tool"),
+    [
+        (
+            "min nasi lengkuas brpan sekotak? isinya dpt apa aj",
+            "knowledge_agent",
+            "get_menu_catalog",
+        ),
+        ("nasi geprek brp min", "knowledge_agent", "get_menu_catalog"),
+        ("bakso ada ga kak? brp", "knowledge_agent", "get_menu_catalog"),
+        (
+            "hitung 100 box ayam bakar dikirim ke Sleman, dp nya berapa?",
+            "transaction_agent",
+            "calculate_order_estimate",
+        ),
+    ],
+)
+def test_guest_price_questions_always_keep_price_tools(
+    guest_question: str,
+    expected_route: str,
+    required_tool: str,
+) -> None:
+    """Informal price questions must keep a price tool and never gain ownership-scoped tools."""
+    from app.agents.router import IntentClassifierAdapter
+    from app.ml.intent.inference import IntentClassifierService
+
+    service = AgentOrchestratorService(
+        intent_classifier=IntentClassifierAdapter(IntentClassifierService()),
+        knowledge_base=_build_inmemory_chroma_kb(),
+        operational_backend=StubV2OperationalBackend(),
+        llm_client=ScriptedLLMClient([LLMResponse(content="Baik, saya cek.", tokens_used=20)]),
+    )
+    result = asyncio.run(
+        service.chat(
+            AgentChatRequest(
+                message=guest_question,
+                conversation_id="conv_guest_price_tools",
+                actor=AgentTrustedActor(audience="external", role="GUEST", channel="web"),
+            ),
+            request_id="01941234-5678-7abc-8def-012345679027",
+        )
+    )
+    assert result.route == expected_route
+    assert required_tool in result.allowed_tools
+    assert "get_order_details" not in result.allowed_tools
+    assert "get_invoice_and_payment_status" not in result.allowed_tools
+
+
+def test_calculation_request_mentioning_delivery_selects_price_estimation() -> None:
+    selected = SkillRegistry().select_skills_for_turn(
+        agent_id="transaction_agent",
+        message="hitung 100 box ayam bakar dikirim ke Sleman, dp nya berapa?",
+        allowed_tools=["get_menu_catalog", "calculate_order_estimate"],
+    )
+    assert {manifest.name for manifest in selected} == {"payment-inquiry", "price-estimation"}

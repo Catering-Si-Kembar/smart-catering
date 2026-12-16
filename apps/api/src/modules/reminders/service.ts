@@ -648,6 +648,52 @@ export class RemindersService {
       });
     }
 
+    // Deliver freshly enqueued outbox notifications (e.g., COMPLAINT_ESCALATION WhatsApp alerts)
+    if (
+      !retryFailedOnly &&
+      input.types === undefined &&
+      typeof this.repository.findPendingOutboxLogs === 'function'
+    ) {
+      const pendingOutboxLogs = await this.repository.findPendingOutboxLogs({
+        types: ['COMPLAINT_ESCALATION'],
+        channels: input.channels,
+      });
+
+      for (const pendingLog of pendingOutboxLogs) {
+        if (handledKeys.has(pendingLog.idempotencyKey)) {
+          continue;
+        }
+        handledKeys.add(pendingLog.idempotencyKey);
+        const channelCounts = byChannel[pendingLog.channel];
+
+        if (pendingLog.channel === 'EMAIL' && !emailConfigured) {
+          channelCounts.skippedUnconfigured += 1;
+          continue;
+        }
+
+        if (dryRun) {
+          channelCounts.sent += 1;
+          continue;
+        }
+
+        const claimed =
+          typeof this.repository.claimPendingOutboxLog === 'function'
+            ? await this.repository.claimPendingOutboxLog(pendingLog)
+            : pendingLog;
+        if (!claimed) {
+          channelCounts.skippedAlreadySent += 1;
+          continue;
+        }
+
+        await this.deliverAndRecord(claimed, false, {
+          requestId: context.requestId,
+          channelCounts,
+          staffWhatsappWhitelist,
+          adminWhatsappWhitelist,
+        });
+      }
+    }
+
     // Retry backlog pass for previously FAILED logs not already handled in this run
     const retryableFailedLogs = await this.repository.findRetryableFailedLogs({
       maxRetries: this.maxRetries,

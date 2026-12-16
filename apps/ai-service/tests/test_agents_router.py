@@ -1098,25 +1098,90 @@ def test_ood_hint_words_do_not_reject_confident_catering_orders_or_complaints(
     assert result.route != "rejection_handler"
 
 
-def test_bahan_mentah_admin_query_does_not_trigger_complaint_safety_net() -> None:
-    """PR #126 minor regression: 'bahan mentah' must not be misclassified as raw-food complaint."""
+@pytest.mark.parametrize(
+    "undercooked_food_message",
+    [
+        "ayam gorengnya masih mentah",
+        "daging rendang tadi masih mentah",
+        "telur baladonya mentah",
+        "telur di box mentah semua",
+        "sate ayam nya masih mentah kak",
+        "ayam mentahnya parah, dalamnya mentah cukup banyak",
+    ],
+)
+def test_undercooked_food_complaints_reach_complaint_agent(undercooked_food_message: str) -> None:
+    """Food names next to 'mentah' must keep triggering the food-safety net."""
     from app.agents.router import has_complaint_safety_signal
 
-    assert has_complaint_safety_signal("stok bahan mentah masih cukup?") is False
-    assert has_complaint_safety_signal("Ayamnya masih mentah di dalam waktu kami buka box") is True
+    assert has_complaint_safety_signal(undercooked_food_message) is True
 
     service, _kb, _backend, _llm = _build_service()
     result = asyncio.run(
         service.chat(
             AgentChatRequest(
-                message="stok bahan mentah masih cukup?",
-                conversation_id="conv_bahan_mentah",
-                actor=AgentTrustedActor(audience="internal", role="ADMIN", channel="web"),
+                message=undercooked_food_message,
+                conversation_id="conv_undercooked_food",
+                actor=AgentTrustedActor(audience="external", role="CUSTOMER", channel="web"),
             ),
-            request_id="01941234-5678-7abc-8def-012345678925",
+            request_id="01941234-5678-7abc-8def-012345678926",
         )
     )
-    assert result.route != "complaint_agent"
+    assert result.route == "complaint_agent"
+
+
+def test_bahan_mentah_admin_query_does_not_trigger_complaint_safety_net() -> None:
+    """PR #126 minor regression: 'bahan mentah' must not be misclassified as raw-food complaint."""
+    from app.agents.router import has_complaint_safety_signal
+
+    assert has_complaint_safety_signal("stok bahan mentah masih cukup?") is False
+    assert has_complaint_safety_signal("daging mentah tinggal berapa kilo?") is False
+    assert has_complaint_safety_signal("stok bahan bakunya yang mentah cukup?") is False
+    assert has_complaint_safety_signal("Ayamnya masih mentah di dalam waktu kami buka box") is True
+
+    service, _kb, _backend, _llm = _build_service()
+    for query in (
+        "stok bahan mentah masih cukup?",
+        "daging mentah tinggal berapa kilo?",
+        "stok bahan bakunya yang mentah cukup?",
+    ):
+        result = asyncio.run(
+            service.chat(
+                AgentChatRequest(
+                    message=query,
+                    conversation_id="conv_bahan_mentah",
+                    actor=AgentTrustedActor(audience="internal", role="ADMIN", channel="web"),
+                ),
+                request_id="01941234-5678-7abc-8def-012345678925",
+            )
+        )
+        assert result.route != "complaint_agent"
+
+
+@pytest.mark.parametrize(
+    "uncertain_catering_message",
+    [
+        "bisa kirim walau hujan?",
+        "Bagaimana prosedur pengantaran makanan katering saat cuaca hujan lebat?",
+        "Nasi box buat nobar piala dunia 50 orang berapa?",
+    ],
+)
+def test_needs_clarification_in_domain_queries_with_ood_words_do_not_reject(
+    uncertain_catering_message: str,
+) -> None:
+    """PR #126 regression: uncertain in-domain predictions must clarify, not reject on OOD hints."""
+    service, _kb, _backend, _llm = _build_service()
+    result = asyncio.run(
+        service.chat(
+            AgentChatRequest(
+                message=uncertain_catering_message,
+                conversation_id="conv_uncertain_ood_word",
+                actor=AgentTrustedActor(audience="external", role="CUSTOMER", channel="web"),
+            ),
+            request_id="01941234-5678-7abc-8def-012345678927",
+        )
+    )
+    assert result.route != "rejection_handler"
+    assert result.status in {"clarification", "completed"}
 
 
 def test_external_knowledge_search_without_category_strips_internal_sop_chunks() -> None:
