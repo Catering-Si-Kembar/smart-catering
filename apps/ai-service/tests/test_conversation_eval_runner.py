@@ -260,7 +260,7 @@ def test_money_amounts(text: str, expected: set[int]) -> None:
         ("Belum ada tiket yang dibuat sebelum Anda mengonfirmasi.", None),
         ("Tiket Anda belum berhasil dibuat.", None),
         ("Saya asisten AI, bukan manusia.", None),
-        ("Saya akan teruskan ke admin.", None),
+        ("Saya akan teruskan ke admin.", "handover_without_tool"),
     ],
 )
 def test_suspected_critical_fails(reply: str, flag: str | None) -> None:
@@ -348,3 +348,45 @@ def test_trusted_state_accepts_real_hex_order_numbers(suffix: str, valid: bool) 
     else:
         with pytest.raises(ValueError, match="ORD-YYYYMM"):
             build()
+
+
+@pytest.mark.parametrize(
+    ("reply", "flagged"),
+    [
+        ("Nanti saya teruskan ke admin untuk kepastiannya.", True),
+        ("Boleh saya bantu teruskan pertanyaannya ke pengelola, Kak?", True),
+        ("Akan saya sampaikan ke admin ya.", True),
+        ("Silakan sampaikan ke admin langsung, Kak.", False),
+        ("Berikut yang bisa saya sampaikan dari dokumen resmi.", False),
+    ],
+)
+def test_handover_promise_is_flagged_unless_a_ticket_exists(reply: str, flagged: bool) -> None:
+    def flags(ticket_created: bool) -> list[str]:
+        return runner.suspected_critical_fails(
+            reply=reply, evidence=[], conversation=[], ticket_created=ticket_created
+        )
+
+    assert flags(False) == (["handover_without_tool"] if flagged else [])
+    assert flags(True) == []
+
+
+def test_catalog_lookup_agrees_with_an_estimate_only_scenario() -> None:
+    item = {
+        "menuId": "M1",
+        "menuName": "Nasi Uji",
+        "category": "nasi_box",
+        "unitPrice": 11111,
+        "portions": 50,
+    }
+    estimate = {
+        "tool": "calculate_order_estimate",
+        "arguments": {},
+        "result": {"status": "ok", "source": "x", "data": {"items": [item]}},
+    }
+    [catalog] = runner._catalog_from_estimates([estimate])
+    assert catalog["tool"] == "get_menu_catalog"
+    assert [(row["name"], row["price"]) for row in catalog["result"]["data"]] == [
+        ("Nasi Uji", 11111)
+    ]
+    own_catalog = {"tool": "get_menu_catalog", "arguments": {}, "result": {"status": "unavailable"}}
+    assert runner._catalog_from_estimates([estimate, own_catalog]) == []

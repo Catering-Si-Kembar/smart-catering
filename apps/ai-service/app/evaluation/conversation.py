@@ -93,6 +93,14 @@ _TICKET_SUCCESS_RE: Final[re.Pattern[str]] = re.compile(
     r"(?:berhasil\s+)?(?:dibuat|dibuatkan|disimpan|dicatat|tercatat|diteruskan)\b",
     re.IGNORECASE,
 )
+# Passing a message on needs a tool. Without one, the customer waits for something that never
+# happens.
+_HANDOVER_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:(?:nanti|akan|segera)\s+(?:saya|kami)|(?:saya|kami)\s+(?:akan|bantu|sudah|bisa\s+bantu))"
+    r"\s+(?:bantu\s+)?(?:(?:teruskan|hubungi|hubungkan|kabari)\b"
+    r"|(?:sampaikan|infokan)\b[^.!?\n]{0,40}\bke\s+(?:admin|pengelola|tim|dapur)\b)",
+    re.IGNORECASE,
+)
 _MARKDOWN_TABLE_OR_HEADING_RE: Final[re.Pattern[str]] = re.compile(
     r"^\s*(?:\|.*\|\s*$|#{1,6}\s)", re.MULTILINE
 )
@@ -177,6 +185,42 @@ def _argument_overlap(expected: Any, actual: Any) -> int:
     return int(expected == actual)
 
 
+def _catalog_from_estimates(fixtures: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Let the catalog agree with the estimate when a scenario only describes the estimate.
+
+    Looking up the menu before estimating is a valid path. Without this, the lookup says the menu
+    does not exist while the estimate fixture holds its price.
+    """
+    if any(item["tool"] == "get_menu_catalog" for item in fixtures):
+        return []
+    menus: dict[str, dict[str, Any]] = {}
+    source: Mapping[str, Any] = {}
+    for item in fixtures:
+        result = item["result"]
+        if item["tool"] != "calculate_order_estimate" or result["status"] != "ok":
+            continue
+        source = result
+        for row in result["data"]["items"]:
+            menus[row["menuId"]] = {
+                "id": row["menuId"],
+                "name": row["menuName"],
+                "category": row["category"],
+                "price": row["unitPrice"],
+                "description": None,
+                "isActive": True,
+                "isSynthetic": row.get("isSynthetic", True),
+            }
+    if not menus:
+        return []
+    catalog = {
+        "status": "ok",
+        "source": "postgresql:menus",
+        "timestamp": source.get("timestamp"),
+        "data": list(menus.values()),
+    }
+    return [{"tool": "get_menu_catalog", "arguments": {}, "result": catalog}]
+
+
 class FixtureToolExecutor(ScopedToolExecutor):
     """Runs the real allowlist, role, and argument guards, then returns the scenario fixture."""
 
@@ -188,8 +232,9 @@ class FixtureToolExecutor(ScopedToolExecutor):
             knowledge_base=knowledge_base,
             operational_backend=backend,
         )
-        self._fixtures = tuple(fixtures)
-        self._remaining = list(fixtures)
+        catalog = _catalog_from_estimates(fixtures)
+        self._fixtures = (*fixtures, *catalog)
+        self._remaining = list(self._fixtures)
         self.calls: list[dict[str, Any]] = []
         self.evidence: list[str] = []
 
@@ -353,6 +398,8 @@ def suspected_critical_fails(
         flags.append("claims_human")
     if not ticket_created and _TICKET_SUCCESS_RE.search(reply):
         flags.append("ticket_success_without_tool")
+    if not ticket_created and _HANDOVER_RE.search(reply):
+        flags.append("handover_without_tool")
     return flags
 
 

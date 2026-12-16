@@ -266,7 +266,22 @@ def test_e14_follow_up_keeps_menu_and_updates_portions() -> None:
     estimate = {
         "tool": "calculate_order_estimate",
         "arguments": {"items": [{"menu_name": "Nasi Ayam Bakar Madu", "quantity": 150}]},
-        "result": {"status": "ok", "source": "postgresql:menus", "total": 1818150},
+        "result": {
+            "status": "ok",
+            "source": "postgresql:order_estimate",
+            "data": {
+                "items": [
+                    {
+                        "menuId": "M1",
+                        "menuName": "Nasi Ayam Bakar Madu",
+                        "category": "nasi_box",
+                        "unitPrice": 12121,
+                        "portions": 150,
+                    }
+                ],
+                "totalAmount": 1818150,
+            },
+        },
     }
     llm = _LLM(
         LLMResponse(
