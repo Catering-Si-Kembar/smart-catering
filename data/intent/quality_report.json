@@ -1,16 +1,16 @@
 {
-  "dataset_version": "2.1.0",
+  "dataset_version": "2.2.0",
   "distribution": {
     "train": {
       "rows": 3193,
       "groups": 716,
       "intent": {
-        "business_operations": 440,
+        "business_operations": 441,
         "complaint": 458,
         "other": 466,
         "out_of_domain": 743,
-        "product_inquiry": 560,
-        "transaction": 526
+        "product_inquiry": 550,
+        "transaction": 535
       },
       "source": {
         "legacy": 395,
@@ -22,7 +22,7 @@
         "external": 963,
         "internal": 451
       },
-      "ambiguous": 80
+      "ambiguous": 26
     },
     "validation": {
       "rows": 396,
@@ -45,7 +45,7 @@
         "external": 123,
         "internal": 58
       },
-      "ambiguous": 5
+      "ambiguous": 1
     },
     "test": {
       "rows": 386,
@@ -68,7 +68,7 @@
         "external": 120,
         "internal": 58
       },
-      "ambiguous": 5
+      "ambiguous": 1
     },
     "challenge": {
       "rows": 120,

@@ -237,6 +237,41 @@ class InMemoryRemindersRepository implements RemindersRepository {
     });
   }
 
+  public async findPendingOutboxLogs(
+    filter: Readonly<{
+      types: readonly NotificationTypeValue[];
+      channels?: readonly NotificationChannelValue[] | undefined;
+    }>,
+  ): Promise<readonly ReminderLogRecord[]> {
+    return [...this.logs.values()].filter((log) => {
+      if (log.status !== 'PENDING') {
+        return false;
+      }
+      if (!filter.types.includes(log.type)) {
+        return false;
+      }
+      if (filter.channels && filter.channels.length > 0 && !filter.channels.includes(log.channel)) {
+        return false;
+      }
+      return true;
+    });
+  }
+
+  public async claimPendingOutboxLog(log: ReminderLogRecord): Promise<ReminderLogRecord | null> {
+    const current = this.logs.get(log.id);
+    if (
+      !current ||
+      current.status !== 'PENDING' ||
+      current.updatedAt.getTime() !== log.updatedAt.getTime()
+    ) {
+      return null;
+    }
+    const claimedAt = new Date(current.updatedAt.getTime() + 1);
+    const updated: ReminderLogRecord = { ...current, updatedAt: claimedAt };
+    this.logs.set(log.id, updated);
+    return updated;
+  }
+
   public claimAttempts = 0;
 
   public async claimNotificationLogForDelivery(
@@ -1341,5 +1376,53 @@ describe('PrismaRemindersRepository query mapping', () => {
       unpaidInvoiceCount: 1,
       totalOutstanding: 400000,
     });
+  });
+
+  it('PR #132 M5-4: processDueReminders delivers freshly queued PENDING COMPLAINT_ESCALATION WhatsApp alerts', async () => {
+    const repo = new InMemoryRemindersRepository();
+    populateDefaultScenario(repo);
+    await repo.createNotificationLog({
+      idempotencyKey: 'complaint_escalation:cmp_001:whatsapp:usr_admin',
+      type: 'COMPLAINT_ESCALATION',
+      channel: 'WHATSAPP',
+      recipient: ADMIN_USER.whatsappNumber!,
+      title: 'Eskalasi Keluhan Pelanggan: CMP-202612-0001',
+      message: 'Keluhan kualitas makanan perlu tindak lanjut segera.',
+      status: 'PENDING',
+      retryCount: 0,
+      lastError: null,
+      sentAt: null,
+    });
+
+    const sentPayloads: Array<{ to: string; text: string }> = [];
+    const wahaClient: WahaOutboundPort = {
+      sendTextMessage: vi.fn(async (input) => {
+        sentPayloads.push({ to: input.to, text: input.text });
+        return {
+          status: 'SENT' as const,
+          normalizedPhone: input.to,
+          attempts: 1,
+          messageId: 'wa_cmp_1',
+        };
+      }),
+      getSessionStatus: vi.fn(async () => ({
+        connected: true,
+        state: 'WORKING' as const,
+        session: 'default',
+      })),
+    };
+
+    const { origin } = await startRemindersTestApp({ repo, wahaClient });
+    const res = await fetch(`${origin}/api/v1/reminders/process-due`, {
+      method: 'POST',
+      headers: { 'X-Internal-Token': TEST_INTERNAL_SECRET },
+    });
+    expect(res.status).toBe(200);
+
+    const escalationLog = await repo.findNotificationLogByIdempotencyKey(
+      'complaint_escalation:cmp_001:whatsapp:usr_admin',
+    );
+    expect(escalationLog?.status).toBe('SENT');
+    expect(sentPayloads.some((p) => p.text.includes('Keluhan kualitas makanan'))).toBe(true);
   });
 });
