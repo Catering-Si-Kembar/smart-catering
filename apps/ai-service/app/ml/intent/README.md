@@ -34,7 +34,7 @@ uv run --extra ml python -m app.ml.intent.train evaluate-final  # hanya setelah 
   "confidence": 0.8123,
   "top_candidates": [{ "intent": "transaction", "probability": 0.8123 }],
   "needs_clarification": false,
-  "model_version": "intent_v2.0.0"
+  "model_version": "intent_v2.2.0"
 }
 ```
 
@@ -46,10 +46,10 @@ uv run --extra ml python -m app.ml.intent.train evaluate-final  # hanya setelah 
 
 - Model ini text-only. Baris follow-up yang butuh `context` tidak dipakai untuk training. Follow-up ditangani router lewat state percakapan.
 - Data training sebagian besar sintetis. Lihat `data/intent/README.md` dan evaluasi final di `apps/ai-service/README.md`.
-- Hasil `intent_v2.1.0` di challenge v2 (beku, ditulis terpisah):
-  - Macro-F1 0.705 dan recall `complaint` 0.75 (`intent_v2.0.0`: 0.665 dan 0.50).
+- Hasil `intent_v2.2.0` di challenge v2 (beku, ditulis terpisah):
+  - Macro-F1 0.705 dan recall `complaint` 0.75, sama dengan `intent_v2.1.0` (`intent_v2.0.0`: 0.665 dan 0.50).
   - Keluhan tidak lagi dibaca sebagai `out_of_domain`.
   - Model sekarang terlalu cepat menebak `complaint` (precision 0.62).
   - Sapaan daerah dan basa-basi sering terbaca OOD.
   - Router jangan menolak hanya berdasarkan label OOD, dan jangan membuat tiket keluhan tanpa konfirmasi.
-- Confidence model ini underconfident (ECE 0.18), sehingga threshold-nya 0,45 tanpa syarat margin. Baca confidence sebagai skor urutan, bukan peluang benar.
+- Confidence model ini underconfident (ECE 0.16). Threshold-nya confidence 0,45 dan margin 0,05. Baca confidence sebagai skor urutan, bukan peluang benar.
