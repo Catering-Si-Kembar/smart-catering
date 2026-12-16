@@ -19,6 +19,7 @@ from app.insight.ports import (
     InsightUpstreamError,
     ModalSLMCompletion,
 )
+from app.prompts.profiles import get_generation_profile
 
 _COLD_START_THRESHOLD_MS: Final[int] = 4000
 _COLD_START_HEADERS: Final[tuple[str, ...]] = ("x-modal-cold-start", "x-cold-start")
@@ -184,7 +185,7 @@ class ModalVLLMClient:
         payload: dict[str, Any] = {
             "model": resolved_model,
             "messages": list(messages),
-            "temperature": 0.25,
+            "temperature": get_generation_profile("local_insight").temperature,
             "max_tokens": self._max_tokens,
             "response_format": {"type": "json_object"},
         }

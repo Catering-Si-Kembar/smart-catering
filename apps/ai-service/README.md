@@ -355,8 +355,32 @@ python -m app.evaluation.conversation score <folder-baru>/rubric.csv
 - Keluaran: `summary.json`, `results.jsonl`, dan `rubric.csv` (hanya mode `live`).
 - Split bawaan adalah `development`. `heldout` butuh `--final-heldout` dan hanya dipakai sekali setelah penyetelan selesai.
 - `suspected_critical` adalah dugaan otomatis (nominal atau kode tanpa bukti, mengaku manusia, klaim tiket tanpa hasil tool). Keputusan gagal fatal dan skor 1–5 tetap diisi manusia.
-- `--label` hanya menamai hasil. Runner belum memilih konfigurasi E1–E5, karena lapisan prompt di `app/prompts` belum tersambung ke harness.
-- Status E1–E5: `not run`.
+- `--variant` memilih susunan yang diuji, `--label` hanya menamai hasil.
+
+| Varian    | Prompt          | Teks skill | State percakapan | Profil LLM  |
+| :-------- | :-------------- | :--------: | :--------------: | :---------- |
+| `current` | `1.0.0`         |     ya     |        ya        | `legacy_v1` |
+| `E1`      | `1.0.0`         |   tidak    |      tidak       | `legacy_v1` |
+| `E2`      | `2.0.0-persona` |   tidak    |      tidak       | `legacy_v1` |
+| `E3`      | `2.0.0`         |   tidak    |      tidak       | `legacy_v1` |
+| `E4`      | `2.0.0`         |     ya     |      tidak       | `legacy_v1` |
+| `E5`      | `2.0.0`         |     ya     |        ya        | `auto`      |
+
+- Semua varian memakai rute, pemilihan skill, dan izin tool yang sama. Yang berbeda hanya isi prompt dan parameter LLM.
+- Balasan workflow komplain dan handler (sapaan, penolakan, klarifikasi) berupa teks tetap tanpa LLM, jadi tidak berubah antar varian.
+- Mode `route` pada split `development`: 47 dari 76 rute benar, sama untuk `current` dan `E5`.
+- Status penilaian E1–E5 dengan LLM dan rubrik manusia: `not run`.
+
+#### Memilih dan mengembalikan susunan prompt
+
+| Variabel                   | Default     | Pilihan                                                                                                                       |
+| :------------------------- | :---------- | :---------------------------------------------------------------------------------------------------------------------------- |
+| `AI_V2_PROMPT_VERSION`     | `1.0.0`     | `1.0.0` (lama), `2.0.0-persona`, `2.0.0`                                                                                      |
+| `AI_V2_GENERATION_PROFILE` | `legacy_v1` | `legacy_v1` (lama), `auto` (`tool_calling` sampai ada hasil tool, lalu `external_reply` atau `internal_reply` sesuai audiens) |
+
+Default tetap susunan lama sampai hasil E1–E5 dinilai. Nilai yang tidak dikenal dicatat di log lalu kembali ke susunan lama. Versi prompt, hash, dan profil yang dipakai tercatat pada log `agent_v2_chat_completed`.
+
+State percakapan pada prompt `2.0.0` diambil dari pesan pengguna: jumlah porsi, tanggal acara, dan nomor pesanan yang disebut. Nomor pesanan itu ditandai belum terverifikasi. Nama menu tidak diekstrak; model membacanya dari delapan giliran terakhir.
 
 ## 4. Kepatuhan & Guardrails Keamanan AI
 

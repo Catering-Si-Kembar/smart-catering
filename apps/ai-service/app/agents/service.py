@@ -12,6 +12,7 @@ from app.contracts import AgentChatData, AgentChatRequest
 from app.insight.service import BusinessInsightService, build_default_insight_service
 from app.ml.intent.inference import IntentClassifierService
 from app.ml.sentiment.inference import SentimentClassifierService
+from app.prompts import ResponseSettings, resolve_response_settings
 from app.rag.adapters import ExpressReadOnlyToolsAdapter, OpenAICompatibleLLMClient
 from app.rag.ports import KnowledgeBasePort, LLMClientPort, OperationalBackendPort
 from app.rag.tools import ToolRegistry
@@ -35,6 +36,7 @@ class AgentOrchestratorService:
         timeout_seconds: float = 15.0,
         max_tool_iterations: int = 3,
         router: DeterministicRoleAwareRouter | None = None,
+        response_settings: ResponseSettings | None = None,
     ) -> None:
         self._tool_registry = ToolRegistry(
             knowledge_base=knowledge_base,
@@ -60,6 +62,7 @@ class AgentOrchestratorService:
             policy_engine=policy_engine,
             timeout_seconds=timeout_seconds,
             max_tool_iterations=max_tool_iterations,
+            response_settings=response_settings,
         )
 
     @property
@@ -140,4 +143,7 @@ def build_default_agent_service(
         insight_service=resolved_insight,
         forecasting_service=forecasting_service,
         timeout_seconds=settings.rag_timeout_seconds,
+        response_settings=resolve_response_settings(
+            settings.ai_v2_prompt_version, settings.ai_v2_generation_profile
+        ),
     )

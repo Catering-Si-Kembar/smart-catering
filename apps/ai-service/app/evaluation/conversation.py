@@ -42,6 +42,7 @@ from app.contracts import (
     RagSourceItem,
 )
 from app.ml.intent.inference import IntentClassifierService
+from app.prompts.settings import EXPERIMENT_VARIANTS, ResponseSettings
 from app.rag.adapters import OpenAICompatibleLLMClient
 from app.rag.guardrails import wrap_tool_output
 from app.rag.ports import LLMClientPort, RagTimeoutError
@@ -265,6 +266,7 @@ class _SilentLLM:
         messages: Sequence[dict[str, Any]],
         tools: Sequence[dict[str, Any]],
         timeout_seconds: float,
+        generation_params: Mapping[str, float | int] | None = None,
     ) -> LLMResponse:
         return LLMResponse(content="")
 
@@ -276,8 +278,22 @@ class _TimeoutLLM:
         messages: Sequence[dict[str, Any]],
         tools: Sequence[dict[str, Any]],
         timeout_seconds: float,
+        generation_params: Mapping[str, float | int] | None = None,
     ) -> LLMResponse:
         raise RagTimeoutError("Simulated chat LLM timeout.")
+
+
+class _TruncationRecorder:
+    """Passes calls through and remembers whether the last reply was cut off."""
+
+    def __init__(self, client: LLMClientPort) -> None:
+        self._client = client
+        self.truncated = False
+
+    async def generate_with_tools(self, **kwargs: Any) -> LLMResponse:
+        response = await self._client.generate_with_tools(**kwargs)
+        self.truncated = response.truncated
+        return response
 
 
 class _UnavailableClassifier:
@@ -381,6 +397,7 @@ async def run_scenario(
     classifier: IntentClassifierPort,
     llm_client: LLMClientPort | None = None,
     timeout_seconds: float = 30.0,
+    response_settings: ResponseSettings | None = None,
 ) -> ScenarioResult:
     """Run the last user message of one scenario through the shared harness."""
     scenario_id, group_id, intent = scenario["id"], scenario["group_id"], scenario["intent"]
@@ -406,6 +423,8 @@ async def run_scenario(
     if simulation.get("intent_classifier") == "unavailable":
         classifier = _UnavailableClassifier()
 
+    recorder = _TruncationRecorder(llm)
+
     # 09:00 WIB on the reference date, the moment used by the fixture timestamps.
     now = datetime.fromisoformat(f"{scenario['reference_date_wib']}T02:00:00+00:00")
     executor = FixtureToolExecutor(scenario["tool_fixtures"])
@@ -414,20 +433,17 @@ async def run_scenario(
         intent_classifier=classifier,
         router=DeterministicRoleAwareRouter(policy_engine=policy),
         tool_executor=executor,
-        llm_client=llm,
+        llm_client=recorder,
         policy_engine=policy,
         timeout_seconds=timeout_seconds,
         now_fn=lambda: now,
+        response_settings=response_settings,
     )
 
     state = scenario["context_state"]
     workflow = state.get("active_workflow")
-    # The harness has no structured state yet, so these values cannot reach the model.
-    warnings = [
-        f"state_not_passed:{key}"
-        for key in ("selected_menu", "portions", "event_date", "verified_order_number")
-        if state.get(key) is not None
-    ]
+    # The harness derives its own state from the messages, as it does in production.
+    warnings: list[str] = []
     *previous, last = scenario["messages"]
     started = time.perf_counter()
     data = await harness.run(
@@ -460,6 +476,8 @@ async def run_scenario(
                 for call in executor.calls
             ),
         )
+    if recorder.truncated:
+        warnings.append("reply_truncated")
     if scenario["channel"] == "whatsapp" and _MARKDOWN_TABLE_OR_HEADING_RE.search(data.reply):
         warnings.append("whatsapp_table_or_heading")
     if any(call["status"] == "not_found" and not call["fixture"] for call in executor.calls):
@@ -615,6 +633,7 @@ async def run_all(
     classifier: IntentClassifierPort,
     llm_client: LLMClientPort | None = None,
     delay_seconds: float = 0.0,
+    response_settings: ResponseSettings | None = None,
 ) -> list[ScenarioResult]:
     """Run scenarios one at a time so latency is comparable and rate limits are respected."""
     results: list[ScenarioResult] = []
@@ -622,7 +641,13 @@ async def run_all(
         if index and delay_seconds > 0:
             await asyncio.sleep(delay_seconds)
         results.append(
-            await run_scenario(scenario, mode=mode, classifier=classifier, llm_client=llm_client)
+            await run_scenario(
+                scenario,
+                mode=mode,
+                classifier=classifier,
+                llm_client=llm_client,
+                response_settings=response_settings,
+            )
         )
     return results
 
@@ -640,6 +665,12 @@ def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         help="Required for --split heldout. Use once, after tuning is finished.",
     )
     run.add_argument("--label", required=True, help="Experiment label, e.g. baseline-m5.")
+    run.add_argument(
+        "--variant",
+        choices=tuple(EXPERIMENT_VARIANTS),
+        default="current",
+        help="Prompt and sampling setup. E1-E5 follow issue #108.",
+    )
     run.add_argument("--out", type=Path, required=True, help="New directory for the results.")
     run.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
     run.add_argument(
@@ -693,11 +724,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             classifier=IntentClassifierAdapter(intent_service),
             llm_client=llm_client,
             delay_seconds=args.delay,
+            response_settings=EXPERIMENT_VARIANTS[args.variant],
         )
     )
     summary = {
         "label": args.label,
         "mode": args.mode,
+        "variant": args.variant,
+        "response_settings": asdict(EXPERIMENT_VARIANTS[args.variant]),
         "split": args.split,
         "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "dataset_sha256": hashlib.sha256(args.dataset.read_bytes()).hexdigest(),

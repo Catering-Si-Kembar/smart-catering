@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, Protocol
 
 from app.contracts import RagUserRole
@@ -115,4 +115,5 @@ class LLMClientPort(Protocol):
         messages: Sequence[dict[str, Any]],
         tools: Sequence[dict[str, Any]],
         timeout_seconds: float,
+        generation_params: Mapping[str, float | int] | None = None,
     ) -> LLMResponse: ...

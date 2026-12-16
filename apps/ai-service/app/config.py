@@ -36,6 +36,8 @@ ALLOWED_SETTING_KEYS: Final[frozenset[str]] = frozenset(
         "MODAL_MAX_TOKENS",
         "MODAL_DISABLE_THINKING",
         "AI_V2_ENABLED",
+        "AI_V2_PROMPT_VERSION",
+        "AI_V2_GENERATION_PROFILE",
     }
 )
 
@@ -68,6 +70,8 @@ class AppSettings:
     modal_max_tokens: int = 1024
     modal_disable_thinking: bool = False
     ai_v2_enabled: bool = False
+    ai_v2_prompt_version: str = "1.0.0"
+    ai_v2_generation_profile: str = "legacy_v1"
 
     def __repr__(self) -> str:
         return (
@@ -94,7 +98,9 @@ class AppSettings:
             f"modal_timeout_seconds={self.modal_timeout_seconds!r}, "
             f"modal_max_tokens={self.modal_max_tokens!r}, "
             f"modal_disable_thinking={self.modal_disable_thinking!r}, "
-            f"ai_v2_enabled={self.ai_v2_enabled!r})"
+            f"ai_v2_enabled={self.ai_v2_enabled!r}, "
+            f"ai_v2_prompt_version={self.ai_v2_prompt_version!r}, "
+            f"ai_v2_generation_profile={self.ai_v2_generation_profile!r})"
         )
 
     def __str__(self) -> str:
@@ -248,4 +254,8 @@ def load_settings(
         modal_max_tokens=modal_max_tokens,
         modal_disable_thinking=modal_disable_thinking,
         ai_v2_enabled=ai_v2_enabled,
+        ai_v2_prompt_version=(merged.get("AI_V2_PROMPT_VERSION") or "").strip() or "1.0.0",
+        ai_v2_generation_profile=(
+            (merged.get("AI_V2_GENERATION_PROFILE") or "").strip() or "legacy_v1"
+        ),
     )

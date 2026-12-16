@@ -17,7 +17,7 @@ from app.agents.handlers import (
     build_rejection_reply,
 )
 from app.agents.policy import PolicyEngine
-from app.agents.prompts import build_specialized_agent_messages
+from app.agents.prompts import build_layered_prompt, build_specialized_agent_messages
 from app.agents.router import (
     COMPLAINT_DRAFT_PAUSED_KEY,
     DeterministicRoleAwareRouter,
@@ -36,6 +36,7 @@ from app.contracts import (
     RagUserRole,
 )
 from app.ml.intent.inference import IntentArtifactMissingError
+from app.prompts import ResponseSettings, SkillLayer
 from app.rag.guardrails import detect_input_guardrail, log_security_event
 from app.rag.ports import (
     LLMClientPort,
@@ -132,6 +133,7 @@ class SharedAgentHarness:
         max_tool_iterations: int = 3,
         max_skill_budget_chars: int = 4800,
         now_fn: Callable[[], datetime] | None = None,
+        response_settings: ResponseSettings | None = None,
     ) -> None:
         self._intent_classifier = intent_classifier
         self._router = router
@@ -148,6 +150,7 @@ class SharedAgentHarness:
         self._max_tool_iterations = max_tool_iterations
         self._max_skill_budget_chars = max_skill_budget_chars
         self._now_fn = now_fn
+        self._response_settings = response_settings or ResponseSettings()
         self._compiled_graph: Any = self._build_langgraph()
 
     def _build_langgraph(self) -> Any:
@@ -246,6 +249,9 @@ class SharedAgentHarness:
             "selected_skills": [],
             "allowed_tools": [],
             "messages": [],
+            "prompt_hash": None,
+            "reply_profile": None,
+            "reply_truncated": False,
             "pending_tool_calls": [],
             "tools_called": [],
             "tool_results": [],
@@ -318,6 +324,10 @@ class SharedAgentHarness:
                     "sourcesCount": len(result.sources),
                     "tokensUsed": result.tokens_used,
                     "isFallback": result.is_fallback,
+                    "promptVersion": self._response_settings.prompt_version,
+                    "promptHash": final_state.get("prompt_hash"),
+                    "generationProfile": final_state.get("reply_profile"),
+                    "replyTruncated": final_state.get("reply_truncated", False),
                     "latencyMs": latency_ms,
                 },
                 separators=(",", ":"),
@@ -535,7 +545,7 @@ class SharedAgentHarness:
 
         selected_skills: list[str] = []
         selected_skill_names: list[str] = []
-        skill_bodies: list[str] = []
+        skill_layers: list[SkillLayer] = []
         skill_tool_union: list[str] = []
         remaining_budget = self._max_skill_budget_chars
 
@@ -549,7 +559,9 @@ class SharedAgentHarness:
             )
             selected_skills.append(loaded.manifest.versioned_id)
             selected_skill_names.append(loaded.manifest.name)
-            skill_bodies.append(f"### Skill: {loaded.manifest.versioned_id}\n{loaded.body}")
+            skill_layers.append(
+                SkillLayer(loaded.manifest.name, loaded.manifest.version, loaded.body)
+            )
             remaining_budget -= len(loaded.body)
             for candidate in loaded.manifest.tool_candidates:
                 if candidate not in skill_tool_union:
@@ -600,21 +612,45 @@ class SharedAgentHarness:
                 "final_reply": FORBIDDEN_DATA_REPLY,
             }
 
-        messages = build_specialized_agent_messages(
-            config=config,
-            actor=actor,
-            message=state["message"],
-            history=state.get("history", []),
-            context_summary=state.get("context_summary", ""),
-            selected_skill_bodies=skill_bodies,
-            current_date_wib=(
-                self._now_fn().astimezone(_WIB_TZ).strftime("%Y-%m-%d")
-                if self._now_fn is not None
-                else None
-            ),
-        )
+        settings = self._response_settings
+        prompt_skills = skill_layers if settings.use_skills else []
+        prompt_hash: str | None = None
+        messages: list[dict[str, Any]]
+        if settings.layered:
+            prediction = state.get("intent_prediction")
+            prompt = build_layered_prompt(
+                config=config,
+                actor=actor,
+                message=state["message"],
+                history=state.get("history", []),
+                skills=prompt_skills,
+                prompt_version=settings.prompt_version,
+                now=self._now_fn() if self._now_fn is not None else datetime.now(_WIB_TZ),
+                active_intent=prediction.intent if prediction is not None else None,
+                use_state=settings.use_state,
+            )
+            messages = [dict(item) for item in prompt.messages]
+            prompt_hash = prompt.prompt_hash
+        else:
+            messages = build_specialized_agent_messages(
+                config=config,
+                actor=actor,
+                message=state["message"],
+                history=state.get("history", []),
+                context_summary=state.get("context_summary", "") if settings.use_state else "",
+                selected_skill_bodies=[
+                    f"### Skill: {skill.skill_id}@{skill.version}\n{skill.body}"
+                    for skill in prompt_skills
+                ],
+                current_date_wib=(
+                    self._now_fn().astimezone(_WIB_TZ).strftime("%Y-%m-%d")
+                    if self._now_fn is not None
+                    else None
+                ),
+            )
         return {
             "messages": messages,
+            "prompt_hash": prompt_hash,
             "selected_skills": selected_skills,
             "allowed_tools": effective_allowed_tools,
         }
@@ -675,11 +711,23 @@ class SharedAgentHarness:
         else:
             attempt_timeout = self._timeout_seconds
 
+        profile = self._response_settings.profile_for_call(
+            audience=state["actor"].audience,
+            can_call_tools=bool(tool_schemas),
+            has_tool_results=bool(state.get("tool_results")),
+        )
+        # The legacy profile is the client's own default, so nothing extra is sent for it.
+        generation: dict[str, Any] = (
+            {}
+            if profile.name == "legacy_v1"
+            else {"generation_params": profile.as_request_params()}
+        )
         try:
             llm_response = await self._llm_client.generate_with_tools(
                 messages=state["messages"],
                 tools=tool_schemas,
                 timeout_seconds=attempt_timeout,
+                **generation,
             )
         except RagRateLimitError as exc:
             self._log_fallback(
@@ -736,6 +784,8 @@ class SharedAgentHarness:
         return {
             "pending_tool_calls": [],
             "tokens_used": tokens,
+            "reply_profile": profile.name,
+            "reply_truncated": llm_response.truncated,
             "final_reply": llm_response.content or None,
         }
 
