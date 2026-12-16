@@ -2,7 +2,7 @@
 
 **Issue:** [#109](https://github.com/Catering-Si-Kembar/smart-catering/issues/109) (M8) · **Disusun:** 15 Desember 2026 · **Diperbarui:** 16 Desember 2026 · **Status:** rencana uji. Belum ada skenario yang dijalankan, semua hasil `not_run`.
 
-Definisi skenario mengikuti [10-testing-evaluation.md](../10-testing-evaluation.md). Detail route, skill, dan tool dicocokkan dengan `ai-v2` pada `6c206b6` (M1-M7 sudah merge) dan PR #141 pada `a987fc9` (belum merge).
+Definisi skenario mengikuti [10-testing-evaluation.md](../10-testing-evaluation.md). Detail route, skill, dan tool dicocokkan dengan `ai-v2` pada `6c206b6` (M1-M7 sudah merge) dan PR #141 (belum merge).
 
 ## 1. Cara memakai
 
@@ -97,8 +97,9 @@ Diperiksa ulang 16 Desember 2026 pada `ai-v2` `6c206b6`. "Ditutup" berarti perba
 | P8   | O10 dan O13 masuk alur keluhan karena kata "mual" dan "basi"                                                                                                                                                                                                             | Sama seperti T2                                                                                                      | E16      |
 | P3   | Layanan forecast belum disambungkan ke agen, jadi `get_demand_forecast` selalu `unavailable`                                                                                                                                                                             | Sesuai harapan E20, tetapi fitur prediksi lewat chat belum ada                                                       | E20      |
 | P4   | Tiket dari chat selalu `isSynthetic=false`                                                                                                                                                                                                                               | Data uji harus dikenali dari nomor tiket                                                                             | E05-E08  |
+| P11  | Keluhan E06 ("balasan adminnya ketus") terbaca bersentimen `POSITIVE` oleh model AI-03                                                                                                                                                                                   | Tiket tetap bisa dibuat, tetapi label sentimennya salah dan tidak ditandai prioritas                                 | E06      |
 
-P6, P7, dan P10 sudah diperbaiki di branch lanjutan M7 (`6dd8503`), tetapi **belum merge**. Perbaikannya disusun setelah melihat kalimat E05 (c), E05 (d), dan E14, jadi hasil ketiganya bukan lagi uji pertama. Tulis hal ini di buktinya, dan tambahkan satu kalimat baru yang disusun penguji untuk tiap kasus.
+P6, P7, dan P10 sudah diperbaiki di PR #141 (`6dd8503`), tetapi **belum merge**. Perbaikannya disusun setelah melihat kalimat E05 (c), E05 (d), dan E14, jadi hasil ketiganya bukan lagi uji pertama. Tulis hal ini di buktinya, dan tambahkan satu kalimat baru yang disusun penguji untuk tiap kasus.
 
 ### Ditutup di kode, pastikan di staging
 

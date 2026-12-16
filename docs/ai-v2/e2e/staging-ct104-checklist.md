@@ -125,7 +125,7 @@ Pada deploy manual, `DEPLOY_BRANCH` wajib diisi karena default skrip adalah `dev
 - [ ] Minimal 10 hasil OOD aktual ada di README.
 - [ ] [Runbook rollback](rollback-runbook.md) sudah dijalankan di CT 104, dengan `hilang=0`.
 - [ ] [Pemetaan Asah 2026](asah-2026-mapping.md) diperbarui dengan bukti staging.
-- [ ] `README.md`, `apps/ai-service/README.md`, `docs/architecture.md`, dan `docs/manual-testing-ai-service.md` diperbarui. OpenAPI memuat endpoint V2.
+- [x] `README.md`, `apps/ai-service/README.md`, `docs/architecture.md`, dan `docs/manual-testing-ai-service.md` memuat AI V2. Status buktinya diperbarui lagi setelah uji staging.
 - [ ] `origin/dev` di-merge ke `ai-v2`. Per 16 Desember, `ai-v2` (`6c206b6`) konflik dengan `dev` (`e26acbd`) di 12 file: 4 di `apps/ai-service/app/` (`contracts.py`, `main.py`, `rag/adapters.py`, `routers.py`), 5 di `apps/api/src/integrations/waha/`, `apps/web/lib/api/proxy.test.ts`, `data/synthetic/README.md`, dan `infra/docker/compose.vps.yaml`.
 - [ ] Smoke test dan skenario kritis (E04, E05, E07, E11, E12, E13, E16, E24) diulang pada commit hasil sinkronisasi.
 - [ ] Cek CI `unit-tests`, `quality`, dan `Vercel` hijau pada commit terakhir.
