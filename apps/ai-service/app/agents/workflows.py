@@ -18,6 +18,7 @@ from app.contracts import (
     EntityScalar,
     RagSourceItem,
 )
+from app.rag.ports import RagTimeoutError, RagUpstreamError
 from app.rag.prompts import FORBIDDEN_DATA_REPLY
 
 COMPLAINT_WORKFLOW_TYPE: Final[str] = "complaint_escalation"
@@ -106,12 +107,14 @@ def _build_idempotency_key(
     actor: AgentTrustedActor,
     category: str,
     summary: str,
+    draft_created_at: str = "",
 ) -> str:
     normalized = re.sub(r"\s+", " ", summary.strip().lower())
     actor_anchor = actor.principal_id or actor.verified_phone or actor.role
-    digest = hashlib.sha256(
-        f"{session_id}|{actor_anchor}|{category}|{normalized}".encode()
-    ).hexdigest()[:24]
+    anchor = f"{session_id}|{actor_anchor}|{category}|{normalized}"
+    if draft_created_at.strip():
+        anchor = f"{anchor}|{draft_created_at.strip()}"
+    digest = hashlib.sha256(anchor.encode()).hexdigest()[:24]
     return f"cmp_{digest}"
 
 
@@ -421,14 +424,17 @@ class ComplaintEscalationWorkflow:
                 )
 
         summary = message[:950]
+        now_dt = self._now()
+        draft_created_at = now_dt.isoformat().replace("+00:00", "Z")
         idempotency_key = _build_idempotency_key(
             session_id=conversation_id,
             actor=actor,
             category=category,
             summary=summary,
+            draft_created_at=draft_created_at,
         )
         expires_at = (
-            (self._now() + timedelta(minutes=self._ttl_minutes)).isoformat().replace("+00:00", "Z")
+            (now_dt + timedelta(minutes=self._ttl_minutes)).isoformat().replace("+00:00", "Z")
         )
         customer_name = _resolve_customer_name(actor, verified_customer_name)
 
@@ -443,6 +449,7 @@ class ComplaintEscalationWorkflow:
             "order_number": verified_order_number or "",
             "customer_name": customer_name,
             "idempotency_key": idempotency_key,
+            "draft_created_at": draft_created_at,
             "expires_at": expires_at,
         }
 
@@ -486,6 +493,19 @@ class ComplaintEscalationWorkflow:
                 ),
                 status="completed",
                 pending_confirmation=None,
+            )
+
+        # PR #132 M5-5: Check expiry BEFORE handling non-confirm follow-up details so an old
+        # expired draft is never revived by unrelated messages like "halo" or "terima kasih".
+        if _is_expired(entities.get("expires_at"), self._now()) and not is_workflow_confirm_message(
+            message
+        ):
+            return await self._handle_intake_turn(
+                message=message,
+                conversation_id=conversation_id,
+                actor=actor,
+                allowed_tools=allowed_tools,
+                request_id=request_id,
             )
 
         # 2. Explicit confirmation -> validate session binding & expiry, then persist idempotently.
@@ -553,14 +573,34 @@ class ComplaintEscalationWorkflow:
             if order_number:
                 tool_args["order_number"] = order_number
 
-            outcome = await self._tool_executor.execute(
-                tool_name="create_complaint_ticket",
-                raw_arguments=tool_args,
-                actor=actor,
-                allowed_tools=allowed_tools,
-                conversation_id=conversation_id,
-                request_id=request_id,
-            )
+            try:
+                outcome = await self._tool_executor.execute(
+                    tool_name="create_complaint_ticket",
+                    raw_arguments=tool_args,
+                    actor=actor,
+                    allowed_tools=allowed_tools,
+                    conversation_id=conversation_id,
+                    request_id=request_id,
+                )
+            except (RagTimeoutError, RagUpstreamError):
+                return ComplaintWorkflowOutcome(
+                    reply=(
+                        "Mohon maaf, layanan pencatatan tiket keluhan sedang mengalami gangguan "
+                        "sementara sehingga tiket belum berhasil disimpan. Draf keluhan Anda masih "
+                        "tersimpan, balas **'Ya, konfirmasi'** beberapa saat lagi untuk mencoba "
+                        "kembali, atau hubungi admin Catering Si Kembar secara langsung."
+                    ),
+                    status="fallback",
+                    is_fallback=True,
+                    pending_confirmation=dict(entities),
+                    tools_called=["create_complaint_ticket"],
+                    tool_results=[
+                        ToolResultRecord(
+                            tool_name="create_complaint_ticket",
+                            status="unavailable",
+                        )
+                    ],
+                )
             tools_called = ["create_complaint_ticket"] if outcome.status != "forbidden" else []
             first_src = outcome.sources[0] if outcome.sources else None
             tool_results = [
@@ -583,15 +623,18 @@ class ComplaintEscalationWorkflow:
                     tool_results=tool_results,
                 )
             if outcome.status != "ok":
+                # PR #132 M5-3: Preserve pending_confirmation (with the same idempotency_key)
+                # on transient backend failures so the user can retry once service recovers.
                 return ComplaintWorkflowOutcome(
                     reply=(
-                        "Mohon maaf, layanan pencatatan tiket keluhan sedang tidak tersedia saat "
-                        "ini sehingga tiket belum dapat dibuat otomatis. Mohon hubungi admin "
-                        "Catering Si Kembar secara langsung agar keluhan Anda segera ditangani."
+                        "Mohon maaf, layanan pencatatan tiket keluhan sedang mengalami gangguan "
+                        "sementara sehingga tiket belum berhasil disimpan. Draf keluhan Anda masih "
+                        "tersimpan, balas **'Ya, konfirmasi'** beberapa saat lagi untuk mencoba "
+                        "kembali, atau hubungi admin Catering Si Kembar secara langsung."
                     ),
                     status="fallback",
                     is_fallback=True,
-                    pending_confirmation=None,
+                    pending_confirmation=dict(entities),
                     tools_called=tools_called,
                     tool_results=tool_results,
                 )
@@ -694,11 +737,13 @@ class ComplaintEscalationWorkflow:
                     "(verifikasi detail pesanan memerlukan identitas pelanggan terdaftar)."
                 )
 
+        draft_created_at = str(entities.get("draft_created_at") or "").strip()
         new_idempotency = _build_idempotency_key(
             session_id=conversation_id,
             actor=actor,
             category=category,
             summary=merged_summary,
+            draft_created_at=draft_created_at,
         )
         updated: dict[str, EntityScalar] = {
             **entities,
@@ -710,6 +755,7 @@ class ComplaintEscalationWorkflow:
             "order_number": verified_order_number or "",
             "customer_name": customer_name,
             "idempotency_key": new_idempotency,
+            "draft_created_at": draft_created_at,
             "expires_at": (
                 (self._now() + timedelta(minutes=self._ttl_minutes))
                 .isoformat()

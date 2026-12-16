@@ -1103,20 +1103,54 @@ def test_bahan_mentah_admin_query_does_not_trigger_complaint_safety_net() -> Non
     from app.agents.router import has_complaint_safety_signal
 
     assert has_complaint_safety_signal("stok bahan mentah masih cukup?") is False
+    assert has_complaint_safety_signal("daging mentah tinggal berapa kilo?") is False
+    assert has_complaint_safety_signal("stok bahan bakunya yang mentah cukup?") is False
     assert has_complaint_safety_signal("Ayamnya masih mentah di dalam waktu kami buka box") is True
 
+    service, _kb, _backend, _llm = _build_service()
+    for query in (
+        "stok bahan mentah masih cukup?",
+        "daging mentah tinggal berapa kilo?",
+        "stok bahan bakunya yang mentah cukup?",
+    ):
+        result = asyncio.run(
+            service.chat(
+                AgentChatRequest(
+                    message=query,
+                    conversation_id="conv_bahan_mentah",
+                    actor=AgentTrustedActor(audience="internal", role="ADMIN", channel="web"),
+                ),
+                request_id="01941234-5678-7abc-8def-012345678925",
+            )
+        )
+        assert result.route != "complaint_agent"
+
+
+@pytest.mark.parametrize(
+    "uncertain_catering_message",
+    [
+        "bisa kirim walau hujan?",
+        "Bagaimana prosedur pengantaran makanan katering saat cuaca hujan lebat?",
+        "Nasi box buat nobar piala dunia 50 orang berapa?",
+    ],
+)
+def test_needs_clarification_in_domain_queries_with_ood_words_do_not_reject(
+    uncertain_catering_message: str,
+) -> None:
+    """PR #126 regression: uncertain in-domain predictions must clarify, not reject on OOD hints."""
     service, _kb, _backend, _llm = _build_service()
     result = asyncio.run(
         service.chat(
             AgentChatRequest(
-                message="stok bahan mentah masih cukup?",
-                conversation_id="conv_bahan_mentah",
-                actor=AgentTrustedActor(audience="internal", role="ADMIN", channel="web"),
+                message=uncertain_catering_message,
+                conversation_id="conv_uncertain_ood_word",
+                actor=AgentTrustedActor(audience="external", role="CUSTOMER", channel="web"),
             ),
-            request_id="01941234-5678-7abc-8def-012345678925",
+            request_id="01941234-5678-7abc-8def-012345678927",
         )
     )
-    assert result.route != "complaint_agent"
+    assert result.route != "rejection_handler"
+    assert result.status in {"clarification", "completed"}
 
 
 def test_external_knowledge_search_without_category_strips_internal_sop_chunks() -> None:

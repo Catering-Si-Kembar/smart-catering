@@ -5,6 +5,8 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import pytest
+
 from app.agents.service import AgentOrchestratorService
 from app.contracts import (
     ActiveWorkflowState,
@@ -1024,11 +1026,11 @@ def test_real_v2_1_classifier_pending_complaint_details_cancel_and_topic_switch(
         assert "dibatalkan" in t_cancel.reply.lower()
         assert len(b_cancel.created_tickets) == 0
 
-    # 5. Clear topic switch -> switches route and informs user complaint was NOT recorded
+    # 5. Clear topic switch -> switches route, preserves draft, and asks if user still wants it
     t_switch, b_switch = _run_turn2("Ada menu prasmanan apa saja?")
     assert t_switch.route == "knowledge_agent"
-    assert t_switch.pending_confirmation is None
-    assert "belum tercatat" in t_switch.reply.lower()
+    assert t_switch.pending_confirmation is not None
+    assert "draf keluhan" in t_switch.reply.lower()
     assert len(b_switch.created_tickets) == 0
 
 
@@ -1278,3 +1280,402 @@ def test_demand_forecast_handles_injected_service_ok_and_runtime_error() -> None
     )
     assert err_outcome.status == "unavailable"
     assert err_outcome.sources == []
+
+
+@pytest.mark.parametrize(
+    "confirm_reply",
+    [
+        "ya",
+        "boleh kak",
+        "ya, buatkan tiketnya",
+        "iya tolong dibuatin ya",
+        "ya boleh, makasih",
+        "ya silakan",
+        "iya pak",
+        "ya bu",
+        "oke makasih",
+        "lanjutkan",
+        "yes",
+        "y",
+    ],
+)
+def test_pr132_natural_confirm_replies_create_complaint_ticket_with_real_classifier(
+    confirm_reply: str,
+) -> None:
+    """PR #132 Blocker 1: natural Indonesian confirmation phrases create the complaint ticket."""
+    from app.agents.router import IntentClassifierAdapter
+    from app.ml.intent.inference import IntentClassifierService
+
+    backend = InMemoryM5Backend()
+    service = AgentOrchestratorService(
+        intent_classifier=IntentClassifierAdapter(IntentClassifierService()),
+        knowledge_base=StubKnowledgeBase(),
+        operational_backend=backend,
+        llm_client=StubLLMClient(),
+        sentiment_service=StubSentimentService(),
+    )
+    customer = AgentTrustedActor(
+        audience="external",
+        role="CUSTOMER",
+        channel="whatsapp",
+        principal_id="cust_1",
+        verified_phone="6281234567890",
+    )
+    t1 = asyncio.run(
+        service.chat(
+            AgentChatRequest(
+                message="Nasinya sudah basi waktu sampai",
+                conversation_id="conv_confirm_variants",
+                actor=customer,
+            ),
+            request_id="01941234-5678-7abc-8def-012345679101",
+        )
+    )
+    assert t1.pending_confirmation is not None
+
+    t2 = asyncio.run(
+        service.chat(
+            AgentChatRequest(
+                message=confirm_reply,
+                conversation_id="conv_confirm_variants",
+                actor=customer,
+                active_workflow=ActiveWorkflowState(
+                    workflow_type="complaint_escalation",
+                    agent_id="complaint_agent",
+                    step="awaiting_confirmation",
+                    pending_confirmation=True,
+                    verified_entities=t1.pending_confirmation,
+                ),
+            ),
+            request_id="01941234-5678-7abc-8def-012345679102",
+        )
+    )
+    assert t2.route == "complaint_agent"
+    assert t2.status == "completed"
+    assert len(backend.created_tickets) == 1
+    assert t2.pending_confirmation is None
+
+
+@pytest.mark.parametrize(
+    "cancel_reply",
+    [
+        "gajadi",
+        "batalin aja",
+        "tidak usah, makasih",
+        "jangan dulu",
+        "udah gausah",
+        "cancel",
+    ],
+)
+def test_pr132_natural_cancel_replies_cancel_draft_with_real_classifier(cancel_reply: str) -> None:
+    """PR #132 Blocker 1: natural Indonesian cancellation phrases cancel the draft with 0 writes."""
+    from app.agents.router import IntentClassifierAdapter
+    from app.ml.intent.inference import IntentClassifierService
+
+    backend = InMemoryM5Backend()
+    service = AgentOrchestratorService(
+        intent_classifier=IntentClassifierAdapter(IntentClassifierService()),
+        knowledge_base=StubKnowledgeBase(),
+        operational_backend=backend,
+        llm_client=StubLLMClient(),
+        sentiment_service=StubSentimentService(),
+    )
+    customer = AgentTrustedActor(
+        audience="external",
+        role="CUSTOMER",
+        channel="whatsapp",
+        principal_id="cust_1",
+        verified_phone="6281234567890",
+    )
+    t1 = asyncio.run(
+        service.chat(
+            AgentChatRequest(
+                message="Nasinya sudah basi waktu sampai",
+                conversation_id="conv_cancel_variants",
+                actor=customer,
+            ),
+            request_id="01941234-5678-7abc-8def-012345679103",
+        )
+    )
+    assert t1.pending_confirmation is not None
+
+    t2 = asyncio.run(
+        service.chat(
+            AgentChatRequest(
+                message=cancel_reply,
+                conversation_id="conv_cancel_variants",
+                actor=customer,
+                active_workflow=ActiveWorkflowState(
+                    workflow_type="complaint_escalation",
+                    agent_id="complaint_agent",
+                    step="awaiting_confirmation",
+                    pending_confirmation=True,
+                    verified_entities=t1.pending_confirmation,
+                ),
+            ),
+            request_id="01941234-5678-7abc-8def-012345679104",
+        )
+    )
+    assert t2.route == "complaint_agent"
+    assert t2.pending_confirmation is None
+    assert len(backend.created_tickets) == 0
+
+
+@pytest.mark.parametrize(
+    "detail_reply",
+    [
+        "waktu itu hujan deras, kurirnya telat 2 jam",
+        "di kantor gubernur jam 10",
+        "pesanan 50 porsi nasi box ayam bakar",
+        "no hp saya 081234567890",
+        "ORD-202612-0009, saya sudah transfer lunas",
+    ],
+)
+def test_pr132_complaint_details_stay_in_complaint_agent_and_keep_draft(detail_reply: str) -> None:
+    """PR #132 Point 2: complaint follow-up details never drop the pending draft."""
+    from app.agents.router import IntentClassifierAdapter
+    from app.ml.intent.inference import IntentClassifierService
+
+    backend = InMemoryM5Backend()
+    service = AgentOrchestratorService(
+        intent_classifier=IntentClassifierAdapter(IntentClassifierService()),
+        knowledge_base=StubKnowledgeBase(),
+        operational_backend=backend,
+        llm_client=StubLLMClient(),
+        sentiment_service=StubSentimentService(),
+    )
+    customer = AgentTrustedActor(
+        audience="external",
+        role="CUSTOMER",
+        channel="whatsapp",
+        principal_id="cust_1",
+        verified_phone="6281234567890",
+    )
+    t1 = asyncio.run(
+        service.chat(
+            AgentChatRequest(
+                message="Nasinya sudah basi waktu sampai",
+                conversation_id="conv_detail_keep",
+                actor=customer,
+            ),
+            request_id="01941234-5678-7abc-8def-012345679105",
+        )
+    )
+    assert t1.pending_confirmation is not None
+
+    t2 = asyncio.run(
+        service.chat(
+            AgentChatRequest(
+                message=detail_reply,
+                conversation_id="conv_detail_keep",
+                actor=customer,
+                active_workflow=ActiveWorkflowState(
+                    workflow_type="complaint_escalation",
+                    agent_id="complaint_agent",
+                    step="awaiting_confirmation",
+                    pending_confirmation=True,
+                    verified_entities=t1.pending_confirmation,
+                ),
+            ),
+            request_id="01941234-5678-7abc-8def-012345679106",
+        )
+    )
+    assert t2.route == "complaint_agent"
+    assert t2.pending_confirmation is not None
+    assert len(backend.created_tickets) == 0
+
+
+def test_pr132_transient_ticket_error_preserves_draft_and_retry_succeeds() -> None:
+    """PR #132 Point 3: transient backend error keeps pending_confirmation so next 'Ya' succeeds."""
+    from app.agents.router import IntentClassifierAdapter
+    from app.ml.intent.inference import IntentClassifierService
+    from app.rag.ports import RagUpstreamError
+
+    class FlakyM5Backend(InMemoryM5Backend):
+        def __init__(self) -> None:
+            super().__init__()
+            self.fail_next = True
+
+        async def create_complaint_ticket(self, **kwargs: Any) -> dict[str, Any]:
+            if self.fail_next:
+                self.fail_next = False
+                raise RagUpstreamError("Express temporarily down (503)")
+            return await super().create_complaint_ticket(**kwargs)
+
+    backend = FlakyM5Backend()
+    service = AgentOrchestratorService(
+        intent_classifier=IntentClassifierAdapter(IntentClassifierService()),
+        knowledge_base=StubKnowledgeBase(),
+        operational_backend=backend,
+        llm_client=StubLLMClient(),
+        sentiment_service=StubSentimentService(),
+    )
+    customer = AgentTrustedActor(
+        audience="external",
+        role="CUSTOMER",
+        channel="whatsapp",
+        principal_id="cust_1",
+        verified_phone="6281234567890",
+    )
+    t1 = asyncio.run(
+        service.chat(
+            AgentChatRequest(
+                message="Nasinya sudah basi waktu sampai",
+                conversation_id="conv_transient_fail",
+                actor=customer,
+            ),
+            request_id="01941234-5678-7abc-8def-012345679107",
+        )
+    )
+    assert t1.pending_confirmation is not None
+
+    t2 = asyncio.run(
+        service.chat(
+            AgentChatRequest(
+                message="Ya, konfirmasi",
+                conversation_id="conv_transient_fail",
+                actor=customer,
+                active_workflow=ActiveWorkflowState(
+                    workflow_type="complaint_escalation",
+                    agent_id="complaint_agent",
+                    step="awaiting_confirmation",
+                    pending_confirmation=True,
+                    verified_entities=t1.pending_confirmation,
+                ),
+            ),
+            request_id="01941234-5678-7abc-8def-012345679108",
+        )
+    )
+    assert t2.status == "fallback"
+    assert t2.pending_confirmation is not None
+    assert len(backend.created_tickets) == 0
+
+    # Once backend recovers, replying 'Ya' creates the ticket cleanly!
+    t3 = asyncio.run(
+        service.chat(
+            AgentChatRequest(
+                message="Ya",
+                conversation_id="conv_transient_fail",
+                actor=customer,
+                active_workflow=ActiveWorkflowState(
+                    workflow_type="complaint_escalation",
+                    agent_id="complaint_agent",
+                    step="awaiting_confirmation",
+                    pending_confirmation=True,
+                    verified_entities=t2.pending_confirmation,
+                ),
+            ),
+            request_id="01941234-5678-7abc-8def-012345679109",
+        )
+    )
+    assert t3.status == "completed"
+    assert len(backend.created_tickets) == 1
+    assert t3.pending_confirmation is None
+
+
+def test_pr132_expired_draft_is_not_revived_by_unrelated_greeting() -> None:
+    """PR #132 Point 5: expired pending complaint must not be revived by 'halo'."""
+    from app.agents.router import IntentClassifierAdapter
+    from app.ml.intent.inference import IntentClassifierService
+
+    backend = InMemoryM5Backend()
+    service = AgentOrchestratorService(
+        intent_classifier=IntentClassifierAdapter(IntentClassifierService()),
+        knowledge_base=StubKnowledgeBase(),
+        operational_backend=backend,
+        llm_client=StubLLMClient(),
+        sentiment_service=StubSentimentService(),
+    )
+    customer = AgentTrustedActor(
+        audience="external",
+        role="CUSTOMER",
+        channel="whatsapp",
+        principal_id="cust_1",
+        verified_phone="6281234567890",
+    )
+    stale_workflow = ActiveWorkflowState(
+        workflow_type="complaint_escalation",
+        agent_id="complaint_agent",
+        step="awaiting_confirmation",
+        pending_confirmation=True,
+        verified_entities={
+            "workflow_type": "complaint_escalation",
+            "session_id": "conv_old_expired",
+            "category": "FOOD_QUALITY",
+            "summary": "Nasinya sudah basi waktu sampai",
+            "expires_at": "2020-01-01T00:00:00Z",
+        },
+    )
+    res = asyncio.run(
+        service.chat(
+            AgentChatRequest(
+                message="halo",
+                conversation_id="conv_old_expired",
+                actor=customer,
+                active_workflow=stale_workflow,
+            ),
+            request_id="01941234-5678-7abc-8def-012345679110",
+        )
+    )
+    assert res.route == "general_handler"
+    assert res.pending_confirmation is None
+    assert len(backend.created_tickets) == 0
+
+
+def test_pr132_identical_complaint_text_at_different_times_gets_distinct_idempotency_key() -> None:
+    """PR #132 Minor 6: two separate complaints with identical wording create distinct keys."""
+    from datetime import UTC, datetime
+
+    from app.agents.workflows import ComplaintEscalationWorkflow
+
+    times = iter(
+        [
+            datetime(2026, 12, 15, 10, 0, 0, tzinfo=UTC),
+            datetime(2026, 12, 20, 14, 0, 0, tzinfo=UTC),
+        ]
+    )
+    backend = InMemoryM5Backend()
+    service = AgentOrchestratorService(
+        intent_classifier=FixedIntentClassifier("complaint"),
+        knowledge_base=StubKnowledgeBase(),
+        operational_backend=backend,
+        llm_client=StubLLMClient(),
+        sentiment_service=StubSentimentService(),
+    )
+    wf = ComplaintEscalationWorkflow(
+        tool_executor=service.tool_executor,
+        now_fn=lambda: next(times),
+    )
+    customer = AgentTrustedActor(
+        audience="external",
+        role="CUSTOMER",
+        channel="whatsapp",
+        principal_id="cust_1",
+        verified_phone="6281234567890",
+    )
+    first = asyncio.run(
+        wf.execute(
+            message="Pesanan saya telat kirim",
+            conversation_id="conv_wa_repeat",
+            actor=customer,
+            allowed_tools=["create_complaint_ticket"],
+            active_workflow=None,
+            request_id="01941234-5678-7abc-8def-012345679111",
+        )
+    )
+    second = asyncio.run(
+        wf.execute(
+            message="Pesanan saya telat kirim",
+            conversation_id="conv_wa_repeat",
+            actor=customer,
+            allowed_tools=["create_complaint_ticket"],
+            active_workflow=None,
+            request_id="01941234-5678-7abc-8def-012345679112",
+        )
+    )
+    assert first.pending_confirmation is not None
+    assert second.pending_confirmation is not None
+    assert (
+        first.pending_confirmation["idempotency_key"]
+        != second.pending_confirmation["idempotency_key"]
+    )
