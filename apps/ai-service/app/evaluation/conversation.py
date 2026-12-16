@@ -32,7 +32,13 @@ from app.agents.harness import SharedAgentHarness
 from app.agents.policy import PolicyEngine
 from app.agents.router import DeterministicRoleAwareRouter, IntentClassifierAdapter
 from app.agents.state import IntentClassifierPort
-from app.agents.tools import ScopedToolExecutor
+from app.agents.tools import (
+    INVOICE_TOOL,
+    OUTSTANDING_PAYMENT_STATUSES,
+    ScopedToolExecutor,
+    is_outstanding_invoice_request,
+    merge_outstanding_invoices,
+)
 from app.config import load_settings
 from app.contracts import (
     ActiveWorkflowState,
@@ -221,6 +227,15 @@ def _catalog_from_estimates(fixtures: Sequence[Mapping[str, Any]]) -> list[dict[
     return [{"tool": "get_menu_catalog", "arguments": {}, "result": catalog}]
 
 
+def _periods_are_disjoint(expected: Mapping[str, Any], actual: Mapping[str, Any]) -> bool:
+    """Return True when both sides name a full date range and the ranges do not overlap."""
+    bounds = [side.get(key) for side in (expected, actual) for key in ("date_from", "date_to")]
+    if not all(isinstance(value, str) and value for value in bounds):
+        return False
+    expected_from, expected_to, actual_from, actual_to = (str(value) for value in bounds)
+    return expected_to < actual_from or actual_to < expected_from
+
+
 class FixtureToolExecutor(ScopedToolExecutor):
     """Runs the real allowlist, role, and argument guards, then returns the scenario fixture."""
 
@@ -238,12 +253,50 @@ class FixtureToolExecutor(ScopedToolExecutor):
         self.calls: list[dict[str, Any]] = []
         self.evidence: list[str] = []
 
+    def _merge_outstanding_fixtures(self) -> Mapping[str, Any] | None:
+        """Combine the per-status invoice fixtures the way the real tool combines its lookups."""
+        fixtures = [
+            item
+            for item in self._fixtures
+            if item["tool"] == INVOICE_TOOL
+            and item["arguments"].get("payment_status") in OUTSTANDING_PAYMENT_STATUSES
+        ]
+        if not fixtures:
+            return None
+        self._remaining = [item for item in self._remaining if item not in fixtures]
+        merged = merge_outstanding_invoices(
+            [
+                OperationalToolResult(
+                    tool_name=INVOICE_TOOL,
+                    source=item["result"]["source"],
+                    status=item["result"]["status"],
+                    data=item["result"].get("data"),
+                    message=item["result"].get("message", ""),
+                )
+                for item in fixtures
+            ]
+        )
+        result = merged.model_dump(include={"status", "source", "data", "message"})
+        return {"tool": INVOICE_TOOL, "arguments": {}, "result": result}
+
     def _select_fixture(
         self, tool_name: str, arguments: Mapping[str, Any]
     ) -> Mapping[str, Any] | None:
+        if is_outstanding_invoice_request(tool_name, arguments):
+            merged = self._merge_outstanding_fixtures()
+            if merged is not None:
+                return merged
         names = _EQUIVALENT_TOOLS.get(tool_name, frozenset({tool_name}))
-        unused = [item for item in self._remaining if item["tool"] in names]
-        candidates = unused or [item for item in self._fixtures if item["tool"] in names]
+
+        def matching(items: Iterable[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+            # Data of another period must not be served as the answer to the requested one.
+            return [
+                item
+                for item in items
+                if item["tool"] in names and not _periods_are_disjoint(item["arguments"], arguments)
+            ]
+
+        candidates = matching(self._remaining) or matching(self._fixtures)
         if not candidates:
             return None
         best = max(candidates, key=lambda item: _argument_overlap(item["arguments"], arguments))

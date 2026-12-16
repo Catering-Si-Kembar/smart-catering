@@ -410,6 +410,8 @@ Setelah kedua perbaikan itu, `candidate` diuji lagi pada 28 skenario (27 yang sa
 - `conv-099` masuk ke agen dan tool yang benar, tetapi perbandingannya belum bisa dinilai. Fixture hanya berisi data Oktober, dan runner mengembalikannya juga untuk permintaan November.
 - Rubrik 1–5: `not run`.
 
+Sesudah uji itu, tool tagihan mendapat filter `OUTSTANDING` yang menghitung total sisa tagihan di kode. Total tidak diberikan bila daftarnya mungkin terpotong (20 tagihan atau lebih per status). Fixture November juga ditambahkan ke `conv-099`. Uji LLM setelah perubahan ini: `not run`.
+
 #### Memilih dan mengembalikan susunan prompt
 
 | Variabel                   | Default     | Pilihan                                                                                                                       |

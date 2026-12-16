@@ -46,6 +46,79 @@ V2_REGISTERED_TOOLS: Final[frozenset[str]] = ALLOWED_TOOL_NAMES | frozenset(
     }
 )
 
+INVOICE_TOOL: Final[str] = "get_invoice_and_payment_status"
+OUTSTANDING_STATUS: Final[str] = "OUTSTANDING"
+OUTSTANDING_PAYMENT_STATUSES: Final[tuple[str, ...]] = ("UNPAID", "PARTIALLY_PAID")
+# Backend page size; a full page means there may be more rows, so no total may be stated.
+_OUTSTANDING_PAGE_LIMIT: Final[int] = 20
+_INVOICE_DESCRIPTION: Final[str] = (
+    "Ambil data invoice, status DP, nominal terbayar, dan sisa tagihan secara baca-saja (dibatasi "
+    "RBAC backend). Untuk semua tagihan yang belum lunas, pakai `payment_status` OUTSTANDING: "
+    "hasilnya mencakup yang belum dibayar dan yang baru dibayar sebagian, beserta total sisanya. "
+    "Filter lain: UNPAID, PARTIALLY_PAID, PAID. Kosongkan `query` untuk tagihan terbaru."
+)
+
+
+def is_outstanding_invoice_request(tool_name: str, raw_arguments: Mapping[str, Any]) -> bool:
+    """Return True when the invoice tool is asked for every invoice that is not fully paid."""
+    status = raw_arguments.get("payment_status")
+    return (
+        tool_name == INVOICE_TOOL
+        and isinstance(status, str)
+        and status.strip().upper() == OUTSTANDING_STATUS
+    )
+
+
+def merge_outstanding_invoices(results: Sequence[OperationalToolResult]) -> OperationalToolResult:
+    """Merge the unpaid and partially paid lists and add a total computed in code.
+
+    Invoices of cancelled orders are left out, as in the weekly receivables reminder. The total is
+    omitted when a list may be cut off or a row has no amount, and any failed lookup fails the
+    whole request, so a partial sum is never presented as the total.
+    """
+    for result in results:
+        if result.status not in {"ok", "not_found"}:
+            return result
+
+    invoices: dict[str, dict[str, object]] = {}
+    complete = True
+    for result in results:
+        data = result.data if result.status == "ok" else None
+        rows = data if isinstance(data, list) else [data] if data else []
+        complete = complete and len(rows) < _OUTSTANDING_PAGE_LIMIT
+        for row in rows:
+            invoices[str(row.get("invoiceNumber") or row.get("id"))] = row
+    active = [row for row in invoices.values() if row.get("orderStatus") != "CANCELLED"]
+    active.sort(key=lambda row: str(row.get("dueDate") or "9999"))
+    source = results[0].source if results else "postgresql:invoices"
+    if not active:
+        return OperationalToolResult(
+            tool_name=INVOICE_TOOL,
+            source=source,
+            status="not_found",
+            message="Tidak ada tagihan yang belum lunas.",
+        )
+
+    amounts = [row.get("remainingAmount") for row in active]
+    valid_amounts = [amount for amount in amounts if isinstance(amount, int)]
+    complete = complete and len(valid_amounts) == len(active)
+    summary: dict[str, object] = {"invoiceCount": len(active), "isComplete": complete}
+    if complete:
+        summary["totalRemainingAmount"] = sum(valid_amounts)
+    else:
+        summary["note"] = (
+            "Daftar ini belum tentu lengkap, jadi total sisa tagihan tidak tersedia. "
+            "Arahkan ke halaman tagihan untuk totalnya."
+        )
+    return OperationalToolResult(
+        tool_name=INVOICE_TOOL,
+        source=source,
+        status="ok",
+        reference_id="invoices:outstanding",
+        data={"summary": summary, "invoices": active},
+        message="Daftar tagihan yang belum lunas berhasil diambil.",
+    )
+
 
 class MenuCatalogArgs(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -284,7 +357,9 @@ class ScopedToolExecutor:
             },
         ]
         return [
-            schema
+            {**schema, "function": {**schema["function"], "description": _INVOICE_DESCRIPTION}}
+            if schema["function"]["name"] == INVOICE_TOOL
+            else schema
             for schema in all_schemas
             if schema.get("function", {}).get("name") in allowed_set
         ]
@@ -419,6 +494,14 @@ class ScopedToolExecutor:
         if actor.audience == "external":
             return await self._exec_external_ownership_tool(
                 tool_name=tool_name,
+                raw_arguments=raw_arguments,
+                actor=actor,
+                conversation_id=conversation_id,
+                request_id=request_id,
+            )
+
+        if is_outstanding_invoice_request(tool_name, raw_arguments):
+            return await self._exec_outstanding_invoices(
                 raw_arguments=raw_arguments,
                 actor=actor,
                 conversation_id=conversation_id,
@@ -1322,6 +1405,14 @@ class ScopedToolExecutor:
             result: OperationalToolResult = await method(**kwargs)
             return self._format_operational_outcome(tool_name, result)
 
+        if is_outstanding_invoice_request(tool_name, raw_arguments):
+            return await self._exec_outstanding_invoices(
+                raw_arguments=raw_arguments,
+                actor=actor,
+                conversation_id=conversation_id,
+                request_id=request_id,
+            )
+
         try:
             inv_args = InvoiceLookupArgs.model_validate(raw_arguments)
         except ValidationError:
@@ -1358,6 +1449,55 @@ class ScopedToolExecutor:
         self._attach_ownership_kwargs(method, inv_kwargs, actor)
         inv_result: OperationalToolResult = await method(**inv_kwargs)
         return self._format_operational_outcome(tool_name, inv_result)
+
+    async def _exec_outstanding_invoices(
+        self,
+        *,
+        raw_arguments: dict[str, Any],
+        actor: AgentTrustedActor,
+        conversation_id: str,
+        request_id: str,
+    ) -> ToolExecutionOutcome:
+        def failed(status: str, message: str) -> ToolExecutionOutcome:
+            payload = {"status": status, "timestamp": _utc_now_iso(), "message": message}
+            return ToolExecutionOutcome(
+                tool_name=INVOICE_TOOL,
+                content_for_llm=wrap_tool_output("postgresql:invoices", payload),
+                status=status,
+            )
+
+        try:
+            args = InvoiceLookupArgs.model_validate(raw_arguments)
+        except ValidationError:
+            return failed("invalid", "Parameter pencarian invoice tidak valid.")
+        method = getattr(self._operational_backend, INVOICE_TOOL, None)
+        if not callable(method):
+            return failed("unavailable", "Data tagihan sedang tidak tersedia.")
+
+        results: list[OperationalToolResult] = []
+        for payment_status in OUTSTANDING_PAYMENT_STATUSES:
+            kwargs: dict[str, Any] = {
+                "query": args.query.strip() if args.query and args.query.strip() else None,
+                "payment_status": payment_status,
+                "limit": _OUTSTANDING_PAGE_LIMIT,
+                "actor_role": actor.role,
+                "actor_id": actor.principal_id,
+                "request_id": request_id,
+            }
+            if actor.audience == "external":
+                self._attach_ownership_kwargs(method, kwargs, actor)
+            results.append(await method(**kwargs))
+        merged = merge_outstanding_invoices(results)
+        if merged.status == "forbidden":
+            log_security_event(
+                category="data_exfiltration",
+                user_role="ADMIN" if actor.role == "ADMIN" else "STAFF",
+                conversation_id=conversation_id,
+                request_id=request_id,
+                tool_name=INVOICE_TOOL,
+                detail="Backend denied access to the outstanding invoice list.",
+            )
+        return self._format_operational_outcome(INVOICE_TOOL, merged)
 
     @staticmethod
     def _attach_ownership_kwargs(
