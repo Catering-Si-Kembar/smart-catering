@@ -47,8 +47,14 @@ _NON_CATERING_COMPLAINT_EXCLUSION: Final[re.Pattern[str]] = re.compile(
     re.IGNORECASE,
 )
 
-_COMPLAINT_SAFETY_PATTERN: Final[re.Pattern[str]] = re.compile(
-    r"(?:"
+_RAW_INGREDIENT_INVENTORY_EXCLUSION: Final[re.Pattern[str]] = re.compile(
+    r"(?:\b(?:stok|persediaan|bahan|baku|daging|ayam|ikan|sayur|beras|telur|bumbu)\b"
+    r"[\w\s]{0,28}\bmentah\b|"
+    r"\bmentah\b[\w\s]{0,24}\b(?:stok|tinggal|berapa|kilo|kg|gram|cukup|tersedia|persediaan|belanja)\b)",
+    re.IGNORECASE,
+)
+
+_COMPLAINT_SAFETY_NON_RAW_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"\b(?:basi|keracunan|sakit\s+perut|mual|muntah|diare|"
     r"berbau|bau\s+(?:aneh|busuk|asam|tidak\s+sedap|ga\s+enak|nggak\s+enak)|"
     r"keasinan|terlalu\s+asin|gosong|ada\s+(?:rambut|ulat|serangga|lalat)|"
@@ -59,11 +65,11 @@ _COMPLAINT_SAFETY_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"kurir(?:nya)?\s+(?:kasar|tidak\s+sopan|marah|salah\s+alamat)|"
     r"komplain|keluhan|tagihan\s+ganda|double\s+charge|"
     r"(?:pesanan|makanan|catering|katering|nasi\s*box)(?:nya)?\s+"
-    r"(?:belum\s+(?:sampai|datang|tiba)|terlambat|telat))\b|"
-    r"(?<!bahan\s)(?<!baku\s)\bmentah\b"
-    r")",
+    r"(?:belum\s+(?:sampai|datang|tiba)|terlambat|telat))\b",
     re.IGNORECASE,
 )
+
+_RAW_FOOD_COMPLAINT_PATTERN: Final[re.Pattern[str]] = re.compile(r"\bmentah\b", re.IGNORECASE)
 
 _SHORT_CONFIRMATION_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"^\s*(?:ya|iya|iyaa|oke|ok|okey|sip|siap|setuju|betul|benar|lanjut|boleh|gas|jadi|"
@@ -91,7 +97,11 @@ def has_complaint_safety_signal(text: str) -> bool:
     stripped = text.strip()
     if not stripped or _NON_CATERING_COMPLAINT_EXCLUSION.search(stripped):
         return False
-    return bool(_COMPLAINT_SAFETY_PATTERN.search(stripped))
+    if _COMPLAINT_SAFETY_NON_RAW_PATTERN.search(stripped):
+        return True
+    if _RAW_FOOD_COMPLAINT_PATTERN.search(stripped):
+        return not bool(_RAW_INGREDIENT_INVENTORY_EXCLUSION.search(stripped))
+    return False
 
 
 def is_workflow_followup_message(text: str) -> bool:
@@ -304,8 +314,6 @@ class DeterministicRoleAwareRouter:
         if prediction.needs_clarification:
             if has_complaint_safety_signal(message):
                 return "complaint_agent", "complaint_safety_net", "complaint_safety_net"
-            if has_out_of_domain_hint(message):
-                return "rejection_handler", "ood_hint_detected", "ood_hint_guard"
             return "clarification", "low_confidence_or_margin", None
 
         return INTENT_TO_ROUTE[prediction.intent], f"intent:{prediction.intent}", None
