@@ -795,6 +795,7 @@ class OpenAICompatibleLLMClient:
         messages: Sequence[dict[str, Any]],
         tools: Sequence[dict[str, Any]],
         timeout_seconds: float,
+        generation_params: Mapping[str, float | int] | None = None,
     ) -> LLMResponse:
         if not self._api_key or not self._base_url or not self._model:
             raise RagConfigurationError(
@@ -810,6 +811,7 @@ class OpenAICompatibleLLMClient:
             "model": self._model,
             "messages": self._serialize_messages_for_wire(messages),
             "temperature": 0.1,
+            **(generation_params or {}),
         }
         if tools:
             payload["tools"] = list(tools)
@@ -847,7 +849,19 @@ class OpenAICompatibleLLMClient:
                     retryable=False,
                 )
 
-            return self._parse_completion_response(body)
+            response = self._parse_completion_response(body)
+            if (
+                generation_params
+                and response.truncated
+                and not response.content
+                and not response.tool_calls
+            ):
+                # The whole output budget went to reasoning. That is not "data not found".
+                raise RagUpstreamError(
+                    "LLM provider hit the output token limit before writing a reply.",
+                    retryable=False,
+                )
+            return response
 
         raise last_exc or RagUpstreamError("LLM request failed after retries.")
 
@@ -901,4 +915,6 @@ class OpenAICompatibleLLMClient:
             content=content,
             tool_calls=parsed_calls,
             tokens_used=tokens_used,
+            truncated=isinstance(choices[0], Mapping)
+            and choices[0].get("finish_reason") == "length",
         )

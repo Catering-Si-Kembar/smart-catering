@@ -77,6 +77,9 @@ class AgentState(TypedDict, total=False):
     selected_skills: list[str]
     allowed_tools: list[str]
     messages: list[dict[str, Any]]
+    prompt_hash: str | None
+    reply_profile: str | None
+    reply_truncated: bool
     pending_tool_calls: list[ToolCallRequest]
     tools_called: list[str]
     tool_results: list[ToolResultRecord]

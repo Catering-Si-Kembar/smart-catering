@@ -131,6 +131,8 @@ Sejak 11 Desember 2026, hosting SLM `AI-06` untuk staging dipindahkan dari Modal
 - **Pemisahan provider tetap berlaku:** jalur ini hanya untuk Business Insight. Chatbot Agentic RAG (`AI-05`) tetap memakai konfigurasi `LLM_*` tersendiri.
 - **Verifikasi live:** langkah `[5/5] Business Insight` pada `infra/docker/smoke-ai-staging.sh` (dengan `REQUIRE_LIVE_INSIGHT=true`) memeriksa respons `is_fallback=false` dari Jetson. Panduan topologi lengkap ada di [`docs/deployment-vps.md`](../../../../docs/deployment-vps.md#topologi-staging-alternatif-proxmox-ct--cloudflare-tunnel--jetson-llamacpp-ops-06). Hasil evaluasi 10 laporan di atas berasal dari Groq dan Kaggle T4. Hasil live dari Jetson dicatat terpisah setelah smoke test staging (`#50`) dijalankan.
 
+- **Uji live M7 di Jetson: `not run`.** Server Jetson hanya terjangkau dari jaringan staging, sedangkan pengujian M7 dikerjakan di luar jaringan itu. Yang belum diukur: kasus KPI valid, 0 pesanan, field kosong, forecast, selisih angka, timeout, endpoint offline, dan peran ditolak, beserta latensi, token, kuantisasi, panjang konteks, dan versi `llama.cpp`. Penolakan angka yang tidak cocok menjadi fallback berlabel (`E19`) sudah lulus uji otomatis dengan SLM tiruan, yang bukan pengganti hasil Jetson.
+
 - **Eksekusi Live Ulang:** Setelah variabel `MODAL_SLM_BASE_URL`, `MODAL_API_KEY`, dan `MODAL_SLM_MODEL` diisi di `.env` (ke `llama-server` Jetson, endpoint Modal GPU vLLM, maupun endpoint OpenAI-compatible open-source seperti `https://api.groq.com/openai/v1`), jalankan perintah berikut dari `apps/ai-service/`:
 
 ```bash

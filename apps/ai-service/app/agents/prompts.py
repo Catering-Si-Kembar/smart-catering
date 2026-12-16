@@ -5,7 +5,21 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Final
 
 from app.agents.configs import AgentConfig
+from app.agents.conversation_state import (
+    ConversationFacts,
+    extract_conversation_facts,
+    summarize_older_turns,
+)
 from app.contracts import AgentTrustedActor, RagChatHistoryItem, SpecializedAgentId
+from app.prompts import (
+    ComposedPrompt,
+    SkillLayer,
+    TrustedState,
+    UntrustedBlock,
+    compose_prompt,
+)
+from app.prompts.base import neutralize_untrusted_text
+from app.prompts.composer import MAX_HISTORY_TURNS, IntentLabel
 
 _WIB_TZ: Final[timezone] = timezone(timedelta(hours=7))
 
@@ -55,6 +69,61 @@ _AGENT_INSTRUCTIONS: Final[Mapping[SpecializedAgentId, str]] = {
         "- Jangan mengubah angka sumber dan jangan membuka data keuangan untuk peran STAFF."
     ),
 }
+
+
+def build_layered_prompt(
+    *,
+    config: AgentConfig,
+    actor: AgentTrustedActor,
+    message: str,
+    history: Sequence[RagChatHistoryItem],
+    skills: Sequence[SkillLayer],
+    prompt_version: str,
+    now: datetime,
+    active_intent: IntentLabel | None = None,
+    use_state: bool = True,
+) -> ComposedPrompt:
+    """Build the M7 layered prompt for one turn."""
+    today = now.astimezone(_WIB_TZ).date()
+    facts = ConversationFacts()
+    blocks: list[UntrustedBlock] = []
+    if use_state:
+        # Quantities and event dates describe a customer's plan, not an internal report.
+        if actor.audience == "external":
+            facts = extract_conversation_facts(message=message, history=history, today=today)
+        if facts.mentioned_order_number is not None:
+            blocks.append(
+                UntrustedBlock(
+                    "session_data",
+                    "conversation:mentioned_order",
+                    "Nomor pesanan yang disebut pengguna, kepemilikannya belum diverifikasi: "
+                    f"{facts.mentioned_order_number}",
+                )
+            )
+        older = summarize_older_turns(history, recent_turns=MAX_HISTORY_TURNS)
+        if older:
+            blocks.append(UntrustedBlock("session_data", "conversation:older_turns", older))
+
+    return compose_prompt(
+        agent_id=config.id,
+        agent_role=_AGENT_INSTRUCTIONS[config.id],
+        state=TrustedState(
+            audience=actor.audience,
+            role=actor.role,
+            channel=actor.channel,
+            identity_verified=bool(actor.principal_id or actor.verified_phone),
+            current_date_wib=today.isoformat(),
+            active_intent=active_intent if use_state else None,
+            portions=facts.portions,
+            event_date=facts.event_date,
+        ),
+        # A message made only of invisible characters would otherwise be rejected as empty.
+        user_message=message if neutralize_untrusted_text(message) else "(pesan tanpa teks)",
+        skills=skills,
+        untrusted_blocks=blocks,
+        history=history,
+        prompt_version=prompt_version,
+    )
 
 
 def build_specialized_agent_messages(

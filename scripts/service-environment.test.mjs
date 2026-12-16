@@ -47,6 +47,11 @@ const backendValues = Object.freeze({
   MODAL_TIMEOUT_SECONDS: '18',
   MODAL_MAX_TOKENS: '1024',
   MODAL_DISABLE_THINKING: 'true',
+  AI_V2_ENABLED: 'true',
+  AI_V2_PROMPT_VERSION: '2.0.0',
+  AI_V2_GENERATION_PROFILE: 'auto',
+  AI_V2_COMPLAINT_WRITES_ENABLED: 'false',
+  WAHA_EXTERNAL_CHAT_ENABLED: 'false',
   SMTP_HOST: 'smtp.example.com',
   SMTP_PORT: '587',
   SMTP_USER: 'user@example.com',
@@ -168,7 +173,12 @@ describe('service environment ownership', () => {
     expect(environment.CORS_ALLOWED_ORIGINS).toBe('https://smart-catering.vercel.app');
     expect(environment.SMTP_PASS).toBe('injected-smtp-pass');
     expect(environment.SMTP_HOST).toBe('smtp.example.com');
+    expect(environment.AI_V2_ENABLED).toBe('true');
+    expect(environment.AI_V2_COMPLAINT_WRITES_ENABLED).toBe('false');
+    expect(environment.WAHA_EXTERNAL_CHAT_ENABLED).toBe('false');
     for (const key of [
+      'AI_V2_PROMPT_VERSION',
+      'AI_V2_GENERATION_PROFILE',
       'CHROMA_URL',
       'WORKER_PORT',
       'LLM_API_KEY',
@@ -218,6 +228,9 @@ describe('service environment ownership', () => {
     expect(environment.MODAL_TIMEOUT_SECONDS).toBe('18');
     expect(environment.MODAL_MAX_TOKENS).toBe('1024');
     expect(environment.MODAL_DISABLE_THINKING).toBe('true');
+    expect(environment.AI_V2_ENABLED).toBe('true');
+    expect(environment.AI_V2_PROMPT_VERSION).toBe('2.0.0');
+    expect(environment.AI_V2_GENERATION_PROFILE).toBe('auto');
     for (const key of [
       'DATABASE_URL',
       'WAHA_API_KEY',
