@@ -47,10 +47,12 @@ Dua kelompok yang topiknya berdekatan tetap bisa berada di split berbeda. Penguj
 
 ## Keterbatasan
 
-- Belum ada skor E1–E5 dari dataset ini. Eksperimennya belum dijalankan.
+- Skor E1–E5 hanya mencakup sebagian split `development`. Hasil dan batasannya ada di `apps/ai-service/README.md`. Split `heldout` belum dipakai.
 - Bahasanya ditulis AI, sehingga belum tentu mewakili gaya pelanggan sebenarnya. Dialek daerah hampir tidak terwakili.
 - Bentuk fixture mengikuti branch `feat/ai-v2-complaint-ops` yang belum di-merge. Payload `get_demand_forecast` adalah asumsi karena kontrak DS-05 belum ada.
 - `arguments` hanya menunjukkan argumen utama yang diharapkan. Runner memakainya untuk memilih fixture yang paling cocok, bukan untuk menilai argumen.
 - Runner belum mendukung `simulation` untuk insight (`insight_llm`, `insight_llm_raw_output`, `expected_guardrail_outcome`). Skenario itu ditandai `skipped`, bukan lulus.
+- Runner tidak memberikan fixture untuk periode yang tidak beririsan dengan permintaan. Hasilnya `not_found`.
+- Fixture tagihan `UNPAID` dan `PARTIALLY_PAID` digabung bila bot meminta `OUTSTANDING`, dengan fungsi yang sama seperti tool asli.
 - `get_business_kpi` dan `get_sales_summary` mengembalikan data yang sama di M5. Runner menerima salah satunya walau `required_tools` hanya menyebut satu.
 - Distribusi intent tidak mewakili lalu lintas produksi.
