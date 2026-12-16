@@ -2,10 +2,12 @@ import { getDb, type Prisma } from '@smart-catering/db';
 import type {
   AgentToolsRepository,
   InvoiceToolRecord,
+  MenuCatalogToolRecord,
   MenuRecipeToolRecord,
   OrderToolRecord,
   QueryIngredientsFilter,
   QueryInvoicesFilter,
+  QueryMenuCatalogFilter,
   QueryOrdersFilter,
   QueryScheduleFilter,
 } from './types.js';
@@ -41,27 +43,57 @@ function buildEventDateFilter(startDate?: Date, endDate?: Date): Prisma.DateTime
   };
 }
 
+function buildOrderOwnershipWhere(
+  customerId?: string,
+  verifiedPhoneVariants?: readonly string[],
+): Prisma.OrderWhereInput | undefined {
+  const ownershipClauses: Prisma.OrderWhereInput[] = [];
+  if (customerId !== undefined && customerId.length > 0) {
+    ownershipClauses.push({ customerId });
+  }
+  if (verifiedPhoneVariants !== undefined && verifiedPhoneVariants.length > 0) {
+    ownershipClauses.push({ customerPhone: { in: [...verifiedPhoneVariants] } });
+    ownershipClauses.push({ customer: { phone: { in: [...verifiedPhoneVariants] } } });
+  }
+  if (ownershipClauses.length === 0) {
+    return undefined;
+  }
+  return { OR: ownershipClauses };
+}
+
 export class PrismaAgentToolsRepository implements AgentToolsRepository {
   public async findOrders(filter: QueryOrdersFilter): Promise<readonly OrderToolRecord[]> {
     const db = getDb();
-    const where: Prisma.OrderWhereInput = {};
+    const andClauses: Prisma.OrderWhereInput[] = [];
 
     if (filter.q !== undefined && filter.q.trim().length > 0) {
       const term = filter.q.trim();
-      where.OR = [
-        { orderNumber: { contains: term, mode: 'insensitive' } },
-        { customerName: { contains: term, mode: 'insensitive' } },
-      ];
+      andClauses.push({
+        OR: [
+          { orderNumber: { contains: term, mode: 'insensitive' } },
+          { customerName: { contains: term, mode: 'insensitive' } },
+        ],
+      });
     }
 
     const eventDateFilter = buildEventDateFilter(filter.startDate, filter.endDate);
     if (eventDateFilter !== undefined) {
-      where.eventDate = eventDateFilter;
+      andClauses.push({ eventDate: eventDateFilter });
     }
 
     if (filter.status !== undefined) {
-      where.status = filter.status;
+      andClauses.push({ status: filter.status });
     }
+
+    const ownershipWhere = buildOrderOwnershipWhere(
+      filter.customerId,
+      filter.verifiedPhoneVariants,
+    );
+    if (ownershipWhere !== undefined) {
+      andClauses.push(ownershipWhere);
+    }
+
+    const where: Prisma.OrderWhereInput = andClauses.length > 0 ? { AND: andClauses } : {};
 
     const rows = await db.order.findMany({
       where,
@@ -142,20 +174,32 @@ export class PrismaAgentToolsRepository implements AgentToolsRepository {
 
   public async findInvoices(filter: QueryInvoicesFilter): Promise<readonly InvoiceToolRecord[]> {
     const db = getDb();
-    const where: Prisma.InvoiceWhereInput = {};
+    const andClauses: Prisma.InvoiceWhereInput[] = [];
 
     if (filter.q !== undefined && filter.q.trim().length > 0) {
       const term = filter.q.trim();
-      where.OR = [
-        { invoiceNumber: { contains: term, mode: 'insensitive' } },
-        { order: { orderNumber: { contains: term, mode: 'insensitive' } } },
-        { order: { customerName: { contains: term, mode: 'insensitive' } } },
-      ];
+      andClauses.push({
+        OR: [
+          { invoiceNumber: { contains: term, mode: 'insensitive' } },
+          { order: { orderNumber: { contains: term, mode: 'insensitive' } } },
+          { order: { customerName: { contains: term, mode: 'insensitive' } } },
+        ],
+      });
     }
 
     if (filter.paymentStatus !== undefined) {
-      where.paymentStatus = filter.paymentStatus;
+      andClauses.push({ paymentStatus: filter.paymentStatus });
     }
+
+    const ownershipWhere = buildOrderOwnershipWhere(
+      filter.customerId,
+      filter.verifiedPhoneVariants,
+    );
+    if (ownershipWhere !== undefined) {
+      andClauses.push({ order: ownershipWhere });
+    }
+
+    const where: Prisma.InvoiceWhereInput = andClauses.length > 0 ? { AND: andClauses } : {};
 
     const rows = await db.invoice.findMany({
       where,
@@ -281,5 +325,121 @@ export class PrismaAgentToolsRepository implements AgentToolsRepository {
         ),
       }),
     );
+  }
+
+  public async findMenuCatalog(
+    filter: QueryMenuCatalogFilter,
+  ): Promise<readonly MenuCatalogToolRecord[]> {
+    const db = getDb();
+    const baseWhere: Prisma.MenuWhereInput = {};
+    if (filter.isActive !== undefined) {
+      baseWhere.isActive = filter.isActive;
+    }
+    if (filter.category !== undefined && filter.category.trim().length > 0) {
+      baseWhere.category = { contains: filter.category.trim(), mode: 'insensitive' };
+    }
+
+    const menuSelect = {
+      id: true,
+      name: true,
+      category: true,
+      price: true,
+      description: true,
+      isActive: true,
+      recipeConfirmedByPic: true,
+      isSynthetic: true,
+    };
+
+    const term = filter.q?.trim();
+    let rows = await db.menu.findMany({
+      where:
+        term && term.length > 0
+          ? {
+              ...baseWhere,
+              OR: [
+                { name: { contains: term, mode: 'insensitive' } },
+                { description: { contains: term, mode: 'insensitive' } },
+                { category: { contains: term, mode: 'insensitive' } },
+              ],
+            }
+          : baseWhere,
+      select: menuSelect,
+      orderBy: [{ category: 'asc' }, { name: 'asc' }],
+      take: filter.limit,
+    });
+
+    if (rows.length === 0 && term && term.length > 0) {
+      const tokens = extractMenuQueryTokens(term);
+      if (tokens.length > 0) {
+        rows = await db.menu.findMany({
+          where: {
+            ...baseWhere,
+            AND: tokens.map((token) => ({
+              name: { contains: token, mode: 'insensitive' as const },
+            })),
+          },
+          select: menuSelect,
+          orderBy: [{ name: 'asc' }],
+          take: filter.limit,
+        });
+      }
+    }
+
+    return rows.map((row) => Object.freeze({ ...row }));
+  }
+
+  public async findActiveMenuByIdOrQuery(
+    params: Readonly<{ menuId?: string | undefined; menuQuery?: string | undefined }>,
+  ): Promise<MenuCatalogToolRecord | null> {
+    const db = getDb();
+    const menuSelect = {
+      id: true,
+      name: true,
+      category: true,
+      price: true,
+      description: true,
+      isActive: true,
+      recipeConfirmedByPic: true,
+      isSynthetic: true,
+    };
+
+    if (params.menuId !== undefined && params.menuId.trim().length > 0) {
+      const byId = await db.menu.findFirst({
+        where: { id: params.menuId.trim(), isActive: true },
+        select: menuSelect,
+      });
+      return byId ? Object.freeze({ ...byId }) : null;
+    }
+
+    const term = params.menuQuery?.trim();
+    if (!term) {
+      return null;
+    }
+
+    const direct = await db.menu.findFirst({
+      where: { isActive: true, name: { contains: term, mode: 'insensitive' } },
+      select: menuSelect,
+      orderBy: { name: 'asc' },
+    });
+    if (direct) {
+      return Object.freeze({ ...direct });
+    }
+
+    const tokens = extractMenuQueryTokens(term);
+    if (tokens.length === 0) {
+      return null;
+    }
+
+    const byTokens = await db.menu.findFirst({
+      where: {
+        isActive: true,
+        AND: tokens.map((token) => ({
+          name: { contains: token, mode: 'insensitive' as const },
+        })),
+      },
+      select: menuSelect,
+      orderBy: { name: 'asc' },
+    });
+    return byTokens ? Object.freeze({ ...byTokens }) : null;
   }
 }

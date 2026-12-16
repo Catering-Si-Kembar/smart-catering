@@ -11,6 +11,7 @@ from app.ml.intent.inference import IntentClassifierService
 from app.rag.adapters import ExpressReadOnlyToolsAdapter, OpenAICompatibleLLMClient
 from app.rag.ports import KnowledgeBasePort, LLMClientPort, OperationalBackendPort
 from app.rag.tools import ToolRegistry
+from app.skills.registry import SkillRegistry
 
 
 class AgentOrchestratorService:
@@ -23,6 +24,7 @@ class AgentOrchestratorService:
         knowledge_base: KnowledgeBasePort,
         operational_backend: OperationalBackendPort,
         llm_client: LLMClientPort,
+        skill_registry: SkillRegistry | None = None,
         timeout_seconds: float = 15.0,
         max_tool_iterations: int = 3,
         router: DeterministicRoleAwareRouter | None = None,
@@ -31,13 +33,21 @@ class AgentOrchestratorService:
             knowledge_base=knowledge_base,
             operational_backend=operational_backend,
         )
-        self._tool_executor = ScopedToolExecutor(self._tool_registry)
-        self._router = router or DeterministicRoleAwareRouter(policy_engine=PolicyEngine())
+        self._tool_executor = ScopedToolExecutor(
+            self._tool_registry,
+            knowledge_base=knowledge_base,
+            operational_backend=operational_backend,
+        )
+        policy_engine = PolicyEngine()
+        self._router = router or DeterministicRoleAwareRouter(policy_engine=policy_engine)
+        self._skill_registry = skill_registry if skill_registry is not None else SkillRegistry()
         self._harness = SharedAgentHarness(
             intent_classifier=intent_classifier,
             router=self._router,
             tool_executor=self._tool_executor,
             llm_client=llm_client,
+            skill_registry=self._skill_registry,
+            policy_engine=policy_engine,
             timeout_seconds=timeout_seconds,
             max_tool_iterations=max_tool_iterations,
         )
@@ -49,6 +59,10 @@ class AgentOrchestratorService:
     @property
     def tool_executor(self) -> ScopedToolExecutor:
         return self._tool_executor
+
+    @property
+    def skill_registry(self) -> SkillRegistry:
+        return self._skill_registry
 
     async def chat(self, payload: AgentChatRequest, *, request_id: str) -> AgentChatData:
         return await self._harness.run(
@@ -68,6 +82,7 @@ def build_default_agent_service(
     knowledge_base: KnowledgeBasePort | None = None,
     operational_backend: OperationalBackendPort | None = None,
     llm_client: LLMClientPort | None = None,
+    skill_registry: SkillRegistry | None = None,
 ) -> AgentOrchestratorService:
     """Assemble default AgentOrchestratorService from isolated AppSettings & shared singletons."""
     resolved_intent = intent_service if intent_service is not None else IntentClassifierService()
@@ -101,5 +116,6 @@ def build_default_agent_service(
         knowledge_base=resolved_kb,
         operational_backend=resolved_backend,
         llm_client=resolved_llm,
+        skill_registry=skill_registry,
         timeout_seconds=settings.rag_timeout_seconds,
     )

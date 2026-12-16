@@ -579,6 +579,10 @@ class ChromaChunkMetadata(BaseModel):
     is_verified: bool = Field(
         description="Boolean indicating whether chunk is verified by PIC.",
     )
+    visibility: Literal["public", "internal"] = Field(
+        default="public",
+        description="Access visibility scope ('public' or 'internal').",
+    )
 
 
 class ChromaQueryRequest(BaseModel):
@@ -596,6 +600,10 @@ class ChromaQueryRequest(BaseModel):
     category: ChromaCategory | None = Field(
         default=None,
         description="Optional domain category filter.",
+    )
+    visibility: Literal["public", "internal"] | None = Field(
+        default=None,
+        description="Optional visibility scope filter ('public' or 'internal').",
     )
 
 
@@ -812,6 +820,11 @@ class AgentTrustedActor(BaseModel):
         default=None,
         max_length=128,
         description="Authenticated user/customer identifier resolved by Express, if available.",
+    )
+    verified_phone: str | None = Field(
+        default=None,
+        max_length=32,
+        description="Server-verified customer phone number for ownership scoping, never logged.",
     )
     permissions: list[NonEmptyShortText] = Field(
         default_factory=list,

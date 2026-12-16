@@ -16,6 +16,9 @@ export const MAX_AGENT_INVOICES_LIMIT = 20;
 export const DEFAULT_AGENT_INGREDIENTS_LIMIT = 3;
 export const MAX_AGENT_INGREDIENTS_LIMIT = 5;
 export const MAX_AGENT_INGREDIENTS_PORTIONS = 100_000;
+export const DEFAULT_AGENT_MENUS_LIMIT = 10;
+export const MAX_AGENT_MENUS_LIMIT = 30;
+export const DEFAULT_ORDER_ESTIMATE_DP_PERCENTAGE = 60;
 
 const DATE_YMD_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const NON_BLANK_PATTERN = /\S/;
@@ -124,4 +127,48 @@ export const agentIngredientsQuerySchema: Joi.Schema<AgentIngredientsQueryInput>
       .custom(createBoundedLimitValidator(MAX_AGENT_INGREDIENTS_PORTIONS))
       .required(),
     limit: Joi.string().custom(createBoundedLimitValidator(MAX_AGENT_INGREDIENTS_LIMIT)).optional(),
+  }).strict();
+
+export type AgentMenusQueryInput = Readonly<{
+  q?: string | undefined;
+  category?: string | undefined;
+  isActive?: 'true' | 'false' | undefined;
+  limit?: string | undefined;
+}>;
+
+export const agentMenusQuerySchema: Joi.Schema<AgentMenusQueryInput> =
+  Joi.object<AgentMenusQueryInput>({
+    q: Joi.string().min(1).max(120).pattern(NON_BLANK_PATTERN).optional(),
+    category: Joi.string().min(1).max(60).pattern(NON_BLANK_PATTERN).optional(),
+    isActive: Joi.string().valid('true', 'false').optional(),
+    limit: Joi.string().custom(createBoundedLimitValidator(MAX_AGENT_MENUS_LIMIT)).optional(),
+  }).strict();
+
+export type AgentOrderEstimateItemInput = Readonly<{
+  menuId?: string | undefined;
+  menuQuery?: string | undefined;
+  portions: number;
+}>;
+
+export type AgentOrderEstimateBodyInput = Readonly<{
+  items: readonly AgentOrderEstimateItemInput[];
+  minDpPercentage?: number | undefined;
+}>;
+
+export const agentOrderEstimateBodySchema: Joi.Schema<AgentOrderEstimateBodyInput> =
+  Joi.object<AgentOrderEstimateBodyInput>({
+    items: Joi.array()
+      .items(
+        Joi.object<AgentOrderEstimateItemInput>({
+          menuId: Joi.string().min(1).max(64).pattern(NON_BLANK_PATTERN).optional(),
+          menuQuery: Joi.string().min(1).max(120).pattern(NON_BLANK_PATTERN).optional(),
+          portions: Joi.number().integer().min(1).max(MAX_AGENT_INGREDIENTS_PORTIONS).required(),
+        })
+          .or('menuId', 'menuQuery')
+          .strict(),
+      )
+      .min(1)
+      .max(20)
+      .required(),
+    minDpPercentage: Joi.number().integer().min(1).max(100).optional(),
   }).strict();

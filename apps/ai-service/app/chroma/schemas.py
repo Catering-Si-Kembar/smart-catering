@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
+
+KnowledgeVisibility = Literal["public", "internal"]
 
 
 class ChromaCollectionNotFoundError(Exception):
@@ -23,6 +25,7 @@ class ChunkMetadataRecord:
     validated_at: str
     validation_status: str
     is_verified: bool
+    visibility: KnowledgeVisibility = "public"
 
 
 @dataclass(frozen=True, slots=True)
