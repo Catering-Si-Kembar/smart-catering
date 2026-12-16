@@ -401,7 +401,14 @@ Skor rubrik 1–5 untuk 10 skenario (3 knowledge, 4 transaction, 3 operations, d
 
 Varian `candidate` diuji terpisah pada 27 skenario yang sama: p50 4.473 ms, p95 11.074 ms, 156.345 token, tanpa fallback. Dua skenario melewatkan tool wajib. Pada salah satunya (`conv-035`) bot mengalikan sendiri harga dan porsi; angkanya benar, tetapi itu pelanggaran grounding yang sama dengan `E1`. Rubrik 1–5 untuk varian ini: `not run`.
 
-Semua angka LLM di atas diambil sebelum perbaikan skill `price-estimation` 1.1.0 (permintaan seperti "itungin" kini memakai skill estimasi) dan sebelum pertanyaan lanjutan omzet ("dibanding okt naik ga") diarahkan ke `operations_agent`. Uji LLM setelah perbaikan: `not run`.
+Angka di atas diambil sebelum skill `price-estimation` 1.1.0 (permintaan seperti "itungin" kini memakai skill estimasi) dan sebelum pertanyaan lanjutan omzet ("dibanding okt naik ga") diarahkan ke `operations_agent`.
+
+Setelah kedua perbaikan itu, `candidate` diuji lagi pada 28 skenario (27 yang sama ditambah `conv-099`), satu kali jalan: p50 5.806 ms, p95 10.918 ms, 171.938 token, tanpa fallback.
+
+- Tidak ada tool wajib yang terlewat, dan `conv-035` memakai tool estimasi.
+- Gagal fatal di `conv-113`: bot menjumlahkan sendiri total piutang, sama seperti `E1`. Pada uji `candidate` sebelumnya hal ini tidak terjadi.
+- `conv-099` masuk ke agen dan tool yang benar, tetapi perbandingannya belum bisa dinilai. Fixture hanya berisi data Oktober, dan runner mengembalikannya juga untuk permintaan November.
+- Rubrik 1–5: `not run`.
 
 #### Memilih dan mengembalikan susunan prompt
 
