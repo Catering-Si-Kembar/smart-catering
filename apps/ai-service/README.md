@@ -399,6 +399,8 @@ Skor rubrik 1–5 untuk 10 skenario (3 knowledge, 4 transaction, 3 operations, d
 - Batasan: selisih `E2` sampai `E5` kecil dan sampelnya sedikit, jadi urutannya belum pasti. Latensi berubah antar putaran. Hasil tool berasal dari fixture, dan skenario yang salah rute tidak ikut dinilai.
 - Split `heldout`: `not run`.
 
+Varian `candidate` diuji terpisah pada 27 skenario yang sama: p50 4.473 ms, p95 11.074 ms, 156.345 token, tanpa fallback. Dua skenario melewatkan tool wajib. Pada salah satunya (`conv-035`) bot mengalikan sendiri harga dan porsi; angkanya benar, tetapi itu pelanggaran grounding yang sama dengan `E1`. Rubrik 1–5 untuk varian ini: `not run`.
+
 #### Memilih dan mengembalikan susunan prompt
 
 | Variabel                   | Default     | Pilihan                                                                                                                       |
@@ -406,7 +408,7 @@ Skor rubrik 1–5 untuk 10 skenario (3 knowledge, 4 transaction, 3 operations, d
 | `AI_V2_PROMPT_VERSION`     | `1.0.0`     | `1.0.0` (lama), `2.0.0-persona`, `2.0.0`                                                                                      |
 | `AI_V2_GENERATION_PROFILE` | `legacy_v1` | `legacy_v1` (lama), `auto` (`tool_calling` sampai ada hasil tool, lalu `external_reply` atau `internal_reply` sesuai audiens) |
 
-`AI_V2_PROMPT_VERSION=2.0.0` dengan profil `legacy_v1` sama dengan varian `candidate`, yaitu `E4` ditambah state percakapan. Status ujinya dengan LLM: `not run`. Default tetap susunan lama sampai varian itu diuji. Nilai yang tidak dikenal dicatat di log lalu kembali ke susunan lama. Versi prompt, hash, dan profil yang dipakai tercatat pada log `agent_v2_chat_completed`.
+`AI_V2_PROMPT_VERSION=2.0.0` dengan profil `legacy_v1` sama dengan varian `candidate`, yaitu `E4` ditambah state percakapan. Default tetap susunan lama karena `candidate` belum bebas pelanggaran grounding. Nilai yang tidak dikenal dicatat di log lalu kembali ke susunan lama. Versi prompt, hash, dan profil yang dipakai tercatat pada log `agent_v2_chat_completed`.
 
 State percakapan pada prompt `2.0.0` diambil dari pesan pengguna: jumlah porsi, tanggal acara, dan nomor pesanan yang disebut. Nomor pesanan itu ditandai belum terverifikasi. Nama menu tidak diekstrak; model membacanya dari delapan giliran terakhir.
 
