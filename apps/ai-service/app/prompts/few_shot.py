@@ -2,12 +2,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Final, Literal
+from typing import Final
 
-from app.prompts.personas import Audience, Channel
-
-# Mirrors SpecializedAgentId in the M3 contracts; switch to it once merged.
-AgentId = Literal["knowledge_agent", "transaction_agent", "complaint_agent", "operations_agent"]
+from app.contracts import AgentAudience, AgentChannel, SpecializedAgentId
 
 
 @dataclass(frozen=True, slots=True)
@@ -15,15 +12,15 @@ class FewShotExample:
     """One style example. Every fact is a [PLACEHOLDER] so no value can be copied verbatim."""
 
     id: str
-    agent_id: AgentId
-    audience: Audience
-    channels: tuple[Channel, ...]
+    agent_id: SpecializedAgentId
+    audience: AgentAudience
+    channels: tuple[AgentChannel, ...]
     situation: str
     user: str
     assistant: str
 
 
-_BOTH: Final[tuple[Channel, ...]] = ("web", "whatsapp")
+_BOTH: Final[tuple[AgentChannel, ...]] = ("web", "whatsapp")
 
 FEW_SHOT_EXAMPLES: Final[tuple[FewShotExample, ...]] = (
     FewShotExample(
@@ -135,9 +132,9 @@ _FEW_SHOT_HEADER: Final[str] = (
 
 def select_few_shot(
     *,
-    agent_id: AgentId,
-    audience: Audience,
-    channel: Channel,
+    agent_id: SpecializedAgentId,
+    audience: AgentAudience,
+    channel: AgentChannel,
     limit: int = 2,
     enabled_ids: Sequence[str] | None = None,
 ) -> tuple[FewShotExample, ...]:

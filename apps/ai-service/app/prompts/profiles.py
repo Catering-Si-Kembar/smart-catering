@@ -6,9 +6,10 @@ from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from typing import Final, Literal
 
+from app.contracts import AgentAudience
 from app.prompts.base import BASE_POLICY, STATE_HEADER
 from app.prompts.few_shot import FEW_SHOT_EXAMPLES, render_few_shot
-from app.prompts.personas import Audience, persona_hash_material
+from app.prompts.personas import persona_hash_material
 
 # --- Prompt versions ---------------------------------------------------------------------------
 
@@ -117,7 +118,7 @@ _PROFILE_BOUNDS: Final[Mapping[GenerationProfileName, _ProfileBounds]] = {
 }
 
 
-def reply_profile_name(audience: Audience) -> GenerationProfileName:
+def reply_profile_name(audience: AgentAudience) -> GenerationProfileName:
     """Default final-reply profile for an audience."""
     return "internal_reply" if audience == "internal" else "external_reply"
 

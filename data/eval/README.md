@@ -49,7 +49,7 @@ Dua kelompok yang topiknya berdekatan tetap bisa berada di split berbeda. Penguj
 
 - Skor E1–E5 hanya mencakup sebagian split `development`. Hasil dan batasannya ada di `apps/ai-service/README.md`. Split `heldout` belum dipakai.
 - Bahasanya ditulis AI, sehingga belum tentu mewakili gaya pelanggan sebenarnya. Dialek daerah hampir tidak terwakili.
-- Bentuk fixture mengikuti branch `feat/ai-v2-complaint-ops` yang belum di-merge. Payload `get_demand_forecast` adalah asumsi karena kontrak DS-05 belum ada.
+- Bentuk fixture mengikuti tool M5 yang sudah ada di `ai-v2`. Payload `get_demand_forecast` adalah asumsi karena kontrak DS-05 belum ada.
 - `arguments` hanya menunjukkan argumen utama yang diharapkan. Runner memakainya untuk memilih fixture yang paling cocok, bukan untuk menilai argumen.
 - Runner belum mendukung `simulation` untuk insight (`insight_llm`, `insight_llm_raw_output`, `expected_guardrail_outcome`). Skenario itu ditandai `skipped`, bukan lulus.
 - Runner tidak memberikan fixture untuk periode yang tidak beririsan dengan permintaan. Hasilnya `not_found`.

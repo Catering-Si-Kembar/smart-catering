@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Final, Literal, Protocol
 
+from app.contracts import AgentAudience, AgentChannel, SpecializedAgentId
 from app.prompts.base import (
     BASE_POLICY,
     RESERVED_TAGS,
@@ -17,14 +18,8 @@ from app.prompts.base import (
     USER_MESSAGE_TAG,
     neutralize_untrusted_text,
 )
-from app.prompts.few_shot import AgentId, render_few_shot, select_few_shot
-from app.prompts.personas import (
-    Audience,
-    Channel,
-    PersonaId,
-    render_persona,
-    resolve_persona_id,
-)
+from app.prompts.few_shot import render_few_shot, select_few_shot
+from app.prompts.personas import PersonaId, render_persona, resolve_persona_id
 from app.prompts.profiles import (
     GenerationProfile,
     get_generation_profile,
@@ -93,9 +88,9 @@ class TrustedState:
     summaries) must be passed as an UntrustedBlock of kind "session_data" instead.
     """
 
-    audience: Audience
+    audience: AgentAudience
     role: ActorRole
-    channel: Channel
+    channel: AgentChannel
     identity_verified: bool
     current_date_wib: str
     active_intent: IntentLabel | None = None
@@ -206,7 +201,7 @@ def _render_history(history: Sequence[HistoryTurn], limit: int) -> list[dict[str
 
 def compose_prompt(
     *,
-    agent_id: AgentId,
+    agent_id: SpecializedAgentId,
     agent_role: str,
     state: TrustedState,
     user_message: str,
