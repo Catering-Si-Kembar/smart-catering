@@ -59,7 +59,8 @@ _SKILL_SELECTION_RULES: Final[
             "menu-inquiry",
             re.compile(
                 r"\b(menu|paket|nasi\s*box|prasmanan|tumpeng|liwet|snack\s*box|ayam|rendang|"
-                r"harga|daftar\s+menu|katalog|lauk)\b",
+                r"harga(?:nya)?|hrg(?:nya)?|brp(?:an)?|brapa(?:an)?|berapaan|isi(?:nya)?|"
+                r"daftar\s+menu|katalog|lauk)\b",
                 re.IGNORECASE,
             ),
         ),
@@ -84,9 +85,12 @@ _SKILL_SELECTION_RULES: Final[
         (
             "order-tracking",
             re.compile(
+                # Delivery verbs alone do not mean tracking when the message asks for a calculation.
+                r"^(?![\s\S]*\b(?:hitung(?:kan|in)?|estimasi|total(?:nya)?|biaya)\b)"
+                r"[\s\S]*\b(?:diantar|dikirim|diproses)\b|"
                 r"\b(ord-|status\s+pesanan|status\s+order|statusnya|cek\s+pesanan|cek\s+order|"
                 r"lacak|tracking|sudah\s+sampai|sampai\s+mana|pesanan\s+saya|pesananku|orderan|"
-                r"pesanan\s+terbaru|diantar|dikirim|diproses)\b",
+                r"pesanan\s+terbaru)\b",
                 re.IGNORECASE,
             ),
         ),

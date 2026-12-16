@@ -48,10 +48,12 @@ _NON_CATERING_COMPLAINT_EXCLUSION: Final[re.Pattern[str]] = re.compile(
     re.IGNORECASE,
 )
 
+# Only stock/quantity wording marks "mentah" as an inventory question. Food names alone must not:
+# "ayam gorengnya masih mentah" is a food-safety complaint.
 _RAW_INGREDIENT_INVENTORY_EXCLUSION: Final[re.Pattern[str]] = re.compile(
-    r"(?:\b(?:stok|persediaan|bahan|baku|daging|ayam|ikan|sayur|beras|telur|bumbu)\b"
-    r"[\w\s]{0,28}\bmentah\b|"
-    r"\bmentah\b[\w\s]{0,24}\b(?:stok|tinggal|berapa|kilo|kg|gram|cukup|tersedia|persediaan|belanja)\b)",
+    r"(?:\b(?:stok|persediaan|bahan(?:nya)?|baku(?:nya)?)\b[\w\s]{0,28}\bmentah\b|"
+    r"\bmentah\b[\w\s]{0,24}\b(?:stok|persediaan|tersedia|belanja|tinggal\s+berapa|"
+    r"berapa\s+(?:kilo|kg|gram)|cukup(?=\s*(?:\?|$|untuk\b|buat\b)))(?!\w))",
     re.IGNORECASE,
 )
 
