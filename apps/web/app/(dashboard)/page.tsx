@@ -1,701 +1,977 @@
 'use client';
 
 import * as React from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
-  AlertTriangle,
   ArrowRight,
+  BarChart3,
+  Bell,
   Calendar,
+  ClipboardList,
   Clock,
-  MapPin,
+  CookingPot,
+  Loader2,
   Plus,
   Receipt,
   RefreshCw,
-  UtensilsCrossed,
+  Send,
+  TrendingUp,
+  Wallet,
 } from 'lucide-react';
+import {
+  fetchAnalyticsOverview,
+  generateAnalyticsInsight,
+  parseInsightBullet,
+  resolveAnalyticsPeriod,
+  type AnalyticsInsightDto,
+  type AnalyticsOverviewDto,
+  type AnalyticsPeriodPreset,
+} from '@/lib/api/analytics';
 import { formatProblemMessageId, normalizeApiError } from '@/lib/api/client';
 import { getOrderSchedule, type OrderScheduleItemDto } from '@/lib/api/orders';
 import {
   ORDER_STATUS_META,
-  PAYMENT_STATUS_META,
   addDaysToDateOnly,
   formatDateOnlyWib,
   formatEventTimeWib,
   formatQuantity,
   formatRupiah,
   formatTanggalIndonesia,
-  type OrderStatus,
 } from '@/lib/formatters';
 import { useSession } from '@/components/shell/session-context';
+import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { StatusBanner } from '@/components/ui/status-banner';
 import { cn } from '@/lib/utils';
 
-type ScheduleRange = 'today' | 'week' | 'all';
+type DashboardPeriodKey = Extract<AnalyticsPeriodPreset, 'this-month' | 'last-3-months' | 'all'>;
 
-const RANGE_OPTIONS: readonly { readonly key: ScheduleRange; readonly label: string }[] = [
-  { key: 'today', label: 'Hari Ini' },
-  { key: 'week', label: '7 Hari Ke Depan' },
-  { key: 'all', label: 'Semua Aktif' },
+const PERIOD_OPTIONS: readonly { readonly key: DashboardPeriodKey; readonly label: string }[] = [
+  { key: 'this-month', label: 'Bulan Ini' },
+  { key: 'last-3-months', label: '3 Bulan' },
+  { key: 'all', label: 'Semua' },
 ];
 
-const STATUS_FILTER_OPTIONS: readonly {
-  readonly key: 'ALL' | OrderStatus;
-  readonly label: string;
-}[] = [
-  { key: 'ALL', label: 'Semua Status' },
-  { key: 'DRAFT', label: 'Menunggu DP' },
-  { key: 'CONFIRMED', label: 'Dikonfirmasi' },
-  { key: 'IN_PREPARATION', label: 'Sedang Masak' },
-  { key: 'READY', label: 'Siap Antar' },
-];
+const AI_SHORTCUT_PROMPTS = [
+  'Jadwal pesanan besok apa saja?',
+  'Cek pesanan terbaru ada apa saja',
+  'Berapa bahan untuk 100 box Ayam Goreng Lengkuas?',
+] as const;
+
+function formatCompactRupiah(amount: number): string {
+  if (!Number.isFinite(amount)) return 'Rp0';
+  const abs = Math.abs(amount);
+  if (abs >= 1_000_000_000) {
+    return `Rp${(amount / 1_000_000_000).toLocaleString('id-ID', { maximumFractionDigits: 1 })} M`;
+  }
+  if (abs >= 1_000_000) {
+    return `Rp${(amount / 1_000_000).toLocaleString('id-ID', { maximumFractionDigits: 1 })} jt`;
+  }
+  if (abs >= 1_000) {
+    return `Rp${(amount / 1_000).toLocaleString('id-ID', { maximumFractionDigits: 0 })} rb`;
+  }
+  return formatRupiah(amount);
+}
+
+function formatTrendPeriodLabel(period: string): string {
+  if (/^\d{4}-\d{2}$/.test(period)) {
+    const [year, month] = period.split('-');
+    const date = new Date(Date.UTC(Number(year), Number(month) - 1, 1));
+    return new Intl.DateTimeFormat('id-ID', {
+      month: 'short',
+      year: '2-digit',
+      timeZone: 'UTC',
+    }).format(date);
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(period)) {
+    const date = new Date(`${period}T00:00:00Z`);
+    return new Intl.DateTimeFormat('id-ID', {
+      day: '2-digit',
+      month: 'short',
+      timeZone: 'UTC',
+    }).format(date);
+  }
+  return period;
+}
 
 export default function DashboardPage() {
-  const { role } = useSession();
-  const [range, setRange] = React.useState<ScheduleRange>('week');
-  const [statusFilter, setStatusFilter] = React.useState<'ALL' | OrderStatus>('ALL');
-  const [page, setPage] = React.useState(1);
-  const [totalPages, setTotalPages] = React.useState(1);
-  const [totalOrders, setTotalOrders] = React.useState(0);
-  const [orders, setOrders] = React.useState<readonly OrderScheduleItemDto[]>([]);
-  const [isLoading, setIsLoading] = React.useState(true);
-  const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
-  const [reloadTick, setReloadTick] = React.useState(0);
+  const router = useRouter();
+  const { user, role, isOnline } = useSession();
+  const isAdmin = role === 'ADMIN';
 
   const todayWib = React.useMemo(() => formatDateOnlyWib(new Date()), []);
   const todayLabel = React.useMemo(() => formatTanggalIndonesia(todayWib), [todayWib]);
+  const firstName = user.name.trim().split(/\s+/)[0] || user.username;
+
+  const [period, setPeriod] = React.useState<DashboardPeriodKey>('last-3-months');
+  const [includeSynthetic, setIncludeSynthetic] = React.useState(false);
+  const [chartMetric, setChartMetric] = React.useState<'revenue' | 'portions'>('revenue');
+  const [reloadTick, setReloadTick] = React.useState(0);
+
+  // Schedule state (ADMIN + STAFF)
+  const [scheduleOrders, setScheduleOrders] = React.useState<readonly OrderScheduleItemDto[]>([]);
+  const [scheduleTotal, setScheduleTotal] = React.useState(0);
+  const [isLoadingSchedule, setIsLoadingSchedule] = React.useState(true);
+  const [scheduleError, setScheduleError] = React.useState<string | null>(null);
+
+  // Analytics overview state (ADMIN only)
+  const [overview, setOverview] = React.useState<AnalyticsOverviewDto | null>(null);
+  const [isLoadingOverview, setIsLoadingOverview] = React.useState(isAdmin);
+  const [overviewError, setOverviewError] = React.useState<string | null>(null);
+
+  // On-demand AI Business Insight state (ADMIN only)
+  const [insight, setInsight] = React.useState<AnalyticsInsightDto | null>(null);
+  const [isLoadingInsight, setIsLoadingInsight] = React.useState(false);
+  const [insightError, setInsightError] = React.useState<string | null>(null);
+
+  // AI quick shortcut bar
+  const [quickPrompt, setQuickPrompt] = React.useState('');
 
   const triggerReload = React.useCallback(() => {
-    setIsLoading(true);
-    setErrorMessage(null);
+    setIsLoadingSchedule(true);
+    setScheduleError(null);
+    if (isAdmin) {
+      setIsLoadingOverview(true);
+      setOverviewError(null);
+    }
     setReloadTick((prev) => prev + 1);
-  }, []);
+  }, [isAdmin]);
 
+  // Load 7-day upcoming schedule (ADMIN & STAFF)
   React.useEffect(() => {
     let cancelled = false;
-
     async function loadSchedule() {
       try {
-        const params: Parameters<typeof getOrderSchedule>[0] = {
-          page,
+        const result = await getOrderSchedule({
+          page: 1,
           limit: 20,
           includeCancelled: false,
-          ...(statusFilter !== 'ALL' ? { status: statusFilter } : {}),
-          ...(range === 'today'
-            ? { dateFrom: todayWib, dateTo: todayWib }
-            : range === 'week'
-              ? { dateFrom: todayWib, dateTo: addDaysToDateOnly(todayWib, 6) }
-              : {}),
-        };
-
-        const result = await getOrderSchedule(params);
-        if (cancelled) {
-          return;
-        }
-        setOrders(result.items);
-        setTotalPages(Math.max(1, result.pagination.totalPages));
-        setTotalOrders(result.pagination.total);
-        setErrorMessage(null);
+          dateFrom: todayWib,
+          dateTo: addDaysToDateOnly(todayWib, 6),
+        });
+        if (cancelled) return;
+        setScheduleOrders(result.items);
+        setScheduleTotal(result.pagination.total);
+        setScheduleError(null);
       } catch (error) {
-        if (cancelled) {
-          return;
-        }
+        if (cancelled) return;
         const problem = normalizeApiError(error, '/api/v1/orders/schedule');
-        setErrorMessage(formatProblemMessageId(problem));
+        setScheduleError(formatProblemMessageId(problem));
       } finally {
-        if (!cancelled) {
-          setIsLoading(false);
-        }
+        if (!cancelled) setIsLoadingSchedule(false);
       }
     }
-
     void loadSchedule();
-
     return () => {
       cancelled = true;
     };
-  }, [page, range, reloadTick, statusFilter, todayWib]);
+  }, [reloadTick, todayWib]);
 
-  const totalPortions = React.useMemo(
-    () => orders.reduce((acc, order) => acc + order.totalPortions, 0),
-    [orders],
-  );
-
-  const distinctMenusCount = React.useMemo(() => {
-    const ids = new Set<string>();
-    for (const order of orders) {
-      for (const item of order.items) {
-        ids.add(item.menuId);
+  // Load KPI & trend overview (ADMIN only)
+  React.useEffect(() => {
+    if (!isAdmin) {
+      return;
+    }
+    let cancelled = false;
+    const range = resolveAnalyticsPeriod(period, todayWib);
+    async function loadOverview() {
+      try {
+        const data = await fetchAnalyticsOverview({
+          dateFrom: range.dateFrom,
+          dateTo: range.dateTo,
+          ...(includeSynthetic ? { includeSynthetic: true } : {}),
+        });
+        if (cancelled) return;
+        setOverview(data);
+        setOverviewError(null);
+      } catch (error) {
+        if (cancelled) return;
+        const problem = normalizeApiError(error, '/api/v1/analytics/overview');
+        setOverviewError(formatProblemMessageId(problem));
+      } finally {
+        if (!cancelled) setIsLoadingOverview(false);
       }
     }
-    return ids.size;
-  }, [orders]);
+    void loadOverview();
+    return () => {
+      cancelled = true;
+    };
+  }, [includeSynthetic, isAdmin, period, reloadTick, todayWib]);
 
-  const confirmedCount = React.useMemo(
-    () => orders.filter((order) => order.status === 'CONFIRMED').length,
-    [orders],
+  const handleGenerateInsight = async () => {
+    if (!isAdmin || isLoadingInsight || !isOnline) return;
+    setIsLoadingInsight(true);
+    setInsightError(null);
+    const range = resolveAnalyticsPeriod(period, todayWib);
+    try {
+      const result = await generateAnalyticsInsight({
+        dateFrom: range.dateFrom,
+        dateTo: range.dateTo,
+        ...(includeSynthetic ? { includeSynthetic: true } : {}),
+      });
+      setInsight(result.insight);
+    } catch (error) {
+      const problem = normalizeApiError(error, '/api/v1/analytics/insights');
+      setInsightError(formatProblemMessageId(problem));
+    } finally {
+      setIsLoadingInsight(false);
+    }
+  };
+
+  const openChatWithPrompt = (promptText: string) => {
+    const trimmed = promptText.trim();
+    if (!trimmed) {
+      router.push('/chat');
+      return;
+    }
+    router.push(`/chat?q=${encodeURIComponent(trimmed)}`);
+  };
+
+  const handleQuickPromptSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    openChatWithPrompt(quickPrompt);
+  };
+
+  const totalSchedulePortions = React.useMemo(
+    () => scheduleOrders.reduce((acc, item) => acc + item.totalPortions, 0),
+    [scheduleOrders],
   );
-
-  const inPrepCount = React.useMemo(
-    () => orders.filter((order) => order.status === 'IN_PREPARATION').length,
-    [orders],
+  const activeKitchenCount = React.useMemo(
+    () =>
+      scheduleOrders.filter(
+        (item) =>
+          item.status === 'CONFIRMED' ||
+          item.status === 'IN_PREPARATION' ||
+          item.status === 'READY',
+      ).length,
+    [scheduleOrders],
   );
-
-  const readyCount = React.useMemo(
-    () => orders.filter((order) => order.status === 'READY').length,
-    [orders],
-  );
-
-  const activeKitchenCount = confirmedCount + inPrepCount + readyCount;
-
   const pendingDpCount = React.useMemo(
-    () => orders.filter((order) => order.status === 'DRAFT').length,
-    [orders],
+    () => scheduleOrders.filter((item) => item.status === 'DRAFT').length,
+    [scheduleOrders],
   );
 
-  const headingTitle =
-    range === 'today'
-      ? 'Jadwal Produksi Hari Ini'
-      : range === 'week'
-        ? 'Jadwal Produksi 7 Hari Ke Depan'
-        : 'Semua Jadwal Produksi Aktif';
+  const trendBars = React.useMemo(() => {
+    if (!overview || overview.trend.length === 0) return [];
+    const recent = overview.trend.slice(-6);
+    const maxVal = Math.max(
+      1,
+      ...recent.map((point) => (chartMetric === 'revenue' ? point.revenue : point.portions)),
+    );
+    return recent.map((point) => {
+      const value = chartMetric === 'revenue' ? point.revenue : point.portions;
+      const pct = Math.max(value > 0 ? 8 : 2, Math.round((value / maxVal) * 100));
+      return {
+        ...point,
+        label: formatTrendPeriodLabel(point.period),
+        value,
+        pct,
+      };
+    });
+  }, [chartMetric, overview]);
+
+  const topMenus = React.useMemo(
+    () => (overview ? overview.kpis.topMenus.byPortionVolume.slice(0, 4) : []),
+    [overview],
+  );
+  const maxMenuPortions = React.useMemo(
+    () => Math.max(1, ...topMenus.map((m) => m.portions)),
+    [topMenus],
+  );
+
+  const previewSchedule = React.useMemo(() => scheduleOrders.slice(0, 5), [scheduleOrders]);
+  const isRefreshing = isLoadingSchedule || (isAdmin && isLoadingOverview);
 
   return (
     <div className="space-y-6">
-      {/* Top Welcome & Quick Actions */}
+      {/* Top Header & Actions */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="space-y-0.5">
-          <h1 className="text-xl font-bold tracking-tight text-[#21201c] sm:text-2xl">
-            {headingTitle}
+        <div className="min-w-0 space-y-0.5">
+          <h1 className="text-xl font-bold tracking-tight text-[#1c1917] sm:text-2xl">
+            Ringkasan Operasional
           </h1>
-          <p className="text-xs text-[#63635e] sm:text-sm">
-            {todayLabel} · Pantauan jadwal dapur utama dan aksi cepat operasional Catering Si
-            Kembar.
+          <p className="text-xs text-[#57534e] sm:text-sm">
+            Halo, {firstName}. {todayLabel} · Pantau omset, jadwal dapur, dan akses cepat Asisten
+            AI.
           </p>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-nowrap">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {isAdmin ? (
+            <div
+              role="group"
+              aria-label="Pilih periode ringkasan omset"
+              className="inline-flex rounded-xl border border-[#1c1917]/[0.09] bg-[#f3f1ed] p-1"
+            >
+              {PERIOD_OPTIONS.map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => {
+                    if (period === opt.key) return;
+                    setIsLoadingOverview(true);
+                    setOverviewError(null);
+                    setInsight(null);
+                    setPeriod(opt.key);
+                  }}
+                  className={cn(
+                    'min-h-[44px] rounded-lg px-3 text-xs font-semibold transition-colors duration-150 sm:min-h-[32px]',
+                    period === opt.key
+                      ? 'bg-white text-[#1c1917] shadow-[0_1px_2px_rgba(28,25,23,0.08)]'
+                      : 'text-[#57534e] hover:text-[#1c1917]',
+                  )}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
           <Link
             href="/pesanan?create=1"
             className={cn(
               buttonVariants({ variant: 'default' }),
-              'min-h-[44px] gap-1.5 whitespace-nowrap px-4 text-xs font-bold shadow-xs sm:text-sm',
+              'min-h-[44px] gap-1.5 whitespace-nowrap px-4 text-xs font-semibold sm:text-sm',
             )}
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>Catat Pesanan Baru</span>
+            <span>Catat Pesanan</span>
           </Link>
-          <Link
-            href="/menu"
-            className={cn(
-              buttonVariants({ variant: 'secondary' }),
-              'min-h-[44px] gap-1.5 whitespace-nowrap border border-[#dad9d6] px-4 text-xs font-bold text-[#21201c] shadow-xs sm:text-sm',
-            )}
-          >
-            <UtensilsCrossed className="h-4 w-4 text-[#9e1b32]" aria-hidden="true" />
-            <span>Hitung Bahan Dapur</span>
-          </Link>
+
           <Button
             type="button"
             variant="outline"
             size="icon"
             className="h-[44px] w-[44px] shrink-0"
-            aria-label="Muat ulang jadwal produksi"
+            aria-label="Muat ulang ringkasan dashboard"
             onClick={triggerReload}
-            disabled={isLoading}
+            disabled={isRefreshing}
           >
-            <RefreshCw className={cn('h-4 w-4', isLoading && 'animate-spin')} aria-hidden="true" />
+            <RefreshCw
+              className={cn('h-4 w-4', isRefreshing && 'animate-spin')}
+              aria-hidden="true"
+            />
           </Button>
         </div>
       </div>
 
-      {/* Filter Bar: Range & Status */}
-      <Card className="border-[#dad9d6] bg-white shadow-2xs">
-        <CardContent className="flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center sm:justify-between sm:p-4">
-          <div
-            className="flex flex-wrap gap-1.5"
-            role="group"
-            aria-label="Pilih rentang jadwal produksi"
-          >
-            {RANGE_OPTIONS.map((option) => (
-              <button
-                key={option.key}
-                type="button"
-                onClick={() => {
-                  if (range === option.key) return;
-                  setIsLoading(true);
-                  setErrorMessage(null);
-                  setPage(1);
-                  setRange(option.key);
-                }}
-                className={cn(
-                  'min-h-[44px] rounded-lg border px-3.5 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fbcc04] sm:text-sm',
-                  range === option.key
-                    ? 'border-[#fbcc04] bg-[#fbcc04] text-[#21201c] shadow-2xs'
-                    : 'border-[#dad9d6] bg-white text-[#4b4943] hover:bg-[#f1f0ef]',
-                )}
+      {/* Shortcut Asisten AI Bar */}
+      <Card className="bg-white">
+        <CardContent className="p-4 sm:p-5">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-4">
+            <div className="flex items-center gap-3">
+              <div className="h-11 w-11 shrink-0 overflow-hidden rounded-full border border-[#dfdcd5] bg-[#faf9f7] shadow-[0_1px_2px_rgba(28,25,23,0.06)]">
+                <Image
+                  src="/ai-mascot-avatar.png"
+                  alt="Maskot Asisten AI Catering Si Kembar"
+                  width={44}
+                  height={44}
+                  className="h-full w-full object-cover"
+                  priority
+                />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-[#1c1917]">Shortcut Asisten AI</p>
+                <p className="text-xs text-[#57534e]">
+                  Tanya jadwal, takaran resep, SOP DP, atau status pesanan tanpa pindah menu dulu.
+                </p>
+              </div>
+            </div>
+
+            <form
+              onSubmit={handleQuickPromptSubmit}
+              className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-[#d6d3cd] bg-[#faf9f7] p-1 pl-3 focus-within:border-[#991b1b] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#991b1b]/15"
+            >
+              <label htmlFor="dashboard-ai-shortcut" className="sr-only">
+                Tanya cepat ke Asisten AI
+              </label>
+              <input
+                id="dashboard-ai-shortcut"
+                type="text"
+                value={quickPrompt}
+                onChange={(event) => setQuickPrompt(event.target.value)}
+                placeholder="Tanya Asisten AI..."
+                className="min-h-[44px] min-w-0 flex-1 bg-transparent text-base text-[#1c1917] placeholder:text-[#57534e]/80 focus:outline-none sm:min-h-[38px] sm:text-sm"
+              />
+              <Button
+                type="submit"
+                variant="outline"
+                size="sm"
+                className="min-h-[44px] shrink-0 gap-1.5 rounded-lg border-[#991b1b]/25 bg-white px-3 text-xs font-semibold text-[#991b1b] hover:bg-[#fef2f2] sm:min-h-[36px]"
               >
-                {option.label}
-              </button>
-            ))}
+                <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Tanya AI</span>
+              </Button>
+            </form>
           </div>
 
-          <div className="flex items-center gap-2">
-            <label htmlFor="schedule-status-filter" className="sr-only">
-              Filter status jadwal
-            </label>
-            <select
-              id="schedule-status-filter"
-              value={statusFilter}
-              onChange={(event) => {
-                setIsLoading(true);
-                setErrorMessage(null);
-                setPage(1);
-                setStatusFilter(event.target.value as 'ALL' | OrderStatus);
-              }}
-              className="min-h-[44px] w-full rounded-lg border border-[#dad9d6] bg-white px-3 text-xs font-semibold text-[#21201c] focus:border-[#fbcc04] focus:outline-none focus:ring-2 focus:ring-[#fbcc04] sm:w-auto sm:text-sm"
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            {AI_SHORTCUT_PROMPTS.map((prompt) => (
+              <button
+                key={prompt}
+                type="button"
+                onClick={() => openChatWithPrompt(prompt)}
+                className="inline-flex min-h-[44px] items-center rounded-lg border border-[#dfdcd5]/80 bg-transparent px-2.5 py-1 text-xs font-medium text-[#57534e] transition-colors duration-150 hover:border-[#991b1b]/40 hover:bg-[#991b1b]/[0.04] hover:text-[#991b1b] sm:min-h-[30px]"
+              >
+                {prompt}
+              </button>
+            ))}
+            <Link
+              href="/chat"
+              className="ml-auto inline-flex min-h-[44px] items-center gap-1 px-2 text-xs font-semibold text-[#991b1b] hover:underline sm:min-h-[30px]"
             >
-              {STATUS_FILTER_OPTIONS.map((opt) => (
-                <option key={opt.key} value={opt.key}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+              <span>Buka chat penuh</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
           </div>
         </CardContent>
       </Card>
 
-      {/* Error State */}
-      {errorMessage ? (
+      {/* Error Notices */}
+      {overviewError ? (
         <StatusBanner
           tone="error"
-          title="Gagal memuat jadwal produksi dapur"
-          detail={errorMessage}
-          actionLabel="Muat Ulang Data"
+          title="Gagal memuat ringkasan omset"
+          detail={overviewError}
+          actionLabel="Coba Lagi"
           onAction={triggerReload}
         />
       ) : null}
 
-      {/* Loading Skeleton */}
-      {isLoading ? (
-        <div className="space-y-4" aria-busy="true" aria-label="Memuat jadwal produksi">
-          <div className="grid gap-3 sm:grid-cols-3">
-            {[1, 2, 3].map((idx) => (
-              <div
-                key={idx}
-                className="h-28 animate-pulse rounded-xl border border-[#dad9d6] bg-[#f1f0ef] p-4"
-              />
-            ))}
-          </div>
-          <div className="space-y-3">
-            {[1, 2, 3].map((idx) => (
-              <div
-                key={idx}
-                className="h-36 animate-pulse rounded-xl border border-[#dad9d6] bg-[#f1f0ef] p-4"
-              />
-            ))}
-          </div>
-        </div>
-      ) : !errorMessage && orders.length === 0 ? (
-        /* Empty State */
-        <Card className="border-[#dad9d6] bg-white py-12 text-center shadow-2xs">
-          <CardContent className="space-y-4">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[#f1f0ef] text-[#63635e]">
-              <Calendar className="h-7 w-7" aria-hidden="true" />
-            </div>
-            <div className="space-y-1">
-              <h2 className="text-lg font-bold text-[#21201c] sm:text-xl">
-                Belum Ada Jadwal Produksi pada Rentang Ini
-              </h2>
-              <p className="mx-auto max-w-md text-sm text-[#63635e]">
-                Tidak ada pesanan aktif yang terjadwal untuk filter saat ini. Anda dapat melihat
-                semua jadwal aktif atau mencatat pesanan baru.
+      {scheduleError ? (
+        <StatusBanner
+          tone="error"
+          title="Gagal memuat jadwal produksi"
+          detail={scheduleError}
+          actionLabel="Coba Lagi"
+          onAction={triggerReload}
+        />
+      ) : null}
+
+      {/* KPI Summary Cards (Real Data Only) */}
+      {isAdmin ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#57534e]">
+                <span>Omset Pesanan</span>
+                <Wallet className="h-4 w-4 text-[#991b1b]" aria-hidden="true" />
+              </div>
+              <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums text-[#1c1917]">
+                {isLoadingOverview && !overview
+                  ? 'Memuat...'
+                  : overview
+                    ? formatRupiah(overview.kpis.revenue.orderBased)
+                    : '-'}
               </p>
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-2.5">
-              {range !== 'all' || statusFilter !== 'ALL' ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="min-h-[44px]"
-                  onClick={() => {
-                    setIsLoading(true);
-                    setErrorMessage(null);
-                    setRange('all');
-                    setStatusFilter('ALL');
-                    setPage(1);
-                  }}
-                >
-                  Lihat Semua Jadwal Aktif
-                </Button>
-              ) : null}
-              <Link
-                href="/pesanan?create=1"
-                className={cn(buttonVariants({ variant: 'default' }), 'min-h-[44px]')}
+              <p className="mt-1 text-xs text-[#57534e]">
+                {overview
+                  ? `Kas masuk ${formatCompactRupiah(overview.kpis.revenue.cashCollected)} (${Math.round(overview.kpis.payment.collectionRate * 100)}%)`
+                  : 'Berdasarkan pesanan tervalidasi'}
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#57534e]">
+                <span>Sisa Tagihan (Piutang)</span>
+                <Receipt className="h-4 w-4 text-[#78350f]" aria-hidden="true" />
+              </div>
+              <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums text-[#1c1917]">
+                {isLoadingOverview && !overview
+                  ? 'Memuat...'
+                  : overview
+                    ? formatRupiah(overview.kpis.payment.outstandingReceivables)
+                    : '-'}
+              </p>
+              <p className="mt-1 text-xs text-[#57534e]">
+                {overview
+                  ? `${overview.kpis.payment.partiallyPaidOrders + overview.kpis.payment.unpaidOrders} pesanan belum lunas`
+                  : 'Total belum dibayar'}
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#57534e]">
+                <span>Total Pesanan &amp; Porsi</span>
+                <ClipboardList className="h-4 w-4 text-[#1c1917]" aria-hidden="true" />
+              </div>
+              <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums text-[#1c1917]">
+                {isLoadingOverview && !overview
+                  ? 'Memuat...'
+                  : overview
+                    ? `${overview.kpis.totalOrders.toLocaleString('id-ID')} pesanan`
+                    : '-'}
+              </p>
+              <p className="mt-1 text-xs text-[#57534e]">
+                {overview
+                  ? `${overview.kpis.totalPortions.toLocaleString('id-ID')} porsi · ${overview.kpis.completedOrders} selesai`
+                  : 'Akumulasi periode aktif'}
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#57534e]">
+                <span>Jadwal 7 Hari Ke Depan</span>
+                <Calendar className="h-4 w-4 text-[#991b1b]" aria-hidden="true" />
+              </div>
+              <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums text-[#1c1917]">
+                {isLoadingSchedule ? 'Memuat...' : `${scheduleTotal} agenda`}
+              </p>
+              <p className="mt-1 text-xs text-[#57534e]">
+                {isLoadingSchedule
+                  ? 'Mengambil jadwal dapur'
+                  : `${activeKitchenCount} aktif dapur · ${pendingDpCount} tunggu DP`}
+              </p>
+            </CardContent>
+          </Card>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between text-xs font-medium text-[#57534e]">
+                <span>Jadwal 7 Hari Ke Depan</span>
+                <Calendar className="h-4 w-4 text-[#991b1b]" aria-hidden="true" />
+              </div>
+              <p className="mt-2 text-2xl font-bold tabular-nums text-[#1c1917]">
+                {isLoadingSchedule ? 'Memuat...' : `${scheduleTotal} pesanan`}
+              </p>
+              <p className="mt-1 text-xs text-[#57534e]">Agenda aktif pekan ini</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between text-xs font-medium text-[#57534e]">
+                <span>Total Porsi Produksi</span>
+                <CookingPot className="h-4 w-4 text-[#78350f]" aria-hidden="true" />
+              </div>
+              <p className="mt-2 text-2xl font-bold tabular-nums text-[#1c1917]">
+                {isLoadingSchedule ? 'Memuat...' : `${formatQuantity(totalSchedulePortions)} porsi`}
+              </p>
+              <p className="mt-1 text-xs text-[#57534e]">Estimasi kebutuhan masak 7 hari</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between text-xs font-medium text-[#57534e]">
+                <span>Siap / Sedang Dimasak</span>
+                <ClipboardList className="h-4 w-4 text-[#1c1917]" aria-hidden="true" />
+              </div>
+              <p className="mt-2 text-2xl font-bold tabular-nums text-[#1c1917]">
+                {isLoadingSchedule ? 'Memuat...' : `${activeKitchenCount} pesanan`}
+              </p>
+              <p className="mt-1 text-xs text-[#57534e]">Sudah terkonfirmasi dapur</p>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between text-xs font-medium text-[#57534e]">
+                <span>Menunggu DP</span>
+                <Clock className="h-4 w-4 text-[#78350f]" aria-hidden="true" />
+              </div>
+              <p className="mt-2 text-2xl font-bold tabular-nums text-[#1c1917]">
+                {isLoadingSchedule ? 'Memuat...' : `${pendingDpCount} pesanan`}
+              </p>
+              <p className="mt-1 text-xs text-[#57534e]">Belum masuk antrean final</p>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* Middle Row (ADMIN): Revenue/Portion Trend Chart + AI Business Insight */}
+      {isAdmin ? (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          {/* Trend Chart (7 cols) */}
+          <Card className="lg:col-span-7">
+            <CardHeader className="flex flex-col gap-2 pb-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <CardTitle className="text-base font-bold text-[#1c1917]">
+                  {chartMetric === 'revenue'
+                    ? 'Bagaimana tren omset per periode?'
+                    : 'Bagaimana tren jumlah porsi per periode?'}
+                </CardTitle>
+                <CardDescription className="text-xs text-[#57534e]">
+                  Data pesanan tervalidasi pada periode terpilih (maks. 6 periode terakhir).
+                </CardDescription>
+              </div>
+              <div
+                role="group"
+                aria-label="Pilih metrik grafik"
+                className="inline-flex shrink-0 rounded-lg border border-[#1c1917]/[0.09] bg-[#f3f1ed] p-0.5"
               >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                <span>Catat Pesanan Baru</span>
-              </Link>
+                <button
+                  type="button"
+                  onClick={() => setChartMetric('revenue')}
+                  className={cn(
+                    'min-h-[44px] rounded-md px-2.5 text-xs font-semibold transition-colors sm:min-h-[28px]',
+                    chartMetric === 'revenue'
+                      ? 'bg-white text-[#1c1917] shadow-[0_1px_1px_rgba(28,25,23,0.08)]'
+                      : 'text-[#57534e] hover:text-[#1c1917]',
+                  )}
+                >
+                  Omset
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChartMetric('portions')}
+                  className={cn(
+                    'min-h-[44px] rounded-md px-2.5 text-xs font-semibold transition-colors sm:min-h-[28px]',
+                    chartMetric === 'portions'
+                      ? 'bg-white text-[#1c1917] shadow-[0_1px_1px_rgba(28,25,23,0.08)]'
+                      : 'text-[#57534e] hover:text-[#1c1917]',
+                  )}
+                >
+                  Porsi
+                </button>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {isLoadingOverview && !overview ? (
+                <div className="flex h-52 items-center justify-center gap-2 text-xs text-[#57534e]">
+                  <Loader2 className="h-4 w-4 animate-spin text-[#991b1b]" aria-hidden="true" />
+                  <span>Memuat grafik tren omset...</span>
+                </div>
+              ) : trendBars.length === 0 ? (
+                <div className="flex h-52 flex-col items-center justify-center rounded-xl border border-dashed border-[#dfdcd5] bg-[#faf9f7] px-4 text-center">
+                  <BarChart3 className="h-6 w-6 text-[#57534e]" aria-hidden="true" />
+                  <p className="mt-2 text-sm font-semibold text-[#1c1917]">
+                    Belum ada transaksi pada periode ini
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#57534e]">
+                    {overview &&
+                    overview.dataNotice.syntheticOrdersInPeriod > 0 &&
+                    !includeSynthetic
+                      ? `Terdapat ${overview.dataNotice.syntheticOrdersInPeriod.toLocaleString('id-ID')} pesanan simulasi pada periode ini.`
+                      : 'Pilih rentang "Semua" atau catat pesanan baru untuk melihat grafik.'}
+                  </p>
+                  {overview &&
+                  overview.dataNotice.syntheticOrdersInPeriod > 0 &&
+                  !includeSynthetic ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="mt-3 min-h-[44px] text-xs sm:min-h-[32px]"
+                      onClick={() => {
+                        setIsLoadingOverview(true);
+                        setInsight(null);
+                        setIncludeSynthetic(true);
+                      }}
+                    >
+                      Tampilkan data simulasi
+                    </Button>
+                  ) : null}
+                </div>
+              ) : (
+                <div className="flex h-52 items-end gap-2.5 pt-6 sm:gap-4">
+                  {trendBars.map((bar) => (
+                    <div
+                      key={bar.period}
+                      className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5"
+                    >
+                      <span className="truncate text-[11px] font-semibold tabular-nums text-[#1c1917]">
+                        {chartMetric === 'revenue'
+                          ? formatCompactRupiah(bar.value)
+                          : `${bar.value.toLocaleString('id-ID')}`}
+                      </span>
+                      <div className="flex h-36 w-full max-w-[54px] items-end rounded-lg bg-[#f3f1ed] p-1">
+                        <div
+                          className="w-full rounded-md bg-[#991b1b] transition-[height] duration-200"
+                          style={{ height: `${bar.pct}%` }}
+                          title={`${bar.label}: ${formatRupiah(bar.revenue)} (${bar.portions} porsi, ${bar.orders} pesanan)`}
+                        />
+                      </div>
+                      <span className="truncate text-[11px] font-medium text-[#57534e]">
+                        {bar.label}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* AI Business Insight Card (5 cols) */}
+          <Card className="flex flex-col lg:col-span-5">
+            <CardHeader className="flex flex-row items-start justify-between gap-2 pb-3">
+              <div className="min-w-0">
+                <CardTitle className="text-base font-bold text-[#1c1917]">
+                  Analisis Insight AI
+                </CardTitle>
+                <CardDescription className="text-xs text-[#57534e]">
+                  Ringkasan eksekutif &amp; saran dapur dari data periode ini.
+                </CardDescription>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isLoadingInsight || !isOnline}
+                onClick={() => void handleGenerateInsight()}
+                className="min-h-[44px] shrink-0 gap-1.5 text-xs sm:min-h-[32px]"
+              >
+                {isLoadingInsight ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <TrendingUp className="h-3.5 w-3.5 text-[#991b1b]" aria-hidden="true" />
+                )}
+                <span>{insight ? 'Perbarui' : 'Buat Insight'}</span>
+              </Button>
+            </CardHeader>
+            <CardContent className="flex flex-1 flex-col justify-between gap-3">
+              {insightError ? (
+                <StatusBanner
+                  tone="error"
+                  title="Insight AI belum berhasil dimuat"
+                  detail={insightError}
+                />
+              ) : isLoadingInsight ? (
+                <div className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-[#dfdcd5] bg-[#faf9f7] p-4 text-xs font-medium text-[#57534e]">
+                  <Loader2 className="h-4 w-4 animate-spin text-[#991b1b]" aria-hidden="true" />
+                  <span>Menyusun ringkasan dari angka omset &amp; pesanan...</span>
+                </div>
+              ) : insight ? (
+                <div className="space-y-3 text-xs leading-relaxed text-[#1c1917]">
+                  <p className="text-[13px] leading-relaxed text-[#1c1917]">
+                    {insight.executive_summary}
+                  </p>
+                  {insight.key_highlights.length > 0 ? (
+                    <ul className="space-y-1.5 border-t border-[#dfdcd5]/80 pt-2.5">
+                      {insight.key_highlights.slice(0, 2).map((raw, idx) => {
+                        const parsed = parseInsightBullet(raw);
+                        return (
+                          <li key={idx} className="flex gap-2 text-[#57534e]">
+                            <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#991b1b]" />
+                            <span>
+                              {parsed.label ? (
+                                <strong className="text-[#1c1917]">{parsed.label}: </strong>
+                              ) : null}
+                              {parsed.body}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : null}
+                </div>
+              ) : (
+                <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-[#dfdcd5] bg-[#faf9f7] p-4 text-center">
+                  <p className="text-sm font-semibold text-[#1c1917]">
+                    Siap menganalisis periode ini
+                  </p>
+                  <p className="mt-1 text-xs text-[#57534e]">
+                    Klik tombol <strong>Buat Insight</strong> untuk merangkum performa omset,
+                    pelunasan, dan rekomendasi operasional.
+                  </p>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between border-t border-[#dfdcd5]/70 pt-2.5 text-xs">
+                <span className="text-[#57534e]">
+                  {insight ? `Model: ${insight.model_used}` : 'Laporan PDF tersedia di Analitik'}
+                </span>
+                <Link
+                  href="/analitik"
+                  className="inline-flex min-h-[44px] items-center gap-1 font-semibold text-[#991b1b] hover:underline sm:min-h-[32px]"
+                >
+                  <span>Analitik lengkap</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      ) : null}
+
+      {/* Bottom Row: Upcoming Schedule Preview + Top Menus (ADMIN) or Quick Kitchen Links (STAFF) */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        {/* Upcoming Schedule Preview (max 5 rows) */}
+        <Card className="lg:col-span-7">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
+            <div>
+              <CardTitle className="text-base font-bold text-[#1c1917]">
+                Jadwal Produksi Terdekat
+              </CardTitle>
+              <CardDescription className="text-xs text-[#57534e]">
+                Menampilkan hingga 5 agenda teratas dalam 7 hari ke depan.
+              </CardDescription>
             </div>
+            <Link
+              href="/jadwal"
+              className="inline-flex min-h-[44px] shrink-0 items-center gap-1 text-xs font-semibold text-[#991b1b] hover:underline sm:min-h-[32px]"
+            >
+              <span>Lihat semua</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </CardHeader>
+          <CardContent className="p-0">
+            {isLoadingSchedule ? (
+              <div className="flex items-center justify-center gap-2 px-6 py-10 text-xs text-[#57534e]">
+                <Loader2 className="h-4 w-4 animate-spin text-[#991b1b]" aria-hidden="true" />
+                <span>Memuat jadwal produksi...</span>
+              </div>
+            ) : previewSchedule.length === 0 ? (
+              <div className="px-6 py-10 text-center">
+                <p className="text-sm font-semibold text-[#1c1917]">
+                  Belum ada jadwal produksi dalam 7 hari ke depan
+                </p>
+                <p className="mt-1 text-xs text-[#57534e]">
+                  Catat pesanan baru untuk menjadwalkan persiapan dapur.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-[#dfdcd5]/75">
+                {previewSchedule.map((order) => {
+                  const statusMeta = ORDER_STATUS_META[order.status];
+                  const menuLabel =
+                    order.items.length === 1 && order.items[0]
+                      ? order.items[0].menuName
+                      : `${order.items.length} Paket Menu`;
+                  return (
+                    <Link
+                      key={order.id}
+                      href="/pesanan"
+                      className="flex flex-col gap-1.5 px-5 py-3 transition-colors duration-150 hover:bg-[#faf9f7] sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="truncate text-sm font-semibold text-[#1c1917]">
+                            {order.customerName}
+                          </span>
+                          <span className="text-xs text-[#57534e]">
+                            {menuLabel} · {formatQuantity(order.totalPortions)} porsi
+                          </span>
+                        </div>
+                        <p className="mt-0.5 truncate text-xs text-[#57534e]">
+                          {formatTanggalIndonesia(order.eventDate)} ·{' '}
+                          {formatEventTimeWib(order.eventDate)}
+                        </p>
+                      </div>
+                      <Badge
+                        variant="outline"
+                        className={cn('w-fit shrink-0 gap-1.5 text-[11px]', statusMeta.textClass)}
+                      >
+                        <span
+                          className={cn('h-1.5 w-1.5 rounded-full', statusMeta.dotClass)}
+                          aria-hidden="true"
+                        />
+                        {statusMeta.label}
+                      </Badge>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
           </CardContent>
         </Card>
-      ) : !errorMessage ? (
-        <>
-          {/* Operational Metric Cards */}
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Card className="border-[#dad9d6] bg-white shadow-xs">
-              <CardContent className="p-4 sm:p-5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#63635e]">
-                    Total Porsi Terjadwal
-                  </span>
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#fbcc04]/25 text-[#21201c]">
-                    <UtensilsCrossed className="h-4 w-4" aria-hidden="true" />
-                  </div>
-                </div>
-                <div className="mt-2 flex items-baseline gap-1.5">
-                  <span className="text-2xl font-bold tabular-nums tracking-tight text-[#21201c]">
-                    {totalPortions.toLocaleString('id-ID')}
-                  </span>
-                  <span className="text-xs font-semibold text-[#63635e]">Porsi</span>
-                </div>
-                <p className="mt-1.5 text-xs text-[#63635e]">
-                  {distinctMenusCount} menu paket dalam {totalOrders} pesanan jadwal
-                </p>
-              </CardContent>
-            </Card>
 
-            <Card className="border-[#dad9d6] bg-white shadow-xs">
-              <CardContent className="p-4 sm:p-5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#63635e]">
-                    Pesanan Aktif Dapur
-                  </span>
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#ecfdf5] text-[#166534]">
-                    <Clock className="h-4 w-4" aria-hidden="true" />
-                  </div>
-                </div>
-                <div className="mt-2 flex items-baseline gap-1.5">
-                  <span className="text-2xl font-bold tabular-nums tracking-tight text-[#166534]">
-                    {activeKitchenCount}
-                  </span>
-                  <span className="text-xs font-semibold text-[#63635e]">Pesanan</span>
-                </div>
-                <p className="mt-1.5 text-xs text-[#63635e]">
-                  {confirmedCount} dikonfirmasi · {inPrepCount} dimasak · {readyCount} siap antar
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card className="border-[#dad9d6] bg-white shadow-xs">
-              <CardContent className="p-4 sm:p-5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#63635e]">
-                    Perlu Konfirmasi DP
-                  </span>
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#fef7d6] text-[#7a5600]">
-                    <Calendar className="h-4 w-4" aria-hidden="true" />
-                  </div>
-                </div>
-                <div className="mt-2 flex items-baseline gap-1.5">
-                  <span className="text-2xl font-bold tabular-nums tracking-tight text-[#7a5600]">
-                    {pendingDpCount}
-                  </span>
-                  <span className="text-xs font-semibold text-[#63635e]">Pesanan</span>
-                </div>
-                <p className="mt-1.5 text-xs text-[#63635e]">
-                  {pendingDpCount > 0
-                    ? `${pendingDpCount} pesanan menunggu pembayaran DP minimal 60%`
-                    : 'Semua pesanan pada rentang ini sudah dikonfirmasi'}
-                </p>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Cooking Queue Section */}
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-base font-bold text-[#21201c] sm:text-lg">
-                  Antrean Produksi Dapur
-                </h2>
-                <p className="text-xs text-[#63635e]">
-                  Diurutkan berdasarkan jadwal kirim terdekat ({totalOrders} pesanan)
-                </p>
-              </div>
-              <Link
-                href="/pesanan"
-                className="inline-flex min-h-[44px] items-center gap-1 px-2 text-xs font-bold text-[#9e1b32] hover:underline sm:text-sm"
-              >
-                <span>Semua Pesanan</span>
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
+        {/* Right Column: Top Menus (ADMIN) or Quick Kitchen Shortcuts (STAFF) */}
+        <Card className="lg:col-span-5">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
+            <div>
+              <CardTitle className="text-base font-bold text-[#1c1917]">
+                {isAdmin ? 'Menu Terlaris' : 'Aksi Cepat Dapur'}
+              </CardTitle>
+              <CardDescription className="text-xs text-[#57534e]">
+                {isAdmin
+                  ? 'Berdasarkan total porsi pada periode terpilih.'
+                  : 'Pintasan menu operasional harian untuk staf.'}
+              </CardDescription>
             </div>
-
-            <div className="grid gap-3">
-              {orders.map((order) => {
-                const statusInfo = ORDER_STATUS_META[order.status];
-                const paymentMeta = order.invoice
-                  ? PAYMENT_STATUS_META[order.invoice.paymentStatus]
-                  : null;
-                const firstItem = order.items[0];
-                const topIngredients = order.ingredients.slice(0, 4);
-
-                return (
-                  <Card
-                    key={order.id}
-                    className="border-[#dad9d6] bg-white shadow-xs transition hover:border-[#cfceca]"
-                  >
-                    <CardContent className="p-4 sm:p-5">
-                      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                        {/* Left Column: Operational Order Details */}
-                        <div className="min-w-0 flex-1 space-y-2.5">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono text-xs font-semibold text-[#63635e]">
-                              {order.orderNumber}
-                            </span>
-                            <span className="text-[#dad9d6]" aria-hidden="true">
-                              ·
-                            </span>
-                            <div className="inline-flex items-center gap-1.5">
-                              <span
-                                className={cn(
-                                  'h-2 w-2 shrink-0 rounded-full',
-                                  statusInfo.dotClass,
-                                  order.status === 'IN_PREPARATION' && 'animate-pulse',
-                                )}
-                                aria-hidden="true"
-                              />
-                              <span className={cn('text-xs font-bold', statusInfo.textClass)}>
-                                {statusInfo.label}
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Menu List */}
-                          <div className="space-y-1">
-                            {order.items.length === 1 && firstItem ? (
-                              <h3 className="text-base font-bold text-[#21201c] sm:text-lg">
-                                {firstItem.menuName}{' '}
-                                <span className="font-mono font-bold text-[#9e1b32]">
-                                  · {firstItem.portion} Box
-                                </span>
-                              </h3>
-                            ) : (
-                              <>
-                                <h3 className="text-base font-bold text-[#21201c] sm:text-lg">
-                                  {order.items.length} Paket Menu{' '}
-                                  <span className="font-mono font-bold text-[#9e1b32]">
-                                    · Total {order.totalPortions} Box
-                                  </span>
-                                </h3>
-                                <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs font-medium text-[#4b4943]">
-                                  {order.items.map((item) => (
-                                    <li key={item.id}>
-                                      {item.menuName} ({item.portion} Box)
-                                    </li>
-                                  ))}
-                                </ul>
-                              </>
-                            )}
-                            <p className="text-xs text-[#63635e]">
-                              <span>Pemesan:</span>{' '}
-                              <span className="font-semibold text-[#21201c]">
-                                {order.customerName}
-                              </span>
-                              {order.customerPhone ? (
-                                <span className="font-mono text-[#63635e]">
-                                  {' '}
-                                  · {order.customerPhone}
-                                </span>
-                              ) : null}
-                            </p>
-                          </div>
-
-                          {/* Delivery Schedule & Address */}
-                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#63635e]">
-                            <div className="flex items-center gap-1.5">
-                              <Clock
-                                className="h-3.5 w-3.5 shrink-0 text-[#63635e]"
-                                aria-hidden="true"
-                              />
-                              <span>
-                                Jadwal Kirim:{' '}
-                                <strong className="font-semibold text-[#21201c]">
-                                  {formatTanggalIndonesia(order.eventDate)}
-                                </strong>{' '}
-                                ·{' '}
-                                <span className="font-mono font-semibold text-[#21201c]">
-                                  {formatEventTimeWib(order.eventTime)}
-                                </span>
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              <MapPin
-                                className="h-3.5 w-3.5 shrink-0 text-[#63635e]"
-                                aria-hidden="true"
-                              />
-                              <span className="break-words">
-                                Alamat:{' '}
-                                <strong className="font-medium text-[#21201c]">
-                                  {order.deliveryAddress}
-                                </strong>
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Kitchen Ingredients Snapshot */}
-                          {topIngredients.length > 0 ? (
-                            <div className="rounded-lg border border-[#dad9d6] bg-[#f9f9f8] px-3 py-2 text-xs">
-                              <span className="font-bold text-[#21201c]">Kebutuhan Bahan: </span>
-                              <span className="text-[#4b4943]">
-                                {topIngredients
-                                  .map(
-                                    (ing) =>
-                                      `${ing.name} ${formatQuantity(ing.displayAmount)} ${ing.displayUnit}`,
-                                  )
-                                  .join(' · ')}
-                                {order.ingredients.length > topIngredients.length
-                                  ? ` · +${order.ingredients.length - topIngredients.length} bahan lainnya`
-                                  : ''}
-                              </span>
-                            </div>
-                          ) : null}
-
-                          {/* Recipe Warning */}
-                          {order.recipeWarnings.length > 0 ? (
-                            <div className="flex items-start gap-2 rounded-md border-l-2 border-[#b91c1c] bg-[#fef2f2] px-3 py-1.5 text-xs text-[#991b1b]">
-                              <AlertTriangle
-                                className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                                aria-hidden="true"
-                              />
-                              <span>
-                                <strong>Resep belum lengkap:</strong>{' '}
-                                {order.recipeWarnings.map((w) => w.menuName).join(', ')}.
-                              </span>
-                            </div>
-                          ) : null}
-
-                          {/* Customer Special Notes */}
-                          {order.notes ? (
-                            <div className="rounded-md border-l-2 border-[#e6b400] bg-[#fef7d6]/60 py-1.5 pl-2.5 pr-3 text-xs text-[#5c4000]">
-                              <span className="font-bold">Catatan Khusus:</span>{' '}
-                              <span>{order.notes}</span>
-                            </div>
-                          ) : null}
+            <Link
+              href="/menu"
+              className="inline-flex min-h-[44px] shrink-0 items-center gap-1 text-xs font-semibold text-[#991b1b] hover:underline sm:min-h-[32px]"
+            >
+              <span>Kelola menu</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </CardHeader>
+          <CardContent>
+            {isAdmin ? (
+              isLoadingOverview && !overview ? (
+                <div className="flex items-center justify-center gap-2 py-8 text-xs text-[#57534e]">
+                  <Loader2 className="h-4 w-4 animate-spin text-[#991b1b]" aria-hidden="true" />
+                  <span>Memuat menu terlaris...</span>
+                </div>
+              ) : topMenus.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[#dfdcd5] bg-[#faf9f7] p-5 text-center text-xs text-[#57534e]">
+                  Belum ada data penjualan menu pada periode ini.
+                </div>
+              ) : (
+                <div className="space-y-3.5">
+                  {topMenus.map((menu) => {
+                    const widthPct = Math.max(
+                      8,
+                      Math.round((menu.portions / maxMenuPortions) * 100),
+                    );
+                    return (
+                      <div key={menu.menuId} className="space-y-1">
+                        <div className="flex items-baseline justify-between gap-2 text-xs">
+                          <span className="truncate font-semibold text-[#1c1917]">
+                            {menu.menuName}
+                          </span>
+                          <span className="shrink-0 font-medium tabular-nums text-[#57534e]">
+                            {menu.portions.toLocaleString('id-ID')} porsi ·{' '}
+                            {formatCompactRupiah(menu.revenue)}
+                          </span>
                         </div>
-
-                        {/* Right Column: Financials (ADMIN) / Payment Status + Actions */}
-                        <div className="flex flex-col gap-3 border-t border-[#dad9d6]/70 pt-3 lg:w-64 lg:shrink-0 lg:items-end lg:border-t-0 lg:pt-0">
-                          <div className="flex flex-wrap items-center justify-between gap-2 lg:flex-col lg:items-end lg:text-right">
-                            {role === 'ADMIN' && typeof order.totalAmount === 'number' ? (
-                              <div>
-                                <span className="block text-[11px] font-semibold text-[#63635e]">
-                                  Total Tagihan
-                                </span>
-                                <span className="font-mono text-base font-bold tabular-nums text-[#21201c] sm:text-lg">
-                                  {formatRupiah(order.totalAmount)}
-                                </span>
-                              </div>
-                            ) : null}
-
-                            {paymentMeta ? (
-                              <div className="inline-flex items-center gap-1.5 text-xs font-semibold">
-                                <span
-                                  className={cn('h-2 w-2 rounded-full', paymentMeta.dotClass)}
-                                  aria-hidden="true"
-                                />
-                                <span className={paymentMeta.textClass}>{paymentMeta.label}</span>
-                              </div>
-                            ) : null}
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-                            {firstItem ? (
-                              <Link
-                                href={`/menu?menuId=${encodeURIComponent(firstItem.menuId)}&portions=${firstItem.portion}`}
-                                className={cn(
-                                  buttonVariants({ variant: 'secondary', size: 'sm' }),
-                                  'min-h-[44px] gap-1.5 border border-[#dad9d6] bg-white px-3 text-xs font-bold text-[#21201c] shadow-xs hover:bg-[#f9f9f8]',
-                                )}
-                              >
-                                <UtensilsCrossed
-                                  className="h-4 w-4 text-[#9e1b32]"
-                                  aria-hidden="true"
-                                />
-                                <span>Hitung Bahan</span>
-                              </Link>
-                            ) : null}
-
-                            {role === 'ADMIN' && order.invoice ? (
-                              <Link
-                                href={`/tagihan?invoiceId=${encodeURIComponent(order.invoice.id)}`}
-                                className={cn(
-                                  buttonVariants({ variant: 'outline', size: 'sm' }),
-                                  'min-h-[44px] gap-1.5 px-3 text-xs font-bold text-[#21201c]',
-                                )}
-                              >
-                                <Receipt className="h-4 w-4 text-[#9e1b32]" aria-hidden="true" />
-                                <span>Tagihan</span>
-                              </Link>
-                            ) : null}
-
-                            <Link
-                              href={`/pesanan?orderId=${encodeURIComponent(order.id)}`}
-                              className={cn(
-                                buttonVariants({ variant: 'outline', size: 'sm' }),
-                                'min-h-[44px] gap-1 px-3 text-xs font-bold text-[#21201c]',
-                              )}
-                            >
-                              <span>Detail</span>
-                              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                            </Link>
-                          </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-[#f3f1ed]">
+                          <div
+                            className="h-full rounded-full bg-[#f59e0b]"
+                            style={{ width: `${widthPct}%` }}
+                          />
                         </div>
                       </div>
-                    </CardContent>
-                  </Card>
-                );
-              })}
-            </div>
-
-            {totalPages > 1 ? (
-              <div className="flex flex-col items-center justify-between gap-3 pt-2 sm:flex-row">
-                <p className="text-xs font-medium tabular-nums text-[#63635e]">
-                  Halaman {page} dari {totalPages} · Total {totalOrders} pesanan
-                </p>
-                <div className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="min-h-[44px]"
-                    disabled={page <= 1 || isLoading}
-                    onClick={() => {
-                      setIsLoading(true);
-                      setPage((prev) => Math.max(1, prev - 1));
-                    }}
-                  >
-                    Sebelumnya
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="min-h-[44px]"
-                    disabled={page >= totalPages || isLoading}
-                    onClick={() => {
-                      setIsLoading(true);
-                      setPage((prev) => prev + 1);
-                    }}
-                  >
-                    Berikutnya
-                  </Button>
+                    );
+                  })}
                 </div>
+              )
+            ) : (
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-1">
+                <Link
+                  href="/menu"
+                  className="flex min-h-[48px] items-center justify-between rounded-xl border border-[#dfdcd5] bg-[#faf9f7] px-3.5 py-2.5 text-sm font-semibold text-[#1c1917] transition-colors hover:border-[#991b1b]/35 hover:bg-white"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <CookingPot className="h-4 w-4 text-[#991b1b]" aria-hidden="true" />
+                    <span>Hitung Bahan Dapur</span>
+                  </span>
+                  <ArrowRight className="h-4 w-4 text-[#57534e]" aria-hidden="true" />
+                </Link>
+                <Link
+                  href="/jadwal"
+                  className="flex min-h-[48px] items-center justify-between rounded-xl border border-[#dfdcd5] bg-[#faf9f7] px-3.5 py-2.5 text-sm font-semibold text-[#1c1917] transition-colors hover:border-[#991b1b]/35 hover:bg-white"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Calendar className="h-4 w-4 text-[#991b1b]" aria-hidden="true" />
+                    <span>Jadwal Produksi Lengkap</span>
+                  </span>
+                  <ArrowRight className="h-4 w-4 text-[#57534e]" aria-hidden="true" />
+                </Link>
+                <Link
+                  href="/notifikasi"
+                  className="flex min-h-[48px] items-center justify-between rounded-xl border border-[#dfdcd5] bg-[#faf9f7] px-3.5 py-2.5 text-sm font-semibold text-[#1c1917] transition-colors hover:border-[#991b1b]/35 hover:bg-white"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Bell className="h-4 w-4 text-[#991b1b]" aria-hidden="true" />
+                    <span>Pengingat H-1 Acara</span>
+                  </span>
+                  <ArrowRight className="h-4 w-4 text-[#57534e]" aria-hidden="true" />
+                </Link>
               </div>
-            ) : null}
-          </div>
-        </>
-      ) : null}
+            )}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

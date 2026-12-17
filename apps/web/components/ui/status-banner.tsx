@@ -85,17 +85,17 @@ export function StatusBanner({
       role={tone === 'error' ? 'alert' : 'status'}
       aria-live="polite"
       className={cn(
-        'flex flex-col gap-3 rounded-xl border p-5 sm:flex-row sm:items-center sm:justify-between',
+        'flex flex-col gap-2 rounded-xl border px-3.5 py-2.5 shadow-[0_1px_2px_rgba(28,25,23,0.05)] sm:flex-row sm:items-center sm:justify-between sm:gap-3',
         config.containerClass,
         className,
       )}
     >
-      <div className="flex items-start gap-3.5">
-        <Icon className={cn('mt-0.5 h-6 w-6 shrink-0', config.iconClass)} aria-hidden="true" />
-        <div className="space-y-1">
-          <p className={cn('text-base font-bold leading-snug', config.titleClass)}>{title}</p>
+      <div className="flex min-w-0 items-start gap-2.5">
+        <Icon className={cn('mt-0.5 h-4 w-4 shrink-0', config.iconClass)} aria-hidden="true" />
+        <div className="min-w-0 space-y-0.5">
+          <p className={cn('text-[13px] font-semibold leading-snug', config.titleClass)}>{title}</p>
           {detail ? (
-            <p className={cn('text-[15px] leading-relaxed', config.textClass)}>{detail}</p>
+            <p className={cn('text-xs leading-relaxed', config.textClass)}>{detail}</p>
           ) : null}
         </div>
       </div>
@@ -104,7 +104,7 @@ export function StatusBanner({
         <button
           type="button"
           onClick={onAction}
-          className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl border border-current/25 bg-white px-4 py-2 text-[15px] font-semibold text-foreground shadow-2xs transition hover:bg-muted"
+          className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg border border-[#1c1917]/[0.14] bg-white px-3 py-1 text-xs font-semibold text-foreground shadow-[0_1px_2px_rgba(28,25,23,0.08)] transition-[background-color,transform] duration-150 active:scale-[0.97] hover:bg-[#faf9f7] sm:min-h-[30px]"
         >
           {actionLabel}
         </button>
