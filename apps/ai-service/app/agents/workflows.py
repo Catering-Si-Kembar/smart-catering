@@ -36,6 +36,21 @@ _TICKET_NUMBER_RE: Final[re.Pattern[str]] = re.compile(
     r"\b(CMP-[0-9A-Za-z-]{4,32})\b",
     re.IGNORECASE,
 )
+_STATUS_LOOKUP_INTENT_RE: Final[re.Pattern[str]] = re.compile(
+    r"(?:"
+    r"\b(?:cek|lihat|tampilkan|daftar|list|gimana|bagaimana|berapa|apakah|sudah)\b"
+    r".{0,45}\b(?:status|progres|progress|perkembangan|update|tindak\s*lanjut|diproses|selesai|"
+    r"tiket|daftar)\b"
+    r".{0,45}\b(?:keluhan|komplain|tiket|laporan)\b"
+    r"|"
+    r"\b(?:status|progres|progress|perkembangan|update|tindak\s*lanjut|daftar|riwayat)\b"
+    r".{0,35}\b(?:keluhan|komplain|tiket|laporan)\b"
+    r"|"
+    r"\b(?:keluhan|komplain|tiket|laporan)\b.{0,30}\b(?:sudah\s+diproses|sampai\s+mana|"
+    r"statusnya|gimana\s+kelanjutannya)\b"
+    r")",
+    re.IGNORECASE,
+)
 _FOOD_SAFETY_RE: Final[re.Pattern[str]] = re.compile(
     r"\b(basi|bau(?:\s+(?:aneh|busuk|asam|tidak\s+sedap|ga\s+enak|nggak\s+enak))?|"
     r"keracunan|sakit\s+perut|mual|muntah|diare|benda\s+asing|rambut|ulat|serangga|lalat|"
@@ -193,11 +208,12 @@ class ComplaintEscalationWorkflow:
             and active_workflow.pending_confirmation
         )
 
-        # Case A: Explicit ticket status lookup (CMP-...) when not confirming a pending write.
+        # Case A: Explicit ticket status lookup (CMP-...) or general status query without CMP code
+        # when not confirming a pending write (prevents creating a spurious complaint draft).
         ticket_match = _TICKET_NUMBER_RE.search(stripped)
-        if ticket_match and not is_pending_complaint:
+        if not is_pending_complaint and (ticket_match or _STATUS_LOOKUP_INTENT_RE.search(stripped)):
             return await self._handle_status_lookup(
-                ticket_number=ticket_match.group(1).upper(),
+                ticket_number=ticket_match.group(1).upper() if ticket_match else None,
                 conversation_id=conversation_id,
                 actor=actor,
                 allowed_tools=allowed_tools,
@@ -227,25 +243,31 @@ class ComplaintEscalationWorkflow:
     async def _handle_status_lookup(
         self,
         *,
-        ticket_number: str,
+        ticket_number: str | None,
         conversation_id: str,
         actor: AgentTrustedActor,
         allowed_tools: Sequence[str],
         request_id: str,
     ) -> ComplaintWorkflowOutcome:
+        target_label = f" {ticket_number}" if ticket_number else ""
         if "get_complaint_status" not in frozenset(allowed_tools):
             return ComplaintWorkflowOutcome(
                 reply=(
-                    f"Untuk memeriksa status tiket keluhan {ticket_number}, diperlukan identitas "
+                    f"Untuk memeriksa status tiket keluhan{target_label}, diperlukan identitas "
                     "pelanggan yang terverifikasi (akun pelanggan atau nomor WhatsApp terdaftar). "
-                    "Anda juga dapat menghubungi admin Catering Si Kembar langsung dengan "
-                    f"menyebutkan nomor tiket {ticket_number}."
+                    "Silakan lakukan verifikasi nomor pesanan terlebih dahulu, atau sebutkan nomor "
+                    "tiket (`CMP-...`) langsung kepada admin Catering Si Kembar."
                 ),
+                status="clarification",
             )
+
+        lookup_args: dict[str, Any] = {"limit": 5}
+        if ticket_number:
+            lookup_args["ticket_number"] = ticket_number
 
         outcome = await self._tool_executor.execute(
             tool_name="get_complaint_status",
-            raw_arguments={"ticket_number": ticket_number, "limit": 5},
+            raw_arguments=lookup_args,
             actor=actor,
             allowed_tools=allowed_tools,
             conversation_id=conversation_id,
@@ -273,7 +295,7 @@ class ComplaintEscalationWorkflow:
         if outcome.status == "unavailable":
             return ComplaintWorkflowOutcome(
                 reply=(
-                    f"Layanan pengecekan status tiket {ticket_number} sedang tidak dapat "
+                    f"Layanan pengecekan status tiket{target_label} sedang tidak dapat "
                     "dijangkau. Silakan coba beberapa saat lagi atau hubungi admin "
                     "Catering Si Kembar."
                 ),
@@ -283,33 +305,58 @@ class ComplaintEscalationWorkflow:
                 tool_results=tool_results,
             )
         if outcome.not_found or outcome.status != "ok":
+            not_found_msg = (
+                f"Tiket keluhan {ticket_number} tidak ditemukan pada data yang dapat "
+                "Anda akses. Pastikan nomor tiket sudah benar atau konfirmasi langsung ke admin."
+                if ticket_number
+                else (
+                    "Belum ada tiket keluhan yang tercatat pada akun Anda. Jika Anda memiliki "
+                    "nomor tiket (`CMP-...`), silakan sebutkan kodenya agar saya bantu cek."
+                )
+            )
             return ComplaintWorkflowOutcome(
-                reply=(
-                    f"Tiket keluhan {ticket_number} tidak ditemukan pada data yang dapat "
-                    "Anda akses. Pastikan nomor tiket sudah benar atau konfirmasi langsung "
-                    "ke admin."
-                ),
+                reply=not_found_msg,
                 tools_called=tools_called,
                 tool_results=tool_results,
             )
 
         wrapped = _extract_wrapped_json(outcome.content_for_llm)
         data = wrapped.get("data")
-        ticket: Mapping[str, Any] | None = None
-        if isinstance(data, list) and data and isinstance(data[0], Mapping):
-            ticket = data[0]
+        tickets: list[Mapping[str, Any]] = []
+        if isinstance(data, list):
+            tickets = [item for item in data if isinstance(item, Mapping)]
         elif isinstance(data, Mapping):
-            ticket = data
+            tickets = [data]
 
-        if ticket is None:
+        if not tickets:
             return ComplaintWorkflowOutcome(
-                reply=f"Tiket keluhan {ticket_number} tidak ditemukan.",
+                reply=(
+                    f"Tiket keluhan {ticket_number} tidak ditemukan."
+                    if ticket_number
+                    else "Belum ada tiket keluhan yang ditemukan pada data Anda."
+                ),
                 tools_called=tools_called,
                 tool_results=tool_results,
                 sources=list(outcome.sources),
             )
 
-        t_num = str(ticket.get("ticketNumber") or ticket_number)
+        if ticket_number is None and len(tickets) > 1:
+            lines = ["Daftar tiket keluhan terbaru Anda:"]
+            for item in tickets[:5]:
+                t_num = str(item.get("ticketNumber") or "-")
+                t_status = str(item.get("status") or "OPEN")
+                t_cat = _CATEGORY_LABELS.get(str(item.get("category") or "GENERAL"), "Keluhan")
+                lines.append(f"- **{t_num}** ({t_cat}), status: **{t_status}**")
+            lines.append("\nSebutkan nomor tiket (`CMP-...`) jika ingin melihat detail tertentu.")
+            return ComplaintWorkflowOutcome(
+                reply="\n".join(lines),
+                tools_called=tools_called,
+                tool_results=tool_results,
+                sources=list(outcome.sources),
+            )
+
+        ticket = tickets[0]
+        t_num = str(ticket.get("ticketNumber") or ticket_number or "-")
         t_status = str(ticket.get("status") or "OPEN")
         t_cat = _CATEGORY_LABELS.get(str(ticket.get("category") or "GENERAL"), "Keluhan")
         priority = " (Prioritas Tinggi)" if ticket.get("needsAttention") else ""

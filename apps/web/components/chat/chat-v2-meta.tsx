@@ -8,6 +8,7 @@ import type {
   SpecializedAgentId,
 } from '@smart-catering/types';
 import { formatAgentLabel, formatIntentLabel } from '@/lib/api/chat';
+import { formatTanggalWaktuIndonesia } from '@/lib/formatters';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
@@ -127,6 +128,12 @@ export function ChatPendingConfirmationCard({
           <div className="flex flex-wrap gap-1.5">
             <dt className="font-semibold text-[#57534e]">Ringkasan:</dt>
             <dd className="break-words">{confirmation.summary}</dd>
+          </div>
+        ) : null}
+        {confirmation.expiresAt ? (
+          <div className="flex flex-wrap gap-1.5">
+            <dt className="font-semibold text-[#57534e]">Berlaku hingga:</dt>
+            <dd className="font-medium">{formatTanggalWaktuIndonesia(confirmation.expiresAt)}</dd>
           </div>
         ) : null}
       </dl>

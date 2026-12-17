@@ -2,9 +2,9 @@
 name: complaint-escalation
 description: Mengeksekusi pembuatan tiket keluhan terkonfirmasi secara idempoten, memantau status notifikasi outbox admin, dan mengecek status tiket.
 metadata:
-  version: '1.0.0'
+  version: '1.1.0'
   agent: complaint
-  tool_candidates: [create_complaint_ticket, notify_owner, get_complaint_status]
+  tool_candidates: [create_complaint_ticket, get_complaint_status]
 ---
 
 # Complaint Escalation
@@ -22,7 +22,7 @@ Pengguna mengonfirmasi pembuatan tiket keluhan, meminta eskalasi langsung ke adm
 
 ## Tool candidates
 
-`create_complaint_ticket`, `notify_owner`, `get_complaint_status`
+`create_complaint_ticket`, `get_complaint_status`
 
 ## Restrictions
 

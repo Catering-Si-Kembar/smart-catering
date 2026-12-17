@@ -698,6 +698,24 @@ export class ChatService {
       offset: pagination.offset,
       limit: pagination.limit,
     });
-    return Object.freeze({ items: page.items.map(toHistoryEntry), total: page.total });
+    const items = page.items.map(toHistoryEntry);
+    const activeWorkflow = hydrateActiveWorkflow(session.workflowStateJson);
+    const isLastPage = pagination.offset + items.length >= page.total;
+    if (isLastPage && items.length > 0 && activeWorkflow?.pending_confirmation) {
+      const pendingSummary = toClientPendingConfirmation(activeWorkflow.verified_entities);
+      const expiresAtMs = pendingSummary?.expiresAt ? Date.parse(pendingSummary.expiresAt) : NaN;
+      const isExpired = Number.isFinite(expiresAtMs) && expiresAtMs <= this.now();
+      if (pendingSummary && !isExpired) {
+        const lastIndex = items.length - 1;
+        const lastEntry = items[lastIndex];
+        if (lastEntry) {
+          items[lastIndex] = Object.freeze({
+            ...lastEntry,
+            pendingConfirmation: pendingSummary,
+          });
+        }
+      }
+    }
+    return Object.freeze({ items, total: page.total });
   }
 }

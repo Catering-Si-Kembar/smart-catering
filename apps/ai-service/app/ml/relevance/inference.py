@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib
 import json
 import math
@@ -68,8 +69,22 @@ class RelevanceClassifierService:
             except Exception:  # pragma: no cover
                 pass
 
+        expected_sha256: str | None = None
+        if self.metadata_path.is_file():
+            try:
+                meta_obj = json.loads(self.metadata_path.read_text(encoding="utf-8"))
+                raw_sha = meta_obj.get("joblib_sha256") or meta_obj.get("artifact_sha256")
+                if isinstance(raw_sha, str) and len(raw_sha.strip()) == 64:
+                    expected_sha256 = raw_sha.strip().lower()
+            except Exception:  # pragma: no cover
+                pass
+
         if self.prefer_joblib and self.joblib_path.is_file():
             try:
+                if expected_sha256 is not None:
+                    actual_sha256 = hashlib.sha256(self.joblib_path.read_bytes()).hexdigest()
+                    if actual_sha256 != expected_sha256:
+                        raise ValueError("Relevance joblib SHA-256 checksum mismatch.")
                 joblib_module = importlib.import_module("joblib")
                 self._joblib_pipeline = joblib_module.load(self.joblib_path)
                 self._available = True

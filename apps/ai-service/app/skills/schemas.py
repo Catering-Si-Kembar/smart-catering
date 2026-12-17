@@ -21,7 +21,6 @@ KNOWN_V2_TOOL_NAMES: Final[frozenset[str]] = frozenset(
         "calculate_menu_ingredients",
         "predict_sentiment",
         "create_complaint_ticket",
-        "notify_owner",
         "get_complaint_status",
         "get_business_kpi",
         "get_sales_summary",

@@ -5,6 +5,7 @@ import importlib
 import json
 import math
 import re
+import threading
 import urllib.error
 import urllib.request
 from collections.abc import Mapping, Sequence
@@ -146,6 +147,25 @@ class OpenAICompatibleEmbeddingFunction:
         self._api_key = api_key.strip()
         self.timeout_seconds = float(timeout_seconds)
         self.provider_name = f"openai-compatible:{self.model}"
+        self._http_client: Any = None
+        self._http_lock = threading.Lock()
+
+    def _get_httpx_client(self, httpx: Any) -> Any:
+        with self._http_lock:
+            if self._http_client is None:
+                self._http_client = httpx.Client(
+                    timeout=self.timeout_seconds,
+                    limits=httpx.Limits(max_connections=10, max_keepalive_connections=5),
+                )
+            return self._http_client
+
+    def close(self) -> None:
+        with self._http_lock:
+            if self._http_client is not None:
+                try:
+                    self._http_client.close()
+                finally:
+                    self._http_client = None
 
     def resolve_endpoint(self) -> str:
         if not self.base_url:
@@ -171,10 +191,10 @@ class OpenAICompatibleEmbeddingFunction:
 
         if httpx is not None:
             try:
-                with httpx.Client(timeout=self.timeout_seconds) as client:
-                    response = client.post(endpoint, headers=dict(headers), json=payload)
-                    body = response.json() if response.content else {}
-                    return int(response.status_code), body
+                client = self._get_httpx_client(httpx)
+                response = client.post(endpoint, headers=dict(headers), json=payload)
+                body = response.json() if response.content else {}
+                return int(response.status_code), body
             except Exception as exc:
                 raise ChromaUnavailableError(f"Embedding API request failed: {exc}") from exc
 

@@ -689,7 +689,10 @@ export function ExternalChatView() {
                     {!isUser && sources.length > 0 ? (
                       <div className="mt-3 border-t border-[#dfdcd5] pt-3">
                         <div className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-[#57534e]">
-                          <FileText className="h-3.5 w-3.5 shrink-0 text-[#991b1b]" />
+                          <FileText
+                            className="h-3.5 w-3.5 shrink-0 text-[#991b1b]"
+                            aria-hidden="true"
+                          />
                           <span>Referensi Informasi ({sources.length})</span>
                         </div>
                         <div className="flex flex-wrap gap-1.5">
@@ -715,7 +718,6 @@ export function ExternalChatView() {
               {isSending ? (
                 <div
                   role="status"
-                  aria-live="polite"
                   className="mr-auto max-w-full rounded-2xl border border-[#991b1b]/25 bg-[#fef3c7]/40 p-4 text-[#1c1917] sm:max-w-xl"
                 >
                   <div className="mb-1.5 flex items-center gap-2 text-xs font-bold text-[#991b1b]">
@@ -734,19 +736,29 @@ export function ExternalChatView() {
 
             {/* Message Input Form */}
             <form onSubmit={handleSubmit} className="space-y-2 border-t border-[#dfdcd5] pt-4">
-              <div className="flex flex-col gap-2.5 sm:flex-row">
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
                 <label htmlFor="external-chat-input" className="sr-only">
                   Tulis pertanyaan Anda untuk Catering Si Kembar
                 </label>
-                <input
+                <textarea
                   id="external-chat-input"
-                  type="text"
+                  rows={1}
                   value={draft}
                   maxLength={MAX_CHAT_MESSAGE_LENGTH}
                   disabled={isSending || !isOnline}
-                  onChange={(event) => setDraft(event.target.value)}
+                  onChange={(event) => {
+                    setDraft(event.target.value);
+                    event.target.style.height = 'auto';
+                    event.target.style.height = `${Math.min(event.target.scrollHeight, 160)}px`;
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && !event.shiftKey) {
+                      event.preventDefault();
+                      void sendQuestion(draft);
+                    }
+                  }}
                   placeholder="Tulis pertanyaan tentang menu, harga, estimasi porsi, atau pesanan..."
-                  className="min-h-12 min-w-0 flex-1 rounded-xl border border-[#d6d3cd] bg-white px-4 text-base text-[#1c1917] placeholder:text-[#57534e]/70 focus:border-[#991b1b] focus:outline-none focus:ring-2 focus:ring-[#991b1b]/20 disabled:bg-[#f3f1ed]"
+                  className="max-h-40 min-h-12 min-w-0 flex-1 resize-none rounded-xl border border-[#d6d3cd] bg-white px-4 py-3 text-base text-[#1c1917] placeholder:text-[#57534e]/70 focus:border-[#991b1b] focus:outline-none focus:ring-2 focus:ring-[#991b1b]/20 disabled:bg-[#f3f1ed]"
                 />
                 <Button
                   type="submit"

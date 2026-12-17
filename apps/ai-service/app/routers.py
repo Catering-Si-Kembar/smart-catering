@@ -684,6 +684,12 @@ async def post_chroma_ingest(
     payload: ChromaIngestRequest,
     service: ChromaKnowledgeService = Depends(get_chroma_service),  # noqa: B008
 ) -> Response:
+    raw_actor_role = (request.headers.get("x-actor-role") or "").strip().upper()
+    if payload.reset and raw_actor_role and raw_actor_role != "ADMIN":
+        raise AppProblemError(
+            status_code=403,
+            detail="Only ADMIN actors may trigger destructive ChromaDB reset ingestion.",
+        )
     try:
         target_dir = service.resolve_knowledge_dir(payload.knowledge_dir)
         summary = await asyncio.to_thread(

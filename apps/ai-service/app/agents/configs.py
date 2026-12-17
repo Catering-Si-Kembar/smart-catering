@@ -115,7 +115,6 @@ AGENT_CONFIGS: Final[Mapping[SpecializedAgentId, AgentConfig]] = {
             "get_order_details",
             "predict_sentiment",
             "create_complaint_ticket",
-            "notify_owner",
             "get_complaint_status",
         ),
         audience_policy=frozenset({"internal", "external"}),
