@@ -506,8 +506,11 @@ def resolve_context(
     """Build (resolved_text_for_classifier, context_summary_as_data) without elevating trust."""
     summary_lines: list[str] = []
     if active_workflow is not None:
+        _hidden_entity_keys = {"idempotency_key", "principal_id", "session_id", "verified_phone"}
         entities_repr = ", ".join(
-            f"{key}={val}" for key, val in sorted(active_workflow.verified_entities.items())
+            f"{key}={sanitize_untrusted_text(str(val), max_chars=220)}"
+            for key, val in sorted(active_workflow.verified_entities.items())
+            if key not in _hidden_entity_keys
         )
         summary_lines.append(
             f"active_workflow={active_workflow.workflow_type} "

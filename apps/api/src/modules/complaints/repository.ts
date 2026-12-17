@@ -106,6 +106,22 @@ export class PrismaComplaintsRepository implements ComplaintsRepository {
     return row?.status ?? null;
   }
 
+  public async findEscalationNotificationStatuses(
+    ticketNumber: string,
+  ): Promise<
+    readonly Readonly<{ id: string; channel: string; status: 'PENDING' | 'SENT' | 'FAILED' }>[]
+  > {
+    const db = getDb();
+    const rows = await db.notificationLog.findMany({
+      where: {
+        type: 'COMPLAINT_ESCALATION',
+        idempotencyKey: { startsWith: `complaint_escalation:${ticketNumber}:` },
+      },
+      select: { id: true, channel: true, status: true },
+    });
+    return rows.map((row) => Object.freeze({ ...row }));
+  }
+
   public async findActiveAdminRecipients(): Promise<readonly AdminRecipientRecord[]> {
     const db = getDb();
     const rows = await db.user.findMany({

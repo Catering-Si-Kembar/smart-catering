@@ -177,7 +177,8 @@ _SKILL_SELECTION_RULES: Final[
             "production-planning",
             re.compile(
                 r"\b(jadwal\s+produksi|jadwal\s+dapur|produksi|masak|dapur|bahan\s+baku|resep|"
-                r"belanja|kebutuhan\s+bahan|persiapan)\b",
+                r"belanja|kebutuhan\s+bahan|persiapan|sop|kebersihan|food\s+safety|pengemasan|"
+                r"prosedur\s+dapur|standar\s+dapur)\b",
                 re.IGNORECASE,
             ),
         ),

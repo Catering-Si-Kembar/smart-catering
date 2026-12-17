@@ -4,7 +4,7 @@ import asyncio
 import json
 import logging
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Final
 
@@ -345,16 +345,48 @@ def sanitize_untrusted_text(text: str, *, max_chars: int = 1200) -> str:
         else:
             cleaned_lines.append(line)
     joined = "\n".join(cleaned_lines)
+    # Neutralize angle brackets so untrusted content cannot break out of XML-style delimiters.
+    joined = joined.replace("<", "&lt;").replace(">", "&gt;")
     if len(joined) > max_chars:
         return joined[:max_chars].rstrip() + "..."
     return joined
 
 
+def _sanitize_tool_payload(value: object, *, max_string_chars: int = 1200) -> object:
+    """Recursively sanitize string leaves so JSON stays valid while neutralizing injections."""
+    if isinstance(value, str):
+        return sanitize_untrusted_text(value, max_chars=max_string_chars)
+    if isinstance(value, Mapping):
+        return {
+            str(key): _sanitize_tool_payload(item, max_string_chars=max_string_chars)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_sanitize_tool_payload(item, max_string_chars=max_string_chars) for item in value]
+    if isinstance(value, tuple):
+        return [_sanitize_tool_payload(item, max_string_chars=max_string_chars) for item in value]
+    return value
+
+
 def wrap_tool_output(source: str, payload: object) -> str:
     """Wrap untrusted tool output in explicit data delimiters for indirect injection defense."""
-    serialized = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-    sanitized = sanitize_untrusted_text(serialized, max_chars=4800)
-    return f'<TOOL_OUTPUT source="{source}">{sanitized}</TOOL_OUTPUT>'
+    safe_source = sanitize_untrusted_text(source, max_chars=120).replace('"', "'")
+    sanitized_payload = _sanitize_tool_payload(payload, max_string_chars=1200)
+    serialized = json.dumps(sanitized_payload, ensure_ascii=False, separators=(",", ":"))
+    if len(serialized) > 4800:
+        compact_payload = _sanitize_tool_payload(payload, max_string_chars=300)
+        serialized = json.dumps(compact_payload, ensure_ascii=False, separators=(",", ":"))
+    if len(serialized) > 4800:
+        envelope: dict[str, object] = {
+            "truncated": True,
+            "preview": serialized[:4400],
+        }
+        if isinstance(sanitized_payload, Mapping):
+            for key in ("status", "source", "message", "reference_id"):
+                if key in sanitized_payload:
+                    envelope[key] = sanitized_payload[key]
+        serialized = json.dumps(envelope, ensure_ascii=False, separators=(",", ":"))
+    return f'<TOOL_OUTPUT source="{safe_source}">{serialized}</TOOL_OUTPUT>'
 
 
 def log_security_event(

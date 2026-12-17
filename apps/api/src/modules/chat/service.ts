@@ -522,18 +522,24 @@ export class ChatService {
 
     if (command.verification !== undefined) {
       const normalizedIncomingPhone = normalizeWhatsappNumber(command.verification.phone);
-      // Rate-limit verification attempts per phone number to prevent brute-forcing short order
-      // number suffixes across rotating IPs. Only the verification is skipped when the limit is
-      // reached; general questions in the same message are still answered.
+      const normalizedOrderNumber = command.verification.orderNumber.trim().toUpperCase();
+      // Rate-limit verification across phone, orderNumber, and session to prevent both
+      // brute-forcing phones against a known orderNumber and brute-forcing order suffixes.
       let verificationAllowed = true;
-      if (normalizedIncomingPhone !== null) {
+      const verificationKeys: string[] = [
+        `verify:session:${session.id}`,
+        ...(normalizedOrderNumber.length > 0 ? [`verify:order:${normalizedOrderNumber}`] : []),
+        ...(normalizedIncomingPhone !== null ? [`verify:phone:${normalizedIncomingPhone}`] : []),
+      ];
+      for (const verificationKey of verificationKeys) {
         try {
-          this.verificationRateLimiter.consume(`verify:${normalizedIncomingPhone}`);
+          this.verificationRateLimiter.consume(verificationKey);
         } catch (error) {
           if (!(error instanceof ApiHttpError) || error.status !== 429) {
             throw error;
           }
           verificationAllowed = false;
+          break;
         }
       }
       if (

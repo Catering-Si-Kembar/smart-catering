@@ -68,6 +68,7 @@ export class PrismaWahaUserDirectory implements WahaUserDirectoryPort {
         isActive: true,
         whatsappNumber: { in: [...variants] },
       },
+      orderBy: [{ role: 'asc' }, { id: 'asc' }],
       select: {
         id: true,
         role: true,
@@ -206,7 +207,7 @@ export class PrismaWahaChatStore implements WahaChatLogPort {
             },
             {
               userId: input.userId,
-              NOT: { title: { startsWith: rolePrefix } },
+              OR: [{ title: null }, { NOT: { title: { startsWith: rolePrefix } } }],
             },
           ],
         },

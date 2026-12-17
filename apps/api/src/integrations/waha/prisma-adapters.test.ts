@@ -213,6 +213,14 @@ describe('WAHA Prisma DB-backed adapters (AI-14)', () => {
     );
     expect(mockDb.chatSession.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
+        where: expect.objectContaining({
+          OR: expect.arrayContaining([
+            expect.objectContaining({
+              userId: 'usr_staff_02',
+              OR: [{ title: null }, { NOT: { title: { startsWith: '[STAFF]' } } }],
+            }),
+          ]),
+        }),
         data: { workflowStateJson: Prisma.DbNull },
       }),
     );

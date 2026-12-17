@@ -380,4 +380,57 @@ describe('BFF proxy handler', () => {
     expect(resolveProxyTimeoutMs('orders')).toBe(15_000);
     expect(resolveProxyTimeoutMs('menus')).toBe(15_000);
   });
+
+  it('ignores spoofed leftmost X-Forwarded-For and prefers edge-set client IP headers (P0-5)', async () => {
+    const capturedIps: Array<string | null> = [];
+    const mockFetch: typeof fetch = async (_url, init) => {
+      capturedIps.push(new Headers(init?.headers).get('x-client-ip'));
+      return new Response(
+        JSON.stringify({ data: { ok: true }, meta: { requestId: SAMPLE_UUID } }),
+        {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        },
+      );
+    };
+
+    // 1. Edge-set x-vercel-forwarded-for overrides spoofed x-forwarded-for
+    await handleBffProxyRequest(
+      new Request('http://127.0.0.1:3000/api/v1/chat/external/messages', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-forwarded-for': '198.51.100.7, 203.0.113.55',
+          'x-vercel-forwarded-for': '203.0.113.88',
+        },
+        body: JSON.stringify({ message: 'Halo' }),
+      }),
+      ['chat', 'external', 'messages'],
+      {
+        baseUrl: 'http://127.0.0.1:3001',
+        env: { BACKEND_API_KEY: 'bff-server-key-123' },
+        fetchImpl: mockFetch,
+      },
+    );
+
+    // 2. Without edge header, rightmost non-private hop in X-Forwarded-For wins over spoofed leftmost
+    await handleBffProxyRequest(
+      new Request('http://127.0.0.1:3000/api/v1/chat/external/messages', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-forwarded-for': '198.51.100.7, 203.0.113.55, 10.0.0.2',
+        },
+        body: JSON.stringify({ message: 'Halo' }),
+      }),
+      ['chat', 'external', 'messages'],
+      {
+        baseUrl: 'http://127.0.0.1:3001',
+        env: { BACKEND_API_KEY: 'bff-server-key-123' },
+        fetchImpl: mockFetch,
+      },
+    );
+
+    expect(capturedIps).toEqual(['203.0.113.88', '203.0.113.55']);
+  });
 });
