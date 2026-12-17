@@ -45,6 +45,7 @@ COPY --chown=node:node --from=build /app/packages/types/dist ./packages/types/di
 COPY --chown=node:node packages/db/package.json ./packages/db/package.json
 COPY --chown=node:node --from=build /app/packages/db/dist ./packages/db/dist
 COPY --chown=node:node apps/api/package.json ./apps/api/package.json
+COPY --chown=node:node apps/api/assets ./apps/api/assets
 COPY --chown=node:node --from=build /app/apps/api/dist ./apps/api/dist
 
 USER node

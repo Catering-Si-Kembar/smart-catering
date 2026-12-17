@@ -1,4 +1,5 @@
 import PDFDocument from 'pdfkit';
+import { resolveBusinessLogoPath } from '../../lib/pdf-logo.js';
 import type { FinanceConfig, InvoiceDetailDto, PaymentStatus, PaymentType } from './types.js';
 
 export function formatRupiah(amount: number): string {
@@ -41,6 +42,21 @@ export function sanitizeInvoiceFilename(invoiceNumber: string): string {
   return `invoice-${safe}.pdf`;
 }
 
+export function formatPaymentMethodLabel(method: string): string {
+  const normalized = method.trim().toUpperCase();
+  const map: Record<string, string> = {
+    CASH: 'Tunai (Cash)',
+    TUNAI: 'Tunai (Cash)',
+    TRANSFER_BCA: 'Transfer Bank BCA',
+    TRANSFER_MANDIRI: 'Transfer Bank Mandiri',
+    TRANSFER_BRI: 'Transfer Bank BRI',
+    TRANSFER_BANK: 'Transfer Bank',
+    QRIS: 'QRIS',
+    EWALLET: 'E-Wallet',
+  };
+  return map[normalized] ?? method;
+}
+
 export function renderInvoicePdfBuffer(
   invoice: InvoiceDetailDto,
   config: FinanceConfig,
@@ -72,17 +88,22 @@ export function renderInvoicePdfBuffer(
     const rightX = leftX + pageWidth;
 
     // Header: Business Identity & Invoice Title
+    const logoPath = resolveBusinessLogoPath();
+    const textX = logoPath ? leftX + 58 : leftX;
+    if (logoPath) {
+      doc.image(logoPath, leftX, 46, { width: 48, height: 48 });
+    }
     doc
       .font('Helvetica-Bold')
       .fontSize(18)
       .fillColor('#111827')
-      .text(config.businessName, leftX, 48);
+      .text(config.businessName, textX, 48, { width: 260 });
     doc
       .font('Helvetica')
       .fontSize(9.5)
       .fillColor('#4B5563')
-      .text(config.businessAddress, leftX, 70)
-      .text(`Telp / WA: ${config.businessPhone}`, leftX, 84);
+      .text(config.businessAddress, textX, 70, { width: 260 })
+      .text(`Telp / WA: ${config.businessPhone}`, textX, 84, { width: 260 });
 
     doc
       .font('Helvetica-Bold')
@@ -260,6 +281,20 @@ export function renderInvoicePdfBuffer(
         align: 'right',
       });
 
+    if (invoice.payments.length > 0) {
+      const uniqueMethods = Array.from(
+        new Set(invoice.payments.map((p) => formatPaymentMethodLabel(p.method))),
+      );
+      cursorY += 16;
+      doc
+        .font('Helvetica')
+        .fontSize(9)
+        .fillColor('#4B5563')
+        .text(`Dibayar melalui: ${uniqueMethods.join(', ')}`, leftX, cursorY, {
+          width: pageWidth,
+        });
+    }
+
     // Payment History
     cursorY += 28;
     doc
@@ -278,7 +313,7 @@ export function renderInvoicePdfBuffer(
       cursorY += 18;
     } else {
       for (const payment of invoice.payments) {
-        const line = `${formatDateId(payment.paidAt)} | ${formatPaymentTypeLabel(payment.paymentType)} | ${payment.method} | ${formatRupiah(payment.amount)}`;
+        const line = `${formatDateId(payment.paidAt)} | ${formatPaymentTypeLabel(payment.paymentType)} | ${formatPaymentMethodLabel(payment.method)} | ${formatRupiah(payment.amount)}`;
         doc.font('Helvetica').fontSize(9).fillColor('#1F2937').text(line, leftX, cursorY);
         cursorY = Math.max(doc.y + 2, cursorY + 14);
         if (payment.notes) {
