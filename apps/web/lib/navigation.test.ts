@@ -12,6 +12,7 @@ describe('navigation helpers', () => {
     const hrefs = adminItems.map((item) => item.href);
 
     expect(hrefs).toContain('/');
+    expect(hrefs).toContain('/jadwal');
     expect(hrefs).toContain('/pesanan');
     expect(hrefs).toContain('/menu');
     expect(hrefs).toContain('/tagihan');
@@ -26,6 +27,7 @@ describe('navigation helpers', () => {
     const hrefs = staffItems.map((item) => item.href);
 
     expect(hrefs).toContain('/');
+    expect(hrefs).toContain('/jadwal');
     expect(hrefs).toContain('/pesanan');
     expect(hrefs).toContain('/menu');
     expect(hrefs).toContain('/chat');
@@ -60,7 +62,8 @@ describe('navigation helpers', () => {
   });
 
   it('resolves Indonesian page titles and fallback metadata for unknown routes', () => {
-    expect(getPageMeta('/').title).toBe('Jadwal Hari Ini');
+    expect(getPageMeta('/').title).toBe('Dashboard');
+    expect(getPageMeta('/jadwal').title).toBe('Jadwal Produksi');
     expect(getPageMeta('/menu').title).toBe('Menu & Bahan');
     expect(getPageMeta('/akun').title).toBe('Akun Staf');
     expect(getPageMeta('/pesanan/baru').title).toBe('Pesanan');
