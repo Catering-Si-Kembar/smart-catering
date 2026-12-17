@@ -86,20 +86,24 @@ function KpiCard(props: {
 }) {
   return (
     <Card>
-      <CardContent className="p-6">
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-base font-semibold text-muted-foreground">{props.label}</span>
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground">
+      <CardContent className="p-4 lg:p-5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-muted-foreground sm:text-sm">
+            {props.label}
+          </span>
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground sm:h-10 sm:w-10">
             {props.icon}
           </div>
         </div>
-        <p className="mt-3 text-3xl font-extrabold tabular-nums text-foreground">
+        <p className="mt-2.5 break-words text-xl font-extrabold tabular-nums text-foreground sm:text-2xl lg:text-[26px]">
           {props.value}
           {props.unit ? (
-            <span className="ml-1.5 text-lg font-semibold text-muted-foreground">{props.unit}</span>
+            <span className="ml-1 text-sm font-semibold text-muted-foreground sm:text-base">
+              {props.unit}
+            </span>
           ) : null}
         </p>
-        <p className="mt-1.5 text-sm font-medium text-muted-foreground">{props.hint}</p>
+        <p className="mt-1 text-xs font-medium text-muted-foreground sm:text-sm">{props.hint}</p>
       </CardContent>
     </Card>
   );
@@ -138,12 +142,16 @@ function TopMenuList(props: {
 
 function SentimentSummary(props: {
   readonly primary: AnalyticsSentimentGroupDto;
-  readonly synthetic: AnalyticsSentimentGroupDto;
+  readonly synthetic: AnalyticsSentimentGroupDto | null;
 }) {
-  const useSynthetic = props.primary.total === 0 && props.synthetic.total > 0;
-  const group = useSynthetic ? props.synthetic : props.primary;
+  const useSynthetic = props.primary.total === 0 && (props.synthetic?.total ?? 0) > 0;
+  const group = useSynthetic && props.synthetic ? props.synthetic : props.primary;
   if (group.total === 0) {
-    return <p className="text-base text-muted-foreground">Belum ada ulasan berlabel sentimen.</p>;
+    return (
+      <p className="text-base text-muted-foreground">
+        Belum ada ulasan pelanggan riil pada periode ini.
+      </p>
+    );
   }
   return (
     <div className="space-y-3">
@@ -289,6 +297,9 @@ export default function AnalyticsPage() {
   } | null>(null);
   const [paymentStatus, setPaymentStatus] = React.useState<'' | AnalyticsPaymentStatusFilter>('');
   const [includeSynthetic, setIncludeSynthetic] = React.useState(false);
+  const [showAdvancedFilters, setShowAdvancedFilters] = React.useState(false);
+  const [showUploadCard, setShowUploadCard] = React.useState(false);
+  const [activeSection, setActiveSection] = React.useState<'ai' | 'menu' | 'payment'>('ai');
 
   const [overview, setOverview] = React.useState<AnalyticsOverviewDto | null>(null);
   const [isLoading, setIsLoading] = React.useState(true);
@@ -453,65 +464,49 @@ export default function AnalyticsPage() {
 
       {/* Filters */}
       <Card>
-        <CardContent className="space-y-5 p-6">
-          <div className="space-y-2">
-            <p className="text-sm font-bold text-foreground">Periode tanggal acara</p>
-            <div className="flex flex-wrap gap-2.5" role="group" aria-label="Pilih periode">
+        <CardContent className="space-y-3 p-4 sm:space-y-4 sm:p-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <select
+              aria-label="Pilih periode"
+              value={preset}
+              onChange={(event) => setPreset(event.target.value as AnalyticsPeriodPreset)}
+              className="min-h-[44px] w-full rounded-lg border border-input bg-card px-3 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary sm:hidden"
+            >
+              {ANALYTICS_PERIOD_PRESETS.map((option) => (
+                <option key={option.key} value={option.key}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+
+            <div
+              className="hidden gap-2 sm:flex sm:flex-wrap"
+              role="group"
+              aria-label="Pilih periode"
+            >
               {ANALYTICS_PERIOD_PRESETS.map((option) => (
                 <Button
                   key={option.key}
                   type="button"
+                  size="sm"
                   variant={preset === option.key ? 'default' : 'outline'}
                   aria-pressed={preset === option.key}
                   onClick={() => setPreset(option.key)}
+                  className="min-h-[44px]"
                 >
                   {option.label}
                 </Button>
               ))}
             </div>
-          </div>
 
-          <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-            <label className="space-y-1.5 text-sm font-semibold text-foreground">
-              <span>Dari tanggal</span>
-              <input
-                type="date"
-                value={customFrom}
-                onChange={(event) => setCustomFrom(event.target.value)}
-                className="min-h-[46px] w-full rounded-lg border border-input bg-card px-3 text-base text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-              />
-            </label>
-            <label className="space-y-1.5 text-sm font-semibold text-foreground">
-              <span>Sampai tanggal</span>
-              <input
-                type="date"
-                value={customTo}
-                onChange={(event) => setCustomTo(event.target.value)}
-                className="min-h-[46px] w-full rounded-lg border border-input bg-card px-3 text-base text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-              />
-            </label>
-            <Button
-              type="button"
-              variant={preset === 'custom' ? 'default' : 'outline'}
-              onClick={applyCustomRange}
-            >
-              <CalendarRange className="h-5 w-5" aria-hidden="true" />
-              Terapkan Tanggal
-            </Button>
-          </div>
-          {customError ? (
-            <p className="text-sm font-semibold text-destructive">{customError}</p>
-          ) : null}
-
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <label className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <span className="sr-only">Status pembayaran</span>
+            <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
               <select
+                aria-label="Status pembayaran"
                 value={paymentStatus}
                 onChange={(event) =>
                   setPaymentStatus(event.target.value as '' | AnalyticsPaymentStatusFilter)
                 }
-                className="min-h-[46px] w-full rounded-lg border border-input bg-card px-3 text-base text-foreground focus:outline-none focus:ring-2 focus:ring-primary sm:w-auto"
+                className="min-h-[44px] w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary sm:w-auto"
               >
                 {PAYMENT_FILTER_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
@@ -519,18 +514,69 @@ export default function AnalyticsPage() {
                   </option>
                 ))}
               </select>
-            </label>
-            <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-base text-foreground">
-              <input
-                type="checkbox"
-                checked={includeSynthetic}
-                onChange={(event) => setIncludeSynthetic(event.target.checked)}
-                className="h-5 w-5 accent-[#9e1b32]"
-              />
-              Sertakan data simulasi
-            </label>
+
+              <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
+                <input
+                  type="checkbox"
+                  checked={includeSynthetic}
+                  onChange={(event) => setIncludeSynthetic(event.target.checked)}
+                  className="h-4 w-4 accent-[#9e1b32]"
+                />
+                <span>Data simulasi</span>
+              </label>
+
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setShowAdvancedFilters((prev) => !prev)}
+                aria-expanded={showAdvancedFilters}
+                className="min-h-[44px] sm:hidden"
+              >
+                {showAdvancedFilters ? 'Tutup Filter' : 'Filter Lanjutan'}
+              </Button>
+            </div>
           </div>
-          <p className="text-sm text-muted-foreground">Menampilkan: {periodLabel}</p>
+
+          <div
+            className={cn(
+              'grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end',
+              !showAdvancedFilters && 'hidden sm:grid',
+            )}
+          >
+            <label className="space-y-1 text-xs font-semibold text-foreground sm:text-sm">
+              <span>Dari tanggal</span>
+              <input
+                type="date"
+                value={customFrom}
+                onChange={(event) => setCustomFrom(event.target.value)}
+                className="min-h-[44px] w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+              />
+            </label>
+            <label className="space-y-1 text-xs font-semibold text-foreground sm:text-sm">
+              <span>Sampai tanggal</span>
+              <input
+                type="date"
+                value={customTo}
+                onChange={(event) => setCustomTo(event.target.value)}
+                className="min-h-[44px] w-full rounded-lg border border-input bg-card px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+              />
+            </label>
+            <Button
+              type="button"
+              variant={preset === 'custom' ? 'default' : 'outline'}
+              onClick={applyCustomRange}
+              className="min-h-[44px]"
+            >
+              <CalendarRange className="h-4 w-4" aria-hidden="true" />
+              Terapkan
+            </Button>
+          </div>
+          {customError ? (
+            <p className="text-sm font-semibold text-destructive">{customError}</p>
+          ) : null}
+
+          <p className="text-xs text-muted-foreground sm:text-sm">Menampilkan: {periodLabel}</p>
         </CardContent>
       </Card>
 
@@ -555,7 +601,7 @@ export default function AnalyticsPage() {
       ) : null}
 
       {isLoading && !overview ? (
-        <div className="grid gap-5 sm:grid-cols-2" aria-busy="true">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4" aria-busy="true">
           {[1, 2, 3, 4].map((key) => (
             <div key={key} className="h-36 animate-pulse rounded-xl bg-muted" />
           ))}
@@ -564,7 +610,7 @@ export default function AnalyticsPage() {
 
       {kpis ? (
         <div className={cn('space-y-8', isLoading && 'opacity-60')} aria-busy={isLoading}>
-          <div className="grid gap-5 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <KpiCard
               label="Total Pesanan"
               value={formatNumber(kpis.totalOrders)}
@@ -593,217 +639,327 @@ export default function AnalyticsPage() {
             />
           </div>
 
-          <div className="grid gap-5 lg:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-xl">Pembayaran</CardTitle>
-                <CardDescription>Kepatuhan pembayaran pesanan pada periode ini.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3 text-base">
-                {[
-                  [
-                    'Pesanan lunas',
-                    `${formatNumber(kpis.payment.paidOrders)} (${formatPercent(kpis.payment.paidOrderRate)})`,
-                  ],
-                  ['DP masuk, belum lunas', formatNumber(kpis.payment.partiallyPaidOrders)],
-                  ['Belum bayar', formatNumber(kpis.payment.unpaidOrders)],
-                  ['Kas terkumpul dari tagihan', formatPercent(kpis.payment.collectionRate)],
-                  [
-                    'Pelunasan tepat waktu (H-1)',
-                    kpis.payment.onTimeFinalPayment.rate === null
-                      ? 'Belum ada data'
-                      : `${formatPercent(kpis.payment.onTimeFinalPayment.rate)} (${kpis.payment.onTimeFinalPayment.onTime}/${kpis.payment.onTimeFinalPayment.withDueDate})`,
-                  ],
-                ].map(([label, value]) => (
-                  <div key={label} className="flex items-center justify-between gap-3">
-                    <span className="text-muted-foreground">{label}</span>
-                    <span className="font-bold tabular-nums text-foreground">{value}</span>
-                  </div>
-                ))}
-                {kpis.cancelledWithPayment.orders > 0 ? (
-                  <p className="pt-1 text-sm text-muted-foreground">
-                    {formatNumber(kpis.cancelledWithPayment.orders)} pesanan batal dengan DP{' '}
-                    {formatRupiah(kpis.cancelledWithPayment.amount)} (tidak dihitung sebagai omzet).
-                  </p>
-                ) : null}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-xl">Tren Bulanan</CardTitle>
-                <CardDescription>Omzet per bulan berdasarkan tanggal acara.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                {overview && overview.trend.length > 0 ? (
-                  <ul className="space-y-4">
-                    {overview.trend.map((point) => (
-                      <li key={point.period} className="space-y-1.5">
-                        <div className="flex items-baseline justify-between gap-3">
-                          <span className="text-base font-semibold text-foreground">
-                            {formatMonth(point.period)}
-                          </span>
-                          <span className="text-base font-bold tabular-nums text-foreground">
-                            {formatRupiah(point.revenue)}
-                          </span>
-                        </div>
-                        <div className="h-3 w-full rounded-full bg-muted" aria-hidden="true">
-                          <div
-                            className="h-full rounded-full bg-primary"
-                            style={{
-                              width: `${Math.max(2, (point.revenue / maxTrendRevenue) * 100)}%`,
-                            }}
-                          />
-                        </div>
-                        <p className="text-sm text-muted-foreground">
-                          {formatNumber(point.orders)} pesanan · {formatNumber(point.portions)} box
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-base text-muted-foreground">
-                    Belum ada pesanan pada periode ini.
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-
-          <div className="grid gap-5 lg:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-xl">Menu Terlaris (porsi)</CardTitle>
-                <CardDescription>Diurutkan dari jumlah box terbanyak.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <TopMenuList menus={kpis.topMenus.byPortionVolume} by="portions" />
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-xl">Menu Paling Sering Dipesan</CardTitle>
-                <CardDescription>Diurutkan dari jumlah pesanan terbanyak.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <TopMenuList menus={kpis.topMenus.byOrderCount} by="orders" />
-              </CardContent>
-            </Card>
-          </div>
-
-          <div className="grid gap-5 lg:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-xl">Kepuasan Pelanggan</CardTitle>
-                <CardDescription>Hasil analisis sentimen ulasan pelanggan.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                {overview ? (
-                  <SentimentSummary
-                    primary={overview.sentiment.primary}
-                    synthetic={overview.sentiment.synthetic}
-                  />
-                ) : null}
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-xl">Perkiraan Bahan dari Forecasting</CardTitle>
-                <CardDescription>
-                  Estimasi belanja dari prediksi permintaan per menu.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-base text-muted-foreground">
-                  Belum tersedia. Bagian ini aktif setelah layanan prediksi permintaan terhubung.
-                  Untuk saat ini, hitung bahan per pesanan di halaman Menu & Bahan.
-                </p>
-              </CardContent>
-            </Card>
-          </div>
-
-          <Card>
-            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div className="space-y-1.5">
-                <CardTitle className="flex items-center gap-2 text-xl">
-                  <Sparkles className="h-5 w-5 text-primary" aria-hidden="true" />
-                  Ringkasan AI
-                </CardTitle>
-                <CardDescription>
-                  Narasi singkat dan saran dari angka di atas untuk {periodLabel}.
-                </CardDescription>
-              </div>
-              <Button
+          {/* Segmented Section Tabs */}
+          <div
+            className="grid grid-cols-3 gap-1.5 rounded-xl border border-[#dad9d6] bg-[#f9f9f8] p-1"
+            role="tablist"
+            aria-label="Bagian analitik"
+          >
+            {(
+              [
+                { id: 'ai', label: 'Ringkasan & AI' },
+                { id: 'menu', label: 'Menu & Tren' },
+                { id: 'payment', label: 'Bayar & Ulasan' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                id={`analytics-tab-${tab.id}`}
                 type="button"
-                variant={insight ? 'outline' : 'default'}
-                disabled={isGeneratingInsight || isLoading}
-                onClick={() => void handleGenerateInsight()}
-              >
-                {insight ? (
-                  <RefreshCw className="h-5 w-5" aria-hidden="true" />
-                ) : (
-                  <Sparkles className="h-5 w-5" aria-hidden="true" />
+                role="tab"
+                aria-selected={activeSection === tab.id}
+                aria-controls={`analytics-panel-${tab.id}`}
+                onClick={() => setActiveSection(tab.id)}
+                className={cn(
+                  'min-h-[44px] cursor-pointer rounded-lg px-2 text-xs font-semibold transition sm:text-sm',
+                  activeSection === tab.id
+                    ? 'bg-white text-[#21201c] shadow-xs'
+                    : 'text-[#63635e] hover:text-[#21201c]',
                 )}
-                {isGeneratingInsight
-                  ? 'Membuat ringkasan...'
-                  : insight
-                    ? 'Buat Ulang'
-                    : 'Buat Ringkasan AI'}
-              </Button>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {overview.kpis.totalOrders === 0 && !includeSynthetic ? (
-                <div className="flex flex-col gap-2 rounded-xl border border-[#dad9d6] bg-[#f9f9f8] p-3.5 text-sm text-[#21201c] sm:flex-row sm:items-center sm:justify-between">
-                  <p className="leading-relaxed text-[#63635e]">
-                    Belum ada pesanan non-simulasi pada periode{' '}
-                    <span className="font-semibold text-[#21201c]">{periodLabel}</span>. Aktifkan
-                    data simulasi atau pilih semua periode untuk melihat analisis data lengkap.
-                  </p>
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {activeSection === 'ai' ? (
+            <div
+              id="analytics-panel-ai"
+              role="tabpanel"
+              aria-labelledby="analytics-tab-ai"
+              className="space-y-5"
+            >
+              <Card>
+                <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="space-y-1.5">
+                    <CardTitle className="flex items-center gap-2 text-xl">
+                      <Sparkles className="h-5 w-5 text-primary" aria-hidden="true" />
+                      Ringkasan AI
+                    </CardTitle>
+                    <CardDescription>
+                      Narasi singkat dan saran dari angka di atas untuk {periodLabel}.
+                    </CardDescription>
+                  </div>
                   <Button
                     type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setPreset('all');
-                      setIncludeSynthetic(true);
-                    }}
-                    className="shrink-0"
+                    variant={insight ? 'outline' : 'default'}
+                    className="min-h-[44px]"
+                    disabled={isGeneratingInsight || isLoading}
+                    onClick={() => void handleGenerateInsight()}
                   >
-                    Lihat Semua + Simulasi
+                    {insight ? (
+                      <RefreshCw className="h-5 w-5" aria-hidden="true" />
+                    ) : (
+                      <Sparkles className="h-5 w-5" aria-hidden="true" />
+                    )}
+                    {isGeneratingInsight
+                      ? 'Membuat ringkasan...'
+                      : insight
+                        ? 'Buat Ulang'
+                        : 'Buat Ringkasan AI'}
                   </Button>
-                </div>
-              ) : null}
-              {insightError ? (
-                <StatusBanner
-                  tone="error"
-                  title="Ringkasan AI belum bisa dibuat"
-                  detail={`${insightError} Angka di halaman ini tetap bisa dipakai.`}
-                  actionLabel="Coba Lagi"
-                  onAction={() => void handleGenerateInsight()}
-                />
-              ) : insight ? (
-                <InsightPanel insight={insight} />
-              ) : isGeneratingInsight ? (
-                <StatusBanner
-                  tone="loading"
-                  title="Sedang membuat ringkasan"
-                  detail="Proses ini bisa memakan waktu hingga setengah menit."
-                />
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {overview.kpis.totalOrders === 0 && !includeSynthetic ? (
+                    <div className="flex flex-col gap-2 rounded-xl border border-[#dad9d6] bg-[#f9f9f8] p-3.5 text-sm text-[#21201c] sm:flex-row sm:items-center sm:justify-between">
+                      <p className="leading-relaxed text-[#63635e]">
+                        Belum ada pesanan non-simulasi pada periode{' '}
+                        <span className="font-semibold text-[#21201c]">{periodLabel}</span>.
+                        Aktifkan data simulasi atau pilih semua periode untuk melihat analisis data
+                        lengkap.
+                      </p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setPreset('all');
+                          setIncludeSynthetic(true);
+                        }}
+                        className="min-h-[44px] shrink-0"
+                      >
+                        Lihat Semua + Simulasi
+                      </Button>
+                    </div>
+                  ) : null}
+                  {insightError ? (
+                    <StatusBanner
+                      tone="error"
+                      title="Ringkasan AI belum bisa dibuat"
+                      detail={`${insightError} Angka di halaman ini tetap bisa dipakai.`}
+                      actionLabel="Coba Lagi"
+                      onAction={() => void handleGenerateInsight()}
+                    />
+                  ) : insight ? (
+                    <InsightPanel insight={insight} />
+                  ) : isGeneratingInsight ? (
+                    <StatusBanner
+                      tone="loading"
+                      title="Sedang membuat ringkasan"
+                      detail="Proses ini bisa memakan waktu hingga setengah menit."
+                    />
+                  ) : (
+                    <p className="text-base text-muted-foreground">
+                      Tekan &quot;Buat Ringkasan AI&quot; untuk mendapatkan narasi dan saran
+                      operasional.
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-xl">Perkiraan Bahan dari Forecasting</CardTitle>
+                  <CardDescription>
+                    Estimasi belanja dari prediksi permintaan per menu.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-base text-muted-foreground">
+                    Belum tersedia. Bagian ini aktif setelah layanan prediksi permintaan terhubung.
+                    Untuk saat ini, hitung bahan per pesanan di halaman Menu &amp; Bahan.
+                  </p>
+                </CardContent>
+              </Card>
+            </div>
+          ) : null}
+
+          {activeSection === 'menu' ? (
+            <div
+              id="analytics-panel-menu"
+              role="tabpanel"
+              aria-labelledby="analytics-tab-menu"
+              className="space-y-5"
+            >
+              {kpis.totalOrders === 0 ? (
+                <Card>
+                  <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+                    <div className="space-y-1">
+                      <p className="text-base font-bold text-foreground">
+                        Belum ada data tren &amp; menu terlaris
+                      </p>
+                      <p className="text-sm text-muted-foreground">
+                        Tidak ada pesanan pada periode {periodLabel}.
+                        {!includeSynthetic
+                          ? ' Aktifkan data simulasi atau pilih semua periode untuk melihat contoh data.'
+                          : ''}
+                      </p>
+                    </div>
+                    {!includeSynthetic ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setPreset('all');
+                          setIncludeSynthetic(true);
+                        }}
+                        className="min-h-[44px] shrink-0 self-start sm:self-auto"
+                      >
+                        Lihat Semua + Simulasi
+                      </Button>
+                    ) : null}
+                  </CardContent>
+                </Card>
               ) : (
-                <p className="text-base text-muted-foreground">
-                  Tekan &quot;Buat Ringkasan AI&quot; untuk mendapatkan narasi dan saran
-                  operasional.
-                </p>
+                <>
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="text-xl">Tren Bulanan</CardTitle>
+                      <CardDescription>Omzet per bulan berdasarkan tanggal acara.</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      {overview && overview.trend.length > 0 ? (
+                        <ul className="space-y-4">
+                          {overview.trend.map((point) => (
+                            <li key={point.period} className="space-y-1.5">
+                              <div className="flex items-baseline justify-between gap-3">
+                                <span className="text-base font-semibold text-foreground">
+                                  {formatMonth(point.period)}
+                                </span>
+                                <span className="text-base font-bold tabular-nums text-foreground">
+                                  {formatRupiah(point.revenue)}
+                                </span>
+                              </div>
+                              <div className="h-3 w-full rounded-full bg-muted" aria-hidden="true">
+                                <div
+                                  className="h-full rounded-full bg-primary"
+                                  style={{
+                                    width: `${Math.max(2, (point.revenue / maxTrendRevenue) * 100)}%`,
+                                  }}
+                                />
+                              </div>
+                              <p className="text-sm text-muted-foreground">
+                                {formatNumber(point.orders)} pesanan ·{' '}
+                                {formatNumber(point.portions)} box
+                              </p>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="text-base text-muted-foreground">
+                          Belum ada pesanan pada periode ini.
+                        </p>
+                      )}
+                    </CardContent>
+                  </Card>
+
+                  <div className="grid gap-5 lg:grid-cols-2">
+                    <Card>
+                      <CardHeader>
+                        <CardTitle className="text-xl">Menu Terlaris (porsi)</CardTitle>
+                        <CardDescription>Diurutkan dari jumlah box terbanyak.</CardDescription>
+                      </CardHeader>
+                      <CardContent>
+                        <TopMenuList menus={kpis.topMenus.byPortionVolume} by="portions" />
+                      </CardContent>
+                    </Card>
+                    <Card>
+                      <CardHeader>
+                        <CardTitle className="text-xl">Menu Paling Sering Dipesan</CardTitle>
+                        <CardDescription>Diurutkan dari jumlah pesanan terbanyak.</CardDescription>
+                      </CardHeader>
+                      <CardContent>
+                        <TopMenuList menus={kpis.topMenus.byOrderCount} by="orders" />
+                      </CardContent>
+                    </Card>
+                  </div>
+                </>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          ) : null}
+
+          {activeSection === 'payment' ? (
+            <div
+              id="analytics-panel-payment"
+              role="tabpanel"
+              aria-labelledby="analytics-tab-payment"
+              className="grid gap-5 lg:grid-cols-2"
+            >
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-xl">Pembayaran</CardTitle>
+                  <CardDescription>Kepatuhan pembayaran pesanan pada periode ini.</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-3 text-base">
+                  {[
+                    [
+                      'Pesanan lunas',
+                      `${formatNumber(kpis.payment.paidOrders)} (${formatPercent(kpis.payment.paidOrderRate)})`,
+                    ],
+                    ['DP masuk, belum lunas', formatNumber(kpis.payment.partiallyPaidOrders)],
+                    ['Belum bayar', formatNumber(kpis.payment.unpaidOrders)],
+                    ['Kas terkumpul dari tagihan', formatPercent(kpis.payment.collectionRate)],
+                    [
+                      'Pelunasan tepat waktu (H-1)',
+                      kpis.payment.onTimeFinalPayment.rate === null
+                        ? 'Belum ada data'
+                        : `${formatPercent(kpis.payment.onTimeFinalPayment.rate)} (${kpis.payment.onTimeFinalPayment.onTime}/${kpis.payment.onTimeFinalPayment.withDueDate})`,
+                    ],
+                  ].map(([label, value]) => (
+                    <div key={label} className="flex items-center justify-between gap-3">
+                      <span className="text-muted-foreground">{label}</span>
+                      <span className="font-bold tabular-nums text-foreground">{value}</span>
+                    </div>
+                  ))}
+                  {kpis.cancelledWithPayment.orders > 0 ? (
+                    <p className="pt-1 text-sm text-muted-foreground">
+                      {formatNumber(kpis.cancelledWithPayment.orders)} pesanan batal dengan DP{' '}
+                      {formatRupiah(kpis.cancelledWithPayment.amount)} (tidak dihitung sebagai
+                      omzet).
+                    </p>
+                  ) : null}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-xl">Kepuasan Pelanggan</CardTitle>
+                  <CardDescription>Hasil analisis sentimen ulasan pelanggan.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {overview ? (
+                    <SentimentSummary
+                      primary={overview.sentiment.primary}
+                      synthetic={includeSynthetic ? overview.sentiment.synthetic : null}
+                    />
+                  ) : null}
+                </CardContent>
+              </Card>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
-      <AnalyticsUploadCard
-        includeSynthetic={includeSynthetic}
-        onImported={() => setReloadTick((tick) => tick + 1)}
-      />
+      <div className="space-y-3">
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setShowUploadCard((prev) => !prev)}
+            aria-expanded={showUploadCard}
+            className="min-h-[44px]"
+          >
+            {showUploadCard ? 'Tutup Unggah Rekap CSV/Excel' : 'Unggah Rekap CSV/Excel'}
+          </Button>
+        </div>
+        {showUploadCard ? (
+          <AnalyticsUploadCard
+            includeSynthetic={includeSynthetic}
+            onImported={() => setReloadTick((tick) => tick + 1)}
+          />
+        ) : null}
+      </div>
     </div>
   );
 }

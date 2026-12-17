@@ -192,9 +192,7 @@ export function historyEntriesToChatMessages(
       messages.push({
         id: `${entry.id}-assistant`,
         sender: 'assistant',
-        text: hasReply
-          ? entry.reply!
-          : 'Jawaban sebelumnya tidak tersedia karena layanan AI sempat mengalami gangguan.',
+        text: hasReply ? entry.reply! : 'Jawaban sebelumnya tidak tersedia.',
         createdAt: entry.createdAt,
         isRelevant: entry.isRelevant,
         toolsCalled: entry.toolsCalled,
@@ -422,5 +420,20 @@ export async function sendExternalChatMessage(
     },
   );
 
+  return response.data.data;
+}
+
+export async function deleteChatSession(
+  sessionId: string,
+): Promise<{ deleted: boolean; sessionId: string }> {
+  const response = await apiClient.delete<ApiSuccess<{ deleted: boolean; sessionId: string }>>(
+    `/v1/chat/sessions/${encodeURIComponent(sessionId)}`,
+  );
+  return response.data.data;
+}
+
+export async function clearChatSessions(): Promise<{ deletedCount: number }> {
+  const response =
+    await apiClient.delete<ApiSuccess<{ deletedCount: number }>>('/v1/chat/sessions');
   return response.data.data;
 }

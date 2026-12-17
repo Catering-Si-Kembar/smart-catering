@@ -227,13 +227,14 @@ export function AppShell({ appName, children }: AppShellProps) {
             onClick={() => setMobileDrawerOpen((prev) => !prev)}
             aria-expanded={mobileDrawerOpen}
             aria-label={mobileDrawerOpen ? 'Tutup navigasi' : 'Buka semua menu navigasi'}
-            className="inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-border bg-white text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:hidden"
+            className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-border bg-white px-3 text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:hidden"
           >
             {mobileDrawerOpen ? (
-              <X className="h-6 w-6" aria-hidden="true" />
+              <X className="h-5 w-5" aria-hidden="true" />
             ) : (
-              <Menu className="h-6 w-6" aria-hidden="true" />
+              <Menu className="h-5 w-5" aria-hidden="true" />
             )}
+            <span className="text-xs font-bold">Menu</span>
           </button>
         </div>
       </header>
@@ -243,7 +244,7 @@ export function AppShell({ appName, children }: AppShellProps) {
         {/* Desktop Sidebar Navigation */}
         <aside
           aria-label="Navigasi Desktop"
-          className="hidden w-72 shrink-0 border-r border-border bg-white lg:flex lg:flex-col lg:justify-between"
+          className="hidden w-72 shrink-0 border-r border-border bg-white lg:sticky lg:top-[72px] lg:flex lg:h-[calc(100dvh-72px)] lg:flex-col lg:justify-between lg:overflow-y-auto"
         >
           <div className="space-y-7 p-5">
             <div>
@@ -455,7 +456,7 @@ export function AppShell({ appName, children }: AppShellProps) {
           tabIndex={-1}
           className="flex-1 overflow-x-hidden px-4 py-7 pb-28 sm:px-6 lg:px-10 lg:py-8 lg:pb-10"
         >
-          <div className="mx-auto max-w-5xl">
+          <div className="mx-auto max-w-6xl">
             {routeAllowed ? children : <RestrictedNotice featureName={pageMeta.title} />}
           </div>
         </main>
@@ -464,7 +465,7 @@ export function AppShell({ appName, children }: AppShellProps) {
       {/* Sticky Mobile Bottom Navigation */}
       <nav
         aria-label="Navigasi Bawah Ponsel"
-        className="fixed bottom-0 left-0 right-0 z-30 flex h-[72px] border-t border-border bg-white shadow-lg lg:hidden"
+        className="fixed bottom-0 left-0 right-0 z-30 flex min-h-[72px] border-t border-border bg-white pb-[env(safe-area-inset-bottom)] shadow-lg lg:hidden"
       >
         <div className="grid h-full w-full auto-cols-fr grid-flow-col">
           {mobileBarItems.map((item) => {

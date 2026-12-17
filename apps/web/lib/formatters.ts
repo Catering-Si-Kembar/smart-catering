@@ -124,8 +124,10 @@ export const PAYMENT_METHOD_OPTIONS = [
   { value: 'TRANSFER_BCA', label: 'Transfer Bank BCA' },
   { value: 'TRANSFER_MANDIRI', label: 'Transfer Bank Mandiri' },
   { value: 'TRANSFER_BRI', label: 'Transfer Bank BRI' },
+  { value: 'TRANSFER_BANK', label: 'Transfer Bank Lainnya' },
   { value: 'QRIS', label: 'QRIS' },
-  { value: 'CASH', label: 'Tunai' },
+  { value: 'EWALLET', label: 'E-Wallet' },
+  { value: 'CASH', label: 'Tunai (Cash)' },
 ] as const;
 
 export function getPaymentMethodLabel(method: string): string {

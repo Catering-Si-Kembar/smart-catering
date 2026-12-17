@@ -97,7 +97,7 @@ export function AnalyticsUploadCard(props: AnalyticsUploadCardProps) {
             <a
               href={ANALYTICS_UPLOAD_TEMPLATE_URL}
               download
-              className="font-semibold text-primary underline underline-offset-4"
+              className="inline-flex min-h-[44px] items-center font-semibold text-primary underline underline-offset-4"
             >
               template rekap pesanan (.csv)
             </a>{' '}

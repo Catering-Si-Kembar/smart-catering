@@ -718,4 +718,16 @@ export class ChatService {
     }
     return Object.freeze({ items, total: page.total });
   }
+
+  public async deleteSession(userId: string, sessionId: string): Promise<void> {
+    const deleted = await this.repository.deleteSessionForUser(sessionId, userId);
+    if (!deleted) {
+      throw createNotFoundError('Chat session was not found.');
+    }
+  }
+
+  public async deleteAllSessions(userId: string): Promise<{ deletedCount: number }> {
+    const deletedCount = await this.repository.deleteAllSessionsForUser(userId);
+    return { deletedCount };
+  }
 }
