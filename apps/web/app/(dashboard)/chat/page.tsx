@@ -1571,6 +1571,7 @@ export default function ChatPage() {
               <textarea
                 ref={textareaRef}
                 id="chat-input"
+                data-inner-input="true"
                 rows={1}
                 value={draft}
                 maxLength={MAX_CHAT_MESSAGE_LENGTH}

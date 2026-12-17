@@ -116,12 +116,17 @@ select:disabled {
 
 a:focus-visible,
 button:focus-visible,
-input:focus-visible,
+input:focus-visible:not([data-inner-input='true']),
 select:focus-visible,
-textarea:focus-visible,
+textarea:focus-visible:not([data-inner-input='true']),
 [tabindex]:focus-visible {
   outline: 3px solid var(--ring);
   outline-offset: 2px;
+}
+
+input[data-inner-input='true']:focus-visible,
+textarea[data-inner-input='true']:focus-visible {
+  outline: none;
 }
 
 .skip-link {

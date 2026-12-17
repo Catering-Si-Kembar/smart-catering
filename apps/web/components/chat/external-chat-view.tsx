@@ -9,8 +9,11 @@ import {
   ArrowUp,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   FileText,
+  HelpCircle,
   MessageSquarePlus,
+  RotateCcw,
   ShieldCheck,
   User,
   UtensilsCrossed,
@@ -44,10 +47,102 @@ type StoredVerificationState = Readonly<{
   verifiedOrderNumber: string | null;
 }>;
 
+type SupportTopicId = 'menu' | 'estimasi' | 'pembayaran' | 'pesanan' | 'pengiriman' | 'keluhan';
+
+interface SupportTopicCategory {
+  readonly id: SupportTopicId;
+  readonly title: string;
+  readonly subtitle: string;
+  readonly iconSrc: string;
+  readonly needsVerificationHint?: boolean;
+  readonly faqs: readonly string[];
+}
+
+const SUPPORT_TOPICS: readonly SupportTopicCategory[] = [
+  {
+    id: 'menu',
+    title: 'Menu & Paket',
+    subtitle: 'Nasi boks, prasmanan, aqiqah',
+    iconSrc: '/icons/cs/menu-paket.png',
+    faqs: [
+      'Menu nasi box apa saja yang tersedia beserta harganya?',
+      'Ada pilihan paket prasmanan atau wedding all-in apa saja?',
+      'Apakah menu lauk dan kartu ucapan bisa di-custom?',
+    ],
+  },
+  {
+    id: 'estimasi',
+    title: 'Estimasi Biaya',
+    subtitle: 'Simulasi porsi & anggaran',
+    iconSrc: '/icons/cs/estimasi-biaya.png',
+    faqs: [
+      'Hitung estimasi biaya 100 porsi Nasi Box Ayam Goreng Lengkuas',
+      'Rekomendasi paket nasi boks untuk acara rapat 75 orang',
+      'Berapa perkiraan biaya paket aqiqah 1 kambing plus 50 boks?',
+    ],
+  },
+  {
+    id: 'pembayaran',
+    title: 'Pemesanan & DP',
+    subtitle: 'Aturan DP 60% & pelunasan',
+    iconSrc: '/icons/cs/pembayaran-dp.png',
+    faqs: [
+      'Bagaimana aturan minimal DP 60% dan jadwal pelunasan?',
+      'Pemesanan minimal dilakukan H-berapa sebelum hari acara?',
+      'Metode pembayaran apa saja yang diterima Catering Si Kembar?',
+    ],
+  },
+  {
+    id: 'pesanan',
+    title: 'Status Pesanan',
+    subtitle: 'Progres pesanan & jadwal',
+    iconSrc: '/icons/cs/status-pesanan.png',
+    needsVerificationHint: true,
+    faqs: [
+      'Bagaimana cara cek status pesanan saya saat ini?',
+      'Saya ingin mengecek sisa tagihan dan status pelunasan pesanan saya',
+      'Apakah jumlah porsi atau jam antar pesanan masih bisa diubah?',
+    ],
+  },
+  {
+    id: 'pengiriman',
+    title: 'Pengiriman',
+    subtitle: 'Area Sleman, Jogja & takeout',
+    iconSrc: '/icons/cs/pengiriman.png',
+    faqs: [
+      'Area mana saja di Sleman dan Yogyakarta yang dilayani pengantaran?',
+      'Jam operasional pengantaran dan ambil pesanan (takeout) pukul berapa?',
+      'Apakah ada biaya tambahan ongkir untuk luar area Maguwoharjo?',
+    ],
+  },
+  {
+    id: 'keluhan',
+    title: 'Keluhan & Kendala',
+    subtitle: 'Lapor kendala ke tim CS',
+    iconSrc: '/icons/cs/keluhan-kendala.png',
+    needsVerificationHint: true,
+    faqs: [
+      'Saya ingin melaporkan kendala pada pesanan saya',
+      'Pesanan saya mengalami keterlambatan pengiriman, mohon bantuan pengecekan',
+      'Ada item menu yang kurang atau tidak sesuai pada pesanan yang diterima',
+    ],
+  },
+];
+
+const POPULAR_FAQS: readonly { readonly topicId: SupportTopicId; readonly question: string }[] = [
+  { topicId: 'menu', question: 'Menu nasi box apa saja yang tersedia beserta harganya?' },
+  {
+    topicId: 'estimasi',
+    question: 'Hitung estimasi biaya 100 porsi Nasi Box Ayam Goreng Lengkuas',
+  },
+  { topicId: 'pembayaran', question: 'Bagaimana aturan minimal DP 60% dan cara pemesanan?' },
+  { topicId: 'keluhan', question: 'Saya ingin melaporkan kendala pada pesanan saya' },
+];
+
 const CUSTOMER_QUICK_PROMPTS: readonly ChatPromptSuggestionItem[] = [
   {
     id: 'ext-menu-list',
-    category: 'Katalog Menu',
+    category: 'Menu & Paket',
     prompt: 'Menu nasi box apa saja yang tersedia beserta harganya?',
     icon: 'menu',
   },
@@ -59,13 +154,13 @@ const CUSTOMER_QUICK_PROMPTS: readonly ChatPromptSuggestionItem[] = [
   },
   {
     id: 'ext-dp-policy',
-    category: 'Aturan Pemesanan',
-    prompt: 'Bagaimana aturan DP dan cara pemesanan katering?',
+    category: 'Pemesanan & DP',
+    prompt: 'Bagaimana aturan minimal DP 60% dan jadwal pelunasan?',
     icon: 'policy',
   },
   {
     id: 'ext-complaint',
-    category: 'Kendala Pesanan',
+    category: 'Keluhan & Kendala',
     prompt: 'Saya ingin melaporkan kendala pada pesanan saya',
     icon: 'complaint',
   },
@@ -193,6 +288,7 @@ export function ExternalChatView() {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<readonly ChatTimelineMessage[]>([]);
   const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
+  const [selectedTopicId, setSelectedTopicId] = useState<SupportTopicId | null>(null);
   const [draft, setDraft] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [sendError, setSendError] = useState<ChatErrorFeedback | null>(null);
@@ -228,6 +324,7 @@ export function ExternalChatView() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const hasConversation = messages.length > 0 || isSending;
+  const selectedTopic = SUPPORT_TOPICS.find((topic) => topic.id === selectedTopicId) ?? null;
 
   const scrollToLatest = () => {
     timelineEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -244,6 +341,7 @@ export function ExternalChatView() {
     writeStoredSessionId(null);
     setMessages([]);
     setStreamingMessageId(null);
+    setSelectedTopicId(null);
     setDraft('');
     setSendError(null);
     setLastFailedQuestion(null);
@@ -401,7 +499,7 @@ export function ExternalChatView() {
   const renderComposerForm = (centered: boolean) => (
     <form
       onSubmit={handleSubmit}
-      className={cn('w-full', centered ? 'mx-auto max-w-2xl' : 'mx-auto max-w-4xl')}
+      className={cn('w-full', centered ? 'mx-auto max-w-3xl' : 'mx-auto max-w-4xl')}
     >
       {!centered && messages.length > 0 ? (
         <div className="mb-2">
@@ -417,10 +515,10 @@ export function ExternalChatView() {
 
       <div
         className={cn(
-          'rounded-2xl border border-[#dfdcd5] bg-white/95 backdrop-blur-sm transition-[border-color,box-shadow] duration-150 focus-within:border-[#8f181b] focus-within:ring-4 focus-within:ring-[#8f181b]/10',
+          'rounded-2xl border border-[#e5e0d8] bg-white transition-[border-color,box-shadow] duration-150 focus-within:border-[#8f181b]/65 focus-within:ring-4 focus-within:ring-[#8f181b]/[0.08]',
           centered
-            ? 'p-3 shadow-[0_18px_42px_-16px_rgba(28,25,23,0.16)] sm:p-3.5'
-            : 'p-2 shadow-[0_10px_28px_-12px_rgba(28,25,23,0.14)] sm:p-2.5',
+            ? 'p-3 shadow-[0_14px_34px_-16px_rgba(28,25,23,0.12)] sm:p-3.5'
+            : 'p-2 shadow-[0_10px_28px_-12px_rgba(28,25,23,0.12)] sm:p-2.5',
         )}
       >
         <label htmlFor="external-chat-input" className="sr-only">
@@ -429,6 +527,7 @@ export function ExternalChatView() {
         <textarea
           ref={textareaRef}
           id="external-chat-input"
+          data-inner-input="true"
           rows={centered ? 2 : 1}
           value={draft}
           maxLength={MAX_CHAT_MESSAGE_LENGTH}
@@ -436,7 +535,7 @@ export function ExternalChatView() {
           onChange={(event) => {
             setDraft(event.target.value);
             event.target.style.height = 'auto';
-            const maxH = centered ? 160 : 140;
+            const maxH = centered ? 150 : 136;
             const nextHeight = Math.min(event.target.scrollHeight, maxH);
             event.target.style.height = `${nextHeight}px`;
             setIsTextareaScrollable(event.target.scrollHeight > maxH);
@@ -447,26 +546,26 @@ export function ExternalChatView() {
               void sendQuestion(draft);
             }
           }}
-          placeholder="Tanya menu nasi boks, estimasi 100 porsi, aturan DP, atau status pesanan..."
+          placeholder="Tanya menu nasi boks, estimasi 100 porsi, aturan DP, atau kendala pesanan..."
           className={cn(
-            'w-full resize-none border-0 bg-transparent px-2 py-1.5 text-base leading-6 text-[#1c1917] placeholder:text-[#78716c] focus:outline-none disabled:opacity-60 sm:text-[15px]',
-            centered ? 'min-h-[54px] max-h-[160px]' : 'min-h-[40px] max-h-[140px]',
+            'w-full resize-none border-0 bg-transparent px-2 py-1.5 font-sans text-[15px] font-normal leading-6 text-[#1c1917] placeholder:text-[#8c8379] focus:outline-none focus-visible:outline-none disabled:opacity-60',
+            centered ? 'min-h-[48px] max-h-[150px]' : 'min-h-[40px] max-h-[136px]',
             isTextareaScrollable ? 'overflow-y-auto' : 'overflow-y-hidden',
           )}
         />
 
-        <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-[#f0ede7] px-1 pt-2">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-[#f2eee7] px-1 pt-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => setVerifyPanelOpen((prev) => !prev)}
               className={cn(
-                'inline-flex min-h-[34px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors duration-150',
+                'inline-flex min-h-[34px] items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors duration-150',
                 isCustomerVerified
                   ? 'border-[#bbf7d0] bg-[#f0fdf4] text-[#166534]'
                   : pendingVerification
                     ? 'border-[#fde68a] bg-[#fffbeb] text-[#92400e]'
-                    : 'border-[#e5e0d8] bg-[#faf9f7] text-[#57534e] hover:border-[#8f181b]/35 hover:text-[#8f181b]',
+                    : 'border-[#e7e2da] bg-[#faf9f7] text-[#57534e] hover:border-[#8f181b]/35 hover:text-[#8f181b]',
               )}
             >
               <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -485,7 +584,7 @@ export function ExternalChatView() {
                 {MAX_CHAT_MESSAGE_LENGTH.toLocaleString('id-ID')}
               </span>
             ) : (
-              <span className="hidden text-[11px] text-[#78716c] sm:inline">
+              <span className="hidden text-[11px] font-normal text-[#8c8379] sm:inline">
                 Enter untuk kirim · Shift+Enter baris baru
               </span>
             )}
@@ -495,10 +594,10 @@ export function ExternalChatView() {
             type="submit"
             disabled={isSending || !isOnline || draft.trim().length === 0}
             aria-label="Kirim pertanyaan"
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#8f181b] text-white shadow-[0_6px_16px_-6px_rgba(143,24,27,0.6)] transition-[background-color,transform,opacity] duration-150 hover:bg-[#751215] active:scale-95 disabled:cursor-not-allowed disabled:bg-[#d6d3cd] disabled:shadow-none sm:w-auto sm:gap-1.5 sm:px-4"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#8f181b] text-white shadow-[0_6px_16px_-6px_rgba(143,24,27,0.55)] transition-[background-color,transform,opacity] duration-150 hover:bg-[#751215] active:scale-95 disabled:cursor-not-allowed disabled:bg-[#dcd7cf] disabled:shadow-none sm:w-auto sm:gap-1.5 sm:px-4"
           >
             <ArrowUp className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden text-xs font-semibold sm:inline">Kirim</span>
+            <span className="hidden text-xs font-medium sm:inline">Kirim</span>
           </button>
         </div>
       </div>
@@ -506,25 +605,25 @@ export function ExternalChatView() {
   );
 
   return (
-    <div className="relative flex min-h-dvh flex-col overflow-x-clip bg-[#faf9f7] text-[#1c1917]">
-      {/* Subtle Ambient Culinary Wash + Dot Matrix Pattern (Theme-matched to Catering Si Kembar) */}
+    <div className="relative flex min-h-dvh flex-col overflow-x-clip bg-[#faf9f7] font-sans text-[#1c1917]">
+      {/* Subtle Warm Culinary Ambient Wash + Fine Dot Pattern */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0"
         style={{
           backgroundImage:
-            'radial-gradient(ellipse 68% 42% at 12% 0%, rgba(199, 150, 69, 0.14) 0%, transparent 62%), radial-gradient(ellipse 64% 44% at 90% 4%, rgba(143, 24, 27, 0.09) 0%, transparent 60%), radial-gradient(ellipse 75% 36% at 50% 100%, rgba(143, 24, 27, 0.11) 0%, transparent 68%), radial-gradient(rgba(143, 24, 27, 0.075) 1px, transparent 1px)',
+            'radial-gradient(ellipse 68% 38% at 14% 0%, rgba(199, 150, 69, 0.13) 0%, transparent 62%), radial-gradient(ellipse 64% 40% at 88% 2%, rgba(143, 24, 27, 0.08) 0%, transparent 60%), radial-gradient(ellipse 75% 32% at 50% 100%, rgba(143, 24, 27, 0.08) 0%, transparent 68%), radial-gradient(rgba(143, 24, 27, 0.055) 1px, transparent 1px)',
           backgroundSize: '100% 100%, 100% 100%, 100% 100%, 24px 24px',
         }}
       />
 
       {/* Clean Compact Top Navigation Bar */}
-      <header className="sticky top-0 z-30 border-b border-[#e5e0d8]/80 bg-[#faf9f7]/85 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[#e8e3db]/80 bg-[#faf9f7]/88 backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-4 py-2.5 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <Link
               href="/"
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#e5e0d8] bg-white px-3 text-xs font-semibold text-[#4c443b] shadow-[0_1px_2px_rgba(28,25,23,0.04)] transition-colors duration-150 hover:border-[#8f181b]/30 hover:text-[#8f181b]"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#e5e0d8] bg-white px-3 text-xs font-medium text-[#4c443b] shadow-[0_1px_2px_rgba(28,25,23,0.04)] transition-colors duration-150 hover:border-[#8f181b]/30 hover:text-[#8f181b]"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Beranda</span>
@@ -540,11 +639,11 @@ export function ExternalChatView() {
                 priority
               />
               <div className="min-w-0">
-                <h1 className="truncate text-sm font-bold tracking-tight text-[#1c1917] sm:text-[15px]">
+                <h1 className="truncate text-sm font-semibold tracking-tight text-[#1c1917] sm:text-[15px]">
                   Catering Si Kembar
                 </h1>
-                <p className="truncate text-[11px] font-medium text-[#635a4f]">
-                  Customer Service AI
+                <p className="truncate text-[11px] font-normal text-[#635a4f]">
+                  Pusat Bantuan &amp; Customer Service
                 </p>
               </div>
             </div>
@@ -553,7 +652,7 @@ export function ExternalChatView() {
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <Link
               href="/paket"
-              className="hidden min-h-[38px] items-center gap-1.5 rounded-full border border-[#e5e0d8] bg-white px-3.5 text-xs font-semibold text-[#4c443b] transition-colors duration-150 hover:border-[#8f181b]/30 hover:text-[#8f181b] md:inline-flex"
+              className="hidden min-h-[38px] items-center gap-1.5 rounded-full border border-[#e5e0d8] bg-white px-3.5 text-xs font-medium text-[#4c443b] transition-colors duration-150 hover:border-[#8f181b]/30 hover:text-[#8f181b] md:inline-flex"
             >
               <UtensilsCrossed className="h-3.5 w-3.5 text-[#8f181b]" aria-hidden="true" />
               <span>Paket &amp; Harga</span>
@@ -566,7 +665,7 @@ export function ExternalChatView() {
                 size="sm"
                 onClick={handleResetConversation}
                 disabled={isSending}
-                className="min-h-[38px] gap-1.5 rounded-full border-[#e5e0d8] bg-white px-3.5 text-xs font-semibold text-[#1c1917] hover:bg-[#f3f1ed]"
+                className="min-h-[38px] gap-1.5 rounded-full border-[#e5e0d8] bg-white px-3.5 text-xs font-medium text-[#1c1917] hover:bg-[#f3f1ed]"
               >
                 <MessageSquarePlus className="h-3.5 w-3.5 text-[#8f181b]" aria-hidden="true" />
                 <span className="hidden sm:inline">Percakapan Baru</span>
@@ -575,7 +674,7 @@ export function ExternalChatView() {
 
             <Link
               href="/login"
-              className="hidden min-h-[38px] items-center rounded-full px-3 text-xs font-semibold text-[#635a4f] transition-colors duration-150 hover:bg-white hover:text-[#1c1917] sm:inline-flex"
+              className="hidden min-h-[38px] items-center rounded-full px-3 text-xs font-medium text-[#635a4f] transition-colors duration-150 hover:bg-white hover:text-[#1c1917] sm:inline-flex"
             >
               Masuk Staf
             </Link>
@@ -591,8 +690,10 @@ export function ExternalChatView() {
               <div className="flex items-center gap-2">
                 <ShieldCheck className="h-4 w-4 text-[#8f181b]" aria-hidden="true" />
                 <div>
-                  <p className="text-sm font-bold text-[#1c1917]">Verifikasi Pesanan (Opsional)</p>
-                  <p className="text-xs text-[#635a4f]">
+                  <p className="text-sm font-semibold text-[#1c1917]">
+                    Verifikasi Pesanan (Opsional)
+                  </p>
+                  <p className="text-xs font-normal text-[#635a4f]">
                     Diperlukan hanya bila Anda ingin mengecek status pesanan, tagihan DP, atau
                     melaporkan kendala pesanan.
                   </p>
@@ -615,7 +716,7 @@ export function ExternalChatView() {
               <div>
                 <label
                   htmlFor="ext-order-number"
-                  className="mb-1 block text-xs font-semibold text-[#1c1917]"
+                  className="mb-1 block text-xs font-medium text-[#1c1917]"
                 >
                   Nomor Pesanan
                 </label>
@@ -625,13 +726,13 @@ export function ExternalChatView() {
                   value={orderNumberInput}
                   onChange={(event) => setOrderNumberInput(event.target.value)}
                   placeholder="Contoh: ORD-20261215-001"
-                  className="min-h-[42px] w-full rounded-xl border border-[#d6d3cd] bg-[#faf9f7] px-3 text-sm text-[#1c1917] placeholder:text-[#78716c] focus:border-[#8f181b] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#8f181b]/15"
+                  className="min-h-[42px] w-full rounded-xl border border-[#d6d3cd] bg-[#faf9f7] px-3 text-sm font-normal text-[#1c1917] placeholder:text-[#78716c] focus:border-[#8f181b] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#8f181b]/15"
                 />
               </div>
               <div>
                 <label
                   htmlFor="ext-phone"
-                  className="mb-1 block text-xs font-semibold text-[#1c1917]"
+                  className="mb-1 block text-xs font-medium text-[#1c1917]"
                 >
                   Nomor WhatsApp Pemesan
                 </label>
@@ -641,13 +742,13 @@ export function ExternalChatView() {
                   value={phoneInput}
                   onChange={(event) => setPhoneInput(event.target.value)}
                   placeholder="Contoh: 081234567890"
-                  className="min-h-[42px] w-full rounded-xl border border-[#d6d3cd] bg-[#faf9f7] px-3 text-sm text-[#1c1917] placeholder:text-[#78716c] focus:border-[#8f181b] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#8f181b]/15"
+                  className="min-h-[42px] w-full rounded-xl border border-[#d6d3cd] bg-[#faf9f7] px-3 text-sm font-normal text-[#1c1917] placeholder:text-[#78716c] focus:border-[#8f181b] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#8f181b]/15"
                 />
               </div>
               <div className="flex items-end gap-2">
                 <Button
                   type="submit"
-                  className="min-h-[42px] flex-1 rounded-xl text-xs font-semibold"
+                  className="min-h-[42px] flex-1 rounded-xl text-xs font-medium"
                 >
                   Simpan Verifikasi
                 </Button>
@@ -656,7 +757,7 @@ export function ExternalChatView() {
                     type="button"
                     variant="outline"
                     onClick={handleClearVerification}
-                    className="min-h-[42px] rounded-xl text-xs"
+                    className="min-h-[42px] rounded-xl text-xs font-medium"
                   >
                     Hapus
                   </Button>
@@ -727,55 +828,158 @@ export function ExternalChatView() {
         ) : null}
 
         {!hasConversation ? (
-          /* Full-Viewport Centered Hero Welcome (Clean, Modern, Airy) */
-          <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center px-4 py-10 sm:px-6 sm:py-16">
-            <div className="mb-5 flex flex-col items-center text-center">
-              <div className="relative mb-4">
-                <div className="h-[74px] w-[74px] overflow-hidden rounded-full border-2 border-white bg-[#faf9f7] shadow-[0_12px_28px_-10px_rgba(143,24,27,0.38)] ring-2 ring-[#c79645]/45">
+          /* Clean Modern Customer Service Welcome + Quick Topics + FAQ */
+          <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center px-4 py-8 sm:px-6 sm:py-12">
+            {/* Mascot & Refined Plus Jakarta Sans Heading */}
+            <div className="mb-6 flex flex-col items-center text-center">
+              <div className="relative mb-3.5">
+                <div className="h-16 w-16 overflow-hidden rounded-full border-2 border-white bg-[#faf9f7] shadow-[0_10px_24px_-10px_rgba(143,24,27,0.34)] ring-2 ring-[#c79645]/40">
                   <Image
                     src="/ai-mascot-avatar.png"
                     alt="Maskot Customer Service Catering Si Kembar"
-                    width={74}
-                    height={74}
+                    width={64}
+                    height={64}
                     priority
                     className="h-full w-full object-cover"
                   />
                 </div>
                 <span
-                  className="absolute right-0.5 bottom-0.5 h-4 w-4 rounded-full border-2 border-white bg-[#22c55e]"
+                  className="absolute right-0 bottom-0 h-3.5 w-3.5 rounded-full border-2 border-white bg-[#22c55e]"
                   title="Customer Service aktif"
                 />
               </div>
 
-              <p className="mb-2 text-xs font-bold uppercase tracking-[0.14em] text-[#8f181b]">
+              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8f181b]">
                 Customer Service · Catering Si Kembar Jogja
               </p>
-              <h2 className="max-w-2xl text-balance text-3xl font-extrabold tracking-tight text-[#191613] sm:text-5xl sm:leading-[1.12]">
-                Tanya apa saja soal katering acara Anda
+              <h2 className="max-w-2xl text-balance text-[26px] font-semibold leading-[1.22] tracking-[-0.025em] text-[#1c1917] sm:text-[36px]">
+                Halo! Ada yang bisa kami bantu hari ini?
               </h2>
-              <p className="mt-3 max-w-xl text-pretty text-sm leading-relaxed text-[#635a4f] sm:text-base">
-                Cek daftar menu &amp; harga 2026, hitung estimasi porsi, aturan DP, hingga pantau
-                status pesanan secara instan.
+              <p className="mt-2.5 max-w-xl text-pretty text-sm font-normal leading-relaxed text-[#635a4f] sm:text-[15px]">
+                Tanya katalog menu &amp; harga 2026, simulasi biaya porsi, aturan DP, hingga pantau
+                atau laporkan kendala pesanan.
               </p>
             </div>
 
+            {/* Clean Elevated Composer */}
             {renderComposerForm(true)}
 
-            {/* Clean Quick Prompt Pills */}
-            <div className="mt-5 flex w-full max-w-2xl flex-wrap items-center justify-center gap-2">
-              {CUSTOMER_QUICK_PROMPTS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  disabled={isSending || !isOnline}
-                  onClick={() => void sendQuestion(item.prompt)}
-                  className="inline-flex min-h-[38px] items-center gap-2 rounded-full border border-[#e5e0d8] bg-white/90 px-4 py-1.5 text-xs font-medium text-[#302b25] shadow-[0_2px_6px_-2px_rgba(28,25,23,0.06)] transition-[border-color,background-color,color,transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:border-[#8f181b]/35 hover:bg-white hover:text-[#8f181b] hover:shadow-[0_8px_18px_-10px_rgba(143,24,27,0.28)] disabled:opacity-50"
-                >
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#c79645]" aria-hidden="true" />
-                  <span>{item.prompt}</span>
-                </button>
-              ))}
-            </div>
+            {/* 6 Help-Center Topic Category Cards with Gemini Custom Icons */}
+            <section aria-label="Pilih topik bantuan" className="mt-8 w-full max-w-3xl">
+              <div className="mb-3 flex items-center justify-between gap-2 px-0.5">
+                <h3 className="text-[13px] font-semibold text-[#302b25]">
+                  Pilih topik sesuai kebutuhan Anda
+                </h3>
+                {selectedTopic ? (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTopicId(null)}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[#8f181b] hover:underline"
+                  >
+                    <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                    <span>Semua Topik</span>
+                  </button>
+                ) : (
+                  <span className="hidden text-xs font-normal text-[#78716c] sm:inline">
+                    Klik topik untuk lihat FAQ terkait
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
+                {SUPPORT_TOPICS.map((topic) => {
+                  const isActive = selectedTopicId === topic.id;
+                  return (
+                    <button
+                      key={topic.id}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() =>
+                        setSelectedTopicId((curr) => (curr === topic.id ? null : topic.id))
+                      }
+                      className={cn(
+                        'group flex flex-col items-start gap-2 rounded-2xl border bg-white p-3 text-left transition-[border-color,background-color,box-shadow,transform] duration-150 hover:-translate-y-0.5 hover:border-[#8f181b]/35 hover:shadow-[0_10px_22px_-14px_rgba(143,24,27,0.28)] sm:flex-row sm:items-center sm:gap-3 sm:p-3.5',
+                        isActive
+                          ? 'border-[#8f181b]/55 bg-[#fdf8f7] shadow-[0_8px_20px_-14px_rgba(143,24,27,0.3)] ring-1 ring-[#8f181b]/15'
+                          : 'border-[#e7e2da] shadow-[0_2px_6px_-3px_rgba(28,25,23,0.06)]',
+                      )}
+                    >
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#faf7f2] p-1.5 transition-transform duration-150 group-hover:scale-105 sm:h-12 sm:w-12">
+                        <Image
+                          src={topic.iconSrc}
+                          alt=""
+                          width={40}
+                          height={40}
+                          className="h-full w-full object-contain"
+                        />
+                      </div>
+                      <div className="w-full min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[13px] font-semibold leading-snug text-[#1c1917] group-hover:text-[#8f181b] sm:text-sm">
+                            {topic.title}
+                          </span>
+                          <ChevronRight
+                            className={cn(
+                              'hidden h-3.5 w-3.5 shrink-0 text-[#a59a8c] transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-[#8f181b] sm:inline-block',
+                              isActive && 'text-[#8f181b]',
+                            )}
+                            aria-hidden="true"
+                          />
+                        </div>
+                        <p className="mt-0.5 text-[11px] font-normal leading-snug text-[#635a4f]">
+                          {topic.subtitle}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Pertanyaan Sering Ditanyakan (FAQ / Quick Prompts) */}
+            <section aria-label="Pertanyaan sering ditanyakan" className="mt-6 w-full max-w-3xl">
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 px-0.5">
+                <div className="flex items-center gap-1.5">
+                  <HelpCircle className="h-3.5 w-3.5 text-[#8f181b]" aria-hidden="true" />
+                  <h3 className="text-[13px] font-semibold text-[#302b25]">
+                    {selectedTopic
+                      ? `FAQ · ${selectedTopic.title}`
+                      : 'Pertanyaan Sering Ditanyakan (FAQ)'}
+                  </h3>
+                </div>
+                {selectedTopic?.needsVerificationHint && !isCustomerVerified ? (
+                  <button
+                    type="button"
+                    onClick={() => setVerifyPanelOpen(true)}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[#8f181b] hover:underline"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Verifikasi Nomor Pesanan</span>
+                  </button>
+                ) : null}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {(selectedTopic
+                  ? selectedTopic.faqs
+                  : POPULAR_FAQS.map((item) => item.question)
+                ).map((question) => (
+                  <button
+                    key={question}
+                    type="button"
+                    disabled={isSending || !isOnline}
+                    onClick={() => void sendQuestion(question)}
+                    className="inline-flex min-h-[38px] items-center gap-2 rounded-full border border-[#e5e0d8] bg-white px-3.5 py-1.5 text-left text-xs font-medium text-[#302b25] shadow-[0_1px_4px_-2px_rgba(28,25,23,0.06)] transition-[border-color,background-color,color,transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:border-[#8f181b]/35 hover:bg-[#fdfaf9] hover:text-[#8f181b] hover:shadow-[0_8px_16px_-10px_rgba(143,24,27,0.24)] disabled:opacity-50 sm:text-[12.5px]"
+                  >
+                    <span
+                      className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#c79645]"
+                      aria-hidden="true"
+                    />
+                    <span>{question}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
           </div>
         ) : (
           /* Full-Height Active Conversation Thread */
@@ -797,13 +1001,13 @@ export function ExternalChatView() {
                     className={cn(
                       'min-w-0 rounded-2xl p-4 sm:p-5',
                       isUser
-                        ? 'ml-auto max-w-[92%] bg-[#8f181b] font-medium text-white shadow-[0_10px_24px_-12px_rgba(143,24,27,0.45)] sm:max-w-xl'
+                        ? 'ml-auto max-w-[92%] bg-[#8f181b] font-normal text-white shadow-[0_10px_24px_-12px_rgba(143,24,27,0.45)] sm:max-w-xl'
                         : msg.isFallback
                           ? 'mr-auto max-w-full border border-amber-300 bg-amber-50/90 text-[#1c1917] shadow-xs sm:max-w-[90%]'
                           : 'mr-auto max-w-full border border-[#e5e0d8] bg-white/95 text-[#1c1917] shadow-[0_4px_16px_-8px_rgba(28,25,23,0.09)] sm:max-w-[90%]',
                     )}
                   >
-                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
                       <div className="flex flex-wrap items-center gap-2">
                         {isUser ? (
                           <>
@@ -826,7 +1030,7 @@ export function ExternalChatView() {
                         {!isUser && msg.isFallback ? (
                           <Badge
                             variant="outline"
-                            className="border-amber-400 bg-amber-100 text-[10px] font-semibold text-amber-950"
+                            className="border-amber-400 bg-amber-100 text-[10px] font-medium text-amber-950"
                           >
                             Mode Terbatas
                           </Badge>
@@ -834,7 +1038,7 @@ export function ExternalChatView() {
                       </div>
 
                       {msg.createdAt ? (
-                        <span className="text-[11px] font-medium opacity-75">
+                        <span className="text-[11px] font-normal opacity-75">
                           {formatTanggalWaktuIndonesia(msg.createdAt)}
                         </span>
                       ) : null}
@@ -856,7 +1060,7 @@ export function ExternalChatView() {
                     )}
 
                     {!isUser && msg.verificationNote ? (
-                      <div className="mt-3 rounded-xl border border-[#e5e0d8] bg-[#faf9f7] px-3 py-2 text-xs font-medium text-[#4c443b]">
+                      <div className="mt-3 rounded-xl border border-[#e5e0d8] bg-[#faf9f7] px-3 py-2 text-xs font-normal text-[#4c443b]">
                         {msg.verificationNote}
                       </div>
                     ) : null}
@@ -872,7 +1076,7 @@ export function ExternalChatView() {
 
                     {!isUser && sources.length > 0 ? (
                       <details className="mt-3 border-t border-[#ece7df] pt-2.5">
-                        <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-semibold text-[#8f181b] hover:underline">
+                        <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-[#8f181b] hover:underline">
                           <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           <span>Sumber Referensi ({sources.length})</span>
                           <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -887,12 +1091,10 @@ export function ExternalChatView() {
                                 className="rounded-xl border border-[#e5e0d8] bg-[#faf9f7] p-2.5 text-xs"
                               >
                                 <div className="flex items-start justify-between gap-2">
-                                  <span className="font-semibold text-[#1c1917]">
-                                    {meta.source}
-                                  </span>
+                                  <span className="font-medium text-[#1c1917]">{meta.source}</span>
                                   <Badge
                                     variant="outline"
-                                    className="shrink-0 gap-1 border-[#bbf7d0] bg-[#f0fdf4] text-[10px] font-semibold text-[#166534]"
+                                    className="shrink-0 gap-1 border-[#bbf7d0] bg-[#f0fdf4] text-[10px] font-medium text-[#166534]"
                                   >
                                     <CheckCircle2 className="h-2.5 w-2.5" aria-hidden="true" />
                                     {isOperationalDb ? 'Data Katalog' : 'Terverifikasi'}
