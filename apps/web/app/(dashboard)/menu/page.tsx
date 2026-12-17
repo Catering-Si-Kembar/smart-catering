@@ -118,10 +118,6 @@ function MenuCatalogAndCalculatorContent() {
 
   // Calculator state
   const [visibleMenuCount, setVisibleMenuCount] = React.useState(9);
-
-  React.useEffect(() => {
-    setVisibleMenuCount(9);
-  }, [appliedSearch, categoryFilter, recipeFilter]);
   const [calcRows, setCalcRows] = React.useState<readonly CalculatorRow[]>([]);
   const [calcResult, setCalcResult] = React.useState<CalculateIngredientsResultDto | null>(null);
   const [isCalculating, setIsCalculating] = React.useState(false);
@@ -920,6 +916,7 @@ function MenuCatalogAndCalculatorContent() {
                 onSubmit={(e) => {
                   e.preventDefault();
                   setAppliedSearch(searchInput.trim());
+                  setVisibleMenuCount(9);
                 }}
                 className="flex flex-1 gap-2"
               >
@@ -935,6 +932,7 @@ function MenuCatalogAndCalculatorContent() {
                       const val = event.target.value;
                       setSearchInput(val);
                       setAppliedSearch(val.trim());
+                      setVisibleMenuCount(9);
                     }}
                     placeholder="Cari nama paket menu atau deskripsi..."
                     aria-label="Cari katalog menu"
@@ -947,7 +945,10 @@ function MenuCatalogAndCalculatorContent() {
                 <select
                   aria-label="Filter kategori menu"
                   value={categoryFilter}
-                  onChange={(event) => setCategoryFilter(event.target.value)}
+                  onChange={(event) => {
+                    setCategoryFilter(event.target.value);
+                    setVisibleMenuCount(9);
+                  }}
                   className="min-h-[44px] rounded-lg border border-[#dad9d6] bg-white px-3 text-xs font-semibold text-[#21201c] focus:border-[#fbcc04] focus:outline-none focus:ring-2 focus:ring-[#fbcc04]"
                 >
                   <option value="ALL">Semua Kategori</option>
@@ -961,9 +962,10 @@ function MenuCatalogAndCalculatorContent() {
                 <select
                   aria-label="Filter status resep"
                   value={recipeFilter}
-                  onChange={(event) =>
-                    setRecipeFilter(event.target.value as 'ALL' | 'WITH_RECIPE' | 'NO_RECIPE')
-                  }
+                  onChange={(event) => {
+                    setRecipeFilter(event.target.value as 'ALL' | 'WITH_RECIPE' | 'NO_RECIPE');
+                    setVisibleMenuCount(9);
+                  }}
                   className="min-h-[44px] rounded-lg border border-[#dad9d6] bg-white px-3 text-xs font-semibold text-[#21201c] focus:border-[#fbcc04] focus:outline-none focus:ring-2 focus:ring-[#fbcc04]"
                 >
                   <option value="ALL">Semua Status Resep</option>
@@ -999,6 +1001,7 @@ function MenuCatalogAndCalculatorContent() {
                   setAppliedSearch('');
                   setCategoryFilter('ALL');
                   setRecipeFilter('ALL');
+                  setVisibleMenuCount(9);
                 }}
               >
                 Reset Filter
