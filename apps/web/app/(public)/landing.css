@@ -211,9 +211,23 @@
 }
 
 .csk-public .btn-lg {
-  min-height: 48px;
-  padding: 0 24px;
-  font-size: 0.9375rem;
+  min-height: 42px;
+  padding: 0 18px;
+  font-size: 0.875rem;
+}
+
+@media (max-width: 560px) {
+  .csk-public .btn {
+    min-height: 40px;
+    padding: 0 14px;
+    font-size: 0.8125rem;
+  }
+
+  .csk-public .btn-lg {
+    min-height: 40px;
+    padding: 0 16px;
+    font-size: 0.8125rem;
+  }
 }
 
 .csk-public .btn-icon {
@@ -719,13 +733,6 @@
   color: var(--gold-light);
 }
 
-.csk-public .hero-kicker::before {
-  content: '';
-  width: 24px;
-  height: 1px;
-  background: var(--gold-light);
-}
-
 .csk-public .hero-title {
   margin: 0 0 18px;
   font-size: clamp(2.15rem, 4.4vw, 3.35rem);
@@ -951,7 +958,6 @@
    ========================================================================== */
 .csk-public .value-strip {
   padding-block: 36px 28px;
-  border-bottom: 0.5px solid var(--hairline);
 }
 
 .csk-public .value-grid {

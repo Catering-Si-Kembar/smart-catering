@@ -307,7 +307,7 @@ export function PublicShell({ children }: { readonly children: React.ReactNode }
       </main>
 
       {/* Pre-Footer Editorial CTA Band */}
-      <section className="prefooter-cta" aria-label="Ajakan konsultasi acara">
+      <section className="prefooter-cta pb-16 sm:pb-24" aria-label="Ajakan konsultasi acara">
         <div className="prefooter-bg" aria-hidden="true">
           <Image
             src="https://images.unsplash.com/photo-1555244162-803834f70033?auto=format&fit=crop&w=1400&q=75"
@@ -335,8 +335,18 @@ export function PublicShell({ children }: { readonly children: React.ReactNode }
       </section>
 
       {/* Grounded 4-Column Dark Footer */}
-      <footer className="site-footer">
-        <div className="container">
+      <footer className="site-footer relative overflow-visible pt-0">
+        <div
+          className="pointer-events-none absolute -top-12 right-0 left-0 z-10 w-full leading-none sm:-top-16"
+          aria-hidden="true"
+        >
+          <img
+            src="/shapes/footer-wave.svg"
+            alt=""
+            className="block h-12 w-full sm:h-16"
+          />
+        </div>
+        <div className="container relative z-10 pt-10 sm:pt-12 lg:pr-64 xl:pr-72">
           <div className="footer-grid">
             <div>
               <div className="brand-lockup" style={{ marginBottom: 14 }}>
@@ -510,6 +520,18 @@ export function PublicShell({ children }: { readonly children: React.ReactNode }
             </span>
             <span>Delivery &amp; Takeout · Buka Setiap Hari 08.00-19.00 WIB</span>
           </div>
+        </div>
+        <div
+          className="pointer-events-none absolute right-4 bottom-16 z-0 hidden w-36 opacity-95 lg:block xl:w-44"
+          aria-hidden="true"
+        >
+          <Image
+            src="/illustrations/footer-cooking.svg"
+            alt=""
+            width={256}
+            height={220}
+            className="h-auto w-full object-contain"
+          />
         </div>
       </footer>
 
