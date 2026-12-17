@@ -261,6 +261,33 @@ describe('client api utilities', () => {
           requestId: 'req-11',
         }),
       ).toContain('masa lalu');
+
+      expect(
+        formatProblemMessageId({
+          type: 'about:blank',
+          title: 'Validation Error',
+          status: 422,
+          detail:
+            'Data historis belum cukup untuk forecasting: ditemukan 2 minggu unik (minimal 4 minggu unik diperlukan). Aktifkan data simulasi atau tambahkan riwayat pesanan terlebih dahulu.',
+          instance: '/api/v1/analytics/forecast-ingredients',
+          requestId: 'req-forecast-422',
+          errors: [{ path: 'recentMenuOrders', code: 'invalid_value', message: 'Invalid value' }],
+        }),
+      ).toBe(
+        'Data historis belum cukup untuk forecasting: ditemukan 2 minggu unik (minimal 4 minggu unik diperlukan). Aktifkan data simulasi atau tambahkan riwayat pesanan terlebih dahulu.',
+      );
+
+      expect(
+        formatProblemMessageId({
+          type: 'about:blank',
+          title: 'Validation Error',
+          status: 422,
+          detail: 'Invalid input',
+          instance: '/api/v1/analytics/forecast-ingredients',
+          requestId: 'req-forecast-fallback',
+          errors: [{ path: 'recentMenuOrders', code: 'invalid_value', message: 'Invalid value' }],
+        }),
+      ).toBe('Periksa kembali isian berikut: Riwayat pesanan mingguan.');
     });
 
     it('redirects to /login on 401 except on login requests, /login, /tanya, or external chat', () => {

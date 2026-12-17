@@ -152,6 +152,7 @@ const FIELD_LABEL_ID: Record<string, string> = {
   dueDate: 'Jatuh tempo',
   allowBelowMinDp: 'Izin DP di bawah batas minimal',
   overrideReason: 'Alasan pengecualian DP',
+  recentMenuOrders: 'Riwayat pesanan mingguan',
 };
 
 function translateDomainDetailId(status: number, detail: string): string | null {
@@ -185,6 +186,9 @@ function translateDomainDetailId(status: number, detail: string): string | null 
   }
 
   if (status === 422) {
+    if (lower.includes('minggu unik') || lower.includes('belum cukup untuk forecasting')) {
+      return detail.trim();
+    }
     if (lower.includes('remaining') || lower.includes('overpay') || lower.includes('exceed')) {
       return 'Nominal pembayaran melebihi sisa tagihan yang harus dibayar.';
     }
@@ -220,6 +224,13 @@ export function formatProblemMessageId(problem: ProblemDetails): string {
       return 'Data bentrok dengan catatan yang sudah ada (misalnya nama pengguna sudah dipakai).';
     }
     case 422: {
+      const lowerDetail = problem.detail.toLowerCase();
+      if (
+        lowerDetail.includes('minggu unik') ||
+        lowerDetail.includes('belum cukup untuk forecasting')
+      ) {
+        return problem.detail.trim();
+      }
       if (problem.errors && problem.errors.length > 0) {
         const fields = Array.from(
           new Set(
