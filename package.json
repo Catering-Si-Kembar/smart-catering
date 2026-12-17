@@ -53,7 +53,8 @@
     "security:check": "node scripts/check-secrets-hygiene.mjs",
     "smoke": "node scripts/smoke.mjs",
     "e2e:100-box": "node scripts/e2e-100-box.mjs",
-    "e2e:ai-v2": "node scripts/e2e-ai-v2.mjs"
+    "e2e:ai-v2": "node scripts/e2e-ai-v2.mjs",
+    "qa:ai-v2": "node scripts/qa-ai-enduser.mjs"
   },
   "allowScripts": {
     "@prisma/engines@7.10.1": true,
