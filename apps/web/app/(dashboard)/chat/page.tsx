@@ -99,6 +99,76 @@ const SESSION_PAGE_LIMIT = 25;
 const MESSAGE_PAGE_LIMIT = 50;
 const CHAT_FOLDERS_STORAGE_PREFIX = 'sc_internal_chat_folders_v1:';
 
+const WIB_DAY_KEY_FORMATTER = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Jakarta',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+const WIB_TIME_ONLY_FORMATTER = new Intl.DateTimeFormat('id-ID', {
+  timeZone: 'Asia/Jakarta',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
+const WIB_SHORT_DATE_FORMATTER = new Intl.DateTimeFormat('id-ID', {
+  timeZone: 'Asia/Jakarta',
+  day: 'numeric',
+  month: 'short',
+});
+
+const WIB_SHORT_DATE_YEAR_FORMATTER = new Intl.DateTimeFormat('id-ID', {
+  timeZone: 'Asia/Jakarta',
+  day: 'numeric',
+  month: 'short',
+  year: '2-digit',
+});
+
+function formatCompactChatTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  const now = new Date();
+  const dateKey = WIB_DAY_KEY_FORMATTER.format(date);
+  const todayKey = WIB_DAY_KEY_FORMATTER.format(now);
+  if (dateKey === todayKey) {
+    return WIB_TIME_ONLY_FORMATTER.format(date);
+  }
+  if (dateKey.slice(0, 4) === todayKey.slice(0, 4)) {
+    return WIB_SHORT_DATE_FORMATTER.format(date);
+  }
+  return WIB_SHORT_DATE_YEAR_FORMATTER.format(date);
+}
+
+function formatCompactChatMeta(messageCount: number, updatedAt: string): string {
+  const countLabel = `${messageCount} pesan`;
+  const timeLabel = formatCompactChatTime(updatedAt);
+  return timeLabel ? `${countLabel} · ${timeLabel}` : countLabel;
+}
+
+function SessionOptionsIcon({ className }: { readonly className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <circle cx="6.25" cy="7" r="1.85" />
+      <path d="M10.5 7H15.5" />
+      <circle cx="6.25" cy="13" r="1.85" />
+      <path d="M10.5 13H15.5" />
+    </svg>
+  );
+}
+
 interface ChatFolder {
   readonly id: string;
   readonly name: string;
@@ -267,6 +337,13 @@ export default function ChatPage() {
   const [renamingSessionId, setRenamingSessionId] = useState<string | null>(null);
   const [renamingSessionTitle, setRenamingSessionTitle] = useState('');
 
+  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
+  const [headerMoveSubmenuOpen, setHeaderMoveSubmenuOpen] = useState(false);
+  const [headerQuickFolderOpen, setHeaderQuickFolderOpen] = useState(false);
+  const [headerQuickFolderName, setHeaderQuickFolderName] = useState('');
+  const [isRenamingHeaderSession, setIsRenamingHeaderSession] = useState(false);
+  const [headerRenameTitle, setHeaderRenameTitle] = useState('');
+
   const historyRequestSeqRef = useRef(0);
   const hasAutoSelectedRef = useRef(false);
   const hasConsumedQueryPromptRef = useRef(false);
@@ -276,22 +353,31 @@ export default function ChatPage() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    if (!openSessionMenuId && !openFolderMenuId) return;
+    if (!openSessionMenuId && !openFolderMenuId && !headerMenuOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setOpenSessionMenuId(null);
         setShowMoveSubmenuForId(null);
         setQuickFolderForSessionId(null);
         setOpenFolderMenuId(null);
+        setHeaderMenuOpen(false);
+        setHeaderMoveSubmenuOpen(false);
+        setHeaderQuickFolderOpen(false);
       }
     };
     const handlePointerDown = (event: MouseEvent) => {
       const target = event.target as HTMLElement | null;
-      if (target?.closest('[data-chat-sidebar-menu="true"]')) return;
-      setOpenSessionMenuId(null);
-      setShowMoveSubmenuForId(null);
-      setQuickFolderForSessionId(null);
-      setOpenFolderMenuId(null);
+      if (!target?.closest('[data-chat-sidebar-menu="true"]')) {
+        setOpenSessionMenuId(null);
+        setShowMoveSubmenuForId(null);
+        setQuickFolderForSessionId(null);
+        setOpenFolderMenuId(null);
+      }
+      if (!target?.closest('[data-chat-header-menu="true"]')) {
+        setHeaderMenuOpen(false);
+        setHeaderMoveSubmenuOpen(false);
+        setHeaderQuickFolderOpen(false);
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('mousedown', handlePointerDown);
@@ -299,7 +385,7 @@ export default function ChatPage() {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('mousedown', handlePointerDown);
     };
-  }, [openFolderMenuId, openSessionMenuId]);
+  }, [headerMenuOpen, openFolderMenuId, openSessionMenuId]);
 
   const activeSession = sessions.find((item) => item.id === activeSessionId) ?? null;
   const firstName = user.name.trim().split(/\s+/)[0] || user.username;
@@ -332,8 +418,9 @@ export default function ChatPage() {
     }
   }
 
-  const handleCreateFolder = (assignToSessionId?: string) => {
-    const rawName = assignToSessionId ? quickFolderName : newFolderName;
+  const handleCreateFolder = (assignToSessionId?: string, customName?: string) => {
+    const rawName =
+      customName !== undefined ? customName : assignToSessionId ? quickFolderName : newFolderName;
     const cleaned = rawName.trim().slice(0, 48);
     if (!cleaned) return;
     const id = `fld_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
@@ -344,7 +431,12 @@ export default function ChatPage() {
         ? { assignments: { ...prev.assignments, [assignToSessionId]: id } }
         : {}),
     }));
-    if (assignToSessionId) {
+    if (customName !== undefined) {
+      setHeaderQuickFolderName('');
+      setHeaderQuickFolderOpen(false);
+      setHeaderMoveSubmenuOpen(false);
+      setHeaderMenuOpen(false);
+    } else if (assignToSessionId) {
       setQuickFolderName('');
       setQuickFolderForSessionId(null);
       setOpenSessionMenuId(null);
@@ -409,6 +501,9 @@ export default function ChatPage() {
     setOpenSessionMenuId(null);
     setShowMoveSubmenuForId(null);
     setQuickFolderForSessionId(null);
+    setHeaderMenuOpen(false);
+    setHeaderMoveSubmenuOpen(false);
+    setHeaderQuickFolderOpen(false);
   };
 
   const handleTogglePinSession = (sessionId: string) => {
@@ -423,10 +518,13 @@ export default function ChatPage() {
     });
     setOpenSessionMenuId(null);
     setShowMoveSubmenuForId(null);
+    setHeaderMenuOpen(false);
+    setHeaderMoveSubmenuOpen(false);
   };
 
-  const handleRenameSession = (sessionId: string) => {
-    const cleaned = renamingSessionTitle.trim().slice(0, 80);
+  const handleRenameSession = (sessionId: string, customTitle?: string) => {
+    const rawTitle = customTitle !== undefined ? customTitle : renamingSessionTitle;
+    const cleaned = rawTitle.trim().slice(0, 80);
     updateFolderStore((prev) => {
       const nextOverrides = { ...prev.titleOverrides };
       if (!cleaned) {
@@ -441,6 +539,8 @@ export default function ChatPage() {
     });
     setRenamingSessionId(null);
     setRenamingSessionTitle('');
+    setIsRenamingHeaderSession(false);
+    setHeaderRenameTitle('');
   };
 
   const scrollTimelineToLatest = useCallback(() => {
@@ -664,11 +764,19 @@ export default function ChatPage() {
     setShowFallbackNotice(false);
     setIsLoadingHistory(false);
     setMobileSessionsOpen(false);
+    setHeaderMenuOpen(false);
+    setHeaderMoveSubmenuOpen(false);
+    setHeaderQuickFolderOpen(false);
+    setIsRenamingHeaderSession(false);
     timelineContainerRef.current?.scrollTo({ top: 0 });
   };
 
   const handleSelectSession = (sessionId: string) => {
     setMobileSessionsOpen(false);
+    setHeaderMenuOpen(false);
+    setHeaderMoveSubmenuOpen(false);
+    setHeaderQuickFolderOpen(false);
+    setIsRenamingHeaderSession(false);
     if (sessionId === activeSessionId && !historyError) {
       return;
     }
@@ -874,8 +982,7 @@ export default function ChatPage() {
             </div>
             {!options?.compact ? (
               <p className="mt-0.5 truncate text-[11px] font-normal text-[#78716c]">
-                {session.messageCount} tanya-jawab ·{' '}
-                {formatTanggalWaktuIndonesia(session.updatedAt)}
+                {formatCompactChatMeta(session.messageCount, session.updatedAt)}
               </p>
             ) : null}
           </button>
@@ -1520,33 +1627,297 @@ export default function ChatPage() {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-white">
         {/* Compact Session Top Bar (only when an active session is loaded) */}
         {activeSession || messages.length > 0 || isLoadingHistory ? (
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#dfdcd5]/75 bg-white px-4 py-2 sm:px-6">
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold text-[#1c1917]">
-                {activeSession ? getSessionDisplayTitle(activeSession) : 'Percakapan Baru'}
-              </p>
-              <p className="text-[11px] text-[#57534e]">
-                {activeSession
-                  ? `Diperbarui ${formatTanggalWaktuIndonesia(activeSession.updatedAt)}`
-                  : 'Sesi tersimpan otomatis saat pertanyaan dikirim.'}
-              </p>
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#dfdcd5]/75 bg-white px-4 py-2.5 sm:px-6">
+            <div className="min-w-0 flex-1">
+              {isRenamingHeaderSession && activeSession ? (
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    handleRenameSession(activeSession.id, headerRenameTitle);
+                  }}
+                  className="flex max-w-md items-center gap-1.5 rounded-xl border border-[#991b1b]/40 bg-white px-2 py-1 shadow-xs"
+                >
+                  <input
+                    type="text"
+                    data-inner-input="true"
+                    value={headerRenameTitle}
+                    onChange={(event) => setHeaderRenameTitle(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape') {
+                        setIsRenamingHeaderSession(false);
+                        setHeaderRenameTitle('');
+                      }
+                    }}
+                    maxLength={80}
+                    autoFocus
+                    aria-label="Ubah judul percakapan aktif"
+                    className="min-w-0 flex-1 bg-transparent px-1 py-0.5 text-sm font-semibold text-[#1c1917] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    aria-label="Simpan judul percakapan"
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#991b1b] text-white hover:bg-[#751215]"
+                  >
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsRenamingHeaderSession(false);
+                      setHeaderRenameTitle('');
+                    }}
+                    aria-label="Batal ubah judul percakapan"
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#57534e] hover:bg-[#f3f1ed]"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </form>
+              ) : (
+                <>
+                  <div className="flex items-center gap-1.5">
+                    {activeSession && pinnedIdSet.has(activeSession.id) ? (
+                      <Pin className="h-3.5 w-3.5 shrink-0 text-[#991b1b]" aria-hidden="true" />
+                    ) : null}
+                    <p className="truncate text-sm font-semibold text-[#1c1917]">
+                      {activeSession ? getSessionDisplayTitle(activeSession) : 'Percakapan Baru'}
+                    </p>
+                  </div>
+                  <p className="truncate text-[11px] text-[#78716c]">
+                    {activeSession
+                      ? (() => {
+                          const assignedFolderId = folderStore.assignments[activeSession.id];
+                          const assignedFolderName = assignedFolderId
+                            ? folderStore.folders.find((f) => f.id === assignedFolderId)?.name
+                            : null;
+                          const baseMeta = formatCompactChatMeta(
+                            activeSession.messageCount,
+                            activeSession.updatedAt,
+                          );
+                          return assignedFolderName
+                            ? `${baseMeta} · ${assignedFolderName}`
+                            : baseMeta;
+                        })()
+                      : 'Tersimpan otomatis'}
+                  </p>
+                </>
+              )}
             </div>
 
-            {activeSessionId ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={isLoadingHistory || isSending}
-                onClick={() => void loadSessionHistory(activeSessionId)}
-                className="min-h-[44px] shrink-0 gap-1.5 border-[#dfdcd5] bg-white text-xs sm:min-h-[34px]"
-              >
-                <RefreshCw
-                  className={cn('h-3.5 w-3.5', isLoadingHistory && 'animate-spin')}
-                  aria-hidden="true"
-                />
-                <span className="hidden sm:inline">Muat Ulang</span>
-              </Button>
+            {activeSession ? (
+              <div className="relative shrink-0" data-chat-header-menu="true">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenSessionMenuId(null);
+                    setOpenFolderMenuId(null);
+                    setHeaderMenuOpen((prev) => !prev);
+                    setHeaderMoveSubmenuOpen(false);
+                    setHeaderQuickFolderOpen(false);
+                  }}
+                  aria-label="Opsi percakapan"
+                  aria-haspopup="menu"
+                  aria-expanded={headerMenuOpen}
+                  title="Opsi percakapan"
+                  className={cn(
+                    'inline-flex h-11 w-11 items-center justify-center rounded-full border transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#991b1b] sm:h-9 sm:w-9',
+                    headerMenuOpen
+                      ? 'border-[#991b1b]/45 bg-[#fef2f2] text-[#991b1b] ring-2 ring-[#991b1b]/15'
+                      : 'border-[#dfdcd5] bg-white text-[#302b25] hover:border-[#991b1b]/35 hover:bg-[#faf9f7] hover:text-[#1c1917]',
+                  )}
+                >
+                  <SessionOptionsIcon className="h-[18px] w-[18px]" />
+                </button>
+
+                {headerMenuOpen ? (
+                  <div
+                    role="menu"
+                    aria-label="Menu opsi percakapan aktif"
+                    className="absolute right-0 top-full z-40 mt-2 w-60 rounded-2xl border border-[#e5e0d8] bg-white p-1.5 shadow-[0_14px_34px_-12px_rgba(28,25,23,0.22)]"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleTogglePinSession(activeSession.id)}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-[#1c1917] transition-colors hover:bg-[#faf9f7]"
+                    >
+                      {pinnedIdSet.has(activeSession.id) ? (
+                        <PinOff className="h-4 w-4 shrink-0 text-[#57534e]" aria-hidden="true" />
+                      ) : (
+                        <Pin className="h-4 w-4 shrink-0 text-[#57534e]" aria-hidden="true" />
+                      )}
+                      <span>
+                        {pinnedIdSet.has(activeSession.id) ? 'Lepas sematan' : 'Sematkan'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setIsRenamingHeaderSession(true);
+                        setHeaderRenameTitle(getSessionDisplayTitle(activeSession));
+                        setHeaderMenuOpen(false);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-[#1c1917] transition-colors hover:bg-[#faf9f7]"
+                    >
+                      <Pencil className="h-4 w-4 shrink-0 text-[#57534e]" aria-hidden="true" />
+                      <span>Ganti nama</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={isLoadingHistory || isSending}
+                      onClick={() => {
+                        setHeaderMenuOpen(false);
+                        void loadSessionHistory(activeSession.id);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-[#1c1917] transition-colors hover:bg-[#faf9f7] disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        className={cn(
+                          'h-4 w-4 shrink-0 text-[#57534e]',
+                          isLoadingHistory && 'animate-spin',
+                        )}
+                        aria-hidden="true"
+                      />
+                      <span>Muat ulang</span>
+                    </button>
+
+                    <div className="my-1 border-t border-[#f0ede7]" />
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      aria-expanded={headerMoveSubmenuOpen}
+                      onClick={() => setHeaderMoveSubmenuOpen((prev) => !prev)}
+                      className={cn(
+                        'flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-[#1c1917] transition-colors hover:bg-[#faf9f7]',
+                        headerMoveSubmenuOpen && 'bg-[#faf9f7] text-[#991b1b]',
+                      )}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <FolderInput
+                          className="h-4 w-4 shrink-0 text-[#991b1b]"
+                          aria-hidden="true"
+                        />
+                        <span>Pindahkan ke folder</span>
+                      </span>
+                      {headerMoveSubmenuOpen ? (
+                        <ChevronDown
+                          className="h-4 w-4 shrink-0 text-[#78716c]"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <ChevronRight
+                          className="h-4 w-4 shrink-0 text-[#78716c]"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+
+                    {headerMoveSubmenuOpen ? (
+                      <div className="mt-1 space-y-0.5 rounded-xl border border-[#ece7df] bg-[#faf9f7] p-1">
+                        {folderStore.folders.map((folder) => {
+                          const isCurrent = folderStore.assignments[activeSession.id] === folder.id;
+                          return (
+                            <button
+                              key={folder.id}
+                              type="button"
+                              onClick={() => handleAssignSessionFolder(activeSession.id, folder.id)}
+                              className={cn(
+                                'flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors',
+                                isCurrent
+                                  ? 'bg-[#fef2f2] font-semibold text-[#991b1b]'
+                                  : 'font-medium text-[#1c1917] hover:bg-white',
+                              )}
+                            >
+                              <span className="flex min-w-0 items-center gap-1.5">
+                                <Folder
+                                  className="h-3.5 w-3.5 shrink-0 text-[#991b1b]"
+                                  aria-hidden="true"
+                                />
+                                <span className="truncate">{folder.name}</span>
+                              </span>
+                              {isCurrent ? (
+                                <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              ) : null}
+                            </button>
+                          );
+                        })}
+
+                        {folderStore.assignments[activeSession.id] ? (
+                          <button
+                            type="button"
+                            onClick={() => handleAssignSessionFolder(activeSession.id, null)}
+                            className="flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-[#57534e] hover:bg-white hover:text-[#1c1917]"
+                          >
+                            <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span>Keluarkan dari folder</span>
+                          </button>
+                        ) : null}
+
+                        {headerQuickFolderOpen ? (
+                          <form
+                            onSubmit={(event) => {
+                              event.preventDefault();
+                              handleCreateFolder(activeSession.id, headerQuickFolderName);
+                            }}
+                            className="flex items-center gap-1 rounded-lg border border-[#991b1b]/35 bg-white p-1"
+                          >
+                            <input
+                              type="text"
+                              data-inner-input="true"
+                              value={headerQuickFolderName}
+                              onChange={(event) => setHeaderQuickFolderName(event.target.value)}
+                              placeholder="Nama folder baru..."
+                              maxLength={48}
+                              autoFocus
+                              className="min-w-0 flex-1 bg-transparent px-1.5 py-0.5 text-xs text-[#1c1917] placeholder:text-[#78716c] focus:outline-none"
+                            />
+                            <button
+                              type="submit"
+                              disabled={headerQuickFolderName.trim().length === 0}
+                              aria-label="Buat dan pindahkan ke folder"
+                              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded bg-[#991b1b] text-white disabled:opacity-40"
+                            >
+                              <Check className="h-3 w-3" aria-hidden="true" />
+                            </button>
+                          </form>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setHeaderQuickFolderOpen(true);
+                              setHeaderQuickFolderName('');
+                            }}
+                            className="flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-[#991b1b] hover:bg-white"
+                          >
+                            <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span>Buat folder baru</span>
+                          </button>
+                        )}
+                      </div>
+                    ) : null}
+
+                    <div className="my-1 border-t border-[#f0ede7]" />
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={deletingSessionId === activeSession.id || isClearingAll}
+                      onClick={() => {
+                        setHeaderMenuOpen(false);
+                        void handleDeleteSession(activeSession.id);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50"
+                    >
+                      <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>Hapus</span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
             ) : null}
           </div>
         ) : null}
