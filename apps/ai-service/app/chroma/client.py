@@ -16,6 +16,7 @@ from app.chroma.embedding import (
     LocalHashEmbeddingFunction,
     build_embedding_function,
     cosine_distance,
+    embed_query_text,
     resolve_default_max_distance,
 )
 from app.chroma.schemas import (
@@ -109,7 +110,7 @@ class InMemoryVectorStoreAdapter:
                 f"Collection '{self.collection_name}' does not exist. Run ingest first."
             )
 
-        query_emb = self.embedding_function([query_text])[0]
+        query_emb = embed_query_text(self.embedding_function, query_text)
         scored_hits: list[ChromaQueryHit] = []
 
         for chunk_id, chunk in self._chunks.items():
@@ -367,7 +368,7 @@ class ChromaHttpVectorStoreAdapter:
     ) -> list[ChromaQueryHit]:
         col = self._get_collection(create_if_missing=False)
         try:
-            query_emb = self.embedding_function([query_text])[0]
+            query_emb = embed_query_text(self.embedding_function, query_text)
             where_filter: dict[str, Any] = {
                 "$and": [
                     {"is_verified": True},
