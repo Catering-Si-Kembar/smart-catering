@@ -305,7 +305,7 @@ describe('chat API service & helpers', () => {
         sender: 'assistant',
         isFallback: true,
       });
-      expect(timeline[3]?.text).toContain('gangguan');
+      expect(timeline[3]?.text).toContain('tidak tersedia');
       expect(timeline[4]).toMatchObject({ id: 'h-3-user', sender: 'user', text: 'Pending only' });
     });
 

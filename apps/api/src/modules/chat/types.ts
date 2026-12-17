@@ -58,4 +58,6 @@ export interface ChatRepository {
   /** Most recent logs of a session, returned in chronological (ascending) order. */
   listRecentLogs(sessionId: string, limit: number): Promise<readonly ChatLogRecord[]>;
   createLog(input: CreateChatLogInput): Promise<ChatLogRecord>;
+  deleteSessionForUser(sessionId: string, userId: string): Promise<boolean>;
+  deleteAllSessionsForUser(userId: string): Promise<number>;
 }

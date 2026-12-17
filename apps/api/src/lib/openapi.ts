@@ -1512,6 +1512,55 @@ export function generateOpenApiDocument(): OpenAPIObject {
             '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
           },
         },
+        delete: {
+          operationId: 'clearChatSessions',
+          summary: 'Clear all chat sessions for the authenticated user',
+          description:
+            'Permanently deletes all web chat sessions and their message logs owned by the authenticated user.',
+          tags: ['Chat'],
+          security: [{ BearerAuth: [] }],
+          responses: {
+            '200': {
+              description: 'All user chat sessions deleted.',
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+      },
+      '/api/v1/chat/sessions/{sessionId}': {
+        delete: {
+          operationId: 'deleteChatSession',
+          summary: 'Delete a specific owned chat session',
+          description:
+            'Permanently deletes a single web chat session and its message logs if owned by the authenticated user.',
+          tags: ['Chat'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'sessionId',
+              in: 'path',
+              required: true,
+              description: 'Chat session identifier.',
+              schema: {
+                type: 'string',
+                minLength: 1,
+              },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Chat session deleted.',
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '404': { $ref: '#/components/responses/NotFoundProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
       },
       '/api/v1/chat/sessions/{sessionId}/messages': {
         get: {
