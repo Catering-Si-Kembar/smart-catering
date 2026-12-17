@@ -733,3 +733,124 @@ def test_real_chromadb_ephemeral_client_idempotency_filter_and_hit_at_3() -> Non
     assert report.chunk_hit_rate_at_3 == 1.0
     assert report.metadata_complete_ratio == 1.0
     assert report.negative_rejection_rate == 1.0
+
+
+def test_qwen3_embedding_asymmetric_query_instruct_batching_and_lru_cache(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.chroma.embedding import (
+        DEFAULT_QWEN3_MAX_DISTANCE,
+        DEFAULT_QWEN3_QUERY_INSTRUCTION,
+        DEFAULT_SEMANTIC_MAX_DISTANCE,
+        OpenAICompatibleEmbeddingFunction,
+        build_embedding_function,
+        is_qwen3_embedding_model,
+        resolve_default_max_distance,
+    )
+    from app.config import load_settings
+
+    assert is_qwen3_embedding_model("qwen3-embedding-0.6b") is True
+    assert is_qwen3_embedding_model("Qwen/Qwen3-Embedding-4B") is True
+    assert is_qwen3_embedding_model("text-embedding-3-small") is False
+
+    qwen_settings = load_settings(
+        env={
+            "EMBEDDING_MODEL": "qwen3-embedding-0.6b",
+            "EMBEDDING_BASE_URL": "http://192.168.128.131:8082/v1",
+            "EMBEDDING_API_KEY": "test-local-key",
+        }
+    )
+    assert resolve_default_max_distance(qwen_settings) == DEFAULT_QWEN3_MAX_DISTANCE
+    qwen_fn = build_embedding_function(qwen_settings)
+    assert isinstance(qwen_fn, OpenAICompatibleEmbeddingFunction)
+    assert qwen_fn.query_instruction == DEFAULT_QWEN3_QUERY_INSTRUCTION
+
+    # Explicit CHROMA_MAX_DISTANCE always overrides calibrated default
+    override_settings = load_settings(
+        env={
+            "EMBEDDING_MODEL": "qwen3-embedding-0.6b",
+            "CHROMA_MAX_DISTANCE": "0.51",
+        }
+    )
+    assert resolve_default_max_distance(override_settings) == 0.51
+
+    # Non-Qwen3 semantic model keeps 0.55 default and empty query instruction
+    openai_settings = load_settings(
+        env={
+            "EMBEDDING_MODEL": "text-embedding-3-small",
+            "EMBEDDING_BASE_URL": "https://api.openai.com/v1",
+        }
+    )
+    assert resolve_default_max_distance(openai_settings) == DEFAULT_SEMANTIC_MAX_DISTANCE
+    openai_fn = build_embedding_function(openai_settings)
+    assert isinstance(openai_fn, OpenAICompatibleEmbeddingFunction)
+    assert openai_fn.query_instruction == ""
+
+    sent_batches: list[list[str]] = []
+
+    def _fake_post(
+        self: OpenAICompatibleEmbeddingFunction,
+        endpoint: str,
+        headers: Mapping[str, str],
+        payload: dict[str, Any],
+    ) -> tuple[int, Any]:
+        batch = list(payload["input"])
+        sent_batches.append(batch)
+        return 200, {
+            "data": [
+                {"index": idx, "embedding": [float(len(text)), 1.0, 0.0]}
+                for idx, text in enumerate(batch)
+            ]
+        }
+
+    monkeypatch.setattr(OpenAICompatibleEmbeddingFunction, "_post_json", _fake_post)
+
+    # 1. Batching splits 5 documents into 2 + 2 + 1 raw (unprefixed) requests
+    provider = OpenAICompatibleEmbeddingFunction(
+        model="qwen3-embedding-0.6b",
+        base_url="http://192.168.128.131:8082/v1",
+        batch_size=2,
+        query_cache_size=2,
+    )
+    docs = [f"dokumen {i}" for i in range(5)]
+    doc_vecs = provider(docs)
+    assert len(doc_vecs) == 5
+    assert [len(b) for b in sent_batches] == [2, 2, 1]
+    assert all(not text.startswith("Instruct:") for batch in sent_batches for text in batch)
+
+    # 2. Asymmetric embed_query applies Instruct/Query prefix and uses bounded LRU cache
+    sent_batches.clear()
+    v1 = provider.embed_query("Minimal order berapa?")
+    v2 = provider.embed_query("  minimal order berapa?  ")
+    assert v1 == v2
+    assert len(sent_batches) == 1
+    assert sent_batches[0][0].startswith(f"Instruct: {DEFAULT_QWEN3_QUERY_INSTRUCTION}\nQuery: ")
+
+    # Evict LRU entry after inserting 2 more distinct queries (cache size = 2)
+    provider.embed_query("harga nasi box")
+    provider.embed_query("aturan dp")
+    assert len(sent_batches) == 3
+    provider.embed_query("minimal order berapa?")
+    assert len(sent_batches) == 4
+
+    # 3. Adapter.query routes through embed_query while upsert_chunks sends raw passages
+    sent_batches.clear()
+    adapter = InMemoryVectorStoreAdapter(
+        collection_name="qwen3_test_kb",
+        embedding_function=provider,
+    )
+    service = ChromaKnowledgeService(
+        adapter=adapter,
+        default_knowledge_dir=KNOWLEDGE_DIR,
+        default_max_distance=2.0,
+    )
+    service.ingest_directory(KNOWLEDGE_DIR)
+    ingest_batches = list(sent_batches)
+    assert all(not text.startswith("Instruct:") for batch in ingest_batches for text in batch)
+
+    sent_batches.clear()
+    provider.clear_query_cache()
+    hits = adapter.query("minimal order nasi box berapa?", top_k=2, max_distance=2.0)
+    assert len(hits) == 2
+    assert len(sent_batches) == 1
+    assert sent_batches[0][0].startswith("Instruct: ")

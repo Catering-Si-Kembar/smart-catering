@@ -8,6 +8,7 @@ import re
 import threading
 import urllib.error
 import urllib.request
+from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 from typing import Any, Final, Protocol
 
@@ -17,6 +18,15 @@ from app.config import AppSettings
 DEFAULT_EMBEDDING_DIM: Final[int] = 384
 DEFAULT_LOCAL_HASH_MAX_DISTANCE: Final[float] = 0.65
 DEFAULT_SEMANTIC_MAX_DISTANCE: Final[float] = 0.55
+# Empirically calibrated on Proxmox CT 104 for Qwen3-Embedding-0.6B with asymmetric query
+# instruction (16 Indonesian paraphrases max=0.4378, hardest OOD min=0.5007 -> +0.0629 gap).
+DEFAULT_QWEN3_MAX_DISTANCE: Final[float] = 0.47
+DEFAULT_QWEN3_QUERY_INSTRUCTION: Final[str] = (
+    "Given a catering customer or staff query in Indonesian, "
+    "retrieve relevant menu, policy, FAQ, or SOP passages."
+)
+DEFAULT_EMBEDDING_BATCH_SIZE: Final[int] = 32
+DEFAULT_QUERY_CACHE_SIZE: Final[int] = 256
 LOCAL_MODEL_PREFIXES: Final[tuple[str, ...]] = ("local:", "hf:")
 
 
@@ -137,18 +147,35 @@ class OpenAICompatibleEmbeddingFunction:
         base_url: str,
         api_key: str = "",
         timeout_seconds: float = 15.0,
+        query_instruction: str | None = None,
+        batch_size: int = DEFAULT_EMBEDDING_BATCH_SIZE,
+        query_cache_size: int = DEFAULT_QUERY_CACHE_SIZE,
     ) -> None:
         if not model.strip():
             raise ValueError("Embedding model name must not be empty.")
         if timeout_seconds <= 0:
             raise ValueError(f"timeout_seconds must be positive, got {timeout_seconds}")
+        if batch_size <= 0:
+            raise ValueError(f"batch_size must be positive, got {batch_size}")
+        if query_cache_size < 0:
+            raise ValueError(f"query_cache_size must be non-negative, got {query_cache_size}")
         self.model = model.strip()
         self.base_url = base_url.strip().rstrip("/")
         self._api_key = api_key.strip()
         self.timeout_seconds = float(timeout_seconds)
+        self.batch_size = int(batch_size)
+        self.query_cache_size = int(query_cache_size)
+        if query_instruction is None:
+            self.query_instruction = (
+                DEFAULT_QWEN3_QUERY_INSTRUCTION if is_qwen3_embedding_model(self.model) else ""
+            )
+        else:
+            self.query_instruction = query_instruction.strip()
         self.provider_name = f"openai-compatible:{self.model}"
         self._http_client: Any = None
         self._http_lock = threading.Lock()
+        self._query_cache: OrderedDict[str, list[float]] = OrderedDict()
+        self._cache_lock = threading.Lock()
 
     def _get_httpx_client(self, httpx: Any) -> Any:
         with self._http_lock:
@@ -220,11 +247,7 @@ class OpenAICompatibleEmbeddingFunction:
         except Exception as exc:
             raise ChromaUnavailableError(f"Embedding API request failed: {exc}") from exc
 
-    def __call__(self, input: Sequence[str]) -> list[list[float]]:
-        texts = list(input)
-        if not texts:
-            return []
-
+    def _embed_batch(self, texts: list[str]) -> list[list[float]]:
         endpoint = self.resolve_endpoint()
         headers: dict[str, str] = {
             "Content-Type": "application/json",
@@ -264,6 +287,48 @@ class OpenAICompatibleEmbeddingFunction:
 
         indexed_vectors.sort(key=lambda pair: pair[0])
         return [vec for _, vec in indexed_vectors]
+
+    def clear_query_cache(self) -> None:
+        with self._cache_lock:
+            self._query_cache.clear()
+
+    def format_query_text(self, query_text: str) -> str:
+        """Apply asymmetric instruction framing for query embeddings when configured."""
+        if not self.query_instruction:
+            return query_text
+        return f"Instruct: {self.query_instruction}\nQuery: {query_text}"
+
+    def embed_query(self, query_text: str) -> list[float]:
+        """Embed a single retrieval query with optional instruction prefix and bounded LRU cache."""
+        cache_key = query_text.strip().lower()
+        if self.query_cache_size > 0 and cache_key:
+            with self._cache_lock:
+                cached = self._query_cache.get(cache_key)
+                if cached is not None:
+                    self._query_cache.move_to_end(cache_key)
+                    return list(cached)
+
+        formatted = self.format_query_text(query_text)
+        vector = self._embed_batch([formatted])[0]
+
+        if self.query_cache_size > 0 and cache_key:
+            with self._cache_lock:
+                self._query_cache[cache_key] = list(vector)
+                self._query_cache.move_to_end(cache_key)
+                while len(self._query_cache) > self.query_cache_size:
+                    self._query_cache.popitem(last=False)
+        return vector
+
+    def __call__(self, input: Sequence[str]) -> list[list[float]]:
+        texts = list(input)
+        if not texts:
+            return []
+
+        results: list[list[float]] = []
+        for start in range(0, len(texts), self.batch_size):
+            batch = texts[start : start + self.batch_size]
+            results.extend(self._embed_batch(batch))
+        return results
 
 
 class SentenceTransformerEmbeddingFunction:
@@ -314,6 +379,20 @@ class SentenceTransformerEmbeddingFunction:
             raise ChromaUnavailableError(f"SentenceTransformer encoding failed: {exc}") from exc
 
 
+def is_qwen3_embedding_model(model: str) -> bool:
+    """Return True for Qwen3-Embedding family models that benefit from query instruction framing."""
+    return "qwen3-embedding" in model.strip().lower()
+
+
+def embed_query_text(embedding_function: EmbeddingFunction, query_text: str) -> list[float]:
+    """Embed a retrieval query using asymmetric ``embed_query`` when supported by the provider."""
+    query_fn = getattr(embedding_function, "embed_query", None)
+    if callable(query_fn):
+        result: list[float] = query_fn(query_text)
+        return result
+    return embedding_function([query_text])[0]
+
+
 def is_semantic_embedding_configured(settings: AppSettings) -> bool:
     """Return True when a non-hash production semantic embedding model is configured."""
     model = settings.embedding_model.strip()
@@ -324,6 +403,8 @@ def resolve_default_max_distance(settings: AppSettings) -> float:
     """Resolve calibrated cosine distance threshold from settings and active embedding mode."""
     if settings.chroma_max_distance is not None:
         return settings.chroma_max_distance
+    if is_qwen3_embedding_model(settings.embedding_model):
+        return DEFAULT_QWEN3_MAX_DISTANCE
     if is_semantic_embedding_configured(settings):
         return DEFAULT_SEMANTIC_MAX_DISTANCE
     return DEFAULT_LOCAL_HASH_MAX_DISTANCE
