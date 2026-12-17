@@ -44,67 +44,130 @@ export default function LandingPage() {
       <HeroAndInquiry />
 
       {/* 3. 4-Column Value Strip */}
-      <section className="value-strip" aria-label="Keunggulan utama">
-        <div className="container">
-          <div className="value-grid">
-            <ScrollReveal delayMs={0}>
-              <div className="value-item">
-                <span className="value-icon" aria-hidden="true">
-                  <Sprout size={20} strokeWidth={1.85} />
-                </span>
-                <div>
-                  <h2 className="value-title">Segar &amp; Higienis</h2>
-                  <p className="value-desc">
-                    Bahan pilihan dimasak fresh setiap pesanan dengan cita rasa rumahan khas Jogja.
-                  </p>
+      <section
+        className="value-strip relative mb-0 overflow-hidden pb-0"
+        aria-label="Keunggulan utama"
+        style={{
+          backgroundImage: "url('/patterns/keunggulan-pattern.svg')",
+          backgroundSize: '160px 160px',
+        }}
+      >
+        <div className="container relative z-10">
+          <ScrollReveal>
+            <div className="section-head">
+              <p className="section-kicker">Keunggulan Kami</p>
+              <h2 className="section-title">Mengapa Memilih Catering Si Kembar</h2>
+            </div>
+          </ScrollReveal>
+          <div className="relative z-10 sm:rounded-3xl sm:border sm:border-[#e5e0d8] sm:bg-white sm:p-8 sm:shadow-[0_12px_32px_-16px_rgba(28,25,23,0.08)]">
+            <div className="value-grid">
+              <ScrollReveal delayMs={0}>
+                <div className="value-item h-full rounded-2xl border border-[#e5e0d8] bg-white p-4 shadow-[0_6px_18px_-10px_rgba(28,25,23,0.08)] sm:h-auto sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none">
+                  <span
+                    className="mx-auto flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl sm:h-16 sm:w-16"
+                    aria-hidden="true"
+                  >
+                    <Image
+                      src="/icons/values/segar-higienis.svg"
+                      alt=""
+                      width={64}
+                      height={64}
+                      className="h-full w-full rounded-lg object-cover"
+                    />
+                  </span>
+                  <div>
+                    <h2 className="value-title">Segar &amp; Higienis</h2>
+                    <p className="value-desc">
+                      Bahan pilihan dimasak fresh setiap pesanan dengan cita rasa rumahan khas
+                      Jogja.
+                    </p>
+                  </div>
                 </div>
-              </div>
-            </ScrollReveal>
+              </ScrollReveal>
 
-            <ScrollReveal delayMs={60}>
-              <div className="value-item">
-                <span className="value-icon" aria-hidden="true">
-                  <SlidersHorizontal size={20} strokeWidth={1.85} />
-                </span>
-                <div>
-                  <h2 className="value-title">Bebas Custom Menu</h2>
-                  <p className="value-desc">
-                    Variasi lauk, kemasan acara, dan kartu ucapan dapat disesuaikan dengan kebutuhan
-                    Anda.
-                  </p>
+              <ScrollReveal delayMs={60}>
+                <div className="value-item h-full rounded-2xl border border-[#e5e0d8] bg-white p-4 shadow-[0_6px_18px_-10px_rgba(28,25,23,0.08)] sm:h-auto sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none">
+                  <span
+                    className="mx-auto flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl sm:h-16 sm:w-16"
+                    aria-hidden="true"
+                  >
+                    <Image
+                      src="/icons/values/custom-menu.svg"
+                      alt=""
+                      width={64}
+                      height={64}
+                      className="h-full w-full rounded-lg object-cover"
+                    />
+                  </span>
+                  <div>
+                    <h2 className="value-title">Bebas Custom Menu</h2>
+                    <p className="value-desc">
+                      Variasi lauk, kemasan acara, dan kartu ucapan dapat disesuaikan dengan
+                      kebutuhan Anda.
+                    </p>
+                  </div>
                 </div>
-              </div>
-            </ScrollReveal>
+              </ScrollReveal>
 
-            <ScrollReveal delayMs={120}>
-              <div className="value-item">
-                <span className="value-icon" aria-hidden="true">
-                  <UsersRound size={20} strokeWidth={1.85} />
-                </span>
-                <div>
-                  <h2 className="value-title">Tim Pramusaji Rapi</h2>
-                  <p className="value-desc">
-                    Berpengalaman menangani prasmanan, gubukan, kenduri adat, hingga paket wedding
-                    all-in.
-                  </p>
+              <ScrollReveal delayMs={120}>
+                <div className="value-item h-full rounded-2xl border border-[#e5e0d8] bg-white p-4 shadow-[0_6px_18px_-10px_rgba(28,25,23,0.08)] sm:h-auto sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none">
+                  <span
+                    className="mx-auto flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl sm:h-16 sm:w-16"
+                    aria-hidden="true"
+                  >
+                    <Image
+                      src="/icons/values/tim-pramusaji.svg"
+                      alt=""
+                      width={64}
+                      height={64}
+                      className="h-full w-full rounded-lg object-cover"
+                    />
+                  </span>
+                  <div>
+                    <h2 className="value-title">Tim Pramusaji Rapi</h2>
+                    <p className="value-desc">
+                      Berpengalaman menangani prasmanan, gubukan, kenduri adat, hingga paket wedding
+                      all-in.
+                    </p>
+                  </div>
                 </div>
-              </div>
-            </ScrollReveal>
+              </ScrollReveal>
 
-            <ScrollReveal delayMs={180}>
-              <div className="value-item">
-                <span className="value-icon" aria-hidden="true">
-                  <Clock size={20} strokeWidth={1.85} />
-                </span>
-                <div>
-                  <h2 className="value-title">Buka Setiap Hari</h2>
-                  <p className="value-desc">
-                    Delivery &amp; takeout pukul 08.00-19.00 WIB melayani Sleman dan Yogyakarta.
-                  </p>
+              <ScrollReveal delayMs={180}>
+                <div className="value-item h-full rounded-2xl border border-[#e5e0d8] bg-white p-4 shadow-[0_6px_18px_-10px_rgba(28,25,23,0.08)] sm:h-auto sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none">
+                  <span
+                    className="mx-auto flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl sm:h-16 sm:w-16"
+                    aria-hidden="true"
+                  >
+                    <Image
+                      src="/icons/values/buka-setiap-hari.svg"
+                      alt=""
+                      width={64}
+                      height={64}
+                      className="h-full w-full rounded-lg object-cover"
+                    />
+                  </span>
+                  <div>
+                    <h2 className="value-title">Buka Setiap Hari</h2>
+                    <p className="value-desc">
+                      Delivery &amp; takeout pukul 08.00-19.00 WIB melayani Sleman dan Yogyakarta.
+                    </p>
+                  </div>
                 </div>
-              </div>
-            </ScrollReveal>
+              </ScrollReveal>
+            </div>
           </div>
+        </div>
+        <div className="relative z-0 mt-8 w-full leading-none sm:mt-10" aria-hidden="true">
+          <svg
+            viewBox="0 0 1440 72"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            className="block h-16 w-full sm:h-24"
+            preserveAspectRatio="none"
+          >
+            <path d="M0 32C240 68 480 68 720 40C960 12 1200 12 1440 44V72H0V32Z" fill="#8f181b" />
+          </svg>
         </div>
       </section>
 
