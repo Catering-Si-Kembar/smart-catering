@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from app.contracts import (
     AgentTrustedActor,
+    ForecastOrderItemRequest,
     InsightGenerateData,
     InsightGenerateRequest,
     RagSourceItem,
@@ -1257,7 +1258,7 @@ class ScopedToolExecutor:
         if actor.audience != "internal" or actor.role not in {"ADMIN", "STAFF"}:
             log_security_event(
                 category="data_exfiltration",
-                user_role="STAFF",
+                user_role="ADMIN" if actor.role == "ADMIN" else "STAFF",
                 conversation_id=conversation_id,
                 request_id=request_id,
                 tool_name="get_demand_forecast",
@@ -1311,16 +1312,68 @@ class ScopedToolExecutor:
                 status="unavailable",
             )
 
+        predict_params: Mapping[str, Any]
         try:
-            raw_forecast = predict_fn(
-                horizon_days=args.horizon_days,
-                menu_name=args.menu_name,
+            predict_params = inspect.signature(predict_fn).parameters
+        except (TypeError, ValueError):
+            predict_params = {}
+
+        if "recent_orders" in predict_params:
+            recent_orders = await self._load_recent_forecast_orders(
+                actor=actor,
+                request_id=request_id,
             )
+            if not recent_orders:
+                return ToolExecutionOutcome(
+                    tool_name="get_demand_forecast",
+                    content_for_llm=wrap_tool_output(
+                        "ml:demand_forecast",
+                        {
+                            "status": "unavailable",
+                            "timestamp": _utc_now_iso(),
+                            "message": (
+                                "Belum tersedia histori pesanan non-batal yang cukup untuk "
+                                "menjalankan prediksi permintaan (DS-05 membutuhkan minimal 4 "
+                                "minggu unik histori pesanan). Jangan mengarang angka prediksi."
+                            ),
+                        },
+                    ),
+                    status="unavailable",
+                )
+            call_kwargs: dict[str, Any] = {
+                "horizon_days": args.horizon_days,
+                "recent_orders": recent_orders,
+            }
+        else:
+            call_kwargs = {
+                "horizon_days": args.horizon_days,
+                "menu_name": args.menu_name,
+            }
+
+        try:
+            raw_forecast = predict_fn(**call_kwargs)
             if inspect.isawaitable(raw_forecast):
                 forecast_data = await raw_forecast
             else:
                 forecast_data = raw_forecast
-        except (NotImplementedError, RuntimeError, ValueError):
+        except ValueError:
+            return ToolExecutionOutcome(
+                tool_name="get_demand_forecast",
+                content_for_llm=wrap_tool_output(
+                    "ml:demand_forecast",
+                    {
+                        "status": "unavailable",
+                        "timestamp": _utc_now_iso(),
+                        "message": (
+                            "Histori pesanan belum mencukupi untuk prediksi permintaan (DS-05 "
+                            "membutuhkan minimal 4 minggu unik histori pesanan). Jangan mengarang "
+                            "angka prediksi."
+                        ),
+                    },
+                ),
+                status="unavailable",
+            )
+        except (TypeError, NotImplementedError, RuntimeError):
             return ToolExecutionOutcome(
                 tool_name="get_demand_forecast",
                 content_for_llm=wrap_tool_output(
@@ -1337,6 +1390,27 @@ class ScopedToolExecutor:
                 status="unavailable",
             )
 
+        serialized_forecast: Any = (
+            forecast_data.model_dump(mode="json")
+            if hasattr(forecast_data, "model_dump")
+            else forecast_data
+        )
+        if (
+            args.menu_name
+            and isinstance(serialized_forecast, dict)
+            and isinstance(serialized_forecast.get("menuTotals"), list)
+        ):
+            needle = args.menu_name.strip().lower()
+            serialized_forecast = {
+                **serialized_forecast,
+                "requestedMenuName": args.menu_name,
+                "filteredMenuTotals": [
+                    item
+                    for item in serialized_forecast["menuTotals"]
+                    if isinstance(item, Mapping) and needle in str(item.get("menuId", "")).lower()
+                ],
+            }
+
         return ToolExecutionOutcome(
             tool_name="get_demand_forecast",
             content_for_llm=wrap_tool_output(
@@ -1345,7 +1419,7 @@ class ScopedToolExecutor:
                     "status": "ok",
                     "source": "ml:demand_forecast",
                     "timestamp": _utc_now_iso(),
-                    "data": forecast_data,
+                    "data": serialized_forecast,
                 },
             ),
             sources=[
@@ -1357,6 +1431,82 @@ class ScopedToolExecutor:
             ],
             status="ok",
         )
+
+    async def _load_recent_forecast_orders(
+        self,
+        *,
+        actor: AgentTrustedActor,
+        request_id: str,
+    ) -> list[ForecastOrderItemRequest]:
+        get_orders = getattr(self._operational_backend, "get_order_details", None)
+        if not callable(get_orders):
+            return []
+
+        kwargs: dict[str, Any] = {
+            "query": None,
+            "status": None,
+            "limit": 20,
+            "actor_role": actor.role,
+            "actor_id": actor.principal_id,
+            "request_id": request_id,
+        }
+        try:
+            params = inspect.signature(get_orders).parameters
+            if "actor_audience" in params:
+                kwargs["actor_audience"] = "INTERNAL"
+        except (TypeError, ValueError):
+            pass
+
+        result: OperationalToolResult = await get_orders(**kwargs)
+        if result.status != "ok" or result.data is None:
+            return []
+
+        raw_orders: Any
+        if isinstance(result.data, Mapping):
+            raw_orders = result.data.get("orders") or result.data.get("items") or []
+        elif isinstance(result.data, Sequence) and not isinstance(result.data, (str, bytes)):
+            raw_orders = result.data
+        else:
+            raw_orders = []
+
+        items: list[ForecastOrderItemRequest] = []
+        for order in raw_orders:
+            if not isinstance(order, Mapping):
+                continue
+            if str(order.get("status") or "").upper() == "CANCELLED":
+                continue
+            raw_date = order.get("eventDate") or order.get("event_date") or order.get("date")
+            if not isinstance(raw_date, str) or len(raw_date.strip()) < 10:
+                continue
+            date_str = raw_date.strip()[:10]
+            order_items = order.get("items")
+            if not isinstance(order_items, Sequence) or isinstance(order_items, (str, bytes)):
+                continue
+            for line in order_items:
+                if not isinstance(line, Mapping):
+                    continue
+                menu_ref = line.get("menuId") or line.get("menuName") or line.get("menu_name")
+                raw_portions = (
+                    line.get("portions")
+                    if line.get("portions") is not None
+                    else line.get("portion")
+                )
+                if not isinstance(menu_ref, str) or not menu_ref.strip() or raw_portions is None:
+                    continue
+                try:
+                    portions_int = int(raw_portions)
+                    if portions_int <= 0:
+                        continue
+                    items.append(
+                        ForecastOrderItemRequest(
+                            date=date_str,
+                            menuId=menu_ref.strip(),
+                            portions=portions_int,
+                        )
+                    )
+                except (TypeError, ValueError, ValidationError):
+                    continue
+        return items
 
     async def _exec_external_ownership_tool(
         self,

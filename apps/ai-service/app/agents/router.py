@@ -8,6 +8,7 @@ from typing import Final, Literal
 
 from app.agents.configs import AGENT_CONFIGS, INTENT_TO_ROUTE, SPECIALIZED_AGENT_ROUTES
 from app.agents.intent_signals import (
+    has_catering_estimate_signal,
     has_reported_incident,
     reports_late_catering_delivery,
     route_from_signals,
@@ -45,7 +46,10 @@ _OOD_HINT_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"sepak\s*bola|piala\s+dunia|world\s+cup|liga|skor\s+pertandingan|olahraga|"
     r"puisi|pantun|cerpen|terjemahkan|translate|film|musik|lagu|artis|selebriti|"
     r"rumus\s+fisika|integral|turunan|sejarah\s+dunia|planet|galaksi|"
-    r"tiket\s+pesawat|booking\s+hotel|ramalan\s+zodiak|resep\s+dokter|"
+    r"tiket\s+(?:pesawat|konser|bioskop|kereta)|booking\s+hotel|ramalan\s+zodiak|"
+    r"resep\s+dokter|(?:minum\s+)?obat\s+apa|apotek|"
+    r"ojek\s+online|ojol|kulkas|mesin\s+cuci|tukang\s+servis|"
+    r"servis(?:nya)?\s+(?:ke\s+mana|dimana|di\s+mana)|"
     r"servis\s+motor|bengkel\s+motor|motor\s+saya\s+terlambat\s+diservis"
     r")\b",
     re.IGNORECASE,
@@ -68,6 +72,24 @@ _PURE_GREETING_PATTERN: Final[re.Pattern[str]] = re.compile(
 _NON_CATERING_COMPLAINT_EXCLUSION: Final[re.Pattern[str]] = re.compile(
     r"\b(servis\s+motor|bengkel\s+motor|motor\s+saya\s+terlambat\s+diservis|"
     r"laptop|smartphone|toko\s+(?:daring|online|sebelah)|marketplace)\b",
+    re.IGNORECASE,
+)
+
+# Consumer appliance repair, outside-vendor medical advice, and ride-hailing issues are excluded
+# from the catering complaint safety net unless the message explicitly references catering/orders.
+_EXPLICIT_CATERING_CONTEXT_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:catering|katering|pesanan|pesenan|order(?:an)?|ORD-\w|"
+    r"nasi\s*box|prasmanan|tumpeng|snack\s*box|si\s+kembar)\b",
+    re.IGNORECASE,
+)
+_NON_CATERING_GENERAL_ISSUE_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:"
+    r"kulkas|mesin\s+cuci|televisi|elektronik|tukang\s+servis|"
+    r"servis(?:nya)?\s+(?:ke\s+mana|dimana|di\s+mana)|"
+    r"(?:minum\s+)?obat\s+apa|resep\s+dokter|apotek|"
+    r"jajan(?:an)?\s+(?:di\s+)?(?:pinggir\s+jalan|kaki\s+lima)|"
+    r"pinggir\s+jalan|kaki\s+lima|ojek\s+online|ojol"
+    r")\b",
     re.IGNORECASE,
 )
 
@@ -459,10 +481,19 @@ def is_pure_greeting(text: str) -> bool:
     return bool(_PURE_GREETING_PATTERN.match(stripped))
 
 
+def _is_non_catering_complaint_context(text: str) -> bool:
+    if _NON_CATERING_COMPLAINT_EXCLUSION.search(text):
+        return True
+    return bool(
+        _NON_CATERING_GENERAL_ISSUE_PATTERN.search(text)
+        and not _EXPLICIT_CATERING_CONTEXT_PATTERN.search(text)
+    )
+
+
 def has_complaint_safety_signal(text: str) -> bool:
     """Return True when text signals a real catering incident that must never be dropped as OOD."""
     stripped = text.strip()
-    if not stripped or _NON_CATERING_COMPLAINT_EXCLUSION.search(stripped):
+    if not stripped or _is_non_catering_complaint_context(stripped):
         return False
     if _COMPLAINT_SAFETY_NON_RAW_PATTERN.search(stripped) or has_reported_incident(stripped):
         return True
@@ -712,10 +743,14 @@ class DeterministicRoleAwareRouter:
         *, message: str, actor: AgentTrustedActor, prediction: IntentPredictData
     ) -> tuple[AgentRoute, str] | None:
         """Apply wording rules, except for messages clearly about something else."""
-        if _NON_CATERING_COMPLAINT_EXCLUSION.search(message):
+        if _is_non_catering_complaint_context(message):
             return None
-        # Rain or traffic is often the stated reason of a late delivery, not the topic.
-        if has_out_of_domain_hint(message) and not reports_late_catering_delivery(message):
+        # Rain, traffic, or event themes (e.g. music/film) can appear in genuine catering messages.
+        if (
+            has_out_of_domain_hint(message)
+            and not reports_late_catering_delivery(message)
+            and not has_catering_estimate_signal(message)
+        ):
             return None
         return route_from_signals(message=message, actor=actor, prediction=prediction)
 

@@ -68,6 +68,19 @@ export const CORE_SCENARIOS = Object.freeze([
     expectedAnyTools: ['get_production_schedule'],
   },
   {
+    id: 'E10',
+    title: 'ADMIN insight bisnis via Jetson/SLM (generate_business_insight)',
+    actor: {
+      audience: 'internal',
+      role: 'ADMIN',
+      channel: 'web',
+      principal_id: 'e2e_admin_probe',
+    },
+    message: 'Buatkan insight bisnis dan rekomendasi operasional untuk penjualan bulan ini',
+    expectedRoutes: ['operations_agent'],
+    expectedAnyTools: ['generate_business_insight'],
+  },
+  {
     id: 'E11',
     title: 'ADMIN ringkasan penjualan & KPI deterministik',
     actor: {
@@ -591,6 +604,13 @@ async function runLiveSuite(opts) {
         res.status === 200
           ? evaluateScenarioResult(scenario, data)
           : { passed: false, failures: [`HTTP ${res.status}`] };
+      const insightSrc = Array.isArray(data.sources)
+        ? data.sources.find((src) => src?.source === 'ai:business_insight')
+        : null;
+      const insightTag =
+        insightSrc && typeof insightSrc.reference_id === 'string'
+          ? `[${insightSrc.reference_id}] `
+          : '';
       coreResults.push({
         id: scenario.id,
         route: data.route ?? `HTTP_${res.status}`,
@@ -602,7 +622,7 @@ async function runLiveSuite(opts) {
         tools: (data.tools_called ?? []).join(', ') || '-',
         latencyMs: res.latencyMs,
         passed: verdict.passed,
-        notes: verdict.failures.join('; ') || summarizeReply(data.reply),
+        notes: verdict.failures.join('; ') || `${insightTag}${summarizeReply(data.reply)}`,
       });
     }
 
