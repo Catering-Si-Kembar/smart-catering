@@ -3202,15 +3202,49 @@ export function generateOpenApiDocument(): OpenAPIObject {
       '/api/v1/analytics/forecast-ingredients': {
         get: {
           operationId: 'getAnalyticsForecastIngredients',
-          summary: 'Ingredient estimate from demand forecasting (ADMIN only, not yet available)',
+          summary: 'Ingredient estimate from weekly demand forecasting (ADMIN only)',
           description:
-            'KPI #8: combines DS-05 POST /api/v1/ml/forecast/demand with FS-04 standard recipes. Returns 503 until the forecasting service (DS-05) and the ingredient calculator (FS-04) are available.',
+            'KPI #8: aggregates historical valid orders, calls FastAPI POST /api/v1/ml/forecast/demand, and multiplies predicted menu portions by standard menu recipes to estimate kitchen ingredient shopping needs.',
           tags: ['Analytics'],
           security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'horizonDays',
+              in: 'query',
+              required: false,
+              description:
+                'Forecast horizon in days (1..30, mapped to 1..4 weekly buckets). Defaults to 7.',
+              schema: { type: 'integer', minimum: 1, maximum: 30, default: 7 },
+            },
+            {
+              name: 'includeSynthetic',
+              in: 'query',
+              required: false,
+              description:
+                'Include synthetic historical orders when building the 4+ week input series.',
+              schema: { type: 'string', enum: ['true', 'false'], default: 'false' },
+            },
+          ],
           responses: {
+            '200': {
+              description: 'Weekly demand forecast and aggregated ingredient shopping estimate.',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['data', 'meta'],
+                    properties: {
+                      data: { type: 'object' },
+                      meta: { $ref: '#/components/schemas/ApiMeta' },
+                    },
+                  },
+                },
+              },
+            },
             '401': { $ref: '#/components/responses/UnauthorizedProblem' },
             '403': { $ref: '#/components/responses/ForbiddenProblem' },
             '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '422': { $ref: '#/components/responses/ValidationProblem' },
             '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
             '503': { $ref: '#/components/responses/ServiceUnavailableProblem' },
           },

@@ -11,6 +11,7 @@ import {
   ChevronRight,
   ClipboardList,
   CookingPot,
+  LayoutDashboard,
   LineChart,
   LogOut,
   Menu,
@@ -33,6 +34,7 @@ import { useSession } from '@/components/shell/session-context';
 import { cn } from '@/lib/utils';
 
 const ICON_MAP: Record<NavIconKey, LucideIcon> = {
+  dashboard: LayoutDashboard,
   calendar: Calendar,
   clipboard: ClipboardList,
   utensils: CookingPot,
@@ -95,6 +97,7 @@ export function AppShell({ appName, children }: AppShellProps) {
   const secondaryItems = roleNavItems.filter((item) => item.section === 'tambahan');
 
   const routeAllowed = canAccessRoute(role, pathname);
+  const isFullBleedChat = pathname === '/chat' && routeAllowed;
   const pageMeta = getPageMeta(pathname);
   const avatarInitial = (user.name.trim()[0] ?? user.username[0] ?? 'U').toUpperCase();
 
@@ -454,9 +457,20 @@ export function AppShell({ appName, children }: AppShellProps) {
         <main
           id="konten-utama"
           tabIndex={-1}
-          className="flex-1 overflow-x-hidden px-4 py-7 pb-28 sm:px-6 lg:px-10 lg:py-8 lg:pb-10"
+          className={cn(
+            'min-w-0 flex-1',
+            isFullBleedChat
+              ? 'overflow-hidden p-0 pb-[72px] lg:pb-0'
+              : 'overflow-x-hidden px-4 py-7 pb-28 sm:px-6 lg:px-10 lg:py-8 lg:pb-10',
+          )}
         >
-          <div className="mx-auto max-w-6xl">
+          <div
+            className={cn(
+              isFullBleedChat
+                ? 'h-[calc(100dvh-144px)] w-full lg:h-[calc(100dvh-72px)]'
+                : 'mx-auto max-w-6xl',
+            )}
+          >
             {routeAllowed ? children : <RestrictedNotice featureName={pageMeta.title} />}
           </div>
         </main>

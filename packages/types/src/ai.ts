@@ -282,13 +282,25 @@ export type ForecastDailyItem = Readonly<{
   predictedPortions: number;
 }>;
 
+export type ForecastWeeklyItem = Readonly<{
+  weekStart: string;
+  weekEnd: string;
+  menuId: string;
+  predictedPortions: number;
+}>;
+
 export type ForecastDemandData = Readonly<{
   modelName: string;
   modelVersion: string;
+  granularity?: 'weekly';
+  strategy?: 'top_down' | 'direct_weekly';
+  horizonDays?: number;
+  horizonWeeks?: number;
   isSyntheticTrained: boolean;
   dataDisclaimer: string;
   menuTotals: readonly ForecastMenuTotalItem[];
-  dailyForecast: readonly ForecastDailyItem[];
+  weeklyForecast?: readonly ForecastWeeklyItem[];
+  dailyForecast?: readonly ForecastDailyItem[];
 }>;
 
 export type ForecastDemandResponse = ApiSuccess<ForecastDemandData>;

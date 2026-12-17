@@ -1,8 +1,10 @@
 import { createServer } from 'node:http';
 import type { HealthData } from '@smart-catering/types';
 import { readWorkerEnvironment } from './environment.js';
+import { createReminderScheduler } from './scheduler.js';
 
 const { host, port } = readWorkerEnvironment();
+const scheduler = createReminderScheduler({ env: process.env });
 const health: HealthData = { status: 'ok', service: 'worker' };
 const healthJson = JSON.stringify(health);
 const jsonHeaders = {
@@ -32,6 +34,7 @@ server.on('error', (error: Error) => {
 });
 
 function shutdown(signal: string): void {
+  scheduler.stop();
   if (!server.listening) return;
   console.info('Smart Catering worker stopping:', signal);
   server.close((error) => {
@@ -46,7 +49,10 @@ process.once('SIGINT', () => shutdown('SIGINT'));
 process.once('SIGTERM', () => shutdown('SIGTERM'));
 
 server.listen(port, host, () => {
+  scheduler.start();
   console.info(
-    `Smart Catering worker listening at http://${host}:${port}/health; no jobs scheduled.`,
+    scheduler.enabled
+      ? `Smart Catering worker listening at http://${host}:${port}/health; reminder scheduler active every ${scheduler.intervalMs}ms.`
+      : `Smart Catering worker listening at http://${host}:${port}/health; built-in scheduler disabled (external cron mode).`,
   );
 });

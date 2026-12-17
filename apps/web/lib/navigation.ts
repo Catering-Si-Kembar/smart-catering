@@ -1,7 +1,15 @@
 export type UserRole = 'ADMIN' | 'STAFF';
 
 export type NavIconKey =
-  'calendar' | 'clipboard' | 'utensils' | 'receipt' | 'bot' | 'chart' | 'bell' | 'users';
+  | 'dashboard'
+  | 'calendar'
+  | 'clipboard'
+  | 'utensils'
+  | 'receipt'
+  | 'bot'
+  | 'chart'
+  | 'bell'
+  | 'users';
 
 export interface NavItem {
   readonly href: string;
@@ -17,13 +25,24 @@ export interface NavItem {
 export const NAV_ITEMS: readonly NavItem[] = [
   {
     href: '/dashboard',
-    label: 'Jadwal Hari Ini',
-    shortLabel: 'Jadwal',
-    description: 'Ringkasan jadwal produksi harian dan aksi cepat dapur.',
-    icon: 'calendar',
+    label: 'Dashboard',
+    shortLabel: 'Beranda',
+    description:
+      'Ringkasan operasional, omset, grafik tren, jadwal terdekat, dan shortcut Asisten AI.',
+    icon: 'dashboard',
     roles: ['ADMIN', 'STAFF'],
     section: 'utama',
     showInMobileBar: true,
+  },
+  {
+    href: '/jadwal',
+    label: 'Jadwal Produksi',
+    shortLabel: 'Jadwal',
+    description: 'Pantauan lengkap jadwal produksi harian dan mingguan dapur.',
+    icon: 'calendar',
+    roles: ['ADMIN', 'STAFF'],
+    section: 'utama',
+    showInMobileBar: false,
   },
   {
     href: '/pesanan',

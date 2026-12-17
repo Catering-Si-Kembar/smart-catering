@@ -1,4 +1,7 @@
 import type {
+  ForecastDemandData,
+  ForecastDemandRequest,
+  ForecastMenuOrderItem,
   InsightGenerateData,
   InsightGenerateRequest,
   RagUserRole,
@@ -13,14 +16,22 @@ import { calculateMinDpAmount, resolveFinanceConfig } from '../finance/config.js
 import { computeOverview } from './kpi.js';
 import { renderAnalyticsReportPdf } from './pdf.js';
 import { PrismaAnalyticsRepository } from './repository.js';
-import type {
-  AnalyticsFilter,
-  AnalyticsInsightResultDto,
-  AnalyticsOverviewDto,
-  AnalyticsReportPdf,
-  AnalyticsRepository,
-  AnalyticsUploadRepository,
-  AnalyticsUploadResultDto,
+import {
+  VALID_ORDER_STATUSES,
+  type AnalyticsFilter,
+  type AnalyticsForecastIngredientsDto,
+  type AnalyticsInsightResultDto,
+  type AnalyticsMenuRecipeRecord,
+  type AnalyticsOrderRecord,
+  type AnalyticsOverviewDto,
+  type AnalyticsReportPdf,
+  type AnalyticsRepository,
+  type AnalyticsUploadRepository,
+  type AnalyticsUploadResultDto,
+  type ForecastIngredientEstimateDto,
+  type ForecastMenuDemandSummaryDto,
+  type ForecastWeeklySummaryDto,
+  type ValidOrderStatus,
 } from './types.js';
 import {
   buildUploadPlan,
@@ -31,12 +42,20 @@ import {
 import { UploadFileError, readUploadTable } from './upload-file.js';
 
 const TOP_MENUS_FOR_INSIGHT = 5;
+const MIN_FORECAST_UNIQUE_WEEKS = 4;
+const DEFAULT_FORECAST_HORIZON_DAYS = 7;
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+const VALID_ORDER_STATUS_SET: ReadonlySet<string> = new Set<ValidOrderStatus>(VALID_ORDER_STATUSES);
 
 export interface AnalyticsAiClient {
   generateBusinessInsight(
     payload: InsightGenerateRequest,
     call?: AiCallContext,
   ): Promise<InsightGenerateData>;
+  forecastMenuDemand?(
+    payload: ForecastDemandRequest,
+    call?: AiCallContext,
+  ): Promise<ForecastDemandData>;
 }
 
 export interface AnalyticsServiceOptions {
@@ -109,6 +128,215 @@ function uploadIssuePath(line: number | null, column: UploadColumn | null): stri
 
 function toIsoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
+}
+
+function toWibDateOnly(date: Date): string {
+  return new Date(date.getTime() + WIB_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+function getMondayWeekKey(isoDate: string): string {
+  const dt = new Date(`${isoDate}T00:00:00.000Z`);
+  const day = dt.getUTCDay(); // 0=Sun..6=Sat
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  dt.setUTCDate(dt.getUTCDate() + diffToMonday);
+  return dt.toISOString().slice(0, 10);
+}
+
+function formatEstimateNumber(value: number): string {
+  const rounded = Math.round(value * 100) / 100;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/\.?0+$/, '');
+}
+
+function buildForecastOrderHistory(
+  orders: readonly AnalyticsOrderRecord[],
+  includeSynthetic: boolean,
+): {
+  readonly recentMenuOrders: readonly ForecastMenuOrderItem[];
+  readonly historicalOrdersUsed: number;
+  readonly uniqueWeeksUsed: number;
+  readonly menuNamesById: ReadonlyMap<string, string>;
+} {
+  const aggregated = new Map<string, { date: string; menuId: string; portions: number }>();
+  const uniqueWeeks = new Set<string>();
+  const menuNamesById = new Map<string, string>();
+  let historicalOrdersUsed = 0;
+
+  for (const order of orders) {
+    if (!VALID_ORDER_STATUS_SET.has(order.status)) continue;
+    if (!includeSynthetic && order.isSynthetic) continue;
+    if (order.items.length === 0) continue;
+
+    const date = toWibDateOnly(order.eventDate);
+    uniqueWeeks.add(getMondayWeekKey(date));
+    historicalOrdersUsed += 1;
+
+    for (const item of order.items) {
+      if (item.portion <= 0) continue;
+      menuNamesById.set(item.menuId, item.menuName);
+      const key = `${date}::${item.menuId}`;
+      const existing = aggregated.get(key);
+      if (existing) {
+        existing.portions += item.portion;
+      } else {
+        aggregated.set(key, { date, menuId: item.menuId, portions: item.portion });
+      }
+    }
+  }
+
+  const recentMenuOrders = [...aggregated.values()].sort((a, b) =>
+    a.date === b.date ? a.menuId.localeCompare(b.menuId) : a.date.localeCompare(b.date),
+  );
+
+  return {
+    recentMenuOrders,
+    historicalOrdersUsed,
+    uniqueWeeksUsed: uniqueWeeks.size,
+    menuNamesById,
+  };
+}
+
+function aggregateForecastIngredients(
+  forecast: ForecastDemandData,
+  menuRecipes: readonly AnalyticsMenuRecipeRecord[],
+  menuNamesById: ReadonlyMap<string, string>,
+): {
+  readonly totalPredictedPortions: number;
+  readonly menuForecasts: readonly ForecastMenuDemandSummaryDto[];
+  readonly ingredients: readonly ForecastIngredientEstimateDto[];
+  readonly unmappedMenus: readonly string[];
+  readonly weeklyBreakdown: readonly ForecastWeeklySummaryDto[];
+} {
+  const recipeById = new Map<string, AnalyticsMenuRecipeRecord>();
+  const recipeByLowerName = new Map<string, AnalyticsMenuRecipeRecord>();
+  for (const recipe of menuRecipes) {
+    recipeById.set(recipe.id, recipe);
+    recipeByLowerName.set(recipe.name.trim().toLowerCase(), recipe);
+  }
+
+  const ingredientMap = new Map<
+    string,
+    {
+      ingredientId: string;
+      ingredientName: string;
+      totalBaseQuantity: number;
+      baseUnit: string;
+      shoppingUnit: string | null;
+      conversionFactor: number | null;
+    }
+  >();
+
+  const menuForecasts: ForecastMenuDemandSummaryDto[] = [];
+  const unmappedMenus: string[] = [];
+  let totalPredictedPortions = 0;
+
+  for (const menuTotal of forecast.menuTotals) {
+    const predictedPortions = Math.max(0, Math.round(menuTotal.totalPredictedPortions));
+    totalPredictedPortions += predictedPortions;
+
+    const matchedRecipe =
+      recipeById.get(menuTotal.menuId) ??
+      recipeByLowerName.get(
+        (menuNamesById.get(menuTotal.menuId) ?? menuTotal.menuId).toLowerCase(),
+      );
+    const menuName = matchedRecipe?.name ?? menuNamesById.get(menuTotal.menuId) ?? menuTotal.menuId;
+    const hasRecipe = Boolean(matchedRecipe && matchedRecipe.recipeItems.length > 0);
+
+    menuForecasts.push({
+      menuId: menuTotal.menuId,
+      menuName,
+      predictedPortions,
+      hasRecipe,
+    });
+
+    if (predictedPortions <= 0) continue;
+
+    if (!matchedRecipe || matchedRecipe.recipeItems.length === 0) {
+      unmappedMenus.push(menuName);
+      continue;
+    }
+
+    for (const item of matchedRecipe.recipeItems) {
+      const needed = item.quantityPerPortion * predictedPortions;
+      if (needed <= 0) continue;
+      const existing = ingredientMap.get(item.ingredientId);
+      if (existing) {
+        existing.totalBaseQuantity += needed;
+      } else {
+        ingredientMap.set(item.ingredientId, {
+          ingredientId: item.ingredientId,
+          ingredientName: item.ingredientName,
+          totalBaseQuantity: needed,
+          baseUnit: item.baseUnit,
+          shoppingUnit: item.shoppingUnit,
+          conversionFactor: item.conversionFactor,
+        });
+      }
+    }
+  }
+
+  menuForecasts.sort((a, b) =>
+    b.predictedPortions === a.predictedPortions
+      ? a.menuName.localeCompare(b.menuName, 'id')
+      : b.predictedPortions - a.predictedPortions,
+  );
+
+  const ingredients: ForecastIngredientEstimateDto[] = [...ingredientMap.values()]
+    .sort((a, b) => a.ingredientName.localeCompare(b.ingredientName, 'id'))
+    .map((entry) => {
+      const totalBaseQuantity = Math.round(entry.totalBaseQuantity * 100) / 100;
+      const hasConversion =
+        entry.shoppingUnit !== null &&
+        entry.shoppingUnit.trim().length > 0 &&
+        entry.conversionFactor !== null &&
+        entry.conversionFactor > 0;
+      const shoppingQuantity = hasConversion
+        ? Math.round((totalBaseQuantity / entry.conversionFactor!) * 100) / 100
+        : null;
+      const formattedEstimate =
+        hasConversion && shoppingQuantity !== null
+          ? `${formatEstimateNumber(shoppingQuantity)} ${entry.shoppingUnit} (${formatEstimateNumber(totalBaseQuantity)} ${entry.baseUnit})`
+          : `${formatEstimateNumber(totalBaseQuantity)} ${entry.baseUnit}`;
+      return {
+        ingredientId: entry.ingredientId,
+        ingredientName: entry.ingredientName,
+        totalBaseQuantity,
+        baseUnit: entry.baseUnit,
+        shoppingQuantity,
+        shoppingUnit: hasConversion ? entry.shoppingUnit : null,
+        formattedEstimate,
+      };
+    });
+
+  const weeklyTotals = new Map<string, { weekStart: string; weekEnd: string; total: number }>();
+  for (const row of forecast.weeklyForecast ?? []) {
+    const key = `${row.weekStart}::${row.weekEnd}`;
+    const existing = weeklyTotals.get(key);
+    if (existing) {
+      existing.total += Math.max(0, Math.round(row.predictedPortions));
+    } else {
+      weeklyTotals.set(key, {
+        weekStart: row.weekStart,
+        weekEnd: row.weekEnd,
+        total: Math.max(0, Math.round(row.predictedPortions)),
+      });
+    }
+  }
+
+  const weeklyBreakdown: ForecastWeeklySummaryDto[] = [...weeklyTotals.values()]
+    .sort((a, b) => a.weekStart.localeCompare(b.weekStart))
+    .map((entry) => ({
+      weekStart: entry.weekStart,
+      weekEnd: entry.weekEnd,
+      totalPredictedPortions: entry.total,
+    }));
+
+  return {
+    totalPredictedPortions,
+    menuForecasts,
+    ingredients,
+    unmappedMenus,
+    weeklyBreakdown,
+  };
 }
 
 export class AnalyticsService {
@@ -290,10 +518,76 @@ export class AnalyticsService {
     };
   }
 
-  /** Tahap 2: needs DS-05 /ml/forecast/demand (#88) and the FS-04 calculator (#83). */
-  public async getForecastIngredients(): Promise<never> {
-    throw createServiceUnavailableError(
-      'Estimasi bahan baku dari forecasting belum tersedia: menunggu layanan forecasting (DS-05) dan kalkulator bahan (FS-04).',
+  /** Combines DS-05 /api/v1/ml/forecast/demand with standard menu recipes (KPI #8). */
+  public async getForecastIngredients(
+    options: {
+      readonly horizonDays?: number | undefined;
+      readonly includeSynthetic?: boolean | undefined;
+    } = {},
+    call: AiCallContext = {},
+  ): Promise<AnalyticsForecastIngredientsDto> {
+    if (!this.aiClient?.forecastMenuDemand) {
+      throw createServiceUnavailableError(
+        'Layanan forecasting permintaan belum dikonfigurasi pada server API.',
+      );
+    }
+
+    const horizonDays = options.horizonDays ?? DEFAULT_FORECAST_HORIZON_DAYS;
+    const includeSynthetic = options.includeSynthetic ?? false;
+
+    const [orders, menuRecipes] = await Promise.all([
+      this.repository.findOrdersForPeriod({ includeSynthetic }),
+      this.repository.findMenuRecipes ? this.repository.findMenuRecipes() : Promise.resolve([]),
+    ]);
+
+    const history = buildForecastOrderHistory(orders, includeSynthetic);
+    if (
+      history.recentMenuOrders.length === 0 ||
+      history.uniqueWeeksUsed < MIN_FORECAST_UNIQUE_WEEKS
+    ) {
+      throw createValidationError(
+        [
+          {
+            path: 'recentMenuOrders',
+            code: 'invalid_value',
+            message: 'Invalid value',
+          },
+        ],
+        `Data historis belum cukup untuk forecasting: ditemukan ${history.uniqueWeeksUsed} minggu unik (minimal ${MIN_FORECAST_UNIQUE_WEEKS} minggu unik diperlukan). ${
+          includeSynthetic
+            ? 'Tambahkan lebih banyak riwayat pesanan terlebih dahulu.'
+            : 'Aktifkan data simulasi atau tambahkan riwayat pesanan terlebih dahulu.'
+        }`,
+      );
+    }
+
+    const forecast = await this.aiClient.forecastMenuDemand(
+      {
+        horizonDays,
+        recentMenuOrders: history.recentMenuOrders,
+      },
+      call,
     );
+
+    const aggregated = aggregateForecastIngredients(forecast, menuRecipes, history.menuNamesById);
+    const horizonWeeks =
+      forecast.horizonWeeks ?? Math.max(1, Math.min(4, Math.ceil(horizonDays / 7)));
+
+    return {
+      horizonDays: forecast.horizonDays ?? horizonDays,
+      horizonWeeks,
+      includeSynthetic,
+      historicalOrdersUsed: history.historicalOrdersUsed,
+      uniqueWeeksUsed: history.uniqueWeeksUsed,
+      modelName: forecast.modelName,
+      modelVersion: forecast.modelVersion,
+      isSyntheticTrained: forecast.isSyntheticTrained,
+      dataDisclaimer: forecast.dataDisclaimer,
+      totalPredictedPortions: aggregated.totalPredictedPortions,
+      menuForecasts: aggregated.menuForecasts,
+      ingredients: aggregated.ingredients,
+      unmappedMenus: aggregated.unmappedMenus,
+      weeklyBreakdown: aggregated.weeklyBreakdown,
+    };
   }
 }
