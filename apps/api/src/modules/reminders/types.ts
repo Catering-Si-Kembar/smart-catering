@@ -166,7 +166,10 @@ export interface RemindersRepository {
       channels?: readonly NotificationChannelValue[] | undefined;
     }>,
   ): Promise<readonly ReminderLogRecord[]>;
-  claimPendingOutboxLog?(log: ReminderLogRecord): Promise<ReminderLogRecord | null>;
+  claimPendingOutboxLog?(
+    log: ReminderLogRecord,
+    staleBefore?: Date,
+  ): Promise<ReminderLogRecord | null>;
   /**
    * Atomically claims an existing log for (re)delivery with compare-and-set on
    * status + updatedAt, so two concurrent runs can never deliver the same log.

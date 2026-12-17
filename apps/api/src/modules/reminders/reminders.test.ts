@@ -257,7 +257,10 @@ class InMemoryRemindersRepository implements RemindersRepository {
     });
   }
 
-  public async claimPendingOutboxLog(log: ReminderLogRecord): Promise<ReminderLogRecord | null> {
+  public async claimPendingOutboxLog(
+    log: ReminderLogRecord,
+    staleBefore?: Date,
+  ): Promise<ReminderLogRecord | null> {
     const current = this.logs.get(log.id);
     if (
       !current ||
@@ -266,7 +269,11 @@ class InMemoryRemindersRepository implements RemindersRepository {
     ) {
       return null;
     }
-    const claimedAt = new Date(current.updatedAt.getTime() + 1);
+    const isFreshlyQueued = current.updatedAt.getTime() === current.createdAt.getTime();
+    if (!isFreshlyQueued && staleBefore !== undefined && current.updatedAt >= staleBefore) {
+      return null;
+    }
+    const claimedAt = new Date(current.updatedAt.getTime() + 1_000);
     const updated: ReminderLogRecord = { ...current, updatedAt: claimedAt };
     this.logs.set(log.id, updated);
     return updated;
@@ -1424,5 +1431,36 @@ describe('PrismaRemindersRepository query mapping', () => {
     );
     expect(escalationLog?.status).toBe('SENT');
     expect(sentPayloads.some((p) => p.text.includes('Keluhan kualitas makanan'))).toBe(true);
+  });
+
+  it('P0-7: skips actively claimed PENDING outbox log within lease window to prevent duplicate WhatsApp alerts', async () => {
+    const repo = new InMemoryRemindersRepository();
+    populateDefaultScenario(repo);
+    const created = await repo.createNotificationLog({
+      idempotencyKey: 'complaint_escalation:cmp_lease:whatsapp:usr_admin',
+      type: 'COMPLAINT_ESCALATION',
+      channel: 'WHATSAPP',
+      recipient: ADMIN_USER.whatsappNumber!,
+      title: 'Eskalasi Keluhan Pelanggan: CMP-202612-0002',
+      message: 'Keluhan pengiriman terlambat.',
+      status: 'PENDING',
+      retryCount: 0,
+      lastError: null,
+      sentAt: null,
+    });
+    expect(created).not.toBeNull();
+    // Simulate Run A already claiming the outbox row (updatedAt > createdAt, within 5m lease)
+    const claimedByRunA = await repo.claimPendingOutboxLog(
+      created!,
+      new Date(created!.createdAt.getTime() - 300_000),
+    );
+    expect(claimedByRunA).not.toBeNull();
+
+    // Run B sees the claimed row and must NOT claim or send it before staleBefore expires
+    const claimedByRunB = await repo.claimPendingOutboxLog(
+      claimedByRunA!,
+      new Date(claimedByRunA!.updatedAt.getTime() - 10_000),
+    );
+    expect(claimedByRunB).toBeNull();
   });
 });

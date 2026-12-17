@@ -676,9 +676,10 @@ export class RemindersService {
           continue;
         }
 
+        const staleBefore = new Date(this.now().getTime() - this.pendingClaimTimeoutMs);
         const claimed =
           typeof this.repository.claimPendingOutboxLog === 'function'
-            ? await this.repository.claimPendingOutboxLog(pendingLog)
+            ? await this.repository.claimPendingOutboxLog(pendingLog, staleBefore)
             : pendingLog;
         if (!claimed) {
           channelCounts.skippedAlreadySent += 1;

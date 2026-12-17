@@ -22,6 +22,7 @@ read_env_value() {
 }
 
 API_DOMAIN="$(read_env_value API_DOMAIN)"
+BACKEND_API_KEY="$(read_env_value BACKEND_API_KEY)"
 POSTGRES_USER="$(read_env_value POSTGRES_USER)"
 POSTGRES_USER="${POSTGRES_USER:-smartcatering}"
 POSTGRES_DB="$(read_env_value POSTGRES_DB)"
@@ -78,7 +79,11 @@ curl --fail --silent --show-error http://127.0.0.1:3001/health >/dev/null
 echo "  OK: Loopback API http://127.0.0.1:3001/health returned 200."
 
 if [[ -n "${API_DOMAIN}" ]]; then
-  curl --fail --silent --show-error --proto '=https' --tlsv1.2 "https://${API_DOMAIN}/api/v1/health" >/dev/null
+  api_auth_headers=()
+  if [[ -n "${BACKEND_API_KEY}" ]]; then
+    api_auth_headers=(-H "X-API-Key: ${BACKEND_API_KEY}")
+  fi
+  curl --fail --silent --show-error --proto '=https' --tlsv1.2 "${api_auth_headers[@]}" "https://${API_DOMAIN}/api/v1/health" >/dev/null
   echo "  OK: HTTPS https://${API_DOMAIN}/api/v1/health returned 200 with valid TLS."
   trace_status="$(curl --silent --output /dev/null --write-out '%{http_code}' -X TRACE "https://${API_DOMAIN}/api/v1/health" || true)"
   if [[ "${trace_status}" != "405" ]]; then

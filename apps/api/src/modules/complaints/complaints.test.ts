@@ -148,6 +148,16 @@ class InMemoryComplaintsRepository implements ComplaintsRepository {
     return this.notifications.find((n) => n.id === notificationLogId)?.status ?? null;
   }
 
+  public async findEscalationNotificationStatuses(
+    ticketNumber: string,
+  ): Promise<
+    readonly Readonly<{ id: string; channel: string; status: 'PENDING' | 'SENT' | 'FAILED' }>[]
+  > {
+    return this.notifications
+      .filter((n) => n.idempotencyKey.startsWith(`complaint_escalation:${ticketNumber}:`))
+      .map((n) => Object.freeze({ id: n.id, channel: n.channel, status: n.status }));
+  }
+
   public async listTickets(
     filter: ListComplaintTicketsFilter,
   ): Promise<readonly ComplaintTicketRecord[]> {
@@ -628,5 +638,76 @@ describe('M5 Express Agent Tools: /complaints & /kpi', () => {
     const racedBody = (await racedRes.json()) as ApiSuccess<ComplaintEscalationResultDto>;
     expect(racedBody.data.isDuplicate).toBe(true);
     expect(racedBody.data.ticket.id).toBe(createdBody.data.ticket.id);
+  });
+
+  it('P0-6 & P0-7: rejects cross-customer orderNumber with 403, strips GUEST customerPhone, and surfaces failed WHATSAPP escalation on replay', async () => {
+    const repo = new InMemoryComplaintsRepository();
+    const { origin } = await startTestServer({ complaintsRepo: repo });
+
+    // 1. Cross-customer orderNumber -> 403 Forbidden (never silently create ticket with orderId=null)
+    const crossOrderRes = await fetch(`${origin}/api/v1/internal/agent-tools/complaints`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Internal-Token': INTERNAL_SECRET,
+        'X-Actor-Role': 'CUSTOMER',
+        'X-Actor-Audience': 'EXTERNAL',
+        'X-Customer-Id': 'cust_2',
+        'X-Verified-Phone': '628999999999',
+      },
+      body: JSON.stringify({
+        idempotencyKey: 'cmp_p0_6_cross_order_reject',
+        orderNumber: 'ORD-202612-0001',
+        customerName: 'Bapak Budi',
+        summary: 'Mencoba mengaitkan order milik Ibu Sari.',
+      }),
+    });
+    expect(crossOrderRes.status).toBe(403);
+    expect(repo.tickets).toHaveLength(0);
+
+    // 2. Unverified GUEST supplying victim phone -> customerPhone stored as null (never pollutes victim list)
+    const guestRes = await fetch(`${origin}/api/v1/internal/agent-tools/complaints`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Internal-Token': INTERNAL_SECRET,
+        'X-Actor-Role': 'GUEST',
+        'X-Actor-Audience': 'EXTERNAL',
+      },
+      body: JSON.stringify({
+        idempotencyKey: 'cmp_p0_6_guest_phone_strip',
+        customerName: 'Guest',
+        customerPhone: '081234567890',
+        summary: 'Keluhan umum tanpa verifikasi nomor.',
+      }),
+    });
+    expect(guestRes.status).toBe(201);
+    expect(repo.tickets[0]?.customerPhone).toBeNull();
+
+    // 3. Replay detects failed WHATSAPP outbox even when IN_APP succeeded (P0-7 honest partialSuccess)
+    const waNotif = repo.notifications.find((n) => n.channel === 'WHATSAPP');
+    expect(waNotif).toBeDefined();
+    if (waNotif) {
+      waNotif.status = 'FAILED';
+    }
+    const replayRes = await fetch(`${origin}/api/v1/internal/agent-tools/complaints`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Internal-Token': INTERNAL_SECRET,
+        'X-Actor-Role': 'GUEST',
+        'X-Actor-Audience': 'EXTERNAL',
+      },
+      body: JSON.stringify({
+        idempotencyKey: 'cmp_p0_6_guest_phone_strip',
+        customerName: 'Guest',
+        summary: 'Keluhan umum tanpa verifikasi nomor.',
+      }),
+    });
+    expect(replayRes.status).toBe(200);
+    const replayBody = (await replayRes.json()) as ApiSuccess<ComplaintEscalationResultDto>;
+    expect(replayBody.data.isDuplicate).toBe(true);
+    expect(replayBody.data.partialSuccess).toBe(true);
+    expect(replayBody.data.notificationStatus).toBe('failed');
   });
 });

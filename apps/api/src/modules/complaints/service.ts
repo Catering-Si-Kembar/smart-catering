@@ -107,23 +107,7 @@ export class ComplaintsService {
     const idempotencyKey = input.idempotencyKey.trim();
     const existing = await this.repository.findByIdempotencyKey(idempotencyKey);
     if (existing) {
-      const existingNotifStatus = existing.notificationLogId
-        ? await this.repository.findNotificationStatusById(existing.notificationLogId)
-        : null;
-      return Object.freeze({
-        ticket: toComplaintDto(existing),
-        isDuplicate: true,
-        notificationStatus: existing.notificationLogId
-          ? mapNotificationStatus(existingNotifStatus)
-          : 'failed',
-        notificationLogId: existing.notificationLogId,
-        notificationChannelsQueued: Object.freeze([]),
-        partialSuccess: existing.notificationLogId === null || existingNotifStatus === 'FAILED',
-        notificationError:
-          existing.notificationLogId === null
-            ? 'Previous escalation notification was not recorded.'
-            : null,
-      });
+      return this.buildDuplicateEscalationResult(existing);
     }
 
     const audience = resolveActorAudience(actor);
@@ -152,13 +136,19 @@ export class ComplaintsService {
       if (order) {
         resolvedOrderId = order.id;
         resolvedCustomerId = resolvedCustomerId ?? order.customerId;
+      } else if (audience === 'EXTERNAL') {
+        throw createForbiddenError(
+          'Order reference was not found or does not belong to the verified customer.',
+        );
       }
     }
 
     const category = input.category ?? 'GENERAL';
     const channel = input.channel ?? 'WEB';
     const needsAttention = Boolean(input.needsAttention) || category === 'FOOD_QUALITY';
-    const customerPhone = verifiedPhone ?? (input.customerPhone?.trim() || null);
+    // P0-6: Unverified GUEST must never write untrusted phone strings into ownership-scoped customerPhone.
+    const customerPhone =
+      audience === 'EXTERNAL' ? verifiedPhone : input.customerPhone?.trim() || null;
 
     let created: ComplaintTicketRecord | null = null;
     for (let attempt = 0; attempt < MAX_TICKET_CREATION_ATTEMPTS; attempt += 1) {
@@ -186,24 +176,7 @@ export class ComplaintsService {
         // Check if a concurrent request already created this ticket with the same idempotencyKey.
         const racedExisting = await this.repository.findByIdempotencyKey(idempotencyKey);
         if (racedExisting) {
-          const racedNotifStatus = racedExisting.notificationLogId
-            ? await this.repository.findNotificationStatusById(racedExisting.notificationLogId)
-            : null;
-          return Object.freeze({
-            ticket: toComplaintDto(racedExisting),
-            isDuplicate: true,
-            notificationStatus: racedExisting.notificationLogId
-              ? mapNotificationStatus(racedNotifStatus)
-              : 'failed',
-            notificationLogId: racedExisting.notificationLogId,
-            notificationChannelsQueued: Object.freeze([]),
-            partialSuccess:
-              racedExisting.notificationLogId === null || racedNotifStatus === 'FAILED',
-            notificationError:
-              racedExisting.notificationLogId === null
-                ? 'Previous escalation notification was not recorded.'
-                : null,
-          });
+          return this.buildDuplicateEscalationResult(racedExisting);
         }
         if (attempt === MAX_TICKET_CREATION_ATTEMPTS - 1) {
           throw error;
@@ -288,6 +261,57 @@ export class ComplaintsService {
       notificationChannelsQueued: Object.freeze(queuedChannels),
       partialSuccess: notificationStatus === 'failed',
       notificationError,
+    });
+  }
+
+  private async buildDuplicateEscalationResult(
+    existing: ComplaintTicketRecord,
+  ): Promise<ComplaintEscalationResultDto> {
+    if (typeof this.repository.findEscalationNotificationStatuses === 'function') {
+      const logs = await this.repository.findEscalationNotificationStatuses(existing.ticketNumber);
+      if (logs.length > 0) {
+        const anyFailed = logs.some((log) => log.status === 'FAILED');
+        const allFailed = logs.every((log) => log.status === 'FAILED');
+        const allSent = logs.every((log) => log.status === 'SENT');
+        const notificationStatus: ComplaintNotificationStatus = allFailed
+          ? 'failed'
+          : allSent
+            ? 'sent'
+            : anyFailed
+              ? 'failed'
+              : 'queued';
+        return Object.freeze({
+          ticket: toComplaintDto(existing),
+          isDuplicate: true,
+          notificationStatus,
+          notificationLogId: existing.notificationLogId,
+          notificationChannelsQueued: Object.freeze([]),
+          partialSuccess: existing.notificationLogId === null || anyFailed,
+          notificationError: anyFailed
+            ? 'One or more escalation notifications failed delivery.'
+            : existing.notificationLogId === null
+              ? 'Previous escalation notification was not recorded.'
+              : null,
+        });
+      }
+    }
+
+    const existingNotifStatus = existing.notificationLogId
+      ? await this.repository.findNotificationStatusById(existing.notificationLogId)
+      : null;
+    return Object.freeze({
+      ticket: toComplaintDto(existing),
+      isDuplicate: true,
+      notificationStatus: existing.notificationLogId
+        ? mapNotificationStatus(existingNotifStatus)
+        : 'failed',
+      notificationLogId: existing.notificationLogId,
+      notificationChannelsQueued: Object.freeze([]),
+      partialSuccess: existing.notificationLogId === null || existingNotifStatus === 'FAILED',
+      notificationError:
+        existing.notificationLogId === null
+          ? 'Previous escalation notification was not recorded.'
+          : null,
     });
   }
 

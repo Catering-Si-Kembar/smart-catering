@@ -122,7 +122,7 @@ if [[ "${MODE}" == "backup" ]]; then
 
   echo "[1/3] Running non-locking pg_dump for database '${POSTGRES_DB}'..."
   "${COMPOSE_CMD[@]}" exec -T postgres \
-    pg_dump -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" --no-owner --no-privileges --format=plain \
+    pg_dump -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" --clean --if-exists --no-owner --no-privileges --format=plain \
     | gzip -c > "${tmp_file}"
 
   echo "[2/3] Verifying archive integrity..."

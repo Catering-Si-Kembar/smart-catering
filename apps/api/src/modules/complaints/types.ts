@@ -132,6 +132,11 @@ export interface ComplaintsRepository {
   findNotificationStatusById(
     notificationLogId: string,
   ): Promise<'PENDING' | 'SENT' | 'FAILED' | null>;
+  findEscalationNotificationStatuses?(
+    ticketNumber: string,
+  ): Promise<
+    readonly Readonly<{ id: string; channel: string; status: 'PENDING' | 'SENT' | 'FAILED' }>[]
+  >;
   findActiveAdminRecipients(): Promise<readonly AdminRecipientRecord[]>;
   enqueueEscalationNotification(
     input: EnqueueEscalationNotificationInput,

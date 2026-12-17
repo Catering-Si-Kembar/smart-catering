@@ -449,7 +449,10 @@ class ComplaintEscalationWorkflow:
         pending_confirmation: dict[str, EntityScalar] = {
             "workflow_type": COMPLAINT_WORKFLOW_TYPE,
             "session_id": conversation_id,
+            "audience": actor.audience,
+            "role": actor.role,
             "principal_id": actor.principal_id or "",
+            "verified_phone": actor.verified_phone or "",
             "category": category,
             "summary": summary,
             "sentiment": sentiment_upper,
@@ -521,13 +524,27 @@ class ComplaintEscalationWorkflow:
                 request_id=request_id,
             )
 
-        # 2. Explicit confirmation -> validate session binding & expiry, then persist idempotently.
+        # 2. Explicit confirmation -> validate session, actor identity & expiry, then persist.
         if reply_kind == "confirm":
             bound_session = str(entities.get("session_id") or "")
-            if bound_session and bound_session != conversation_id:
+            bound_audience = str(entities.get("audience") or "")
+            bound_role = str(entities.get("role") or "")
+            has_bound_principal = "principal_id" in entities
+            bound_principal = str(entities.get("principal_id") or "")
+            has_bound_phone = "verified_phone" in entities
+            bound_phone = str(entities.get("verified_phone") or "")
+
+            identity_mismatch = (
+                (bool(bound_session) and bound_session != conversation_id)
+                or (bool(bound_audience) and bound_audience != actor.audience)
+                or (bool(bound_role) and bound_role != actor.role)
+                or (has_bound_principal and bound_principal != (actor.principal_id or ""))
+                or (has_bound_phone and bound_phone != (actor.verified_phone or ""))
+            )
+            if identity_mismatch:
                 return ComplaintWorkflowOutcome(
                     reply=(
-                        "Sesi konfirmasi tiket keluhan tidak cocok dengan sesi saat ini. "
+                        "Sesi atau identitas konfirmasi tiket keluhan tidak cocok dengan sesi ini. "
                         "Mohon sampaikan ulang keluhan Anda agar kami dapat menyiapkan konfirmasi "
                         "tiket baru dengan aman."
                     ),
@@ -775,6 +792,10 @@ class ComplaintEscalationWorkflow:
             **entities,
             "workflow_type": COMPLAINT_WORKFLOW_TYPE,
             "session_id": conversation_id,
+            "audience": actor.audience,
+            "role": actor.role,
+            "principal_id": actor.principal_id or "",
+            "verified_phone": actor.verified_phone or "",
             "category": category,
             "summary": merged_summary,
             "needs_attention": needs_attention,

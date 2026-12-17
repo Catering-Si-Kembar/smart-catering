@@ -1211,6 +1211,67 @@ describe('PrismaChatRepository unit tests', () => {
     expect(state?.agent_id).toBe('complaint_agent');
     expect(hydrateActiveWorkflow(state)?.verified_entities['confirmation_paused']).toBe(true);
   });
+
+  it('bounds SlidingWindowRateLimiter entry count to maxEntries under unique key flood', () => {
+    let nowMs = 1_000;
+    const limiter = new SlidingWindowRateLimiter({
+      limit: 5,
+      windowMs: 60_000,
+      maxEntries: 100,
+      now: () => nowMs,
+    });
+    for (let index = 0; index < 150; index += 1) {
+      nowMs += 1;
+      expect(() => limiter.consume(`client-${index}`)).not.toThrow();
+    }
+    expect(limiter.size()).toBeLessThanOrEqual(100);
+  });
+
+  it('blocks rotating phones and sessions brute-forcing the same orderNumber', async () => {
+    const chatRepo = new InMemoryChatRepository([
+      {
+        orderNumber: 'ORD-20261215-999',
+        customerId: 'cust_bu_sari',
+        customerName: 'Bu Sari',
+        normalizedPhone: '6281234567890',
+      },
+    ]);
+    const service = new ChatService({
+      repository: chatRepo,
+      aiV2Enabled: true,
+      aiClient: {
+        ragChat: async () => {
+          throw new Error('V1 must not be called');
+        },
+        agentChat: async (): Promise<AgentChatData> => buildAgentChatData(),
+      },
+    });
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const result = await service.sendExternalMessage({
+        message: 'cek status pesanan',
+        clientKey: `rotating-ip-${attempt}`,
+        verification: {
+          orderNumber: 'ORD-20261215-999',
+          phone: `08111111110${attempt}`,
+        },
+      });
+      expect(result.isCustomerVerified).toBe(false);
+      expect(result.verificationNote).toContain('belum cocok');
+    }
+
+    // 6th attempt from a fresh session/IP with the real phone must still be rate-limited by orderNumber.
+    const blocked = await service.sendExternalMessage({
+      message: 'cek status pesanan',
+      clientKey: 'rotating-ip-final',
+      verification: {
+        orderNumber: 'ORD-20261215-999',
+        phone: '081234567890',
+      },
+    });
+    expect(blocked.isCustomerVerified).toBe(false);
+    expect(blocked.verificationNote).toContain('terlalu sering');
+  });
 });
 
 function buildAgentChatData(): AgentChatData {

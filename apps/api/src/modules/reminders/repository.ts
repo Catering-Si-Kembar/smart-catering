@@ -172,12 +172,22 @@ export class PrismaRemindersRepository implements RemindersRepository {
     });
   }
 
-  public async claimPendingOutboxLog(log: ReminderLogRecord): Promise<ReminderLogRecord | null> {
+  public async claimPendingOutboxLog(
+    log: ReminderLogRecord,
+    staleBefore?: Date,
+  ): Promise<ReminderLogRecord | null> {
     if (log.status !== 'PENDING') {
       return null;
     }
+    // P0-7: Prevent concurrent process-due runs from double-sending the same outbox alert.
+    // A freshly queued row has updatedAt === createdAt; once claimed, updatedAt > createdAt
+    // and another run may only reclaim it after the staleBefore lease expires.
+    const isFreshlyQueued = log.updatedAt.getTime() === log.createdAt.getTime();
+    if (!isFreshlyQueued && staleBefore !== undefined && log.updatedAt >= staleBefore) {
+      return null;
+    }
     const db = getDb();
-    const claimedAt = new Date(Math.max(Date.now(), log.updatedAt.getTime() + 1));
+    const claimedAt = new Date(Math.max(Date.now(), log.updatedAt.getTime() + 1_000));
     const result = await db.notificationLog.updateMany({
       where: { id: log.id, status: 'PENDING', updatedAt: log.updatedAt },
       data: { updatedAt: claimedAt },

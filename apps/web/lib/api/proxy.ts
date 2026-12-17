@@ -136,15 +136,47 @@ function buildProblemResponse(
 
 const CLIENT_IP_PATTERN = /^[0-9a-fA-F:.]{3,64}$/;
 
+function isPrivateOrLoopbackIp(ip: string): boolean {
+  const lower = ip.toLowerCase();
+  return (
+    lower === '::1' ||
+    lower === '::ffff:127.0.0.1' ||
+    lower.startsWith('127.') ||
+    lower.startsWith('10.') ||
+    lower.startsWith('192.168.') ||
+    lower.startsWith('fc') ||
+    lower.startsWith('fd') ||
+    lower.startsWith('fe80:') ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(lower)
+  );
+}
+
 function extractClientIp(request: Pick<Request, 'headers'>): string | null {
-  const forwardedFor = request.headers.get('x-forwarded-for');
-  const firstForwarded = forwardedFor?.split(',')[0]?.trim();
-  if (firstForwarded && CLIENT_IP_PATTERN.test(firstForwarded)) {
-    return firstForwarded;
+  // Prefer edge-set headers that upstream proxies overwrite (cannot be spoofed by clients).
+  for (const headerName of ['x-vercel-forwarded-for', 'cf-connecting-ip', 'x-real-ip']) {
+    const candidate = request.headers.get(headerName)?.split(',')[0]?.trim();
+    if (candidate && CLIENT_IP_PATTERN.test(candidate)) {
+      return candidate;
+    }
   }
-  const realIp = request.headers.get('x-real-ip')?.trim();
-  if (realIp && CLIENT_IP_PATTERN.test(realIp)) {
-    return realIp;
+
+  // Fallback to X-Forwarded-For: walk right-to-left skipping internal proxy hops so a spoofed
+  // leftmost X-Forwarded-For header cannot bypass downstream rate limits.
+  const forwardedFor = request.headers.get('x-forwarded-for');
+  if (forwardedFor) {
+    const hops = forwardedFor
+      .split(',')
+      .map((part) => part.trim())
+      .filter((part) => CLIENT_IP_PATTERN.test(part));
+    for (let idx = hops.length - 1; idx >= 0; idx -= 1) {
+      const hop = hops[idx];
+      if (hop && !isPrivateOrLoopbackIp(hop)) {
+        return hop;
+      }
+    }
+    if (hops.length > 0 && hops[0]) {
+      return hops[0];
+    }
   }
   return null;
 }
