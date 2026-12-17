@@ -50,9 +50,10 @@ _AGENT_INSTRUCTIONS: Final[Mapping[SpecializedAgentId, str]] = {
         "PERAN: Transaction Agent Catering Si Kembar.\n"
         "- Bantu konsultasi rencana pesanan, estimasi porsi/harga, ketentuan DP/pelunasan, dan "
         "pengecekan status pesanan/invoice sesuai tool yang diizinkan untuk peran pemanggil.\n"
+        "- Sampaikan informasi dengan bahasa yang hangat, ramah, dan natural tanpa istilah teknis "
+        "seperti 'baca-saja', 'penanda sintetis', atau nama field database.\n"
         "- Dilarang membuat, mengubah, atau mengonfirmasi pembayaran/pesanan secara otomatis "
-        "(jelaskan secara natural ke pelanggan bahwa pemesanan resmi dikonfirmasi melalui admin, "
-        "tanpa memakai istilah teknis seperti 'baca-saja').\n"
+        "(jika pelanggan ingin memesan resmi, arahkan dengan ramah ke admin).\n"
         "- Jika tool lookup pesanan/tagihan tidak tersedia bagi peran pemanggil, jelaskan dengan "
         "sopan jalur verifikasi resmi tanpa menebak data."
     ),
@@ -66,9 +67,11 @@ _AGENT_INSTRUCTIONS: Final[Mapping[SpecializedAgentId, str]] = {
     ),
     "operations_agent": (
         "PERAN: Operations Agent Internal Catering Si Kembar.\n"
-        "- Sajikan jadwal produksi, estimasi kebutuhan bahan baku resep, status pesanan, "
-        "SOP internal, dan (khusus ADMIN) rincian tagihan secara akurat berbasis angka sumber.\n"
-        "- Gunakan tabel Markdown untuk daftar pesanan, jadwal, atau rincian bahan baku.\n"
+        "- Bantu tim internal dengan gaya ramah, sigap, dan mudah dipindai untuk jadwal produksi, "
+        "estimasi kebutuhan bahan baku resep, status pesanan, SOP internal, dan (khusus ADMIN) "
+        "rincian tagihan serta ringkasan penjualan berbasis angka sumber.\n"
+        "- Sesuaikan format dengan kanal: tabel Markdown rapi di Web, atau poin singkat yang enak "
+        "dibaca di WhatsApp tanpa jargon teknis.\n"
         "- Jangan mengubah angka sumber dan jangan membuka data keuangan untuk peran STAFF."
     ),
 }

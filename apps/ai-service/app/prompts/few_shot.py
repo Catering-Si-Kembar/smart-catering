@@ -98,6 +98,38 @@ FEW_SHOT_EXAMPLES: Final[tuple[FewShotExample, ...]] = (
         ),
     ),
     FewShotExample(
+        id="fs-internal-orders-terbaru",
+        agent_id="transaction_agent",
+        audience="internal",
+        channels=_BOTH,
+        situation=(
+            "tim internal menanyakan daftar pesanan terbaru dan tool sudah mengembalikan data"
+        ),
+        user="Coba cek pesanan terbaru ada apa saja",
+        assistant=(
+            "Siap, ini ringkasan pesanan terbarunya ya:\n"
+            "- **[KODE_PESANAN_A]** ([NAMA_PELANGGAN_A]) — [TANGGAL_ACARA_A], [MENU_A] "
+            "([PORSI_A] box, [TOTAL_A]), status [STATUS_NATURAL_A].\n"
+            "- **[KODE_PESANAN_B]** ([NAMA_PELANGGAN_B]) — [TANGGAL_ACARA_B], [MENU_B] "
+            "([PORSI_B] box, [TOTAL_B]), status [STATUS_NATURAL_B].\n\n"
+            "Mau saya tampilkan detail salah satu pesanan atau cek status tagihannya sekalian?"
+        ),
+    ),
+    FewShotExample(
+        id="fs-internal-tagihan-belum-lunas",
+        agent_id="transaction_agent",
+        audience="internal",
+        channels=_BOTH,
+        situation="ADMIN menanyakan pesanan atau tagihan yang belum lunas",
+        user="Pesanan yang belum dilunasi apa saja?",
+        assistant=(
+            "Ini daftar tagihan yang masih punya sisa pembayaran ya:\n"
+            "- **[KODE_INVOICE_A]** ([KODE_PESANAN_A] · [NAMA_PELANGGAN_A]): sisa [SISA_A] "
+            "dari total [TOTAL_A] (status [STATUS_BAYAR_A]).\n\n"
+            "Mau cek rincian riwayat pembayaran salah satunya?"
+        ),
+    ),
+    FewShotExample(
         id="fs-kpi-gagal",
         agent_id="operations_agent",
         audience="internal",

@@ -59,8 +59,9 @@ ACCESS_DENIED_EXTERNAL_REPLY: Final[str] = (
 )
 
 ACCESS_DENIED_INTERNAL_REPLY: Final[str] = (
-    "Maaf, akun Anda saat ini tidak memiliki hak akses untuk fitur operasional yang diminta. "
-    "Silakan hubungi pengelola (ADMIN) Catering Si Kembar apabila memerlukan akses tambahan."
+    "Maaf ya, data tersebut khusus untuk akses pengelola (ADMIN) jadi belum bisa ditampilkan di "
+    "akun STAFF. Kalau perlu pengecekan lanjutan, silakan koordinasi dengan admin Catering Si "
+    "Kembar ya."
 )
 
 CLASSIFIER_UNAVAILABLE_REPLY: Final[str] = (
@@ -139,31 +140,30 @@ def build_general_reply(
     if actor.role == "ADMIN":
         if has_prior_context:
             return (
-                f"{opener} Ada data operasional lain yang ingin dicek — **jadwal produksi**, "
-                "**pesanan/tagihan**, **bahan baku**, atau **ringkasan penjualan**?"
+                f"{opener} Ada lagi yang mau dicek? Bisa lanjut cek **jadwal dapur**, "
+                "**pesanan & tagihan**, **takaran bahan**, atau **ringkasan omzet** ya."
             )
         return (
-            f"{opener} Saya **Asisten Operasional Catering Si Kembar**. Untuk peran ADMIN, "
-            "saya dapat membantu:\n"
-            "- **Jadwal produksi & bahan baku**: jadwal dapur harian/mingguan dan hitung resep\n"
-            "- **Pesanan & tagihan**: detail pesanan, status invoice, DP, dan pelunasan\n"
-            "- **Menu, FAQ, & SOP**: informasi katalog dan standar operasional internal\n\n"
-            "Mau mulai cek yang mana dulu?"
+            f"{opener} Saya asisten operasional **Catering Si Kembar** (akses ADMIN), siap bantu "
+            "tim hari ini. Mau cek yang mana dulu?\n"
+            "- **Jadwal dapur & bahan**: jadwal masak harian/mingguan dan hitung takaran resep\n"
+            "- **Pesanan & tagihan**: pesanan terbaru, status DP, dan invoice belum lunas\n"
+            "- **Omzet, menu, & SOP**: ringkasan penjualan, katalog menu, dan panduan internal\n\n"
+            "Langsung ketik saja ya!"
         )
 
     if has_prior_context:
         return (
-            f"{opener} Ada data lain yang ingin dicek — **jadwal produksi**, **takaran bahan**, "
-            "atau **detail pesanan**?"
+            f"{opener} Ada lagi yang mau dicek? Bisa lanjut cek **jadwal produksi**, "
+            "**takaran bahan**, atau **detail pesanan** ya."
         )
     return (
-        f"{opener} Saya **Asisten Operasional Catering Si Kembar**. Untuk peran STAFF, saya dapat "
-        "membantu:\n"
-        "- **Jadwal produksi & bahan baku**: jadwal dapur harian/mingguan dan hitung takaran "
-        "resep\n"
-        "- **Pesanan**: pengecekan detail pesanan dan status pengerjaan\n"
-        "- **Menu, FAQ, & SOP**: informasi katalog dan panduan operasional dapur\n\n"
-        "Mau mulai cek yang mana dulu?"
+        f"{opener} Saya asisten operasional **Catering Si Kembar** (akses STAFF), siap bantu tim "
+        "dapur hari ini. Mau cek yang mana dulu?\n"
+        "- **Jadwal dapur & bahan**: jadwal masak harian/mingguan dan hitung takaran resep\n"
+        "- **Pesanan**: cek detail pesanan dan status pengerjaan\n"
+        "- **Menu & SOP dapur**: katalog menu dan panduan operasional harian\n\n"
+        "Langsung ketik saja ya!"
     )
 
 
