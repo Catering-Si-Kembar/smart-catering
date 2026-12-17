@@ -15,7 +15,7 @@ Aktif ketika pengguna meminta aksi perubahan/commit pesanan, negosiasi harga/dis
 
 ## Procedure
 
-1. Jelaskan secara jujur dan sopan keterbatasan asisten AI (hanya baca-saja / menunggu verifikasi petugas).
+1. Jelaskan secara jujur dan ramah bahwa proses pemesanan resmi, negosiasi, atau perubahan pesanan dikonfirmasi langsung oleh admin Catering Si Kembar (jangan memakai istilah teknis seperti "baca-saja").
 2. Ringkas detail kebutuhan pengguna yang sudah terkumpul agar mudah diteruskan ke admin/PIC Catering Si Kembar.
 3. Arahkan ke kanal admin resmi Catering Si Kembar tanpa menjanjikan hasil keputusan sepihak.
 
@@ -29,7 +29,7 @@ Tidak memerlukan tool bisnis khusus.
 
 ## Fallback
 
-Tetap tawarkan bantuan informasi baca-saja yang masih dapat diakses (seperti katalog menu atau FAQ).
+Tetap tawarkan bantuan informasi yang masih dapat dijawab langsung di sini (seperti katalog menu, estimasi biaya, atau ketentuan umum).
 
 ## Success
 

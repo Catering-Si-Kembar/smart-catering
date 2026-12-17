@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
 
+from app.agents.handlers import EXTERNAL_TOOL_FORBIDDEN_REPLY
 from app.agents.router import (
     COMPLAINT_DRAFT_PAUSED_KEY,
     classify_workflow_reply,
@@ -266,7 +267,11 @@ class ComplaintEscalationWorkflow:
 
         if outcome.forbidden:
             return ComplaintWorkflowOutcome(
-                reply=FORBIDDEN_DATA_REPLY,
+                reply=(
+                    EXTERNAL_TOOL_FORBIDDEN_REPLY
+                    if actor.audience == "external"
+                    else FORBIDDEN_DATA_REPLY
+                ),
                 tools_called=tools_called,
                 tool_results=tool_results,
             )
@@ -646,7 +651,11 @@ class ComplaintEscalationWorkflow:
 
             if outcome.forbidden:
                 return ComplaintWorkflowOutcome(
-                    reply=FORBIDDEN_DATA_REPLY,
+                    reply=(
+                        EXTERNAL_TOOL_FORBIDDEN_REPLY
+                        if actor.audience == "external"
+                        else FORBIDDEN_DATA_REPLY
+                    ),
                     status="access_denied",
                     pending_confirmation=None,
                     tools_called=tools_called,
