@@ -908,12 +908,7 @@ class OpenAICompatibleLLMClient:
                 )
 
             response = self._parse_completion_response(body)
-            if (
-                generation_params
-                and response.truncated
-                and not response.content
-                and not response.tool_calls
-            ):
+            if response.truncated and not response.content and not response.tool_calls:
                 # The whole output budget went to reasoning. That is not "data not found".
                 raise RagUpstreamError(
                     "LLM provider hit the output token limit before writing a reply.",
@@ -951,9 +946,12 @@ class OpenAICompatibleLLMClient:
                 elif isinstance(raw_args, str) and raw_args.strip():
                     try:
                         loaded = json.loads(raw_args)
-                        args_dict = loaded if isinstance(loaded, dict) else {}
+                        if isinstance(loaded, dict):
+                            args_dict = loaded
+                        else:
+                            args_dict = {"__malformed_tool_args__": True}
                     except ValueError:
-                        args_dict = {}
+                        args_dict = {"__malformed_tool_args__": True}
                 else:
                     args_dict = {}
                 if name:

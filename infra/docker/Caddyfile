@@ -19,6 +19,7 @@ http://127.0.0.1:2020 {
 				request>headers>Cookie delete
 				request>headers>X-Internal-Token delete
 				request>headers>X-Api-Key delete
+				request>headers>X-Waha-Token delete
 				request>uri query {
 					replace token [REDACTED]
 					replace access_token [REDACTED]

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib
+import threading
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Protocol, cast
@@ -135,6 +136,11 @@ class InMemoryVectorStoreAdapter:
         scored_hits.sort(key=lambda hit: hit.distance)
         return scored_hits[:top_k]
 
+    def has_visibility_metadata(self) -> bool:
+        if not self._chunks:
+            return False
+        return all(bool(chunk.metadata.visibility) for chunk in self._chunks.values())
+
 
 class ChromaHttpVectorStoreAdapter:
     """HTTP client vector store adapter connecting to remote/local ChromaDB with lazy import.
@@ -172,6 +178,7 @@ class ChromaHttpVectorStoreAdapter:
 
         self._client: Any = None
         self._collection: Any = None
+        self._lock = threading.RLock()
 
     def _build_chroma_settings(self, chromadb_module: Any) -> Any | None:
         config_mod = getattr(chromadb_module, "config", None)
@@ -199,55 +206,57 @@ class ChromaHttpVectorStoreAdapter:
                 return None
 
     def _get_client(self) -> Any:
-        if self._client is not None:
-            return self._client
-        try:
-            chromadb = importlib.import_module("chromadb")
-        except Exception as exc:
-            raise ChromaUnavailableError(
-                f"ChromaDB library is not installed: {exc}. Install with [rag] extra."
-            ) from exc
+        with self._lock:
+            if self._client is not None:
+                return self._client
+            try:
+                chromadb = importlib.import_module("chromadb")
+            except Exception as exc:
+                raise ChromaUnavailableError(
+                    f"ChromaDB library is not installed: {exc}. Install with [rag] extra."
+                ) from exc
 
-        try:
-            client_kwargs: dict[str, Any] = {
-                "host": self.host,
-                "port": self.port,
-                "ssl": self.ssl_enabled,
-            }
-            chroma_settings = self._build_chroma_settings(chromadb)
-            if chroma_settings is not None:
-                client_kwargs["settings"] = chroma_settings
-            self._client = chromadb.HttpClient(**client_kwargs)
-            return self._client
-        except Exception as exc:
-            self._client = None
-            self._collection = None
-            raise ChromaUnavailableError(
-                f"Failed to connect to ChromaDB at {self.host}:{self.port}: {exc}"
-            ) from exc
+            try:
+                client_kwargs: dict[str, Any] = {
+                    "host": self.host,
+                    "port": self.port,
+                    "ssl": self.ssl_enabled,
+                }
+                chroma_settings = self._build_chroma_settings(chromadb)
+                if chroma_settings is not None:
+                    client_kwargs["settings"] = chroma_settings
+                self._client = chromadb.HttpClient(**client_kwargs)
+                return self._client
+            except Exception as exc:
+                self._client = None
+                self._collection = None
+                raise ChromaUnavailableError(
+                    f"Failed to connect to ChromaDB at {self.host}:{self.port}: {exc}"
+                ) from exc
 
     def _get_collection(self, create_if_missing: bool = False) -> Any:
-        if self._collection is not None:
-            return self._collection
+        with self._lock:
+            if self._collection is not None:
+                return self._collection
 
-        client = self._get_client()
-        try:
-            if create_if_missing:
-                self._collection = client.get_or_create_collection(
-                    name=self.collection_name,
-                    metadata={"hnsw:space": "cosine"},
-                )
-            else:
-                self._collection = client.get_collection(name=self.collection_name)
-            return self._collection
-        except Exception as exc:
-            self._collection = None
-            err_name = type(exc).__name__
-            if "InvalidCollection" in err_name or "NotFoundError" in err_name:
-                raise ChromaCollectionNotFoundError(
-                    f"Collection '{self.collection_name}' not found in ChromaDB."
-                ) from exc
-            raise ChromaUnavailableError(f"ChromaDB collection access failed: {exc}") from exc
+            client = self._get_client()
+            try:
+                if create_if_missing:
+                    self._collection = client.get_or_create_collection(
+                        name=self.collection_name,
+                        metadata={"hnsw:space": "cosine"},
+                    )
+                else:
+                    self._collection = client.get_collection(name=self.collection_name)
+                return self._collection
+            except Exception as exc:
+                self._collection = None
+                err_name = type(exc).__name__
+                if "InvalidCollection" in err_name or "NotFoundError" in err_name:
+                    raise ChromaCollectionNotFoundError(
+                        f"Collection '{self.collection_name}' not found in ChromaDB."
+                    ) from exc
+                raise ChromaUnavailableError(f"ChromaDB collection access failed: {exc}") from exc
 
     def collection_exists(self) -> bool:
         client = self._get_client()
@@ -270,18 +279,34 @@ class ChromaHttpVectorStoreAdapter:
             raise ChromaUnavailableError(f"Failed to count collection items: {exc}") from exc
 
     def reset_collection(self) -> None:
-        client = self._get_client()
-        try:
-            client.delete_collection(name=self.collection_name)
-        except Exception as exc:
-            err_name = type(exc).__name__
-            if "InvalidCollection" not in err_name and "NotFoundError" not in err_name:
+        with self._lock:
+            client = self._get_client()
+            try:
+                client.delete_collection(name=self.collection_name)
+            except Exception as exc:
+                err_name = type(exc).__name__
+                if "InvalidCollection" not in err_name and "NotFoundError" not in err_name:
+                    self._collection = None
+                    raise ChromaUnavailableError(
+                        f"Failed to reset ChromaDB collection '{self.collection_name}': {exc}"
+                    ) from exc
+            finally:
                 self._collection = None
-                raise ChromaUnavailableError(
-                    f"Failed to reset ChromaDB collection '{self.collection_name}': {exc}"
-                ) from exc
-        finally:
-            self._collection = None
+
+    def has_visibility_metadata(self) -> bool:
+        with self._lock:
+            col = self._get_collection(create_if_missing=False)
+            try:
+                sample = col.get(limit=5, include=["metadatas"])
+                metadatas = sample.get("metadatas") if isinstance(sample, dict) else []
+                if not metadatas:
+                    return False
+                return any(
+                    isinstance(meta, dict) and meta.get("visibility") in {"public", "internal"}
+                    for meta in metadatas
+                )
+            except Exception:
+                return False
 
     def prune_stale_ids(self, keep_ids: set[str]) -> int:
         col = self._get_collection(create_if_missing=False)
@@ -491,6 +516,16 @@ class ChromaKnowledgeService:
             return True, True, max(0, int(self._adapter.count()))
         except Exception:
             return False, False, 0
+
+    def has_visibility_metadata(self) -> bool:
+        """Verify ingested chunks carry AI V2 visibility metadata without raising."""
+        checker = getattr(self._adapter, "has_visibility_metadata", None)
+        if not callable(checker):
+            return True
+        try:
+            return bool(checker())
+        except Exception:
+            return False
 
     def query(
         self,

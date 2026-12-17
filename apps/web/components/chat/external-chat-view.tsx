@@ -35,6 +35,12 @@ import { StatusBanner } from '@/components/ui/status-banner';
 import { cn } from '@/lib/utils';
 
 const EXTERNAL_SESSION_STORAGE_KEY = 'sc_external_chat_session_id';
+const EXTERNAL_VERIFIED_STORAGE_KEY = 'sc_external_chat_verified';
+
+type StoredVerificationState = Readonly<{
+  sessionId: string;
+  verifiedOrderNumber: string | null;
+}>;
 
 const CUSTOMER_QUICK_PROMPTS = [
   'Menu nasi box apa saja yang tersedia beserta harganya?',
@@ -42,6 +48,21 @@ const CUSTOMER_QUICK_PROMPTS = [
   'Bagaimana aturan DP dan cara pemesanan katering?',
   'Saya ingin melaporkan kendala pada pesanan saya',
 ] as const;
+
+const storageListeners = new Set<() => void>();
+
+function notifyStorageListeners(): void {
+  for (const listener of storageListeners) {
+    listener();
+  }
+}
+
+function subscribeStoredSession(callback: () => void): () => void {
+  storageListeners.add(callback);
+  return () => {
+    storageListeners.delete(callback);
+  };
+}
 
 function readStoredSessionId(): string | null {
   try {
@@ -55,16 +76,67 @@ function readStoredSessionId(): string | null {
   return null;
 }
 
+function getServerNullSnapshot(): null {
+  return null;
+}
+
 function writeStoredSessionId(sessionId: string | null): void {
   try {
     if (sessionId) {
       window.sessionStorage.setItem(EXTERNAL_SESSION_STORAGE_KEY, sessionId);
     } else {
       window.sessionStorage.removeItem(EXTERNAL_SESSION_STORAGE_KEY);
+      window.sessionStorage.removeItem(EXTERNAL_VERIFIED_STORAGE_KEY);
     }
   } catch {
     // Ignore private browsing storage restrictions.
   }
+  notifyStorageListeners();
+}
+
+function readStoredVerificationRaw(): string | null {
+  try {
+    return window.sessionStorage.getItem(EXTERNAL_VERIFIED_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function parseStoredVerification(
+  raw: string | null,
+  sessionId: string | null,
+): StoredVerificationState | null {
+  if (!raw || !sessionId) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(raw) as Partial<StoredVerificationState>;
+    if (parsed && parsed.sessionId === sessionId) {
+      return {
+        sessionId,
+        verifiedOrderNumber:
+          typeof parsed.verifiedOrderNumber === 'string' && parsed.verifiedOrderNumber.trim()
+            ? parsed.verifiedOrderNumber.trim()
+            : null,
+      };
+    }
+  } catch {
+    // Ignore invalid storage payload.
+  }
+  return null;
+}
+
+function writeStoredVerification(state: StoredVerificationState | null): void {
+  try {
+    if (state) {
+      window.sessionStorage.setItem(EXTERNAL_VERIFIED_STORAGE_KEY, JSON.stringify(state));
+    } else {
+      window.sessionStorage.removeItem(EXTERNAL_VERIFIED_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore private browsing storage restrictions.
+  }
+  notifyStorageListeners();
 }
 
 function subscribeOnlineStatus(callback: () => void): () => void {
@@ -85,6 +157,17 @@ function getServerOnlineSnapshot(): boolean {
 }
 
 export function ExternalChatView() {
+  const storedSessionId = useSyncExternalStore(
+    subscribeStoredSession,
+    readStoredSessionId,
+    getServerNullSnapshot,
+  );
+  const storedVerificationRaw = useSyncExternalStore(
+    subscribeStoredSession,
+    readStoredVerificationRaw,
+    getServerNullSnapshot,
+  );
+
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<readonly ChatTimelineMessage[]>([]);
   const [draft, setDraft] = useState('');
@@ -105,9 +188,15 @@ export function ExternalChatView() {
     readonly orderNumber: string;
     readonly phone: string;
   } | null>(null);
-  const [isCustomerVerified, setIsCustomerVerified] = useState(false);
-  const [verifiedOrderNumber, setVerifiedOrderNumber] = useState<string | null>(null);
+  const [verifiedOverride, setVerifiedOverride] = useState<boolean | null>(null);
+  const [verifiedOrderOverride, setVerifiedOrderOverride] = useState<string | null>(null);
   const [verificationFeedback, setVerificationFeedback] = useState<string | null>(null);
+
+  const activeSessionId = sessionId ?? storedSessionId;
+  const hydratedVerification = parseStoredVerification(storedVerificationRaw, activeSessionId);
+  const isCustomerVerified = verifiedOverride ?? hydratedVerification !== null;
+  const verifiedOrderNumber =
+    verifiedOrderOverride ?? hydratedVerification?.verifiedOrderNumber ?? null;
 
   const localMsgSeqRef = useRef(1);
   const timelineEndRef = useRef<HTMLDivElement>(null);
@@ -127,8 +216,8 @@ export function ExternalChatView() {
     setLastFailedQuestion(null);
     setShowFallbackNotice(false);
     setPendingVerification(null);
-    setIsCustomerVerified(false);
-    setVerifiedOrderNumber(null);
+    setVerifiedOverride(false);
+    setVerifiedOrderOverride(null);
     setVerificationFeedback(null);
     setOrderNumberInput('');
     setPhoneInput('');
@@ -206,12 +295,21 @@ export function ExternalChatView() {
       setSessionId(response.sessionId);
       writeStoredSessionId(response.sessionId);
       setShowFallbackNotice(response.isFallback);
-      setIsCustomerVerified(response.isCustomerVerified);
+      setVerifiedOverride(response.isCustomerVerified);
       // One submission is one verification attempt. Resending rejected data with every later
       // question would use up the server-side attempt limit.
       setPendingVerification(null);
       if (response.verifiedOrderNumber) {
-        setVerifiedOrderNumber(response.verifiedOrderNumber);
+        setVerifiedOrderOverride(response.verifiedOrderNumber);
+      }
+      if (response.isCustomerVerified) {
+        writeStoredVerification({
+          sessionId: response.sessionId,
+          verifiedOrderNumber: response.verifiedOrderNumber ?? verifiedOrderNumber,
+        });
+      } else {
+        setVerifiedOrderOverride(null);
+        writeStoredVerification(null);
       }
       if (response.verificationNote) {
         setVerificationFeedback(response.verificationNote);
@@ -235,18 +333,22 @@ export function ExternalChatView() {
         },
       ]);
     } catch (error) {
-      const feedback = formatChatErrorFeedback(error, '/api/v1/chat/external/messages');
+      const feedback = formatChatErrorFeedback(error, '/api/v1/chat/external/messages', {
+        audience: 'external',
+      });
       setMessages((prev) => prev.filter((item) => item.id !== optimisticId));
       setSendError(feedback);
       setLastFailedQuestion(trimmed);
       setDraft(trimmed);
-      if (feedback.status === 403) {
-        // The session is bound to another phone; drop the data so later questions still work.
+      if (feedback.status === 403 || feedback.status === 422) {
+        // Drop rejected or malformed verification payload so subsequent questions stay unblocked.
         setPendingVerification(null);
       }
       if (feedback.status === 404) {
         setSessionId(null);
         writeStoredSessionId(null);
+        setVerifiedOverride(false);
+        setVerifiedOrderOverride(null);
       }
     } finally {
       setIsSending(false);

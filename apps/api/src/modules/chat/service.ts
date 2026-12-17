@@ -45,10 +45,11 @@ import type { PublicUser } from '../auth/types.js';
 export const MAX_HISTORY_LOGS = 8;
 /** Mirrors FastAPI NonEmptyText max_length (2000) for RagChatHistoryItem.content (AI-05). */
 export const MAX_CHAT_HISTORY_CONTENT_LENGTH = 2000;
-export const CHAT_AI_TIMEOUT_MS = 15_000;
+export const CHAT_AI_TIMEOUT_MS = 30_000;
 export const DEFAULT_EXTERNAL_CHAT_RATE_LIMIT = 10;
 export const DEFAULT_VERIFICATION_RATE_LIMIT = 5;
 export const DEFAULT_VERIFICATION_RATE_WINDOW_MS = 15 * 60_000;
+export const EXTERNAL_VERIFICATION_TTL_MS = 24 * 60 * 60_000;
 const SESSION_TITLE_MAX_LENGTH = 60;
 
 const VALID_INTENTS: ReadonlySet<string> = new Set<IntentLabel>([
@@ -515,8 +516,11 @@ export class ChatService {
       });
     }
 
-    let verifiedPhone = session.customerPhone ?? null;
-    let verifiedCustomerId = session.customerId ?? null;
+    const verificationExpired =
+      session.customerPhone !== null &&
+      this.now() - session.updatedAt.getTime() > EXTERNAL_VERIFICATION_TTL_MS;
+    let verifiedPhone = verificationExpired ? null : (session.customerPhone ?? null);
+    let verifiedCustomerId = verificationExpired ? null : (session.customerId ?? null);
     let verifiedOrderNumber: string | null = null;
     let verificationNote: string | null = null;
 
@@ -542,10 +546,11 @@ export class ChatService {
           break;
         }
       }
+      const boundSessionPhone = session.customerPhone ?? null;
       if (
-        verifiedPhone !== null &&
+        boundSessionPhone !== null &&
         normalizedIncomingPhone !== null &&
-        normalizedIncomingPhone !== verifiedPhone
+        normalizedIncomingPhone !== boundSessionPhone
       ) {
         throw createForbiddenError(
           'Sesi ini sudah terikat pada nomor WhatsApp lain. Mulai percakapan baru untuk menggunakan nomor berbeda.',

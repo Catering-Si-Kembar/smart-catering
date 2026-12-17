@@ -284,6 +284,7 @@ export function validateCaddyfile(caddyfileText) {
       'Caddyfile must redact X-Internal-Token header in logs.',
     ],
     ['request>headers>X-Api-Key delete', 'Caddyfile must redact X-Api-Key header in logs.'],
+    ['request>headers>X-Waha-Token delete', 'Caddyfile must redact X-Waha-Token header in logs.'],
     ['respond "Not Found" 404', 'Caddyfile must return 404 for non-allowlisted paths.'],
   ];
 

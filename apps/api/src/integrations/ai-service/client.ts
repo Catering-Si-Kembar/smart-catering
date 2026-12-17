@@ -70,8 +70,8 @@ export type AiServiceTimeouts = Readonly<{
 export const DEFAULT_AI_TIMEOUTS: AiServiceTimeouts = Object.freeze({
   fastMlMs: 5_000,
   chromaMs: 12_000,
-  ragMs: 20_000,
-  insightMs: 25_000,
+  ragMs: 25_000,
+  insightMs: 30_000,
 });
 
 export type AiServiceClientOptions = Readonly<{

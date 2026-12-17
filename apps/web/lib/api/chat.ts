@@ -16,11 +16,11 @@ import type {
   SpecializedAgentId,
 } from '@smart-catering/types';
 import { formatTanggalIndonesia, formatTanggalWaktuIndonesia } from '../formatters';
-import { apiClient, formatProblemMessageId, normalizeApiError } from './client';
+import { apiClient, formatProblemMessageId, normalizeApiError, publicApiClient } from './client';
 import type { PaginatedResult } from './menus';
 
-/** Exceeds Express (15s) and BFF proxy (15s) timeouts so upstream 504s surface cleanly. */
-export const CHAT_MESSAGE_TIMEOUT_MS = 20_000;
+/** Exceeds BFF proxy (40s) and Express (30s) timeouts so upstream 504s surface cleanly. */
+export const CHAT_MESSAGE_TIMEOUT_MS = 45_000;
 export const MAX_CHAT_MESSAGE_LENGTH = 2000;
 
 export interface ListChatSessionsParams {
@@ -213,8 +213,10 @@ export function historyEntriesToChatMessages(
 export function formatChatErrorFeedback(
   error: unknown,
   fallbackInstance = '/api/v1/chat/messages',
+  options?: Readonly<{ audience?: 'internal' | 'external' }>,
 ): ChatErrorFeedback {
   const problem = normalizeApiError(error, fallbackInstance);
+  const isExternal = options?.audience === 'external';
 
   if (problem.status === 429) {
     return {
@@ -232,8 +234,9 @@ export function formatChatErrorFeedback(
       status: 503,
       tone: 'warning',
       title: 'Layanan Asisten AI sedang tidak tersedia',
-      detail:
-        'Server AI atau basis pengetahuan sedang mengalami gangguan sementara. Anda tetap dapat menggunakan menu Jadwal, Pesanan, Menu, dan Tagihan seperti biasa.',
+      detail: isExternal
+        ? 'Layanan asisten sedang mengalami gangguan sementara. Silakan coba beberapa saat lagi atau hubungi tim Catering Si Kembar melalui WhatsApp.'
+        : 'Server AI atau basis pengetahuan sedang mengalami gangguan sementara. Anda tetap dapat menggunakan menu Jadwal, Pesanan, Menu, dan Tagihan seperti biasa.',
       retryable: true,
     };
   }
@@ -408,7 +411,7 @@ export async function sendExternalChatMessage(
       : {}),
   };
 
-  const response = await apiClient.post<ApiSuccess<SendExternalChatMessageData>>(
+  const response = await publicApiClient.post<ApiSuccess<SendExternalChatMessageData>>(
     '/v1/chat/external/messages',
     body,
     {

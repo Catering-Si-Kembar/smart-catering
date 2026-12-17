@@ -239,6 +239,7 @@ def create_app(
             knowledge_base=app.state.chroma_service,
             sentiment_service=app.state.sentiment_service,
             insight_service=app.state.insight_service,
+            forecasting_service=app.state.forecasting_service,
         )
     )
 

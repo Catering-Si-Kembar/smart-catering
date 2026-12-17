@@ -372,11 +372,12 @@ describe('BFF proxy handler', () => {
   });
 
   it('uses extended 35s timeout for long AI/analytics routes and 15s default otherwise', () => {
-    expect(resolveProxyTimeoutMs('analytics/insights')).toBe(35_000);
-    expect(resolveProxyTimeoutMs('analytics/report')).toBe(35_000);
-    expect(resolveProxyTimeoutMs('analytics/upload')).toBe(35_000);
-    expect(resolveProxyTimeoutMs('chat/messages')).toBe(35_000);
-    expect(resolveProxyTimeoutMs('chat/external/messages')).toBe(35_000);
+    expect(resolveProxyTimeoutMs('analytics/insights')).toBe(40_000);
+    expect(resolveProxyTimeoutMs('analytics/report')).toBe(40_000);
+    expect(resolveProxyTimeoutMs('analytics/upload')).toBe(40_000);
+    expect(resolveProxyTimeoutMs('chat/messages')).toBe(40_000);
+    expect(resolveProxyTimeoutMs('chat/internal/messages')).toBe(40_000);
+    expect(resolveProxyTimeoutMs('chat/external/messages')).toBe(40_000);
     expect(resolveProxyTimeoutMs('orders')).toBe(15_000);
     expect(resolveProxyTimeoutMs('menus')).toBe(15_000);
   });

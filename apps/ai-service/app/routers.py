@@ -253,6 +253,7 @@ async def get_v1_readiness(request: Request) -> Response:
     chroma_reachable = False
     chroma_collection_ready = False
     chroma_chunk_count = 0
+    chroma_visibility_ready = True
     embedding_provider = "unknown"
     try:
         chroma_service = get_chroma_service(request)
@@ -262,8 +263,16 @@ async def get_v1_readiness(request: Request) -> Response:
         chroma_reachable, chroma_collection_ready, chroma_chunk_count = await asyncio.to_thread(
             chroma_service.check_readiness
         )
+        if chroma_collection_ready and hasattr(chroma_service, "has_visibility_metadata"):
+            chroma_visibility_ready = await asyncio.to_thread(
+                chroma_service.has_visibility_metadata
+            )
     except Exception:
         chroma_reachable = False
+        chroma_visibility_ready = False
+
+    ai_v2_enabled = bool(getattr(settings, "ai_v2_enabled", False)) if settings else False
+    v2_ready = (not ai_v2_enabled) or (intent_loaded and chroma_visibility_ready)
 
     is_ready = (
         relevance_loaded
@@ -271,6 +280,7 @@ async def get_v1_readiness(request: Request) -> Response:
         and chroma_reachable
         and chroma_collection_ready
         and llm_configured
+        and v2_ready
     )
     overall_status: ReadinessStatus = "ready" if is_ready else "degraded"
 
@@ -288,7 +298,7 @@ async def get_v1_readiness(request: Request) -> Response:
             relevance_model_loaded=relevance_loaded,
             sentiment_model_loaded=sentiment_loaded,
             intent_model_loaded=intent_loaded,
-            ai_v2_enabled=bool(getattr(settings, "ai_v2_enabled", False)) if settings else False,
+            ai_v2_enabled=ai_v2_enabled,
             chroma_reachable=chroma_reachable,
             chroma_collection_ready=chroma_collection_ready,
             chroma_chunk_count=chroma_chunk_count,

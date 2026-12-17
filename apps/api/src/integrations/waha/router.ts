@@ -14,6 +14,8 @@ import {
   sendSuccess,
   type DocsEnvironment,
 } from '../../lib/index.js';
+import type { AuthService } from '../../modules/auth/service.js';
+import { extractBearerToken } from '../../modules/auth/token.js';
 import { createAiServiceClient } from '../ai-service/client.js';
 import { DEFAULT_WAHA_SESSION, WahaHttpClient } from './client.js';
 import { WhatsappIdentityResolver } from './identity-resolver.js';
@@ -41,6 +43,7 @@ import type {
 
 export interface WhatsappRouterOptions {
   readonly env?: DocsEnvironment;
+  readonly authService?: AuthService;
   readonly service?: WahaIntegrationService;
   readonly wahaClient?: WahaOutboundPort;
   readonly identityResolver?: WhatsappIdentityResolverPort;
@@ -135,12 +138,25 @@ function sendServiceUnavailableProblem(req: Request, res: Response, detail: stri
     );
 }
 
-function resolveAuthenticatedActorRole(req: Request, env: DocsEnvironment): 'ADMIN' | 'STAFF' {
+async function resolveAuthenticatedActorRole(
+  req: Request,
+  env: DocsEnvironment,
+  authService?: AuthService,
+): Promise<'ADMIN' | 'STAFF'> {
   const attachedUser = (req as Request & { user?: { role?: string } }).user;
   if (attachedUser && typeof attachedUser.role === 'string') {
     const normalized = attachedUser.role.trim().toUpperCase();
     if (normalized === 'ADMIN' || normalized === 'STAFF') {
       return normalized;
+    }
+    throw createForbiddenError('You do not have permission to access this resource.');
+  }
+
+  const bearerToken = extractBearerToken(req.get('authorization'));
+  if (bearerToken && authService) {
+    const authContext = await authService.authenticateToken(bearerToken);
+    if (authContext.user.role === 'ADMIN' || authContext.user.role === 'STAFF') {
+      return authContext.user.role;
     }
     throw createForbiddenError('You do not have permission to access this resource.');
   }
@@ -264,8 +280,10 @@ export function createWhatsappIntegrationRouter(options: WhatsappRouterOptions =
     .route('/webhook')
     .post(
       (req, res, next) => {
-        const expectedSecret =
-          env['WAHA_WEBHOOK_SECRET']?.trim() || env['WAHA_API_KEY']?.trim() || '';
+        const isProduction = env['NODE_ENV']?.trim().toLowerCase() === 'production';
+        const expectedSecret = isProduction
+          ? (env['WAHA_WEBHOOK_SECRET']?.trim() ?? '')
+          : env['WAHA_WEBHOOK_SECRET']?.trim() || env['WAHA_API_KEY']?.trim() || '';
         if (expectedSecret.length === 0) {
           sendServiceUnavailableProblem(
             req,
@@ -339,7 +357,7 @@ export function createWhatsappIntegrationRouter(options: WhatsappRouterOptions =
 
   const handleStatus = async (req: Request, res: Response, next: (err?: unknown) => void) => {
     try {
-      const actorRole = resolveAuthenticatedActorRole(req, env);
+      const actorRole = await resolveAuthenticatedActorRole(req, env, options.authService);
       if (actorRole !== 'ADMIN') {
         throw createForbiddenError(
           'Administrator privileges are required to inspect WhatsApp status.',

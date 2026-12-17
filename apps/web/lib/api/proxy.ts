@@ -13,12 +13,13 @@ import {
 } from '../auth/session';
 
 const DEFAULT_PROXY_TIMEOUT_MS = 15_000;
-const LONG_PROXY_TIMEOUT_MS = 35_000;
+const LONG_PROXY_TIMEOUT_MS = 40_000;
 const LONG_TIMEOUT_PATH_PREFIXES = [
   'analytics/insights',
   'analytics/report',
   'analytics/upload',
   'chat/messages',
+  'chat/internal/messages',
   'chat/external/messages',
 ] as const;
 

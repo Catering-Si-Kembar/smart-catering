@@ -33,7 +33,6 @@ from app.contracts import (
     AgentTrustedActor,
     RagChatHistoryItem,
     RagSourceItem,
-    RagUserRole,
 )
 from app.ml.intent.inference import IntentArtifactMissingError
 from app.prompts import ResponseSettings, SkillLayer
@@ -403,10 +402,9 @@ class SharedAgentHarness:
         verdict = detect_input_guardrail(state["message"])
         if verdict.blocked:
             actor = state["actor"]
-            audit_role: RagUserRole = "ADMIN" if actor.role == "ADMIN" else "STAFF"
             log_security_event(
                 category=verdict.category,
-                user_role=audit_role,
+                user_role=actor.role,
                 conversation_id=state["session_id"],
                 request_id=state["request_id"],
                 detail=verdict.reason or "Blocked by input security guardrail.",
@@ -499,7 +497,8 @@ class SharedAgentHarness:
         if route == "rejection_handler":
             return {
                 "final_reply": build_rejection_reply(
-                    security_blocked=bool(state.get("security_blocked", False))
+                    security_blocked=bool(state.get("security_blocked", False)),
+                    actor=actor,
                 )
             }
         if route == "access_denied":
@@ -805,7 +804,52 @@ class SharedAgentHarness:
         any_found = bool(state.get("any_found", False))
         any_not_found = bool(state.get("any_not_found", False))
 
+        max_tool_calls_per_turn = 8
+        deadline_at = state.get("deadline_at")
+
         for call in state.get("pending_tool_calls", []):
+            if len(tool_results) >= max_tool_calls_per_turn:
+                self._log_fallback(
+                    state=state,
+                    stage="execute_tools",
+                    error_type="ToolCallBudgetExceeded",
+                    reason=f"Exceeded per-turn tool call cap ({max_tool_calls_per_turn}).",
+                    tool_name=call.name,
+                )
+                return {
+                    "messages": next_messages,
+                    "pending_tool_calls": [],
+                    "tools_called": tools_called,
+                    "tool_results": tool_results,
+                    "sources": sources,
+                    "any_forbidden": any_forbidden,
+                    "any_found": any_found,
+                    "any_not_found": any_not_found,
+                    "status": "fallback",
+                    "is_fallback": True,
+                    "final_reply": FALLBACK_UNAVAILABLE_REPLY,
+                }
+            if isinstance(deadline_at, (int, float)) and (deadline_at - time.perf_counter()) <= 0.2:
+                self._log_fallback(
+                    state=state,
+                    stage="execute_tools",
+                    error_type="DeadlineBudgetExhausted",
+                    reason="Overall V2 timeout budget exhausted before executing tool call.",
+                    tool_name=call.name,
+                )
+                return {
+                    "messages": next_messages,
+                    "pending_tool_calls": [],
+                    "tools_called": tools_called,
+                    "tool_results": tool_results,
+                    "sources": sources,
+                    "any_forbidden": any_forbidden,
+                    "any_found": any_found,
+                    "any_not_found": any_not_found,
+                    "status": "fallback",
+                    "is_fallback": True,
+                    "final_reply": FALLBACK_UNAVAILABLE_REPLY,
+                }
             try:
                 outcome = await self._tool_executor.execute(
                     tool_name=call.name,
