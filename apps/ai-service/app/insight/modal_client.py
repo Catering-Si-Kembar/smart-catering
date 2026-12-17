@@ -182,10 +182,12 @@ class ModalVLLMClient:
         }
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
+        insight_profile = get_generation_profile("local_insight")
         payload: dict[str, Any] = {
             "model": resolved_model,
             "messages": list(messages),
-            "temperature": get_generation_profile("local_insight").temperature,
+            "temperature": insight_profile.temperature,
+            "top_p": insight_profile.top_p,
             "max_tokens": self._max_tokens,
             "response_format": {"type": "json_object"},
         }

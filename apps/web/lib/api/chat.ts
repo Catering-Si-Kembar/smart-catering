@@ -203,6 +203,9 @@ export function historyEntriesToChatMessages(
         latencyMs: entry.latencyMs,
         ...(entry.intent !== undefined ? { intent: entry.intent } : {}),
         ...(entry.agentId !== undefined ? { agentId: entry.agentId } : {}),
+        ...(entry.pendingConfirmation !== undefined
+          ? { pendingConfirmation: entry.pendingConfirmation }
+          : {}),
       });
     }
   }

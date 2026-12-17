@@ -1317,6 +1317,56 @@ describe('PrismaChatRepository unit tests', () => {
     expect(afterExpiry.isCustomerVerified).toBe(false);
     expect(seenRoles[1]).toBe('GUEST');
   });
+
+  it('rehydrates active pendingConfirmation on the latest message in listSessionMessages (P2)', async () => {
+    const chatRepo = new InMemoryChatRepository();
+    let nowMs = Date.UTC(2026, 11, 17, 5, 0, 0);
+    const service = new ChatService({
+      repository: chatRepo,
+      aiV2Enabled: true,
+      now: () => nowMs,
+      aiClient: {
+        ragChat: async () => {
+          throw new Error('V1 must not be called');
+        },
+        agentChat: async (): Promise<AgentChatData> =>
+          ({
+            ...buildAgentChatData(),
+            route: 'complaint_agent',
+            agent_id: 'complaint_agent',
+            status: 'clarification',
+            pending_confirmation: {
+              workflow_type: 'complaint_escalation',
+              category: 'FOOD_QUALITY',
+              summary: 'Nasi box basi',
+              expires_at: new Date(nowMs + 15 * 60_000).toISOString(),
+            },
+          }) as unknown as AgentChatData,
+      },
+    });
+
+    const sent = await service.sendInternalMessage({
+      user: { id: 'usr_admin_1', role: 'ADMIN' },
+      message: 'Nasi box pelanggan basi',
+    });
+    const pageActive = await service.listSessionMessages('usr_admin_1', sent.sessionId, {
+      page: 1,
+      limit: 20,
+      offset: 0,
+    });
+    expect(pageActive.items).toHaveLength(1);
+    expect(pageActive.items[0]?.pendingConfirmation?.category).toBe('FOOD_QUALITY');
+    expect(pageActive.items[0]?.pendingConfirmation?.expiresAt).toBeTruthy();
+
+    // Once expired, listSessionMessages must omit pendingConfirmation.
+    nowMs += 20 * 60_000;
+    const pageExpired = await service.listSessionMessages('usr_admin_1', sent.sessionId, {
+      page: 1,
+      limit: 20,
+      offset: 0,
+    });
+    expect(pageExpired.items[0]?.pendingConfirmation).toBeUndefined();
+  });
 });
 
 function buildAgentChatData(): AgentChatData {

@@ -4882,6 +4882,12 @@ export function generateOpenApiDocument(): OpenAPIObject {
               ],
             },
             skillsUsed: { type: 'array', items: { type: 'string' } },
+            pendingConfirmation: {
+              oneOf: [
+                { $ref: '#/components/schemas/ChatPendingConfirmationSummary' },
+                { type: 'null' },
+              ],
+            },
           },
           required: [
             'id',

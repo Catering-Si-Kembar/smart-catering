@@ -1,13 +1,13 @@
 # Checklist staging CT 104, Vercel Preview, dan promosi
 
-**Issue:** [#109](https://github.com/Catering-Si-Kembar/smart-catering/issues/109) (M8) · **Disusun:** 15 Desember 2026 · **Diperbarui:** 16 Desember 2026 · **Status:** stack dasar sudah berjalan di CT 104, V2 belum aktif.
+**Issue:** [#109](https://github.com/Catering-Si-Kembar/smart-catering/issues/109) (M8) · **Disusun:** 15 Desember 2026 · **Diperbarui:** 17 Desember 2026 · **Status:** stack dasar + Batch 1-3 hardening live dan `status=ready` di CT 104 (`a670183`); menunggu bukti live E01-E24 & rollback.
 
 CT 104 terpisah penuh dari CT 103 (`dev`). Panduan dasar stack ada di [deployment-vps.md](../../deployment-vps.md) dan [deployment-vercel.md](../../deployment-vercel.md); dokumen ini hanya mencatat yang berbeda untuk AI V2.
 
-Yang sudah terbukti per 16 Desember 2026, dari log GitHub Actions:
+Yang sudah terbukti per 17 Desember 2026, dari log GitHub Actions:
 
 - Workflow `deploy-staging-aiv2.yml` (PR #133) berjalan di runner `ct104-aiv2` dan men-deploy `ai-v2` setelah CI push lulus.
-- Deploy terakhir berhasil: `6c206b6` (merge PR #140, M7), container sehat, dan `/health` membalas 200 (run 49801780968).
+- Deploy terakhir berhasil: `a670183` (merge PR #147, Batch 3 P1 hardening), migrasi DB terbaru (`20261217000000_add_p1_production_indexes`) terpasang, 6/6 container sehat, `/health` & `/api/v1/health` (`X-API-Key`) membalas 200, `/api/v1/readiness` melaporkan `status=ready`, dan sesi WAHA `"default"` berstatus `WORKING` (run 49981744016).
 
 Butir lain di bawah belum diperiksa langsung di server, jadi kotaknya dibiarkan kosong.
 
@@ -29,11 +29,10 @@ Nilai rahasia tidak ditulis di sini, di issue, maupun di log. Yang dicatat hanya
 ## 2. Prasyarat kode
 
 - [x] M1 sampai M7 sudah merge ke `ai-v2`: #124, #125, #126, #128, #132, #135, dan #140.
-- [x] `infra/docker/compose.vps.yaml` meneruskan `AI_V2_ENABLED` ke `ai-service` dan `api`, serta `AI_V2_COMPLAINT_WRITES_ENABLED` dan `WAHA_EXTERNAL_CHAT_ENABLED` ke `api`.
-- [x] CI hijau pada `6c206b6`.
-- [ ] PR #141 (perbaikan estimasi, total tagihan, dan rute) sudah merge.
-- [ ] `origin/dev` terbaru sudah masuk ke `ai-v2`. **Wajib sebelum uji WhatsApp**, karena pengirim `@lid` baru ditangani penuh di `dev` (#127). Lihat T13 di [evidence-template.md](evidence-template.md).
-- [ ] Perbaikan P6, P7, dan P10 (`6dd8503`) sudah merge sebelum E05 dan E14 dijalankan.
+- [x] `infra/docker/compose.vps.yaml` meneruskan `AI_V2_ENABLED` ke `ai-service` dan `api`, serta `AI_V2_COMPLAINT_WRITES_ENABLED` (default `false`) dan `WAHA_EXTERNAL_CHAT_ENABLED` ke `api`.
+- [x] PR #141 (perbaikan estimasi, total tagihan, dan rute), PR #142 (M8 prep), dan PR #143 (WAHA `@lid`) sudah merge ke `ai-v2`.
+- [x] `origin/dev` sudah disinkronkan ke `ai-v2` via PR #144 (`ea148ab`), termasuk DS-05 forecasting dan WAHA `@lid`.
+- [x] Batch 2 P0 hardening (PR #146) dan Batch 3 P1 hardening (PR #147, `a670183`) sudah merge ke `ai-v2` dengan CI hijau dan deploy CT 104 `status=ready`.
 
 ## 3. Container CT 104
 
@@ -100,6 +99,7 @@ Push ke `ai-v2` yang lulus CI otomatis men-deploy ke CT 104, jadi **setiap merge
 DEPLOY_BRANCH=ai-v2 bash infra/docker/deploy-staging.sh
 bash infra/docker/verify-vps.sh
 SMOKE_AI_V2=1 bash infra/docker/smoke-ai-staging.sh
+set -a && source .env && set +a && node scripts/e2e-ai-v2.mjs --suite=all --write-report /tmp/e2e-ai-v2-report.md
 ```
 
 Pada deploy manual, `DEPLOY_BRANCH` wajib diisi karena default skrip adalah `dev`.
@@ -126,11 +126,11 @@ Pada deploy manual, `DEPLOY_BRANCH` wajib diisi karena default skrip adalah `dev
 - [ ] [Runbook rollback](rollback-runbook.md) sudah dijalankan di CT 104, dengan `hilang=0`.
 - [ ] [Pemetaan Asah 2026](asah-2026-mapping.md) diperbarui dengan bukti staging.
 - [x] `README.md`, `apps/ai-service/README.md`, `docs/architecture.md`, dan `docs/manual-testing-ai-service.md` memuat AI V2. Status buktinya diperbarui lagi setelah uji staging.
-- [ ] `origin/dev` di-merge ke `ai-v2`. Per 16 Desember, `ai-v2` (`6c206b6`) konflik dengan `dev` (`e26acbd`) di 12 file: 4 di `apps/ai-service/app/` (`contracts.py`, `main.py`, `rag/adapters.py`, `routers.py`), 5 di `apps/api/src/integrations/waha/`, `apps/web/lib/api/proxy.test.ts`, `data/synthetic/README.md`, dan `infra/docker/compose.vps.yaml`.
-- [ ] Smoke test dan skenario kritis (E04, E05, E07, E11, E12, E13, E16, E24) diulang pada commit hasil sinkronisasi.
-- [ ] Cek CI `unit-tests`, `quality`, dan `Vercel` hijau pada commit terakhir.
+- [x] `origin/dev` sudah disinkronkan ke `ai-v2` (PR #144). Sebelum promosi akhir `ai-v2` ke `dev`, lakukan cek ulang apakah ada commit baru di `origin/dev`.
+- [ ] Smoke test dan skenario kritis (E04, E05, E07, E11, E12, E13, E16, E24) dijalankan via `scripts/e2e-ai-v2.mjs` + uji kanal web/WA pada commit terakhir.
+- [x] Cek CI `unit-tests`, `quality`, dan `Vercel` hijau pada commit terakhir (`a670183`).
 - [ ] Database CT 103 sudah di-backup. Migrasi sudah dicoba pada salinan hasil restore.
-- [ ] Nilai flag awal di CT 103 disepakati. Usulan: `AI_V2_ENABLED=false` dan `AI_V2_COMPLAINT_WRITES_ENABLED=false`, ditulis eksplisit karena default flag kedua adalah `true`.
+- [ ] Nilai flag awal di CT 103 disepakati. Usulan: `AI_V2_ENABLED=false` dan `AI_V2_COMPLAINT_WRITES_ENABLED=false` (keduanya kini fail-closed default `false`).
 - [ ] PR promosi memakai template repo dan direview perwakilan FS.
 
 Merge ke `dev` memicu deploy otomatis ke CT 103. Siapkan orang yang memantau dan SHA rollback sebelum merge.

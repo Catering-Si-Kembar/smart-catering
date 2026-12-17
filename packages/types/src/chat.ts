@@ -95,4 +95,5 @@ export type ChatHistoryEntry = Readonly<{
   confidence?: number | null;
   agentId?: SpecializedAgentId | null;
   skillsUsed?: readonly string[];
+  pendingConfirmation?: ChatPendingConfirmationSummary | null;
 }>;

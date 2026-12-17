@@ -787,7 +787,6 @@ export default function ChatPage() {
                 {isSending ? (
                   <div
                     role="status"
-                    aria-live="polite"
                     className="mr-auto max-w-full rounded-2xl border border-[#5c3271]/25 bg-[#f5eff8] p-4 text-[#21201c] sm:max-w-xl"
                   >
                     <div className="mb-1.5 flex items-center gap-2 text-xs font-bold text-[#5c3271]">
@@ -806,19 +805,29 @@ export default function ChatPage() {
 
               {/* Message Input Form */}
               <form onSubmit={handleSubmit} className="space-y-2 border-t border-[#dad9d6] pt-4">
-                <div className="flex flex-col gap-2.5 sm:flex-row">
+                <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
                   <label htmlFor="chat-input" className="sr-only">
                     Tulis pertanyaan untuk asisten
                   </label>
-                  <input
+                  <textarea
                     id="chat-input"
-                    type="text"
+                    rows={1}
                     value={draft}
                     maxLength={MAX_CHAT_MESSAGE_LENGTH}
                     disabled={isSending || isLoadingHistory || !isOnline}
-                    onChange={(event) => setDraft(event.target.value)}
+                    onChange={(event) => {
+                      setDraft(event.target.value);
+                      event.target.style.height = 'auto';
+                      event.target.style.height = `${Math.min(event.target.scrollHeight, 160)}px`;
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && !event.shiftKey) {
+                        event.preventDefault();
+                        void sendQuestion(draft);
+                      }
+                    }}
                     placeholder="Tulis pertanyaan tentang menu, resep, SOP DP, atau jadwal..."
-                    className="min-h-12 min-w-0 flex-1 rounded-xl border border-[#dad9d6] bg-white px-4 text-base text-[#21201c] placeholder:text-[#82827c] focus:border-[#5c3271] focus:outline-none focus:ring-2 focus:ring-ring disabled:bg-[#f1f0ef]"
+                    className="max-h-40 min-h-12 min-w-0 flex-1 resize-none rounded-xl border border-[#dad9d6] bg-white px-4 py-3 text-base text-[#21201c] placeholder:text-[#82827c] focus:border-[#5c3271] focus:outline-none focus:ring-2 focus:ring-ring disabled:bg-[#f1f0ef]"
                   />
                   <Button
                     type="submit"

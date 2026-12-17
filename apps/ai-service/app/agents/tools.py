@@ -1506,7 +1506,7 @@ class ScopedToolExecutor:
         if not callable(method):
             return failed("unavailable", "Data tagihan sedang tidak tersedia.")
 
-        results: list[OperationalToolResult] = []
+        calls: list[Any] = []
         for payment_status in OUTSTANDING_PAYMENT_STATUSES:
             kwargs: dict[str, Any] = {
                 "query": args.query.strip() if args.query and args.query.strip() else None,
@@ -1518,12 +1518,13 @@ class ScopedToolExecutor:
             }
             if actor.audience == "external":
                 self._attach_ownership_kwargs(method, kwargs, actor)
-            results.append(await method(**kwargs))
+            calls.append(method(**kwargs))
+        results: list[OperationalToolResult] = list(await asyncio.gather(*calls))
         merged = merge_outstanding_invoices(results)
         if merged.status == "forbidden":
             log_security_event(
                 category="data_exfiltration",
-                user_role="ADMIN" if actor.role == "ADMIN" else "STAFF",
+                user_role=actor.role,
                 conversation_id=conversation_id,
                 request_id=request_id,
                 tool_name=INVOICE_TOOL,
