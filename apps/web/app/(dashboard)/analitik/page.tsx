@@ -15,12 +15,14 @@ import { formatProblemMessageId, normalizeApiError } from '@/lib/api/client';
 import { parseBlobApiError } from '@/lib/api/finance';
 import {
   ANALYTICS_PERIOD_PRESETS,
+  fetchAnalyticsForecastIngredients,
   fetchAnalyticsOverview,
   fetchAnalyticsReportPdf,
   formatInsightLatency,
   generateAnalyticsInsight,
   parseInsightBullet,
   resolveAnalyticsPeriod,
+  type AnalyticsForecastIngredientsDto,
   type AnalyticsInsightDto,
   type AnalyticsOverviewDto,
   type AnalyticsPaymentStatusFilter,
@@ -284,7 +286,7 @@ function InsightPanel(props: { readonly insight: AnalyticsInsightDto }) {
 }
 
 export default function AnalyticsPage() {
-  const { role } = useSession();
+  const { role, isOnline } = useSession();
   const todayWib = React.useMemo(() => formatDateOnlyWib(), []);
 
   const [preset, setPreset] = React.useState<AnalyticsPeriodPreset | 'custom'>('this-month');
@@ -309,6 +311,13 @@ export default function AnalyticsPage() {
   const [insight, setInsight] = React.useState<AnalyticsInsightDto | null>(null);
   const [isGeneratingInsight, setIsGeneratingInsight] = React.useState(false);
   const [insightError, setInsightError] = React.useState<string | null>(null);
+
+  const [forecastHorizonDays, setForecastHorizonDays] = React.useState<7 | 14 | 28>(7);
+  const [forecastData, setForecastData] = React.useState<AnalyticsForecastIngredientsDto | null>(
+    null,
+  );
+  const [isLoadingForecast, setIsLoadingForecast] = React.useState(false);
+  const [forecastError, setForecastError] = React.useState<string | null>(null);
 
   const [isDownloading, setIsDownloading] = React.useState(false);
   const [banner, setBanner] = React.useState<{
@@ -344,6 +353,8 @@ export default function AnalyticsPage() {
       // A narrative only describes the numbers it was generated from.
       setInsight(null);
       setInsightError(null);
+      setForecastData(null);
+      setForecastError(null);
       try {
         const data = await fetchAnalyticsOverview(query);
         if (!cancelled) setOverview(data);
@@ -394,6 +405,26 @@ export default function AnalyticsPage() {
       );
     } finally {
       setIsGeneratingInsight(false);
+    }
+  };
+
+  const handleGenerateForecast = async (overrideHorizon?: 7 | 14 | 28) => {
+    if (isLoadingForecast || !isOnline) return;
+    const horizon = overrideHorizon ?? forecastHorizonDays;
+    setIsLoadingForecast(true);
+    setForecastError(null);
+    try {
+      const result = await fetchAnalyticsForecastIngredients({
+        horizonDays: horizon,
+        includeSynthetic,
+      });
+      setForecastData(result);
+    } catch (error) {
+      setForecastError(
+        formatProblemMessageId(normalizeApiError(error, '/api/v1/analytics/forecast-ingredients')),
+      );
+    } finally {
+      setIsLoadingForecast(false);
     }
   };
 
@@ -758,17 +789,149 @@ export default function AnalyticsPage() {
               </Card>
 
               <Card>
-                <CardHeader>
-                  <CardTitle className="text-xl">Perkiraan Bahan dari Forecasting</CardTitle>
-                  <CardDescription>
-                    Estimasi belanja dari prediksi permintaan per menu.
-                  </CardDescription>
+                <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div>
+                    <CardTitle className="text-xl">Perkiraan Bahan dari Forecasting</CardTitle>
+                    <CardDescription>
+                      Estimasi belanja bahan baku dari prediksi permintaan mingguan per menu.
+                    </CardDescription>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      aria-label="Pilih rentang prediksi"
+                      value={forecastHorizonDays}
+                      disabled={isLoadingForecast}
+                      onChange={(event) => {
+                        const next = Number(event.target.value) as 7 | 14 | 28;
+                        setForecastHorizonDays(next);
+                        if (forecastData) {
+                          void handleGenerateForecast(next);
+                        }
+                      }}
+                      className="min-h-[44px] rounded-xl border border-input bg-white px-3 text-sm font-semibold text-foreground"
+                    >
+                      <option value={7}>7 Hari (1 Minggu)</option>
+                      <option value={14}>14 Hari (2 Minggu)</option>
+                      <option value={28}>28 Hari (4 Minggu)</option>
+                    </select>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={isLoadingForecast || !isOnline}
+                      onClick={() => void handleGenerateForecast()}
+                      className="min-h-[44px] gap-2"
+                    >
+                      <TrendingUp className="h-4 w-4 text-primary" aria-hidden="true" />
+                      <span>
+                        {isLoadingForecast
+                          ? 'Menghitung...'
+                          : forecastData
+                            ? 'Hitung Ulang'
+                            : 'Hitung Perkiraan'}
+                      </span>
+                    </Button>
+                  </div>
                 </CardHeader>
-                <CardContent>
-                  <p className="text-base text-muted-foreground">
-                    Belum tersedia. Bagian ini aktif setelah layanan prediksi permintaan terhubung.
-                    Untuk saat ini, hitung bahan per pesanan di halaman Menu &amp; Bahan.
-                  </p>
+                <CardContent className="space-y-4">
+                  {forecastError ? (
+                    <StatusBanner
+                      tone="warning"
+                      title="Perkiraan bahan belum dapat dihitung"
+                      detail={forecastError}
+                      actionLabel="Coba Lagi"
+                      onAction={() => void handleGenerateForecast()}
+                    />
+                  ) : isLoadingForecast ? (
+                    <StatusBanner
+                      tone="loading"
+                      title="Menghitung prediksi permintaan & kebutuhan bahan..."
+                      detail="Menggabungkan riwayat pesanan mingguan dengan resep baku dapur."
+                    />
+                  ) : forecastData ? (
+                    <div className="space-y-4">
+                      <StatusBanner
+                        tone="info"
+                        title={`Model ${forecastData.modelName} v${forecastData.modelVersion} · ${forecastData.horizonWeeks} minggu (${forecastData.uniqueWeeksUsed} minggu data historis)`}
+                        detail={forecastData.dataDisclaimer}
+                      />
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        <div className="rounded-xl border border-border bg-[#faf9f7] p-3.5">
+                          <p className="text-xs font-medium text-muted-foreground">
+                            Total Prediksi Porsi
+                          </p>
+                          <p className="mt-1 text-xl font-bold tabular-nums text-foreground">
+                            {forecastData.totalPredictedPortions.toLocaleString('id-ID')} porsi
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-border bg-[#faf9f7] p-3.5">
+                          <p className="text-xs font-medium text-muted-foreground">
+                            Menu Diprediksi
+                          </p>
+                          <p className="mt-1 text-xl font-bold tabular-nums text-foreground">
+                            {forecastData.menuForecasts.length} menu
+                          </p>
+                        </div>
+                        <div className="rounded-xl border border-border bg-[#faf9f7] p-3.5">
+                          <p className="text-xs font-medium text-muted-foreground">
+                            Jenis Bahan Belanja
+                          </p>
+                          <p className="mt-1 text-xl font-bold tabular-nums text-foreground">
+                            {forecastData.ingredients.length} bahan
+                          </p>
+                        </div>
+                      </div>
+
+                      {forecastData.ingredients.length > 0 ? (
+                        <div className="overflow-x-auto rounded-xl border border-border">
+                          <table className="w-full text-left text-sm">
+                            <thead className="border-b border-border bg-[#faf9f7] text-xs font-semibold text-muted-foreground">
+                              <tr>
+                                <th className="px-3.5 py-2.5">Bahan Baku</th>
+                                <th className="px-3.5 py-2.5">Estimasi Belanja</th>
+                                <th className="px-3.5 py-2.5">Takaran Dasar</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-border bg-white">
+                              {forecastData.ingredients.map((item) => (
+                                <tr key={item.ingredientId}>
+                                  <td className="px-3.5 py-2.5 font-medium text-foreground">
+                                    {item.ingredientName}
+                                  </td>
+                                  <td className="px-3.5 py-2.5 font-semibold tabular-nums text-foreground">
+                                    {item.shoppingQuantity !== null && item.shoppingUnit
+                                      ? `${item.shoppingQuantity.toLocaleString('id-ID')} ${item.shoppingUnit}`
+                                      : `${item.totalBaseQuantity.toLocaleString('id-ID')} ${item.baseUnit}`}
+                                  </td>
+                                  <td className="px-3.5 py-2.5 tabular-nums text-muted-foreground">
+                                    {item.totalBaseQuantity.toLocaleString('id-ID')} {item.baseUnit}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      ) : (
+                        <p className="text-sm text-muted-foreground">
+                          Belum ada item resep baku yang terhubung ke menu yang diprediksi.
+                        </p>
+                      )}
+
+                      {forecastData.unmappedMenus.length > 0 ? (
+                        <p className="text-xs text-muted-foreground">
+                          Menu tanpa resep baku (tidak dihitung bahan):{' '}
+                          {forecastData.unmappedMenus.join(', ')}.
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      Tekan <strong>Hitung Perkiraan</strong> untuk melihat prediksi porsi mingguan
+                      dan estimasi kebutuhan belanja bahan baku (memerlukan minimal 4 minggu unik
+                      data pesanan; aktifkan &ldquo;Sertakan data simulasi&rdquo; bila data produksi
+                      riil belum mencukupi).
+                    </p>
+                  )}
                 </CardContent>
               </Card>
             </div>

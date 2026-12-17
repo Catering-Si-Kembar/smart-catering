@@ -42,6 +42,28 @@ export type AnalyticsInsightBodyInput = Readonly<{
   paymentStatus?: PaymentStatusValue | undefined;
 }>;
 
+export type AnalyticsForecastIngredientsQueryInput = Readonly<{
+  horizonDays?: string | undefined;
+  includeSynthetic?: 'true' | 'false' | undefined;
+}>;
+
+function validateHorizonDays(value: string, helpers: Joi.CustomHelpers<string>) {
+  if (!/^\d+$/.test(value)) {
+    return helpers.error('number.base');
+  }
+  const num = Number(value);
+  if (!Number.isSafeInteger(num) || num < 1 || num > 30) {
+    return helpers.error('number.range');
+  }
+  return value;
+}
+
+export const analyticsForecastIngredientsQuerySchema: Joi.Schema<AnalyticsForecastIngredientsQueryInput> =
+  Joi.object<AnalyticsForecastIngredientsQueryInput>({
+    horizonDays: Joi.string().custom(validateHorizonDays).optional(),
+    includeSynthetic: Joi.string().valid('true', 'false').optional(),
+  }).strict();
+
 const filterFields = {
   dateFrom: dateOnly().optional(),
   dateTo: dateOnly().optional(),

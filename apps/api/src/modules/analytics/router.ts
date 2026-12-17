@@ -21,10 +21,12 @@ import {
   type AuthService,
 } from '../auth/index.js';
 import {
+  analyticsForecastIngredientsQuerySchema,
   analyticsInsightBodySchema,
   analyticsQuerySchema,
   analyticsReportQuerySchema,
   toAnalyticsFilter,
+  type AnalyticsForecastIngredientsQueryInput,
   type AnalyticsInsightBodyInput,
   type AnalyticsQueryInput,
   type AnalyticsReportQueryInput,
@@ -148,8 +150,16 @@ export function createAnalyticsRouter(
     sendSuccess(res, result, { status: 201 });
   };
 
-  const handleForecastIngredients: RequestHandler = async () => {
-    await analyticsService.getForecastIngredients();
+  const handleForecastIngredients: RequestHandler = async (req, res) => {
+    const query = getValidatedQuery<AnalyticsForecastIngredientsQueryInput>(req);
+    const result = await analyticsService.getForecastIngredients(
+      {
+        horizonDays: query.horizonDays ? Number(query.horizonDays) : undefined,
+        includeSynthetic: query.includeSynthetic === 'true',
+      },
+      { request: req },
+    );
+    sendSuccess(res, result);
   };
 
   router
@@ -174,7 +184,11 @@ export function createAnalyticsRouter(
 
   router
     .route('/forecast-ingredients')
-    .get(...guard, handleForecastIngredients)
+    .get(
+      ...guard,
+      validateQueryMiddleware(analyticsForecastIngredientsQuerySchema),
+      handleForecastIngredients,
+    )
     .all((_req, _res, next) => next(createMethodNotAllowedError(['GET'])));
 
   return router;
