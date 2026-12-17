@@ -108,6 +108,15 @@ _PRODUCT_POLICY_PATTERN: Final[re.Pattern[str]] = re.compile(
     re.IGNORECASE,
 )
 
+# Catering-specific delivery coverage, shipping fee, & minimum-order policy questions (FAQ).
+_DELIVERY_POLICY_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:ongkir(?:nya)?|ongkos\s+kirim|gratis\s+ongkir|free\s+ongkir|biaya\s+(?:antar|kirim)|"
+    r"(?:bisa|bs|melayani)\s+(?:di)?antar(?:kan)?\s+(?:ke|sampai|area|wilayah)?|"
+    r"(?:wilayah|area|cakupan|jangkauan)\s+(?:antar|pengantaran|pengiriman|layanan)|"
+    r"(?:minimal|minimum|min)\s+(?:order|pesan(?:an)?|pemesanan|pesen))\b",
+    re.IGNORECASE,
+)
+
 _BEST_SELLER_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"\b(?:terlaris|best\s*seller|paling\s+(?:laris|laku|favorit|banyak\s+(?:dipesan|dipesen)))\b",
     re.IGNORECASE,
@@ -212,6 +221,14 @@ def route_from_signals(
         and _PRODUCT_POLICY_PATTERN.search(message)
     ):
         return "knowledge_agent", "signal:product_policy"
+
+    if (
+        (intent in {"out_of_domain", "other"} or (unsure and intent != "complaint"))
+        and not about_payment
+        and not _ORDER_STATEMENT_PATTERN.search(message)
+        and _DELIVERY_POLICY_PATTERN.search(message)
+    ):
+        return "knowledge_agent", "signal:delivery_policy"
 
     if intent == "complaint" and _DIETARY_QUESTION_PATTERN.search(message):
         return "knowledge_agent", "signal:product_policy"

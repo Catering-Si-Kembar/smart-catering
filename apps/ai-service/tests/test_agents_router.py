@@ -1311,3 +1311,41 @@ def test_context_aware_time_greeting_and_external_forbidden_reply_no_admin_leak(
 
     assert "data keuangan" not in EXTERNAL_TOOL_FORBIDDEN_REPLY.lower()
     assert "ADMIN" not in EXTERNAL_TOOL_FORBIDDEN_REPLY
+
+
+def test_short_price_followup_context_resolution_and_delivery_policy_rescue() -> None:
+    from app.agents.router import resolve_context
+    from app.contracts import RagChatHistoryItem
+
+    prior = [
+        RagChatHistoryItem(role="user", content="100 box nasi box ayam berapa?"),
+        RagChatHistoryItem(
+            role="assistant", content="Mau saya hitungkan versi Rp 16.000 atau 13.000?"
+        ),
+    ]
+    for reply in ("boleh yang 16rb", "yang 13k aja kak", "bandingin sama yang 16.000"):
+        resolved, _ = resolve_context(
+            message=reply,
+            history=prior,
+            active_workflow=None,
+        )
+        assert "100 box nasi box ayam berapa?" in resolved, f"Missing prior turn for {reply!r}"
+
+    router = DeterministicRoleAwareRouter()
+    actor = AgentTrustedActor(audience="external", role="GUEST", channel="whatsapp")
+    for faq_msg in (
+        "ongkir ke Sleman berapa kak?",
+        "bisa antar ke Bantul nggak?",
+        "minimal order berapa box?",
+    ):
+        decision = router.decide(
+            message=faq_msg,
+            actor=actor,
+            prediction=_make_prediction(
+                "out_of_domain", confidence=0.75, needs_clarification=False
+            ),
+            active_workflow=None,
+            available_tools=["search_catering_knowledge", "get_menu_catalog"],
+        )
+        assert decision.route == "knowledge_agent", f"Expected knowledge_agent for {faq_msg!r}"
+        assert decision.agent_id == "knowledge_agent"

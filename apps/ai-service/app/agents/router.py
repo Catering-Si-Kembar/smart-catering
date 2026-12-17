@@ -343,7 +343,10 @@ _QUESTION_PATTERN: Final[re.Pattern[str]] = re.compile(
 )
 
 _ANAPHORIC_FOLLOWUP_PATTERN: Final[re.Pattern[str]] = re.compile(
-    r"\b(yang\s+(?:tadi|itu|ini|pertama|kedua|terakhir)|tadi|barusan|sebelumnya|"
+    r"\b(yang\s+(?:tadi|itu|ini|pertama|kedua|terakhir)|"
+    r"(?:yang|yg|versi|paket)\s+(?:rp\.?\s*)?\d+(?:[.,]\d+)?\s*(?:rb|ribu|k)?|"
+    r"pembanding(?:nya)?|"
+    r"tadi|barusan|sebelumnya|"
     r"kalau\s+\d+|kalo\s+\d+|detailnya|rinciannya|harganya|totalnya|tagihannya|statusnya)\b",
     re.IGNORECASE,
 )

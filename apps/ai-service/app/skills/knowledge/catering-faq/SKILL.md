@@ -17,7 +17,7 @@ Pengguna menanyakan ketentuan umum layanan seperti minimal order, batas waktu pe
 
 1. Panggil `search_catering_knowledge` dengan kategori `faq` (atau `payment` jika menyangkut aturan DP/pembatalan).
 2. Rangkum jawaban singkat, jelas, dan akurat berdasarkan chunk terverifikasi.
-3. Jika dokumen memuat catatan `[Menunggu Konfirmasi PIC]`, sampaikan secara halus bahwa ketentuan tersebut menunggu konfirmasi final PIC.
+3. Jika dokumen memuat catatan `[Menunggu Konfirmasi PIC]`, sampaikan secara natural ala CS bahwa untuk kepastian akhirnya nanti dikonfirmasi langsung oleh admin Catering Si Kembar saat pemesanan (hindari istilah teknis "PIC" ke pelanggan eksternal).
 
 ## Tool candidates
 
