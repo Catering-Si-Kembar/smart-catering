@@ -427,6 +427,17 @@ export function generateOpenApiDocument(): OpenAPIObject {
               },
             },
             {
+              name: 'hasWhatsapp',
+              in: 'query',
+              required: false,
+              description:
+                'Optional filter for internal WhatsApp allowlist linkage (true = linked, false = unlinked).',
+              schema: {
+                type: 'string',
+                enum: ['true', 'false'],
+              },
+            },
+            {
               name: 'search',
               in: 'query',
               required: false,
@@ -462,6 +473,82 @@ export function generateOpenApiDocument(): OpenAPIObject {
             },
             '405': {
               $ref: '#/components/responses/MethodNotAllowedProblem',
+            },
+            '422': {
+              $ref: '#/components/responses/UnprocessableContentProblem',
+            },
+            '500': {
+              $ref: '#/components/responses/InternalServerErrorProblem',
+            },
+          },
+        },
+      },
+      '/api/v1/auth/users/{id}': {
+        patch: {
+          operationId: 'updateInternalUser',
+          summary:
+            'Update internal user profile, role, active state, or WhatsApp allowlist number (ADMIN only)',
+          description:
+            'Partially updates an internal user account. Normalizes WhatsApp numbers to canonical 628... format, enforces cross-variant uniqueness, prevents admin self-lockout/self-demotion, and blocks removing the last active ADMIN.',
+          tags: ['Auth'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'id',
+              in: 'path',
+              required: true,
+              description: 'Unique identifier of the target internal user.',
+              schema: {
+                type: 'string',
+                minLength: 1,
+                maxLength: 120,
+                example: 'usr_staff_01',
+              },
+            },
+          ],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/UpdateUserRequest',
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Internal user updated successfully.',
+              headers: {
+                'X-Request-Id': {
+                  $ref: '#/components/headers/XRequestId',
+                },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    $ref: '#/components/schemas/UserResponse',
+                  },
+                },
+              },
+            },
+            '400': {
+              $ref: '#/components/responses/BadRequestProblem',
+            },
+            '401': {
+              $ref: '#/components/responses/UnauthorizedProblem',
+            },
+            '403': {
+              $ref: '#/components/responses/ForbiddenProblem',
+            },
+            '404': {
+              $ref: '#/components/responses/NotFoundProblem',
+            },
+            '405': {
+              $ref: '#/components/responses/MethodNotAllowedProblem',
+            },
+            '409': {
+              $ref: '#/components/responses/ConflictProblem',
             },
             '422': {
               $ref: '#/components/responses/UnprocessableContentProblem',
@@ -3430,6 +3517,35 @@ export function generateOpenApiDocument(): OpenAPIObject {
             },
           },
           required: ['username', 'password', 'name'],
+          additionalProperties: false,
+        },
+        UpdateUserRequest: {
+          type: 'object',
+          description:
+            'Partial payload to update an internal user account or manage internal WhatsApp allowlist linkage.',
+          minProperties: 1,
+          properties: {
+            name: {
+              type: 'string',
+              minLength: 1,
+              maxLength: 120,
+              example: 'Staf Operasional 2',
+            },
+            role: {
+              $ref: '#/components/schemas/UserRole',
+            },
+            whatsappNumber: {
+              type: ['string', 'null'],
+              pattern: '^\\+?[0-9]{8,20}$',
+              description:
+                'WhatsApp phone number (normalized to 628...) or null to unlink internal WhatsApp chatbot access.',
+              example: '6281298765432',
+            },
+            isActive: {
+              type: 'boolean',
+              example: true,
+            },
+          },
           additionalProperties: false,
         },
         ListUsersResponse: {
