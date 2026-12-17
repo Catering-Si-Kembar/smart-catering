@@ -1,6 +1,5 @@
-export const WA_NUMBER = '6287839913764';
-export const WA_DISPLAY = '0878-3991-3764';
-export const WA_ALT_DISPLAY = '0857-2589-9276';
+export const WA_NUMBER = '6283845438372';
+export const WA_DISPLAY = '+62 838-4543-8372';
 export const MAPS_PLACE_URL =
   'https://www.google.com/maps/place/catering+si+kembar+jogja/data=!4m2!3m1!1s0x2e7a5bebaad72f2b:0x4ae7c2e961ff0514';
 export const MAPS_EMBED_URL =
@@ -10,8 +9,136 @@ export const TIKTOK_URL = 'https://tiktok.com/@cateringsikembar_jogja';
 export const FROZEN_IG_URL = 'https://instagram.com/frozenfoodsikembar';
 export const LINKTREE_URL = 'https://linktr.ee/cateringsikembarjogja';
 
+const ID_MONTH_NAMES = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+] as const;
+
+export function formatIndonesianDate(rawDate: string): string {
+  const trimmed = rawDate.trim();
+  if (!trimmed) return 'Belum ditentukan';
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (!match) return trimmed;
+  const year = Number(match[1]);
+  const monthIdx = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  const monthName = ID_MONTH_NAMES[monthIdx];
+  if (!monthName || day < 1 || day > 31) return trimmed;
+  return `${day} ${monthName} ${year}`;
+}
+
 export function buildWhatsAppUrl(message: string): string {
   return `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(message)}`;
+}
+
+export interface OrderFormWhatsAppInput {
+  readonly nama: string;
+  readonly wa: string;
+  readonly paket: string;
+  readonly tanggal: string;
+  readonly porsi: string;
+  readonly alamat: string;
+  readonly catatan: string;
+}
+
+export function buildOrderFormWhatsAppMessage(input: OrderFormWhatsAppInput): string {
+  const nama = input.nama.trim() || '-';
+  const wa = input.wa.trim() || '-';
+  const paket = input.paket.trim() || '-';
+  const tanggal = formatIndonesianDate(input.tanggal);
+  const rawPorsi = input.porsi.trim();
+  const porsi = rawPorsi
+    ? /^\d+$/.test(rawPorsi)
+      ? `${rawPorsi} porsi`
+      : rawPorsi
+    : 'Belum ditentukan';
+  const alamat = input.alamat.trim() || 'Belum ditentukan';
+  const catatan = input.catatan.trim();
+
+  const lines = [
+    'Halo Admin Catering Si Kembar Jogja,',
+    'Saya ingin berkonsultasi dan mengajukan pemesanan katering dengan rincian berikut:',
+    '',
+    '*DATA PEMESAN*',
+    `Nama Pemesan: ${nama}`,
+    `Nomor WhatsApp: ${wa}`,
+    '',
+    '*DETAIL PESANAN & ACARA*',
+    `Jenis Paket: ${paket}`,
+    `Tanggal Acara: ${tanggal}`,
+    `Perkiraan Jumlah: ${porsi}`,
+    `Lokasi / Kecamatan: ${alamat}`,
+  ];
+
+  if (catatan) {
+    lines.push(`Catatan Tambahan: ${catatan}`);
+  }
+
+  lines.push(
+    '',
+    'Mohon informasi ketersediaan jadwal, rincian menu, serta estimasi biayanya. Terima kasih.',
+  );
+
+  return lines.join('\n');
+}
+
+export interface QuickInquiryWhatsAppInput {
+  readonly paket: string;
+  readonly tanggal: string;
+  readonly porsi: string;
+  readonly lokasi: string;
+}
+
+export function buildQuickInquiryWhatsAppMessage(input: QuickInquiryWhatsAppInput): string {
+  const paket = input.paket.trim() || 'Nasi Boks & Snack Boks';
+  const tanggal = formatIndonesianDate(input.tanggal);
+  const rawPorsi = input.porsi.trim();
+  const porsi = rawPorsi
+    ? /^\d+$/.test(rawPorsi)
+      ? `${rawPorsi} porsi`
+      : rawPorsi
+    : 'Belum ditentukan';
+  const lokasi = input.lokasi.trim() || 'Sleman / Yogyakarta';
+
+  return [
+    'Halo Admin Catering Si Kembar Jogja,',
+    'Saya ingin menanyakan ketersediaan jadwal dan rekomendasi paket katering berikut:',
+    '',
+    '*CEK KETERSEDIAAN & REKOMENDASI*',
+    `Jenis Layanan: ${paket}`,
+    `Tanggal Acara: ${tanggal}`,
+    `Perkiraan Jumlah: ${porsi}`,
+    `Lokasi Acara: ${lokasi}`,
+    '',
+    'Mohon informasi ketersediaan tanggal dan pilihan menunya. Terima kasih.',
+  ].join('\n');
+}
+
+export function buildPackageInquiryWhatsAppMessage(
+  categoryLabel: string,
+  packageName: string,
+  price: string,
+): string {
+  return [
+    'Halo Admin Catering Si Kembar Jogja,',
+    'Saya tertarik memesan paket berikut:',
+    '',
+    `*${categoryLabel}*`,
+    `Nama Paket: ${packageName}`,
+    `Harga: ${price}`,
+    '',
+    'Mohon informasi ketersediaan jadwal dan cara pemesanannya. Terima kasih.',
+  ].join('\n');
 }
 
 export type ServiceSlug = 'prasmanan' | 'nasi-snack' | 'aqiqah' | 'tasyakuran' | 'ater-tumpeng';

@@ -4,7 +4,11 @@ import * as React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
-import { HERO_SLIDES, buildWhatsAppUrl } from '@/lib/catalog-data';
+import {
+  HERO_SLIDES,
+  buildQuickInquiryWhatsAppMessage,
+  buildWhatsAppUrl,
+} from '@/lib/catalog-data';
 import { OrderTriggerButton } from '@/components/landing/order-modal-context';
 
 export function HeroAndInquiry() {
@@ -33,12 +37,12 @@ export function HeroAndInquiry() {
 
   const handleInquirySubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const text =
-      'Halo Catering Si Kembar Jogja, saya ingin tanya ketersediaan & rekomendasi menu:\n\n' +
-      `• Layanan: ${paket}\n` +
-      `• Tanggal Acara: ${tanggal || 'Belum ditentukan'}\n` +
-      `• Perkiraan Porsi: ${porsi || 'Belum ditentukan'}\n` +
-      `• Lokasi Acara: ${lokasi.trim() || 'Sleman / Yogyakarta'}`;
+    const text = buildQuickInquiryWhatsAppMessage({
+      paket,
+      tanggal,
+      porsi,
+      lokasi,
+    });
     window.open(buildWhatsAppUrl(text), '_blank', 'noopener,noreferrer');
   };
 

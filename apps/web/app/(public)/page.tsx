@@ -23,8 +23,8 @@ import {
   MAPS_PLACE_URL,
   SERVICE_CATEGORIES,
   TIKTOK_URL,
-  WA_ALT_DISPLAY,
   WA_DISPLAY,
+  buildWhatsAppUrl,
 } from '@/lib/catalog-data';
 import { GallerySection } from '@/components/landing/gallery-section';
 import { HeroAndInquiry } from '@/components/landing/hero-carousel';
@@ -348,7 +348,16 @@ export default function LandingPage() {
                     </span>
                     <div className="tabular">
                       <span className="info-label">WhatsApp Pemesanan</span>
-                      {WA_DISPLAY} · Alternatif: {WA_ALT_DISPLAY}
+                      <a
+                        href={buildWhatsAppUrl(
+                          'Halo Admin Catering Si Kembar Jogja, saya ingin konsultasi pemesanan katering.',
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ color: 'var(--brand-primary)', fontWeight: 600 }}
+                      >
+                        {WA_DISPLAY}
+                      </a>
                     </div>
                   </li>
                   <li className="info-row">

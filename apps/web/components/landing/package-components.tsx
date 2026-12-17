@@ -14,6 +14,7 @@ import {
   NASI_BOKS_GROUPS,
   SERVICE_CATEGORIES,
   SNACK_BOKS_GROUPS,
+  buildPackageInquiryWhatsAppMessage,
   buildWhatsAppUrl,
   type PackageGroup,
   type PackageItem,
@@ -72,7 +73,7 @@ export function PackageCard({
   readonly categoryLabel: string;
   readonly delayMs?: number;
 }) {
-  const message = `Halo Catering Si Kembar Jogja, saya ingin memesan ${categoryLabel} - ${item.name} (${item.price}). Mohon info ketersediaannya.`;
+  const message = buildPackageInquiryWhatsAppMessage(categoryLabel, item.name, item.price);
   return (
     <ScrollReveal className="csk-pkg-slot" delayMs={delayMs}>
       <article className="pkg-card surface-raised">
