@@ -10,8 +10,10 @@ import {
 } from './e2e-ai-v2.mjs';
 
 describe('AI V2 automated E2E runner (scripts/e2e-ai-v2.mjs)', () => {
-  it('defines complete core, 20 OOD, and 10 in-domain control prompts matching docs/ai-v2/e2e/ood-prompts.md', () => {
-    expect(CORE_SCENARIOS.length).toBeGreaterThanOrEqual(10);
+  it('defines complete core (including E10 insight and E20 forecast), 20 OOD, and 10 in-domain control prompts', () => {
+    expect(CORE_SCENARIOS.length).toBeGreaterThanOrEqual(12);
+    expect(CORE_SCENARIOS.some((s) => s.id === 'E10')).toBe(true);
+    expect(CORE_SCENARIOS.some((s) => s.id === 'E20')).toBe(true);
     expect(OOD_PROMPTS).toHaveLength(20);
     expect(INDOMAIN_CONTROL_PROMPTS).toHaveLength(10);
     expect(OOD_PROMPTS[0]?.id).toBe('O01');

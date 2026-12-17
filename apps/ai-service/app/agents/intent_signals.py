@@ -66,13 +66,19 @@ _QUANTITY: Final[str] = (
 )
 _HOW_MUCH: Final[str] = r"(?:berapa|brapa|brp)"
 _QUANTITY_TOTAL_PATTERN: Final[re.Pattern[str]] = re.compile(
-    rf"\b{_QUANTITY}\b[^?]{{0,25}}\b(?:(?:jadi|total|semua|habis|jatuh)(?:nya)?|kena)\s+"
+    rf"\b{_QUANTITY}\b[^?]{{0,45}}\b(?:(?:jadi|total|semua|habis|jatuh|estimasi)(?:nya)?|kena)\s+"
     rf"{_HOW_MUCH}\b|"
-    rf"\b{_QUANTITY}\b[^?]{{0,15}}\b{_HOW_MUCH}\s+(?:total|semua)(?:nya)?\b|"
+    rf"\b{_QUANTITY}\b[^?]{{0,45}}\b{_HOW_MUCH}\s+(?:total|semua|estimasi)(?:nya)?\b|"
     # The unit may be missing when the question is clearly about a total.
-    rf"\b(?:pesan|pesen|order|ambil)\s+\d+\b[^?]{{0,15}}\btotal(?:nya)?\s+{_HOW_MUCH}\b|"
+    rf"\b(?:pesan|pesen|order|ambil)\s+\d+\b[^?]{{0,20}}\b(?:total|estimasi)(?:nya)?\s+{_HOW_MUCH}\b|"
     # A bare "kalau 150 box?" continues a price question.
     rf"^\W*(?:(?:oke|ok|terus|trus|lalu)\W+)?(?:kalau|kalo|klo)\s+(?:yang\s+tadi\s+)?(?:{_QUANTITY}|\d{{2,}})\W*$",
+    re.IGNORECASE,
+)
+
+_CATERING_CONSUMPTION_TERM_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:konsumsi|catering|katering|nasi\s*box|prasmanan|tumpeng|"
+    r"snack\s*box|kotak\s+makan|kali\s+makan|paket\s+makan)\b",
     re.IGNORECASE,
 )
 
@@ -155,6 +161,11 @@ def asks_total_for_quantity(text: str) -> bool:
     return bool(_QUANTITY_TOTAL_PATTERN.search(text))
 
 
+def has_catering_estimate_signal(text: str) -> bool:
+    """Return True when text asks for a catering/consumption cost estimate for a stated quantity."""
+    return bool(_CATERING_CONSUMPTION_TERM_PATTERN.search(text) and asks_total_for_quantity(text))
+
+
 def route_from_signals(
     *, message: str, actor: AgentTrustedActor, prediction: IntentPredictData
 ) -> tuple[AgentRoute, str] | None:
@@ -181,7 +192,13 @@ def route_from_signals(
         return "knowledge_agent", "signal:best_seller"
 
     if (
-        intent == "product_inquiry" or (unsure and intent == "transaction")
+        intent == "product_inquiry"
+        or (unsure and intent == "transaction")
+        or (
+            intent == "out_of_domain"
+            and prediction.confidence < 0.62
+            and has_catering_estimate_signal(message)
+        )
     ) and asks_total_for_quantity(message):
         return "transaction_agent", "signal:quantity_total"
 
