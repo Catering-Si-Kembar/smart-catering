@@ -88,8 +88,38 @@ export function createChatRouter(authService: AuthService, chatService: ChatServ
       validateQueryMiddleware(chatPaginationQuerySchema),
       handleListSessions,
     )
+    .delete(requireAuth, requireAnyAuthenticatedRole, async (req, res, next) => {
+      try {
+        const auth = requireAuthContext(req);
+        const result = await chatService.deleteAllSessions(auth.user.id);
+        sendSuccess(res, result);
+      } catch (error) {
+        next(error);
+      }
+    })
     .all((_req, _res, next) => {
-      next(createMethodNotAllowedError(['GET', 'HEAD']));
+      next(createMethodNotAllowedError(['GET', 'HEAD', 'DELETE']));
+    });
+
+  router
+    .route('/sessions/:sessionId')
+    .delete(
+      requireAuth,
+      requireAnyAuthenticatedRole,
+      validateParams(chatSessionParamsSchema),
+      async (req, res, next) => {
+        try {
+          const auth = requireAuthContext(req);
+          const { sessionId } = getValidatedParams<ChatSessionParams>(req);
+          await chatService.deleteSession(auth.user.id, sessionId);
+          sendSuccess(res, { deleted: true, sessionId });
+        } catch (error) {
+          next(error);
+        }
+      },
+    )
+    .all((_req, _res, next) => {
+      next(createMethodNotAllowedError(['DELETE']));
     });
 
   router

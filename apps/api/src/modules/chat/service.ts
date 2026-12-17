@@ -21,8 +21,8 @@ import { PrismaChatRepository } from './repository.js';
 import type { ChatLogRecord, ChatPage, ChatRepository, ChatSessionRecord } from './types.js';
 import type { PublicUser } from '../auth/types.js';
 
-/** Only the last few turns are forwarded to FastAPI to keep token usage bounded (FS-07). */
-export const MAX_HISTORY_LOGS = 4;
+/** Up to 8 recent turns (16 messages) are forwarded to FastAPI for multi-turn context (FS-07). */
+export const MAX_HISTORY_LOGS = 8;
 /** Mirrors FastAPI NonEmptyText max_length (2000) for RagChatHistoryItem.content (AI-05). */
 export const MAX_CHAT_HISTORY_CONTENT_LENGTH = 2000;
 export const CHAT_AI_TIMEOUT_MS = 15_000;
@@ -148,7 +148,7 @@ function clampHistoryContent(text: string): string {
 function buildHistory(logs: readonly ChatLogRecord[]): RagChatHistoryItem[] {
   const history: RagChatHistoryItem[] = [];
   for (const log of logs) {
-    if (log.isFallback || log.reply === null) {
+    if (log.isFallback || log.reply === null || log.isRelevant === false) {
       continue;
     }
     const userContent = clampHistoryContent(log.message);
@@ -290,5 +290,17 @@ export class ChatService {
       limit: pagination.limit,
     });
     return Object.freeze({ items: page.items.map(toHistoryEntry), total: page.total });
+  }
+
+  public async deleteSession(userId: string, sessionId: string): Promise<void> {
+    const deleted = await this.repository.deleteSessionForUser(sessionId, userId);
+    if (!deleted) {
+      throw createNotFoundError('Chat session was not found.');
+    }
+  }
+
+  public async deleteAllSessions(userId: string): Promise<{ deletedCount: number }> {
+    const deletedCount = await this.repository.deleteAllSessionsForUser(userId);
+    return { deletedCount };
   }
 }

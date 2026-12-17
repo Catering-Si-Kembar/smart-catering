@@ -4,6 +4,7 @@ import type {
   AuthRepository,
   CreateUserRecordInput,
   ListUsersRepoQuery,
+  UpdateUserRecordInput,
   UserRecord,
 } from './types.js';
 
@@ -19,6 +20,27 @@ export class PrismaAuthRepository implements AuthRepository {
     const db = getDb();
     return db.user.findUnique({
       where: { id },
+    });
+  }
+
+  public async findByWhatsappVariants(
+    variants: readonly string[],
+    excludeUserId?: string,
+  ): Promise<UserRecord | null> {
+    if (variants.length === 0) return null;
+    const db = getDb();
+    return db.user.findFirst({
+      where: {
+        whatsappNumber: { in: [...variants] },
+        ...(excludeUserId ? { id: { not: excludeUserId } } : {}),
+      },
+    });
+  }
+
+  public async countActiveAdmins(): Promise<number> {
+    const db = getDb();
+    return db.user.count({
+      where: { role: 'ADMIN', isActive: true },
     });
   }
 
@@ -43,6 +65,22 @@ export class PrismaAuthRepository implements AuthRepository {
     }
   }
 
+  public async updateUser(id: string, input: UpdateUserRecordInput): Promise<UserRecord | null> {
+    const db = getDb();
+    const existing = await db.user.findUnique({ where: { id } });
+    if (!existing) return null;
+
+    return db.user.update({
+      where: { id },
+      data: {
+        ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(input.role !== undefined ? { role: input.role } : {}),
+        ...(input.whatsappNumber !== undefined ? { whatsappNumber: input.whatsappNumber } : {}),
+        ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+      },
+    });
+  }
+
   public async listUsers(
     query: ListUsersRepoQuery,
   ): Promise<Readonly<{ items: readonly UserRecord[]; total: number }>> {
@@ -54,6 +92,11 @@ export class PrismaAuthRepository implements AuthRepository {
     }
     if (query.isActive !== undefined) {
       where.isActive = query.isActive;
+    }
+    if (query.hasWhatsapp === true) {
+      where.whatsappNumber = { not: null };
+    } else if (query.hasWhatsapp === false) {
+      where.whatsappNumber = null;
     }
     if (query.search !== undefined && query.search.trim().length > 0) {
       const term = query.search.trim();

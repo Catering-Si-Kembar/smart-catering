@@ -1,9 +1,18 @@
-import { maskPhoneForLog, normalizeWhatsappNumber, toWahaChatId } from './phone.js';
+import {
+  isValidWahaSession,
+  maskPhoneForLog,
+  normalizeWhatsappLid,
+  normalizeWhatsappNumber,
+  toWahaChatId,
+} from './phone.js';
 import type {
+  WahaLidLookupPort,
+  WahaLidResolutionResult,
   WahaLogger,
   WahaOutboundMessageInput,
   WahaOutboundPort,
   WahaOutboundSendResult,
+  WahaResolveLidInput,
   WahaSessionSnapshot,
   WahaSessionState,
 } from './types.js';
@@ -64,7 +73,7 @@ function mapWahaState(rawStatus: unknown): WahaSessionState {
   return 'DISCONNECTED';
 }
 
-export class WahaHttpClient implements WahaOutboundPort {
+export class WahaHttpClient implements WahaOutboundPort, WahaLidLookupPort {
   private readonly baseUrl: string;
   private readonly apiKey: string;
   private readonly defaultSession: string;
@@ -104,9 +113,10 @@ export class WahaHttpClient implements WahaOutboundPort {
   }
 
   public async sendTextMessage(input: WahaOutboundMessageInput): Promise<WahaOutboundSendResult> {
-    const normalizedPhone = normalizeWhatsappNumber(input.to);
     const chatId = toWahaChatId(input.to);
-    if (!normalizedPhone || !chatId) {
+    const normalizedPhone =
+      normalizeWhatsappNumber(input.to) ?? normalizeWhatsappNumber(input.normalizedPhone) ?? '';
+    if (!chatId) {
       return {
         status: 'FAILED_FALLBACK',
         normalizedPhone: '',
@@ -130,7 +140,7 @@ export class WahaHttpClient implements WahaOutboundPort {
     if (!this.baseUrl || !this.apiKey) {
       this.logger.warn({
         event: 'waha_send_unconfigured',
-        recipient: maskPhoneForLog(normalizedPhone),
+        recipient: maskPhoneForLog(normalizedPhone || chatId),
         fallbackChannel: 'IN_APP_EMAIL',
         requestId: input.requestId ?? 'unknown',
       });
@@ -199,7 +209,7 @@ export class WahaHttpClient implements WahaOutboundPort {
 
     this.logger.error({
       event: 'waha_delivery_failed_fallback',
-      recipient: maskPhoneForLog(normalizedPhone),
+      recipient: maskPhoneForLog(normalizedPhone || chatId),
       attempts: this.maxAttempts,
       errorCode: lastErrorCode,
       fallbackChannel: 'IN_APP_EMAIL',
@@ -211,6 +221,133 @@ export class WahaHttpClient implements WahaOutboundPort {
       normalizedPhone,
       attempts: this.maxAttempts,
       fallbackChannel: 'IN_APP_EMAIL',
+      errorCode: lastErrorCode,
+    };
+  }
+
+  public async resolveLid(input: WahaResolveLidInput): Promise<WahaLidResolutionResult> {
+    const canonicalLid = normalizeWhatsappLid(input.lid);
+    if (!canonicalLid) {
+      return {
+        status: 'invalid',
+        lid: '',
+        errorCode: 'INVALID_LID_FORMAT',
+      };
+    }
+
+    const session = input.session?.trim() || this.defaultSession;
+    if (!isValidWahaSession(session)) {
+      return {
+        status: 'invalid',
+        lid: canonicalLid,
+        errorCode: 'INVALID_WAHA_SESSION',
+      };
+    }
+
+    if (!this.baseUrl || !this.apiKey) {
+      this.logger.warn({
+        event: 'waha_lid_lookup_unconfigured',
+        sender: maskPhoneForLog(canonicalLid),
+        session,
+        requestId: input.requestId ?? 'unknown',
+      });
+      return {
+        status: 'failed',
+        lid: canonicalLid,
+        errorCode: 'WAHA_UNCONFIGURED',
+      };
+    }
+
+    const endpoint = `${this.baseUrl}/api/${encodeURIComponent(session)}/lids/${encodeURIComponent(canonicalLid)}`;
+    let lastErrorCode = 'WAHA_LID_LOOKUP_FAILED';
+
+    for (let attempt = 1; attempt <= this.maxAttempts; attempt += 1) {
+      try {
+        const response = await this.fetchImpl(endpoint, {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            'X-Api-Key': this.apiKey,
+            ...(input.requestId ? { 'X-Request-Id': input.requestId } : {}),
+          },
+          signal: AbortSignal.timeout(this.timeoutMs),
+        });
+
+        if (response.status === 404) {
+          return {
+            status: 'not_found',
+            lid: canonicalLid,
+            errorCode: 'WAHA_LID_NOT_FOUND',
+          };
+        }
+
+        if (response.ok) {
+          let parsed: { lid?: unknown; pn?: unknown };
+          try {
+            parsed = (await response.json()) as { lid?: unknown; pn?: unknown };
+          } catch {
+            return {
+              status: 'failed',
+              lid: canonicalLid,
+              errorCode: 'WAHA_LID_INVALID_RESPONSE',
+            };
+          }
+
+          if (typeof parsed.pn !== 'string' || parsed.pn.trim().length === 0) {
+            return {
+              status: 'not_found',
+              lid: canonicalLid,
+              errorCode: 'WAHA_LID_NOT_FOUND',
+            };
+          }
+
+          const normalizedPhone = normalizeWhatsappNumber(parsed.pn);
+          if (!normalizedPhone) {
+            return {
+              status: 'not_found',
+              lid: canonicalLid,
+              errorCode: 'WAHA_LID_INVALID_PN',
+            };
+          }
+
+          const resolvedLid =
+            typeof parsed.lid === 'string'
+              ? (normalizeWhatsappLid(parsed.lid) ?? canonicalLid)
+              : canonicalLid;
+
+          return {
+            status: 'resolved',
+            lid: resolvedLid,
+            pn: parsed.pn.trim(),
+            normalizedPhone,
+          };
+        }
+
+        lastErrorCode = `WAHA_HTTP_${response.status}`;
+        if (response.status < 500 && response.status !== 429) {
+          break;
+        }
+      } catch (error) {
+        lastErrorCode = classifyFetchError(error);
+      }
+
+      if (attempt < this.maxAttempts) {
+        await this.sleepImpl(this.retryDelayMs);
+      }
+    }
+
+    this.logger.error({
+      event: 'waha_lid_lookup_failed',
+      sender: maskPhoneForLog(canonicalLid),
+      session,
+      attempts: this.maxAttempts,
+      errorCode: lastErrorCode,
+      requestId: input.requestId ?? 'unknown',
+    });
+
+    return {
+      status: 'failed',
+      lid: canonicalLid,
       errorCode: lastErrorCode,
     };
   }

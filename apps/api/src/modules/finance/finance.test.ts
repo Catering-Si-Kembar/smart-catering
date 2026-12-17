@@ -13,7 +13,9 @@ import {
   FinanceService,
   PrismaFinanceRepository,
   calculateMinDpAmount,
+  formatPaymentMethodLabel,
   formatRupiah,
+  renderInvoicePdfBuffer,
   resolveFinanceConfig,
   sanitizeInvoiceFilename,
   type CreateInvoiceRecordInput,
@@ -398,12 +400,82 @@ describe('finance config & helpers', () => {
     expect(calculateMinDpAmount(100_000, 0.6)).toBe(60_000);
   });
 
-  it('formats Rupiah and sanitizes PDF filenames', () => {
+  it('formats Rupiah, payment method labels, and sanitizes PDF filenames', () => {
     expect(formatRupiah(1_500_000)).toBe('Rp 1.500.000');
     expect(formatRupiah(0)).toBe('Rp 0');
     expect(formatRupiah(-50_000)).toBe('-Rp 50.000');
     expect(sanitizeInvoiceFilename('INV-202612-0001')).toBe('invoice-INV-202612-0001.pdf');
     expect(sanitizeInvoiceFilename('INV/2026 12#01')).toBe('invoice-INV-2026-12-01.pdf');
+
+    expect(formatPaymentMethodLabel('CASH')).toBe('Tunai (Cash)');
+    expect(formatPaymentMethodLabel('tunai')).toBe('Tunai (Cash)');
+    expect(formatPaymentMethodLabel('TRANSFER_BCA')).toBe('Transfer Bank BCA');
+    expect(formatPaymentMethodLabel('TRANSFER_MANDIRI')).toBe('Transfer Bank Mandiri');
+    expect(formatPaymentMethodLabel('TRANSFER_BRI')).toBe('Transfer Bank BRI');
+    expect(formatPaymentMethodLabel('TRANSFER_BANK')).toBe('Transfer Bank');
+    expect(formatPaymentMethodLabel('qris')).toBe('QRIS');
+    expect(formatPaymentMethodLabel(' ewallet ')).toBe('E-Wallet');
+    expect(formatPaymentMethodLabel('CUSTOM_METHOD')).toBe('CUSTOM_METHOD');
+  });
+
+  it('renders invoice PDF buffer with business logo and readable payment method labels (FS-16)', async () => {
+    const config = resolveFinanceConfig({});
+    const detail: InvoiceDetailDto = {
+      id: 'inv_pdf_logo',
+      invoiceNumber: 'INV-202612-0099',
+      orderId: 'ord_pdf_logo',
+      orderNumber: 'ORD-202612-0099',
+      customerName: 'PT Maju Bersama',
+      customerPhone: '6281234567890',
+      eventDate: '2026-12-20T09:00:00.000Z',
+      eventTime: '09:00',
+      eventAddress: 'Jl. Kaliurang Km 7, Yogyakarta',
+      orderStatus: 'CONFIRMED',
+      paymentStatus: 'PAID',
+      totalAmount: 2_500_000,
+      minDpAmount: 1_500_000,
+      paidAmount: 2_500_000,
+      remainingAmount: 0,
+      issuedAt: '2026-12-10T08:00:00.000Z',
+      dueDate: '2026-12-19T17:00:00.000Z',
+      dpPaidAt: '2026-12-11T08:00:00.000Z',
+      paidOffAt: '2026-12-15T08:00:00.000Z',
+      notes: 'Antar tepat waktu',
+      items: [
+        {
+          id: 'item_1',
+          menuId: 'menu_1',
+          menuName: 'Nasi Box Ayam Lengkuas',
+          quantity: 100,
+          unitPrice: 25_000,
+          subtotal: 2_500_000,
+        },
+      ],
+      payments: [
+        {
+          id: 'pay_1',
+          paymentType: 'DOWN_PAYMENT',
+          amount: 1_500_000,
+          method: 'TRANSFER_BCA',
+          paidAt: '2026-12-11T08:00:00.000Z',
+          notes: 'DP 60%',
+          receiptUrl: null,
+        },
+        {
+          id: 'pay_2',
+          paymentType: 'FINAL_PAYMENT',
+          amount: 1_000_000,
+          method: 'QRIS',
+          paidAt: '2026-12-15T08:00:00.000Z',
+          notes: null,
+          receiptUrl: null,
+        },
+      ],
+    };
+
+    const pdfBuffer = await renderInvoicePdfBuffer(detail, config);
+    expect(pdfBuffer.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+    expect(pdfBuffer.length).toBeGreaterThan(20_000);
   });
 });
 
@@ -860,6 +932,28 @@ describe('Finance validation & business rule edge cases', () => {
       paidAmount: 2_500_000,
       issuedAt: new Date('2026-12-05T10:00:00.000Z'),
       order: makeOrder({ id: 'ord_2', orderNumber: 'ORD-202612-0002', status: 'CONFIRMED' }),
+      payments: [
+        {
+          id: 'pay_m1',
+          invoiceId: 'inv_2',
+          paymentType: 'DOWN_PAYMENT',
+          amount: 1_500_000,
+          method: 'TRANSFER_BCA',
+          paidAt: new Date('2026-12-05T11:00:00.000Z'),
+          notes: null,
+          receiptUrl: null,
+        },
+        {
+          id: 'pay_m2',
+          invoiceId: 'inv_2',
+          paymentType: 'FINAL_PAYMENT',
+          amount: 1_000_000,
+          method: 'QRIS',
+          paidAt: new Date('2026-12-06T11:00:00.000Z'),
+          notes: null,
+          receiptUrl: null,
+        },
+      ],
     });
 
     const { origin, adminToken } = await startFinanceTestApp({ invoices: [inv1, inv2] });
@@ -873,6 +967,7 @@ describe('Finance validation & business rule edge cases', () => {
     const filteredBody = (await filteredRes.json()) as ApiSuccess<InvoiceSummaryDto[]>;
     expect(filteredBody.data).toHaveLength(1);
     expect(filteredBody.data[0]?.id).toBe('inv_2');
+    expect(filteredBody.data[0]?.paymentMethods).toEqual(['TRANSFER_BCA', 'QRIS']);
     expect(filteredBody.meta.pagination?.total).toBe(1);
 
     const reversedRes = await fetch(

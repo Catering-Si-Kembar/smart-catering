@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AUTH_SESSION_COOKIE_NAME } from '../auth/session';
-import { handleBffProxyRequest, validateProxyPathSegments } from './proxy';
+import { handleBffProxyRequest, resolveProxyTimeoutMs, validateProxyPathSegments } from './proxy';
 
 const SAMPLE_UUID = '0192f0c8-7b3a-7000-8000-000000000010';
 
@@ -329,5 +329,14 @@ describe('BFF proxy handler', () => {
     expect(missingVercelKeyResponse.headers.get('content-type')).toContain(
       'application/problem+json',
     );
+  });
+
+  it('uses extended 35s timeout for long AI/analytics routes and 15s default otherwise', () => {
+    expect(resolveProxyTimeoutMs('analytics/insights')).toBe(35_000);
+    expect(resolveProxyTimeoutMs('analytics/report')).toBe(35_000);
+    expect(resolveProxyTimeoutMs('analytics/upload')).toBe(35_000);
+    expect(resolveProxyTimeoutMs('chat/messages')).toBe(35_000);
+    expect(resolveProxyTimeoutMs('orders')).toBe(15_000);
+    expect(resolveProxyTimeoutMs('menus')).toBe(15_000);
   });
 });

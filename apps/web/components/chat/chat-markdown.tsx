@@ -129,7 +129,7 @@ export function ChatMarkdown({ content, className }: ChatMarkdownProps) {
               key={`tbl-${blockIdx}`}
               className="my-2 overflow-x-auto rounded-xl border border-[#dad9d6] bg-white"
             >
-              <table className="w-full border-collapse text-sm">
+              <table className="w-full border-collapse text-xs sm:text-[13px]">
                 <thead className="border-b border-[#dad9d6] bg-[#f4f3f0]">
                   <tr>
                     {block.headers.map((header, colIdx) => (
@@ -137,7 +137,7 @@ export function ChatMarkdown({ content, className }: ChatMarkdownProps) {
                         key={`th-${colIdx}`}
                         scope="col"
                         className={cn(
-                          'whitespace-nowrap px-3.5 py-2 text-xs font-bold text-[#21201c]',
+                          'whitespace-nowrap px-2.5 py-1.5 text-xs font-bold text-[#21201c]',
                           alignmentClass(block.alignments[colIdx]),
                         )}
                       >
@@ -152,17 +152,24 @@ export function ChatMarkdown({ content, className }: ChatMarkdownProps) {
                       key={`tr-${rowIdx}`}
                       className={rowIdx % 2 === 1 ? 'bg-[#fbfbfa]' : 'bg-white'}
                     >
-                      {row.map((cell, colIdx) => (
-                        <td
-                          key={`td-${rowIdx}-${colIdx}`}
-                          className={cn(
-                            'px-3.5 py-2 align-top text-sm tabular-nums text-[#21201c]',
-                            alignmentClass(block.alignments[colIdx]),
-                          )}
-                        >
-                          {renderInlineMarkdown(cell)}
-                        </td>
-                      ))}
+                      {row.map((cell, colIdx) => {
+                        const isCompact =
+                          /^(ORD-|INV-|Rp\s?\d|\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}|\d{1,2}:\d{2})/.test(
+                            cell.trim(),
+                          );
+                        return (
+                          <td
+                            key={`td-${rowIdx}-${colIdx}`}
+                            className={cn(
+                              'px-2.5 py-1.5 align-top tabular-nums text-[#21201c]',
+                              isCompact && 'whitespace-nowrap',
+                              alignmentClass(block.alignments[colIdx]),
+                            )}
+                          >
+                            {renderInlineMarkdown(cell)}
+                          </td>
+                        );
+                      })}
                     </tr>
                   ))}
                 </tbody>

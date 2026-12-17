@@ -186,6 +186,36 @@ class InMemoryChatRepository implements ChatRepository {
     return log;
   }
 
+  public async deleteSessionForUser(sessionId: string, userId: string): Promise<boolean> {
+    const existing = this.sessions.get(sessionId);
+    if (!existing || existing.userId !== userId || existing.channel !== 'WEB') {
+      return false;
+    }
+    this.sessions.delete(sessionId);
+    for (let i = this.logs.length - 1; i >= 0; i--) {
+      if (this.logs[i]?.sessionId === sessionId) {
+        this.logs.splice(i, 1);
+      }
+    }
+    return true;
+  }
+
+  public async deleteAllSessionsForUser(userId: string): Promise<number> {
+    let count = 0;
+    for (const [id, session] of this.sessions.entries()) {
+      if (session.userId === userId && session.channel === 'WEB') {
+        this.sessions.delete(id);
+        count++;
+        for (let i = this.logs.length - 1; i >= 0; i--) {
+          if (this.logs[i]?.sessionId === id) {
+            this.logs.splice(i, 1);
+          }
+        }
+      }
+    }
+    return count;
+  }
+
   public getAllLogs(): readonly ChatLogRecord[] {
     return this.logs;
   }
@@ -414,6 +444,7 @@ describe('/api/v1/chat/* proxy, persistence, ownership, and resilience (FS-07)',
     }
 
     // Last call should carry at most MAX_HISTORY_LOGS * 2 entries (user + assistant pairs)
+    expect(MAX_HISTORY_LOGS).toBe(8);
     const lastHistory = capturedHistories.at(-1);
     expect(lastHistory).toHaveLength(MAX_HISTORY_LOGS * 2);
 
@@ -509,6 +540,66 @@ describe('/api/v1/chat/* proxy, persistence, ownership, and resilience (FS-07)',
     expect(forwardedHistory?.[0]?.content).toHaveLength(2000);
     expect(forwardedHistory?.[1]?.content).toHaveLength(2000);
     expect(forwardedHistory?.[1]?.content.endsWith('…')).toBe(true);
+  });
+
+  it('excludes out-of-domain turns (isRelevant=false) from forwarded conversation history', async () => {
+    const capturedHistories: ReadonlyArray<{ role: string; content: string }>[] = [];
+    let turn = 0;
+
+    const fakeAiClient: ChatAiClient = {
+      async ragChat(payload): Promise<RagChatData> {
+        turn += 1;
+        capturedHistories.push(payload.history ?? []);
+        if (turn === 2) {
+          return {
+            reply: 'Maaf, saya hanya melayani pertanyaan seputar operasional Catering Si Kembar.',
+            is_relevant: false,
+            tools_called: [],
+            sources: [],
+            is_fallback: false,
+          };
+        }
+        return {
+          reply: `Balasan relevan #${turn}`,
+          is_relevant: true,
+          tools_called: [],
+          sources: [],
+          is_fallback: false,
+        };
+      },
+    };
+
+    const { origin, adminToken } = await startChatTestServer({ chatAiClient: fakeAiClient });
+
+    const r1 = await fetch(`${origin}/api/v1/chat/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'Cek pesanan terbaru' }),
+    });
+    expect(r1.status).toBe(200);
+    const { sessionId } = ((await r1.json()) as ApiSuccess<SendChatMessageData>).data;
+
+    // Turn 2 is out-of-domain (isRelevant=false)
+    const r2 = await fetch(`${origin}/api/v1/chat/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'Siapa presiden Indonesia?', sessionId }),
+    });
+    expect(r2.status).toBe(200);
+
+    // Turn 3 must receive only Turn 1 in history, skipping the rejected OOD Turn 2
+    const r3 = await fetch(`${origin}/api/v1/chat/messages`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'Detail pesanan pertama dong', sessionId }),
+    });
+    expect(r3.status).toBe(200);
+
+    const turn3History = capturedHistories[2];
+    expect(turn3History).toEqual([
+      { role: 'user', content: 'Cek pesanan terbaru' },
+      { role: 'assistant', content: 'Balasan relevan #1' },
+    ]);
   });
 
   it('handles FastAPI unavailability, timeouts, rate limits, validation errors, and 405 gracefully', async () => {
@@ -615,7 +706,7 @@ describe('/api/v1/chat/* proxy, persistence, ownership, and resilience (FS-07)',
 
     const postSessions = await fetch(`${origin}/api/v1/chat/sessions`, { method: 'POST' });
     expect(postSessions.status).toBe(405);
-    expect(postSessions.headers.get('allow')).toBe('GET, HEAD');
+    expect(postSessions.headers.get('allow')).toBe('GET, HEAD, DELETE');
 
     const deleteSessionMsgs = await fetch(`${origin}/api/v1/chat/sessions/ses_1/messages`, {
       method: 'DELETE',
@@ -721,5 +812,88 @@ describe('PrismaChatRepository unit tests', () => {
       isFallback: false,
     });
     expect(inserted.id).toBe('log_3');
+  });
+
+  it('deletes a single session with ownership isolation and clears all user sessions (FS-14)', async () => {
+    const fakeAiClient: ChatAiClient = {
+      async ragChat(): Promise<RagChatData> {
+        return {
+          reply: 'Jawaban uji.',
+          is_relevant: true,
+          tools_called: [],
+          sources: [],
+          is_fallback: false,
+        };
+      },
+    };
+    const { origin, adminToken, staffToken } = await startChatTestServer({
+      chatAiClient: fakeAiClient,
+    });
+
+    const createRes1 = await fetch(`${origin}/api/v1/chat/messages`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${adminToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ message: 'Sesi admin 1' }),
+    });
+    expect(createRes1.status).toBe(200);
+    const s1 = ((await createRes1.json()) as { data: { sessionId: string } }).data.sessionId;
+
+    const createRes2 = await fetch(`${origin}/api/v1/chat/messages`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${adminToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ message: 'Sesi admin 2' }),
+    });
+    expect(createRes2.status).toBe(200);
+
+    const createStaffRes = await fetch(`${origin}/api/v1/chat/messages`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${staffToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ message: 'Sesi staff 1' }),
+    });
+    expect(createStaffRes.status).toBe(200);
+    const staffSessionId = ((await createStaffRes.json()) as { data: { sessionId: string } }).data
+      .sessionId;
+
+    // Staff cannot delete admin's session
+    const forbiddenDel = await fetch(`${origin}/api/v1/chat/sessions/${s1}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${staffToken}` },
+    });
+    expect(forbiddenDel.status).toBe(404);
+
+    // Admin deletes own session s1
+    const okDel = await fetch(`${origin}/api/v1/chat/sessions/${s1}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(okDel.status).toBe(200);
+
+    // Admin clears all remaining own sessions
+    const clearRes = await fetch(`${origin}/api/v1/chat/sessions`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(clearRes.status).toBe(200);
+    const clearBody = (await clearRes.json()) as { data: { deletedCount: number } };
+    expect(clearBody.data.deletedCount).toBe(1);
+
+    // Staff session is untouched
+    const staffList = await fetch(`${origin}/api/v1/chat/sessions`, {
+      headers: { Authorization: `Bearer ${staffToken}` },
+    });
+    expect(staffList.status).toBe(200);
+    const staffListBody = (await staffList.json()) as {
+      data: Array<{ id: string }>;
+    };
+    expect(staffListBody.data.map((i) => i.id)).toEqual([staffSessionId]);
   });
 });

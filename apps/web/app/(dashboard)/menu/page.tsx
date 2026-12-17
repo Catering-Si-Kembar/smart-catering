@@ -566,7 +566,7 @@ function MenuCatalogAndCalculatorContent() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-nowrap">
           {isAdmin ? (
             <Button type="button" className="min-h-[44px] gap-1.5" onClick={openCreateMenuModal}>
               <Plus className="h-4 w-4" aria-hidden="true" />
@@ -577,7 +577,7 @@ function MenuCatalogAndCalculatorContent() {
             type="button"
             variant="outline"
             size="icon"
-            className="h-[44px] w-[44px]"
+            className="h-[44px] w-[44px] shrink-0"
             aria-label="Muat ulang katalog menu"
             onClick={triggerReload}
             disabled={isLoadingMenus}

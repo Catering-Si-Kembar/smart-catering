@@ -563,7 +563,7 @@ function OrdersPageContent() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-nowrap">
           <Button type="button" className="min-h-[44px] gap-1.5" onClick={openCreateOrderModal}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span>Buat Pesanan Baru</span>
@@ -572,7 +572,7 @@ function OrdersPageContent() {
             type="button"
             variant="outline"
             size="icon"
-            className="h-[44px] w-[44px]"
+            className="h-[44px] w-[44px] shrink-0"
             aria-label="Muat ulang daftar pesanan"
             onClick={triggerReload}
             disabled={isLoading}

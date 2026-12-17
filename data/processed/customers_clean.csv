@@ -1,0 +1,11 @@
+customer_id,city,notes,is_synthetic,created_at,updated_at
+CUST_001,Sleman,,True,2026-12-09T09:40:00.000Z,
+CUST_002,Sleman,,True,2026-12-09T10:15:00.000Z,
+CUST_003,Gunungkidul,,True,2026-12-09T11:00:00.000Z,
+CUST_004,Magelang,,True,2026-12-09T10:30:00.000Z,
+CUST_005,Bantul,,True,2026-12-09T09:25:00.000Z,
+CUST_006,Kulon Progo,,True,2026-12-09T10:45:00.000Z,
+CUST_007,Yogyakarta,,True,2026-12-09T09:00:00.000Z,
+CUST_008,Klaten,,True,2026-12-09T10:05:00.000Z,
+CUST_009,Solo,,True,2026-12-09T11:20:00.000Z,
+CUST_010,Sleman,,True,2026-12-09T09:10:00.000Z,

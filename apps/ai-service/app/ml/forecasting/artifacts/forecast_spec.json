@@ -1,0 +1,10 @@
+{
+  "artifact_version": 1,
+  "selected_model": "MA-4 (direct)",
+  "strategy": "direct_weekly",
+  "spec": {
+    "kind": "ma",
+    "k": 4
+  },
+  "isSyntheticTrained": true
+}

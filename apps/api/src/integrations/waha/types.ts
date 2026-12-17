@@ -7,6 +7,18 @@ export interface WahaRegisteredUser {
   readonly name?: string;
 }
 
+export interface WahaDatabaseUserRecord {
+  readonly id: string;
+  readonly role: WahaActorRole;
+  readonly whatsappNumber: string | null;
+  readonly isActive: boolean;
+  readonly name?: string;
+}
+
+export interface WahaDatabaseUserLookupPort {
+  findAllWithWhatsappNumber(): Promise<readonly WahaDatabaseUserRecord[]>;
+}
+
 export interface WahaInboundMessageData {
   readonly id: string;
   readonly from: string;
@@ -21,10 +33,58 @@ export interface WahaInboundWebhookPayload {
   readonly payload: WahaInboundMessageData;
 }
 
+export interface WahaResolveLidInput {
+  readonly lid: string;
+  readonly session?: string;
+  readonly requestId?: string;
+}
+
+export type WahaLidResolutionResult =
+  | {
+      readonly status: 'resolved';
+      readonly lid: string;
+      readonly pn: string;
+      readonly normalizedPhone: string;
+    }
+  | {
+      readonly status: 'not_found' | 'invalid' | 'failed';
+      readonly lid: string;
+      readonly errorCode: string;
+    };
+
+export interface WahaLidLookupPort {
+  resolveLid(input: WahaResolveLidInput): Promise<WahaLidResolutionResult>;
+}
+
+export type WhatsappResolvedIdentity =
+  | {
+      readonly status: 'resolved';
+      readonly senderKind: 'phone' | 'lid';
+      readonly normalizedPhone: string;
+      readonly replyChatId: string;
+      readonly lid?: string;
+      readonly cacheHit: boolean;
+    }
+  | {
+      readonly status: 'invalid' | 'unresolved' | 'failed';
+      readonly senderKind: 'lid' | 'unknown';
+      readonly errorCode: string;
+      readonly lid?: string;
+    };
+
+export interface WhatsappIdentityResolverPort {
+  resolve(
+    rawSender: string,
+    session: string,
+    requestId?: string,
+  ): Promise<WhatsappResolvedIdentity>;
+}
+
 export interface WahaOutboundMessageInput {
   readonly to: string;
   readonly text: string;
   readonly idempotencyKey: string;
+  readonly normalizedPhone?: string;
   readonly session?: string;
   readonly requestId?: string;
 }
@@ -73,10 +133,21 @@ export interface WahaRagChatInput {
   readonly requestId: string;
 }
 
+export interface WahaRagSourceItem {
+  readonly source: string;
+  readonly category?: string;
+  readonly version?: string;
+  readonly validatedAt?: string;
+  readonly validationStatus?: string;
+  readonly referenceId?: string;
+}
+
 export interface WahaRagChatOutput {
   readonly reply: string;
   readonly isRelevant: boolean;
   readonly toolsCalled: readonly string[];
+  readonly sources?: readonly WahaRagSourceItem[];
+  readonly tokensUsed?: number | null;
   readonly isFallback: boolean;
 }
 
@@ -102,6 +173,7 @@ export type WahaWebhookAction =
   | 'reply_failed_fallback'
   | 'duplicate_skipped'
   | 'rejected_unregistered'
+  | 'rejected_identity_unresolved'
   | 'ignored';
 
 export interface WahaWebhookHandlingResult {
@@ -131,6 +203,7 @@ export interface WahaRagClientPort {
 export interface WahaOutboundPort {
   sendTextMessage(input: WahaOutboundMessageInput): Promise<WahaOutboundSendResult>;
   getSessionStatus(session?: string): Promise<WahaSessionSnapshot>;
+  resolveLid?(input: WahaResolveLidInput): Promise<WahaLidResolutionResult>;
 }
 
 export interface WahaLogger {

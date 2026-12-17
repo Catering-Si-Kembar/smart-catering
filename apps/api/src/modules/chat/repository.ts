@@ -123,4 +123,37 @@ export class PrismaChatRepository implements ChatRepository {
     ]);
     return log;
   }
+
+  public async deleteSessionForUser(sessionId: string, userId: string): Promise<boolean> {
+    const db = getDb();
+    const existing = await db.chatSession.findFirst({
+      where: { id: sessionId, userId, channel: 'WEB' },
+      select: { id: true },
+    });
+    if (!existing) {
+      return false;
+    }
+    await db.$transaction([
+      db.chatLog.deleteMany({ where: { sessionId } }),
+      db.chatSession.deleteMany({ where: { id: sessionId, userId, channel: 'WEB' } }),
+    ]);
+    return true;
+  }
+
+  public async deleteAllSessionsForUser(userId: string): Promise<number> {
+    const db = getDb();
+    const sessions = await db.chatSession.findMany({
+      where: { userId, channel: 'WEB' },
+      select: { id: true },
+    });
+    if (sessions.length === 0) {
+      return 0;
+    }
+    const sessionIds = sessions.map((s) => s.id);
+    const [, deleted] = await db.$transaction([
+      db.chatLog.deleteMany({ where: { sessionId: { in: sessionIds } } }),
+      db.chatSession.deleteMany({ where: { userId, channel: 'WEB' } }),
+    ]);
+    return deleted.count;
+  }
 }

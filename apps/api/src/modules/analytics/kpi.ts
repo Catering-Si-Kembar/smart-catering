@@ -223,12 +223,10 @@ export function computeOverview(
 
   const notices: string[] = [];
   if (includesSyntheticData) {
-    notices.push(
-      'Angka mencakup data simulasi (is_synthetic = true) dan bukan performa operasional nyata.',
-    );
+    notices.push('Angka mencakup data simulasi dan bukan performa operasional nyata.');
   } else if (syntheticOrdersInPeriod > 0) {
     notices.push(
-      `${syntheticOrdersInPeriod} pesanan simulasi pada periode ini tidak dihitung (aktifkan includeSynthetic untuk menyertakannya).`,
+      `${syntheticOrdersInPeriod} pesanan simulasi pada periode ini tidak dihitung (aktifkan opsi Data simulasi untuk menyertakannya).`,
     );
   }
   if (ordersWithoutInvoice > 0) {

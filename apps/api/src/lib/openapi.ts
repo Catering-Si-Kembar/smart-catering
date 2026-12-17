@@ -427,6 +427,17 @@ export function generateOpenApiDocument(): OpenAPIObject {
               },
             },
             {
+              name: 'hasWhatsapp',
+              in: 'query',
+              required: false,
+              description:
+                'Optional filter for internal WhatsApp allowlist linkage (true = linked, false = unlinked).',
+              schema: {
+                type: 'string',
+                enum: ['true', 'false'],
+              },
+            },
+            {
               name: 'search',
               in: 'query',
               required: false,
@@ -462,6 +473,82 @@ export function generateOpenApiDocument(): OpenAPIObject {
             },
             '405': {
               $ref: '#/components/responses/MethodNotAllowedProblem',
+            },
+            '422': {
+              $ref: '#/components/responses/UnprocessableContentProblem',
+            },
+            '500': {
+              $ref: '#/components/responses/InternalServerErrorProblem',
+            },
+          },
+        },
+      },
+      '/api/v1/auth/users/{id}': {
+        patch: {
+          operationId: 'updateInternalUser',
+          summary:
+            'Update internal user profile, role, active state, or WhatsApp allowlist number (ADMIN only)',
+          description:
+            'Partially updates an internal user account. Normalizes WhatsApp numbers to canonical 628... format, enforces cross-variant uniqueness, prevents admin self-lockout/self-demotion, and blocks removing the last active ADMIN.',
+          tags: ['Auth'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'id',
+              in: 'path',
+              required: true,
+              description: 'Unique identifier of the target internal user.',
+              schema: {
+                type: 'string',
+                minLength: 1,
+                maxLength: 120,
+                example: 'usr_staff_01',
+              },
+            },
+          ],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  $ref: '#/components/schemas/UpdateUserRequest',
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Internal user updated successfully.',
+              headers: {
+                'X-Request-Id': {
+                  $ref: '#/components/headers/XRequestId',
+                },
+              },
+              content: {
+                'application/json': {
+                  schema: {
+                    $ref: '#/components/schemas/UserResponse',
+                  },
+                },
+              },
+            },
+            '400': {
+              $ref: '#/components/responses/BadRequestProblem',
+            },
+            '401': {
+              $ref: '#/components/responses/UnauthorizedProblem',
+            },
+            '403': {
+              $ref: '#/components/responses/ForbiddenProblem',
+            },
+            '404': {
+              $ref: '#/components/responses/NotFoundProblem',
+            },
+            '405': {
+              $ref: '#/components/responses/MethodNotAllowedProblem',
+            },
+            '409': {
+              $ref: '#/components/responses/ConflictProblem',
             },
             '422': {
               $ref: '#/components/responses/UnprocessableContentProblem',
@@ -1425,6 +1512,55 @@ export function generateOpenApiDocument(): OpenAPIObject {
             '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
           },
         },
+        delete: {
+          operationId: 'clearChatSessions',
+          summary: 'Clear all chat sessions for the authenticated user',
+          description:
+            'Permanently deletes all web chat sessions and their message logs owned by the authenticated user.',
+          tags: ['Chat'],
+          security: [{ BearerAuth: [] }],
+          responses: {
+            '200': {
+              description: 'All user chat sessions deleted.',
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
+      },
+      '/api/v1/chat/sessions/{sessionId}': {
+        delete: {
+          operationId: 'deleteChatSession',
+          summary: 'Delete a specific owned chat session',
+          description:
+            'Permanently deletes a single web chat session and its message logs if owned by the authenticated user.',
+          tags: ['Chat'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'sessionId',
+              in: 'path',
+              required: true,
+              description: 'Chat session identifier.',
+              schema: {
+                type: 'string',
+                minLength: 1,
+              },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Chat session deleted.',
+            },
+            '401': { $ref: '#/components/responses/UnauthorizedProblem' },
+            '403': { $ref: '#/components/responses/ForbiddenProblem' },
+            '404': { $ref: '#/components/responses/NotFoundProblem' },
+            '405': { $ref: '#/components/responses/MethodNotAllowedProblem' },
+            '500': { $ref: '#/components/responses/InternalServerErrorProblem' },
+          },
+        },
       },
       '/api/v1/chat/sessions/{sessionId}/messages': {
         get: {
@@ -1951,7 +2087,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
           operationId: 'receiveWhatsappWahaWebhook',
           summary: 'Receive inbound WhatsApp message webhook from WAHA',
           description:
-            'Authenticates WAHA webhook requests via X-WAHA-Token, enforces strict staff whitelist & RBAC role mapping, deduplicates by payload.id, forwards relevant messages to Agentic RAG (/api/v1/rag/chat), logs ChatLog (channel=WHATSAPP), and replies via WAHA with graceful fallback.',
+            'Authenticates WAHA webhook requests via X-WAHA-Token, safely ignores unsupported non-message events (e.g. session.status) with HTTP 200, resolves @lid senders via WAHA Identity API, enforces strict staff whitelist & database RBAC role mapping, deduplicates by payload.id, forwards relevant messages to Agentic RAG (/api/v1/rag/chat), logs ChatLog (channel=WHATSAPP), and replies using the verified chat ID (@c.us or @lid) with graceful fallback.',
           tags: ['Integrations'],
           security: [{ WahaTokenAuth: [] }],
           requestBody: {
@@ -1960,16 +2096,19 @@ export function generateOpenApiDocument(): OpenAPIObject {
               'application/json': {
                 schema: {
                   type: 'object',
-                  required: ['event', 'payload'],
+                  required: ['event'],
                   properties: {
                     event: { type: 'string', example: 'message' },
                     session: { type: 'string', example: 'default' },
                     payload: {
                       type: 'object',
-                      required: ['id', 'from'],
                       properties: {
                         id: { type: 'string', example: 'true_6281200000001@c.us_ABC123' },
-                        from: { type: 'string', example: '6281200000001@c.us' },
+                        from: {
+                          type: 'string',
+                          description: 'Sender WhatsApp JID (@c.us or @lid).',
+                          example: '6281200000001@c.us',
+                        },
                         body: { type: 'string', example: 'Berapa minimal DP pesanan nasi box?' },
                         fromMe: { type: 'boolean', example: false },
                       },
@@ -3430,6 +3569,35 @@ export function generateOpenApiDocument(): OpenAPIObject {
             },
           },
           required: ['username', 'password', 'name'],
+          additionalProperties: false,
+        },
+        UpdateUserRequest: {
+          type: 'object',
+          description:
+            'Partial payload to update an internal user account or manage internal WhatsApp allowlist linkage.',
+          minProperties: 1,
+          properties: {
+            name: {
+              type: 'string',
+              minLength: 1,
+              maxLength: 120,
+              example: 'Staf Operasional 2',
+            },
+            role: {
+              $ref: '#/components/schemas/UserRole',
+            },
+            whatsappNumber: {
+              type: ['string', 'null'],
+              pattern: '^\\+?[0-9]{8,20}$',
+              description:
+                'WhatsApp phone number (normalized to 628...) or null to unlink internal WhatsApp chatbot access.',
+              example: '6281298765432',
+            },
+            isActive: {
+              type: 'boolean',
+              example: true,
+            },
+          },
           additionalProperties: false,
         },
         ListUsersResponse: {
