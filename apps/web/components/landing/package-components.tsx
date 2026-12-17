@@ -3,6 +3,14 @@
 import * as React from 'react';
 import Link from 'next/link';
 import {
+  ChefHat,
+  Crown,
+  HeartHandshake,
+  MessageCircle,
+  MoonStar,
+  PackageCheck,
+} from 'lucide-react';
+import {
   NASI_BOKS_GROUPS,
   SERVICE_CATEGORIES,
   SNACK_BOKS_GROUPS,
@@ -17,91 +25,15 @@ import { ScrollReveal } from '@/components/landing/scroll-reveal';
 export function ServiceCategoryIcon({ icon }: { readonly icon: ServiceIconKey }) {
   switch (icon) {
     case 'wedding':
-      return (
-        <svg
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M3 19h18" />
-          <path d="M5 19a7 7 0 0 1 14 0" />
-          <path d="M12 12V9" />
-          <path d="M10 9h4" />
-        </svg>
-      );
+      return <Crown size={19} strokeWidth={1.85} aria-hidden="true" />;
     case 'box':
-      return (
-        <svg
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
-          <path d="m3.3 7 8.7 5 8.7-5" />
-          <path d="M12 22V12" />
-        </svg>
-      );
+      return <PackageCheck size={19} strokeWidth={1.85} aria-hidden="true" />;
     case 'aqiqah':
-      return (
-        <svg
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-        </svg>
-      );
+      return <MoonStar size={19} strokeWidth={1.85} aria-hidden="true" />;
     case 'tasyakuran':
-      return (
-        <svg
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.5-7 10-7 10Z" />
-        </svg>
-      );
+      return <HeartHandshake size={19} strokeWidth={1.85} aria-hidden="true" />;
     case 'tumpeng':
-      return (
-        <svg
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M12 3 5 18h14L12 3Z" />
-          <path d="M3 21h18" />
-        </svg>
-      );
+      return <ChefHat size={19} strokeWidth={1.85} aria-hidden="true" />;
   }
 }
 
@@ -160,10 +92,11 @@ export function PackageCard({
             rel="noopener noreferrer"
             className="btn btn-primary btn-sm"
           >
-            Pesan via WA
+            <MessageCircle size={14} strokeWidth={2} aria-hidden="true" />
+            <span>Pesan via WA</span>
           </a>
           <Link href="/tanya" className="btn btn-secondary btn-sm">
-            Tanya Asisten
+            Customer Service
           </Link>
         </div>
       </article>

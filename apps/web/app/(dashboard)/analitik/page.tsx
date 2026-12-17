@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Image from 'next/image';
 import {
   BarChart3,
   CalendarRange,
@@ -712,14 +713,22 @@ export default function AnalyticsPage() {
             >
               <Card>
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="space-y-1.5">
-                    <CardTitle className="flex items-center gap-2 text-xl">
-                      <Sparkles className="h-5 w-5 text-primary" aria-hidden="true" />
-                      Ringkasan AI
-                    </CardTitle>
-                    <CardDescription>
-                      Narasi singkat dan saran dari angka di atas untuk {periodLabel}.
-                    </CardDescription>
+                  <div className="flex items-center gap-3">
+                    <div className="h-11 w-11 shrink-0 overflow-hidden rounded-full border border-[#dfdcd5] bg-[#faf9f7] shadow-[0_1px_2px_rgba(28,25,23,0.06)]">
+                      <Image
+                        src="/ai-mascot-avatar.png"
+                        alt="Maskot Asisten AI Catering Si Kembar"
+                        width={44}
+                        height={44}
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                    <div className="space-y-0.5">
+                      <CardTitle className="text-xl">Ringkasan AI</CardTitle>
+                      <CardDescription>
+                        Narasi singkat dan saran dari angka di atas untuk {periodLabel}.
+                      </CardDescription>
+                    </div>
                   </div>
                   <Button
                     type="button"

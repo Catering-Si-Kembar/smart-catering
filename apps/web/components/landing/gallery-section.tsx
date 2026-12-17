@@ -3,6 +3,7 @@
 import * as React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { ArrowRight, X, ZoomIn } from 'lucide-react';
 import { GALLERY_ITEMS, type GalleryItem } from '@/lib/catalog-data';
 import { ScrollReveal } from '@/components/landing/scroll-reveal';
 
@@ -119,26 +120,15 @@ export function GallerySection() {
                   style={{ objectFit: 'cover' }}
                 />
                 <span className="gallery-zoom-badge" aria-hidden="true">
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <circle cx="11" cy="11" r="8" />
-                    <path d="m21 21-4.3-4.3" />
-                    <path d="M11 8v6" />
-                    <path d="M8 11h6" />
-                  </svg>
+                  <ZoomIn size={16} strokeWidth={2} />
                 </span>
                 <span className="gallery-meta">
                   <span className="gallery-cat-label">{item.label}</span>
                   <span className="gallery-caption">{item.title}</span>
-                  <span className="gallery-hint">Lihat detail sajian →</span>
+                  <span className="gallery-hint">
+                    Lihat detail sajian{' '}
+                    <ArrowRight size={13} strokeWidth={2.2} aria-hidden="true" />
+                  </span>
                 </span>
               </button>
             </ScrollReveal>
@@ -179,7 +169,7 @@ export function GallerySection() {
                 aria-label="Tutup tampilan foto"
                 onClick={closeLightbox}
               >
-                ✕
+                <X size={16} strokeWidth={2.2} aria-hidden="true" />
               </button>
               <button
                 type="button"
