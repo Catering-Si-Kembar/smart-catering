@@ -29,12 +29,87 @@ ALLOWED_TOOL_NAMES: Final[frozenset[str]] = frozenset(
 )
 
 
+_CATEGORY_OVERVIEW_EXPANSIONS: Final[dict[KnowledgeCategory, str]] = {
+    "faq": (
+        "minimal order pemesanan nasi box prasmanan batas waktu lead time "
+        "wilayah layanan pengantaran yogyakarta ongkos kirim halal alergi vegetarian "
+        "prosedur revisi jadwal penyesuaian jumlah porsi"
+    ),
+    "menu": (
+        "katalog menu paket nasi box ayam bakar madu ayam lengkuas rendang geprek "
+        "nasi liwet tampah tumpeng kuning snack box prasmanan silver gold porsi khusus"
+    ),
+    "payment": (
+        "kebijakan pembayaran uang muka dp minimal 60 persen batas waktu pelunasan h-1 "
+        "pembatalan pengembalian dana refund reschedule invoice digital transfer"
+    ),
+    "sop": (
+        "standar operasional prosedur sop pencatatan validasi pesanan pengecekan bahan baku "
+        "persiapan dapur h-1 kebersihan food safety pengemasan pengantaran serah terima keluhan"
+    ),
+}
+
+_BROAD_CATEGORY_PATTERNS: Final[tuple[tuple[KnowledgeCategory, re.Pattern[str]], ...]] = (
+    (
+        "faq",
+        re.compile(
+            r"^(?:(?:apa|cek|lihat|tampilkan|daftar|info|informasi|rangkuman|ringkasan|"
+            r"tolong|coba|semua)\s+)*(?:faq|tanya\s*jawab|pertanyaan\s+umum)"
+            r"(?:\s+(?:nya|umum|katering|catering|si\s+kembar|resmi|lengkap|apa\s+saja))?[?!.\s]*$",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "menu",
+        re.compile(
+            r"^(?:(?:apa|cek|lihat|tampilkan|daftar|info|informasi|katalog|pilihan|semua)\s+)*"
+            r"(?:katalog\s+)?(?:menu|paket(?:\s+menu)?)"
+            r"(?:\s+(?:nya|katering|catering|si\s+kembar|yang\s+tersedia|lengkap|apa\s+saja))?[?!.\s]*$",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "payment",
+        re.compile(
+            r"^(?:(?:apa|cek|lihat|tampilkan|daftar|info|informasi|semua)\s+)*"
+            r"(?:aturan|kebijakan|ketentuan|syarat|cara)\s+(?:pembayaran|bayar|dp)"
+            r"(?:\s+(?:nya|katering|catering|si\s+kembar|lengkap|apa\s+saja))?[?!.\s]*$",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "sop",
+        re.compile(
+            r"^(?:(?:apa|cek|lihat|tampilkan|daftar|info|informasi|semua)\s+)*"
+            r"(?:sop|standar\s+operasional(?:\s+prosedur)?|prosedur\s+operasional)"
+            r"(?:\s+(?:nya|dapur|katering|catering|si\s+kembar|lengkap|apa\s+saja))?[?!.\s]*$",
+            re.IGNORECASE,
+        ),
+    ),
+)
+
+
+def _resolve_broad_overview_expansion(
+    query: str,
+    category: KnowledgeCategory | None,
+) -> tuple[str, KnowledgeCategory] | None:
+    """Return expanded domain anchor query when user/LLM asks for a broad category overview."""
+    stripped = query.strip()
+    if not stripped:
+        return None
+    for matched_category, pattern in _BROAD_CATEGORY_PATTERNS:
+        if pattern.match(stripped):
+            target_cat = category or matched_category
+            return _CATEGORY_OVERVIEW_EXPANSIONS[target_cat], target_cat
+    return None
+
+
 class SearchKnowledgeArgs(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     query: str = Field(min_length=1, max_length=500)
     category: KnowledgeCategory | None = None
-    top_k: int = Field(default=3, ge=1, le=5)
+    top_k: int = Field(default=5, ge=1, le=8)
 
 
 class OrderLookupArgs(BaseModel):
@@ -102,7 +177,10 @@ class ToolRegistry:
                     "name": "search_catering_knowledge",
                     "description": (
                         "Cari informasi resmi tervalidasi PIC di knowledge base ChromaDB "
-                        "tentang menu, FAQ, SOP operasional, dan aturan pembayaran/DP."
+                        "tentang menu, FAQ, SOP operasional, dan aturan pembayaran/DP. "
+                        "Gunakan kata kunci bahasa Indonesia yang spesifik dan isi `category` "
+                        "('menu', 'faq', 'sop', 'payment') serta `top_k` hingga 5 saat menjawab "
+                        "pertanyaan ringkasan menyeluruh."
                     ),
                     "parameters": SearchKnowledgeArgs.model_json_schema(),
                 },
@@ -300,6 +378,24 @@ class ToolRegistry:
         verified_chunks = [
             chunk for chunk in chunks if chunk.is_verified and chunk.validation_status == "verified"
         ]
+        overview_expansion = _resolve_broad_overview_expansion(args.query, args.category)
+        if overview_expansion is not None and len(verified_chunks) < 3:
+            expanded_query, expanded_category = overview_expansion
+            expanded_chunks = await self._knowledge_base.search(
+                expanded_query,
+                top_k=max(args.top_k, 5),
+                category=expanded_category,
+            )
+            seen_ids = {chunk.chunk_id for chunk in verified_chunks}
+            for chunk in expanded_chunks:
+                if (
+                    chunk.is_verified
+                    and chunk.validation_status == "verified"
+                    and chunk.chunk_id not in seen_ids
+                ):
+                    verified_chunks.append(chunk)
+                    seen_ids.add(chunk.chunk_id)
+
         if not verified_chunks:
             return ToolExecutionOutcome(
                 tool_name="search_catering_knowledge",
@@ -307,6 +403,8 @@ class ToolRegistry:
                     "chromadb",
                     {
                         "status": "not_found",
+                        "checked_query": args.query,
+                        "checked_category": args.category,
                         "message": "Tidak ada dokumen tervalidasi PIC yang relevan ditemukan.",
                         "results": [],
                     },
@@ -375,7 +473,15 @@ class ToolRegistry:
             actor_id=context.user_id,
             request_id=context.request_id,
         )
-        return self._map_operational_result(result, context)
+        return self._map_operational_result(
+            result,
+            context,
+            checked_criteria={
+                "query": cleaned_query,
+                "status": normalized_status,
+                "limit": args.limit,
+            },
+        )
 
     async def _exec_schedule(
         self,
@@ -406,7 +512,15 @@ class ToolRegistry:
             actor_id=context.user_id,
             request_id=context.request_id,
         )
-        return self._map_operational_result(result, context)
+        return self._map_operational_result(
+            result,
+            context,
+            checked_criteria={
+                "start_date": args.start_date,
+                "end_date": args.end_date,
+                "status": normalized_status,
+            },
+        )
 
     async def _exec_invoice_status(
         self,
@@ -434,7 +548,15 @@ class ToolRegistry:
             actor_id=context.user_id,
             request_id=context.request_id,
         )
-        return self._map_operational_result(result, context)
+        return self._map_operational_result(
+            result,
+            context,
+            checked_criteria={
+                "query": cleaned_query,
+                "payment_status": normalized_payment_status,
+                "limit": args.limit,
+            },
+        )
 
     async def _exec_calculate_ingredients(
         self,
@@ -453,7 +575,14 @@ class ToolRegistry:
             actor_id=context.user_id,
             request_id=context.request_id,
         )
-        return self._map_operational_result(result, context)
+        return self._map_operational_result(
+            result,
+            context,
+            checked_criteria={
+                "menu_query": args.menu_query,
+                "portions": args.portions,
+            },
+        )
 
     def _invalid_outcome(self, tool_name: str) -> ToolExecutionOutcome:
         return ToolExecutionOutcome(
@@ -469,6 +598,8 @@ class ToolRegistry:
         self,
         result: OperationalToolResult,
         context: AgentContext,
+        *,
+        checked_criteria: dict[str, Any] | None = None,
     ) -> ToolExecutionOutcome:
         if result.status == "forbidden":
             log_security_event(
@@ -490,12 +621,17 @@ class ToolRegistry:
             )
 
         if result.status == "not_found":
+            not_found_payload: dict[str, Any] = {
+                "status": "not_found",
+                "message": result.message,
+            }
+            if checked_criteria:
+                active_filters = {k: v for k, v in checked_criteria.items() if v is not None}
+                if active_filters:
+                    not_found_payload["checked_criteria"] = active_filters
             return ToolExecutionOutcome(
                 tool_name=result.tool_name,
-                content_for_llm=wrap_tool_output(
-                    result.source,
-                    {"status": "not_found", "message": result.message},
-                ),
+                content_for_llm=wrap_tool_output(result.source, not_found_payload),
                 status="not_found",
                 not_found=True,
             )

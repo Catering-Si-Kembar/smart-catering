@@ -34,6 +34,7 @@ from app.errors import (
 )
 from app.http_pool import close_pooled_async_httpx_client
 from app.insight.service import BusinessInsightService, build_default_insight_service
+from app.ml.forecasting.inference import DemandForecastingService
 from app.ml.intent.inference import IntentClassifierService
 from app.ml.relevance.inference import RelevanceClassifierService
 from app.ml.sentiment.inference import SentimentClassifierService
@@ -178,6 +179,7 @@ def create_app(
     relevance_service: RelevanceClassifierService | None = None,
     sentiment_service: SentimentClassifierService | None = None,
     intent_service: IntentClassifierService | None = None,
+    forecasting_service: DemandForecastingService | None = None,
     insight_service: BusinessInsightService | None = None,
     rag_service: AgenticRagService | None = None,
     agent_service: AgentOrchestratorService | None = None,
@@ -205,6 +207,9 @@ def create_app(
     )
     app.state.intent_service = (
         intent_service if intent_service is not None else IntentClassifierService()
+    )
+    app.state.forecasting_service = (
+        forecasting_service if forecasting_service is not None else DemandForecastingService()
     )
     app.state.insight_service = (
         insight_service

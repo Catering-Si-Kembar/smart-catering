@@ -34,6 +34,26 @@ _UNCLOSED_THINK_RE: Final[re.Pattern[str]] = re.compile(
     r"<think\b[^>]*>.*$",
     re.DOTALL | re.IGNORECASE,
 )
+_DSML_INVOKE_RE: Final[re.Pattern[str]] = re.compile(
+    r"<[|\uff5c]\s*DSML\s*[|\uff5c]\s*invoke\s+name\s*=\s*\"([^\"]+)\"[^>]*>"
+    r"(.*?)</[|\uff5c]\s*DSML\s*[|\uff5c]\s*invoke\s*>",
+    re.DOTALL | re.IGNORECASE,
+)
+_DSML_PARAM_RE: Final[re.Pattern[str]] = re.compile(
+    r"<[|\uff5c]\s*DSML\s*[|\uff5c]\s*parameter\s+name\s*=\s*\"([^\"]+)\""
+    r"(?:\s+string\s*=\s*\"(true|false)\")?[^>]*>"
+    r"(.*?)</[|\uff5c]\s*DSML\s*[|\uff5c]\s*parameter\s*>",
+    re.DOTALL | re.IGNORECASE,
+)
+_DSML_WRAPPER_RE: Final[re.Pattern[str]] = re.compile(
+    r"<[|\uff5c]\s*DSML\s*[|\uff5c]\s*(?:function_calls|calls)\b[^>]*>.*?"
+    r"(?:</[|\uff5c]\s*DSML\s*[|\uff5c]\s*(?:function_calls|calls)\s*>|$)",
+    re.DOTALL | re.IGNORECASE,
+)
+_DSML_LEFTOVER_RE: Final[re.Pattern[str]] = re.compile(
+    r"</?[|\uff5c]\s*DSML\b.*$",
+    re.DOTALL | re.IGNORECASE,
+)
 
 
 def _strip_think_blocks(text: str) -> str:
@@ -41,6 +61,44 @@ def _strip_think_blocks(text: str) -> str:
     cleaned = _THINK_BLOCK_RE.sub("", text)
     cleaned = _UNCLOSED_THINK_RE.sub("", cleaned)
     return cleaned.strip()
+
+
+def _parse_dsml_and_clean_content(text: str) -> tuple[str, list[ToolCallRequest]]:
+    """Extract DeepSeek DSML tool calls and strip all DSML markup from visible text."""
+    if "DSML" not in text and "dsml" not in text:
+        return text.strip(), []
+
+    calls: list[ToolCallRequest] = []
+    for idx, invoke_match in enumerate(_DSML_INVOKE_RE.finditer(text)):
+        tool_name = invoke_match.group(1).strip()
+        body = invoke_match.group(2)
+        args_dict: dict[str, Any] = {}
+        for param_match in _DSML_PARAM_RE.finditer(body):
+            param_name = param_match.group(1).strip()
+            is_string = (param_match.group(2) or "true").lower() == "true"
+            raw_val = param_match.group(3).strip()
+            if not param_name:
+                continue
+            if not is_string:
+                try:
+                    args_dict[param_name] = json.loads(raw_val)
+                except ValueError:
+                    args_dict[param_name] = raw_val
+            else:
+                args_dict[param_name] = raw_val
+        if tool_name:
+            calls.append(
+                ToolCallRequest(
+                    call_id=f"dsml_call_{idx}",
+                    name=tool_name,
+                    arguments=args_dict,
+                )
+            )
+
+    cleaned = _DSML_WRAPPER_RE.sub("", text)
+    cleaned = _DSML_INVOKE_RE.sub("", cleaned)
+    cleaned = _DSML_LEFTOVER_RE.sub("", cleaned)
+    return cleaned.strip(), calls
 
 
 async def _http_request_json(
@@ -873,7 +931,8 @@ class OpenAICompatibleLLMClient:
             raise RagUpstreamError("LLM provider returned empty choices.")
 
         message = choices[0].get("message", {}) if isinstance(choices[0], Mapping) else {}
-        content = _strip_think_blocks(str(message.get("content") or ""))
+        stripped_think = _strip_think_blocks(str(message.get("content") or ""))
+        content, dsml_calls = _parse_dsml_and_clean_content(stripped_think)
 
         raw_calls = message.get("tool_calls") or []
         parsed_calls: list[ToolCallRequest] = []
@@ -905,6 +964,9 @@ class OpenAICompatibleLLMClient:
                             arguments=args_dict,
                         )
                     )
+
+        if not parsed_calls and dsml_calls:
+            parsed_calls = dsml_calls
 
         usage = body.get("usage")
         tokens_used: int | None = None

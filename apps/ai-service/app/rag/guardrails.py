@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import re
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Final
 
@@ -181,14 +182,32 @@ _BOT_IDENTITY_PATTERN: Final[re.Pattern[str]] = re.compile(
     re.IGNORECASE,
 )
 
+_CONVERSATIONAL_META_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b("
+    r"ngobrol|mengobrol|berbincang|bincang|obrolan|"
+    r"mulai\s+dari\s+mana|bingung\s+mau\s+(?:tanya|nanya|mulai)|"
+    r"(?:mau|ingin|pengen|pingin|boleh)\s+(?:tanya|nanya|bertanya|minta\s+tolong|dibantu|konsultasi|diskusi)|"
+    r"(?:bisa|boleh)\s+(?:bantu|tolong)(?:\s+(?:saya|aku|kami|dong|ya|gak|nggak|tidak))?|"
+    r"(?:terima\s*kasih|makasih|thanks?|thank\s+you)(?:\s+(?:banyak|ya|min|kak|banget))?|"
+    r"apa\s+kabar|gimana\s+kabarmu|"
+    r"cara\s+(?:pakai|menggunakan|bertanya|tanya|chat|ngobrol|komunikasi)"
+    r")\b",
+    re.IGNORECASE,
+)
+
 _CONVERSATIONAL_FOLLOWUP_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"\b("
-    r"detail(?:nya)?|rincian(?:nya)?|ringkas(?:an|nya)?|lengkap(?:nya)?|"
+    r"detail(?:nya)?|rincian(?:nya)?|ringkas(?:an|nya|in)?|lengkap(?:nya)?|"
     r"terbaru|terakhir|selanjutnya|lain(?:nya)?|semua(?:nya)?|total(?:nya)?|"
     r"kalau|kalo|bagaimana\s+dengan|gimana\s+(?:dengan|kalau|kalo)|"
     r"coba|tampilkan|lihat|cek|jelaskan|ulangi|maksudnya|contoh(?:nya)?|"
     r"berapa|kapan|siapa\s+(?:pemesan|pelanggan|klien)|dimana|di\s+mana|alamat(?:nya)?|"
-    r"status(?:nya)?|lunas|belum|sudah|iya|ya|boleh|lanjut"
+    r"status(?:nya)?|lunas|belum|sudah|iya|ya|boleh|lanjut|"
+    r"yang\s+(?:tadi|pertama|kedua|ketiga|terakhir|itu|ini|kemarin|besok|belum|sudah)|"
+    r"tadi|barusan|sebelumnya|tersebut|terus|trus|lalu|selain\s+itu|ada\s+lagi|sisanya|"
+    r"banding(?:kan|in)|hitung(?:kan|in)?|rekap(?:kan|in)?|"
+    r"rekomendasi(?:nya)?|saran(?:nya)?|pilihan(?:nya)?|opsi(?:nya)?|alternatif(?:nya)?|"
+    r"oh\s+gitu|paham|mengerti|cukup|tidak\s+jadi|ga\s+jadi|gak\s+jadi|nggak\s+usah"
     r")\b",
     re.IGNORECASE,
 )
@@ -200,10 +219,34 @@ _OUT_OF_DOMAIN_HINT_PATTERNS: Final[tuple[re.Pattern[str], ...]] = (
         r"menteri|gubernur|bupati|dpr|mpr|saham|bitcoin|kripto|crypto|cuaca|hujan|gempa|"
         r"sepak\s*bola|piala\s+dunia|world\s+cup|liga|skor\s+pertandingan|olahraga|"
         r"puisi|pantun|cerpen|terjemahkan|translate|film|musik|lagu|artis|selebriti|"
-        r"rumus\s+fisika|integral|turunan|sejarah\s+dunia|planet|galaksi)\b",
+        r"rumus\s+fisika|integral|turunan|sejarah\s+dunia|planet|galaksi|"
+        r"tiket\s+pesawat|booking\s+hotel|ramalan\s+zodiak|resep\s+dokter)\b",
         re.IGNORECASE,
     ),
 )
+
+_HONEST_ABSENCE_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b("
+    r"tidak\s+ditemukan|belum\s+tersedia|belum\s+ada|tidak\s+ada|kosong|"
+    r"tidak\s+tercatat|belum\s+tercatat|tidak\s+tersedia|tidak\s+terdaftar|"
+    r"belum\s+terdaftar|tidak\s+memiliki|tidak\s+terdapat|nihil|"
+    r"0\s+(?:pesanan|jadwal|tagihan|invoice|data|hasil)"
+    r")\b",
+    re.IGNORECASE,
+)
+
+_CURRENCY_AMOUNT_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\bRp\.?\s*\d[\d.,]*\b",
+    re.IGNORECASE,
+)
+
+
+def has_out_of_domain_hint(text: str) -> bool:
+    """Return True when text contains unambiguous out-of-domain topic markers."""
+    stripped = text.strip()
+    if not stripped:
+        return False
+    return any(p.search(stripped) for p in _OUT_OF_DOMAIN_HINT_PATTERNS)
 
 
 def is_greeting_message(text: str) -> bool:
@@ -211,19 +254,56 @@ def is_greeting_message(text: str) -> bool:
     stripped = text.strip()
     if not stripped or len(stripped) > 100:
         return False
-    if any(p.search(stripped) for p in _OUT_OF_DOMAIN_HINT_PATTERNS):
+    if has_out_of_domain_hint(stripped):
         return False
     return bool(_GREETING_ONLY_PATTERN.match(stripped) or _BOT_IDENTITY_PATTERN.match(stripped))
 
 
-def is_conversational_followup(text: str) -> bool:
-    """Return True for short natural follow-up turns within an active catering conversation."""
+def is_conversational_message(text: str) -> bool:
+    """Return True for natural greetings, meta-chat, or polite conversational openers."""
     stripped = text.strip()
-    if not stripped or len(stripped) > 160:
+    if not stripped or len(stripped) > 180:
         return False
-    if any(p.search(stripped) for p in _OUT_OF_DOMAIN_HINT_PATTERNS):
+    if has_out_of_domain_hint(stripped):
+        return False
+    return bool(is_greeting_message(stripped) or _CONVERSATIONAL_META_PATTERN.search(stripped))
+
+
+def is_conversational_followup(text: str) -> bool:
+    """Return True for natural follow-up turns within an active catering conversation."""
+    stripped = text.strip()
+    if not stripped or len(stripped) > 260:
+        return False
+    if has_out_of_domain_hint(stripped):
         return False
     return bool(_CONVERSATIONAL_FOLLOWUP_PATTERN.search(stripped))
+
+
+def is_honest_not_found_reply(
+    reply: str,
+    *,
+    user_message: str = "",
+    history_texts: Sequence[str] = (),
+) -> bool:
+    """Verify an LLM reply honestly states missing data without fabricating figures/codes."""
+    stripped = reply.strip()
+    if not stripped:
+        return False
+    if not _HONEST_ABSENCE_PATTERN.search(stripped):
+        return False
+
+    known_context = " ".join([user_message, *history_texts]).lower()
+    for amount_match in _CURRENCY_AMOUNT_PATTERN.finditer(stripped):
+        normalized_amount = re.sub(r"\s+", "", amount_match.group(0).lower())
+        normalized_context = re.sub(r"\s+", "", known_context)
+        if normalized_amount not in normalized_context:
+            return False
+
+    for code_match in _CATERING_CODE_PATTERN.finditer(stripped):
+        if code_match.group(0).lower() not in known_context:
+            return False
+
+    return True
 
 
 def detect_input_guardrail(text: str) -> GuardrailVerdict:

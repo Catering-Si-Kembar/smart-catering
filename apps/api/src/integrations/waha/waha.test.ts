@@ -9,17 +9,26 @@ import {
   AI_UNAVAILABLE_FALLBACK_REPLY,
   AiServiceUpstreamError,
   EXTERNAL_V2_DISABLED_REPLY,
+  DatabaseBackedWahaUserDirectory,
   HttpWahaRagClient,
   InMemoryWahaChatLogStore,
   InMemoryWahaUserDirectory,
   MAX_RAG_MESSAGE_LENGTH,
   WahaHttpClient,
   WahaIntegrationService,
+  WhatsappIdentityResolver,
+  formatMarkdownForWhatsapp,
+  formatWahaDebugFooter,
+  isWhatsappLid,
   maskPhoneForLog,
+  normalizeWhatsappLid,
   normalizeWhatsappNumber,
+  parseWahaBotDebugFlag,
+  parseWhatsappSenderIdentity,
   parseWhitelistUsersFromEnv,
   toWahaChatId,
   type WahaAgentClientPort,
+  type WahaDatabaseUserLookupPort,
   type WahaLogger,
   type WahaOutboundPort,
   type WahaRagClientPort,
@@ -271,6 +280,65 @@ describe('WAHA WhatsApp integration & AI-07 resilience', () => {
       });
       expect(result.reply).toContain('60%');
       expect(result.toolsCalled).toEqual(['search_catering_knowledge']);
+      expect(result.sources).toEqual([]);
+
+      const sourcesClient = new HttpWahaRagClient({
+        baseUrl: 'http://ai-service:8001',
+        internalToken: 'internal-secret',
+        fetchImpl: vi.fn(
+          async () =>
+            new Response(
+              JSON.stringify({
+                data: {
+                  reply: 'Invoice INV-20261125-001 sudah DP 60%.',
+                  is_relevant: true,
+                  tools_called: ['get_invoice_and_payment_status', 'search_catering_knowledge'],
+                  sources: [
+                    {
+                      source: 'postgresql:invoices',
+                      category: 'operational_db',
+                      reference_id: 'INV-20261125-001',
+                    },
+                    {
+                      source: 'payment_policy.md',
+                      category: 'payment',
+                      version: '1.0',
+                      validated_at: '2026-11-27',
+                      validation_status: 'verified',
+                    },
+                  ],
+                  tokens_used: 312,
+                  is_fallback: false,
+                },
+                meta: { requestId: 'req-src' },
+              }),
+              { status: 200 },
+            ),
+        ),
+      });
+      const withSources = await sourcesClient.chat({
+        message: 'Cek invoice dan aturan DP',
+        conversationId: 'wa_usr_1',
+        userId: 'usr_1',
+        userRole: 'ADMIN',
+        history: [],
+        requestId: 'req-src',
+      });
+      expect(withSources.sources).toEqual([
+        {
+          source: 'postgresql:invoices',
+          category: 'operational_db',
+          referenceId: 'INV-20261125-001',
+        },
+        {
+          source: 'payment_policy.md',
+          category: 'payment',
+          version: '1.0',
+          validatedAt: '2026-11-27',
+          validationStatus: 'verified',
+        },
+      ]);
+      expect(withSources.tokensUsed).toBe(312);
 
       const quotaClient = new HttpWahaRagClient({
         baseUrl: 'http://ai-service:8001',
@@ -1146,7 +1214,7 @@ describe('WAHA WhatsApp integration & AI-07 resilience', () => {
         logger,
       });
 
-      // Point 6: @lid webhook is ignored (0 outbound sends to bogus @c.us)
+      // Point 6: Unresolved @lid webhook is rejected fail-closed (0 outbound sends to bogus @c.us)
       const lidRes = await service.handleInboundWebhook(
         {
           event: 'message',
@@ -1155,7 +1223,7 @@ describe('WAHA WhatsApp integration & AI-07 resilience', () => {
         },
         'req-lid',
       );
-      expect(lidRes.action).toBe('ignored');
+      expect(lidRes.action).toBe('rejected_identity_unresolved');
       expect(sentTexts).toHaveLength(0);
 
       // Blocker 1: Long message (>2000) & long reply (>2000) never poison subsequent history
@@ -1275,6 +1343,1090 @@ describe('WAHA WhatsApp integration & AI-07 resilience', () => {
         'req-retry-2',
       );
       expect(retryRes.action).toBe('replied');
+    });
+  });
+
+  describe('WAHA @lid identity resolution, bounded TTL cache, DB RBAC, and session.status handling', () => {
+    it('never treats @lid as a phone number in phone.ts, validates formats, supports @lid chatId, and masks LIDs', () => {
+      expect(normalizeWhatsappNumber('10000000000001@lid')).toBeNull();
+      expect(normalizeWhatsappNumber('10000000000001@LID')).toBeNull();
+      expect(normalizeWhatsappNumber('6281200000001@s.whatsapp.net')).toBe('6281200000001');
+      expect(normalizeWhatsappNumber('6281200000001@newsletter')).toBeNull();
+      expect(normalizeWhatsappNumber('abc6281200000001@c.us')).toBeNull();
+      expect(normalizeWhatsappNumber('6281200000001@c.us@extra')).toBeNull();
+
+      expect(isWhatsappLid('10000000000001@lid')).toBe(true);
+      expect(normalizeWhatsappLid(' 10000000000001@LID ')).toBe('10000000000001@lid');
+      expect(normalizeWhatsappLid('abc@lid')).toBeNull();
+      expect(normalizeWhatsappLid('@lid')).toBeNull();
+      expect(normalizeWhatsappLid('123@lid')).toBeNull();
+      expect(normalizeWhatsappLid('6281200000001@c.us')).toBeNull();
+
+      expect(parseWhatsappSenderIdentity('10000000000001@lid')).toEqual({
+        kind: 'lid',
+        lid: '10000000000001@lid',
+        chatId: '10000000000001@lid',
+      });
+      expect(parseWhatsappSenderIdentity('6281200000001@c.us')).toEqual({
+        kind: 'phone',
+        normalizedPhone: '6281200000001',
+        chatId: '6281200000001@c.us',
+      });
+      expect(parseWhatsappSenderIdentity('120363000000@g.us')).toEqual({ kind: 'invalid' });
+      expect(parseWhatsappSenderIdentity('bad@lid')).toEqual({ kind: 'invalid' });
+
+      expect(toWahaChatId('10000000000001@lid')).toBe('10000000000001@lid');
+      expect(toWahaChatId('6281200000001@c.us')).toBe('6281200000001@c.us');
+      expect(toWahaChatId('bad@lid')).toBeNull();
+
+      expect(maskPhoneForLog('10000000000001@lid')).toBe('lid:****0001');
+      expect(maskPhoneForLog('10000000000001@lid')).not.toContain('10000000000001');
+
+      // Env whitelist parsing must also reject @lid entries
+      expect(
+        parseWhitelistUsersFromEnv('10000000000001@lid:ADMIN, 081200000001:ADMIN:usr_1'),
+      ).toEqual([{ userId: 'usr_1', role: 'ADMIN', whatsappNumber: '6281200000001' }]);
+    });
+
+    it('WahaHttpClient.resolveLid resolves @lid via GET /api/{session}/lids/{lid} and handles 404, null pn, timeout, and HTTP errors safely', async () => {
+      const logger = createSilentLogger();
+      const capturedUrls: string[] = [];
+      const capturedHeaders: Array<HeadersInit | undefined> = [];
+
+      const okFetch: typeof fetch = vi.fn(async (input, init) => {
+        capturedUrls.push(String(input));
+        capturedHeaders.push(init?.headers);
+        return new Response(
+          JSON.stringify({ lid: '10000000000001@lid', pn: '6281200000001@c.us' }),
+          { status: 200 },
+        );
+      });
+
+      const client = new WahaHttpClient({
+        baseUrl: 'http://waha:3000/',
+        apiKey: 'super-secret-waha-key',
+        defaultSession: 'default',
+        maxAttempts: 2,
+        retryDelayMs: 0,
+        fetchImpl: okFetch,
+        logger,
+        sleepImpl: async () => undefined,
+      });
+
+      const resolved = await client.resolveLid({
+        lid: '10000000000001@lid',
+        session: 'staging-main',
+        requestId: 'req-lid-1',
+      });
+      expect(resolved).toEqual({
+        status: 'resolved',
+        lid: '10000000000001@lid',
+        pn: '6281200000001@c.us',
+        normalizedPhone: '6281200000001',
+      });
+      expect(capturedUrls[0]).toBe('http://waha:3000/api/staging-main/lids/10000000000001%40lid');
+      expect(capturedHeaders[0]).toMatchObject({
+        Accept: 'application/json',
+        'X-Api-Key': 'super-secret-waha-key',
+        'X-Request-Id': 'req-lid-1',
+      });
+
+      // Invalid LID or path-traversal session -> rejected without HTTP calls
+      expect(await client.resolveLid({ lid: 'not-a-lid' })).toEqual({
+        status: 'invalid',
+        lid: '',
+        errorCode: 'INVALID_LID_FORMAT',
+      });
+      expect(await client.resolveLid({ lid: '10000000000001@lid', session: '../other' })).toEqual({
+        status: 'invalid',
+        lid: '10000000000001@lid',
+        errorCode: 'INVALID_WAHA_SESSION',
+      });
+      expect(okFetch).toHaveBeenCalledTimes(1);
+
+      // 404 or null pn -> not_found without retry
+      const notFoundFetch: typeof fetch = vi.fn(
+        async () => new Response('not found', { status: 404 }),
+      );
+      const notFoundClient = new WahaHttpClient({
+        baseUrl: 'http://waha:3000',
+        apiKey: 'secret-key',
+        maxAttempts: 2,
+        retryDelayMs: 0,
+        fetchImpl: notFoundFetch,
+        logger,
+        sleepImpl: async () => undefined,
+      });
+      expect(await notFoundClient.resolveLid({ lid: '10000000000009@lid' })).toEqual({
+        status: 'not_found',
+        lid: '10000000000009@lid',
+        errorCode: 'WAHA_LID_NOT_FOUND',
+      });
+      expect(notFoundFetch).toHaveBeenCalledTimes(1);
+
+      const nullPnClient = new WahaHttpClient({
+        baseUrl: 'http://waha:3000',
+        apiKey: 'secret-key',
+        fetchImpl: vi.fn(
+          async () =>
+            new Response(JSON.stringify({ lid: '10000000000009@lid', pn: null }), { status: 200 }),
+        ),
+        logger,
+      });
+      expect(await nullPnClient.resolveLid({ lid: '10000000000009@lid' })).toEqual({
+        status: 'not_found',
+        lid: '10000000000009@lid',
+        errorCode: 'WAHA_LID_NOT_FOUND',
+      });
+
+      // Timeout -> retries up to maxAttempts, returns failed without leaking secret or full LID
+      const timeoutFetch: typeof fetch = vi.fn(async () => {
+        const err = new Error('signal timed out');
+        err.name = 'TimeoutError';
+        throw err;
+      });
+      const timeoutClient = new WahaHttpClient({
+        baseUrl: 'http://waha:3000',
+        apiKey: 'super-secret-waha-key',
+        maxAttempts: 2,
+        retryDelayMs: 0,
+        fetchImpl: timeoutFetch,
+        logger,
+        sleepImpl: async () => undefined,
+      });
+      expect(
+        await timeoutClient.resolveLid({
+          lid: '10000000000099@lid',
+          session: 'default',
+          requestId: 'req-to',
+        }),
+      ).toEqual({
+        status: 'failed',
+        lid: '10000000000099@lid',
+        errorCode: 'WAHA_TIMEOUT',
+      });
+      expect(timeoutFetch).toHaveBeenCalledTimes(2);
+      const serializedErrors = JSON.stringify(logger.errors);
+      expect(serializedErrors).not.toContain('super-secret-waha-key');
+      expect(serializedErrors).not.toContain('10000000000099');
+    });
+
+    it('WhatsappIdentityResolver caches resolved LIDs with TTL expiry and bounded FIFO eviction', async () => {
+      let now = 1_000_000;
+      const logger = createSilentLogger();
+      const resolveLidMock = vi.fn(async ({ lid }: { lid: string }) => ({
+        status: 'resolved' as const,
+        lid,
+        pn: lid === '10000000000001@lid' ? '6281200000001@c.us' : '6281200000002@c.us',
+        normalizedPhone: lid === '10000000000001@lid' ? '6281200000001' : '6281200000002',
+      }));
+
+      const resolver = new WhatsappIdentityResolver({
+        lidLookup: { resolveLid: resolveLidMock },
+        ttlMs: 5_000,
+        maxEntries: 1,
+        nowImpl: () => now,
+        logger,
+      });
+
+      // First lookup misses cache and calls WAHA
+      const first = await resolver.resolve('10000000000001@lid', 'default', 'req-1');
+      expect(first).toEqual({
+        status: 'resolved',
+        senderKind: 'lid',
+        normalizedPhone: '6281200000001',
+        replyChatId: '10000000000001@lid',
+        lid: '10000000000001@lid',
+        cacheHit: false,
+      });
+      expect(resolveLidMock).toHaveBeenCalledTimes(1);
+
+      // Second lookup within TTL hits cache
+      now += 2_000;
+      const second = await resolver.resolve('10000000000001@lid', 'default', 'req-2');
+      expect(second).toMatchObject({
+        status: 'resolved',
+        normalizedPhone: '6281200000001',
+        cacheHit: true,
+      });
+      expect(resolveLidMock).toHaveBeenCalledTimes(1);
+
+      // Lookup after TTL expiry re-queries WAHA
+      now += 4_000;
+      const third = await resolver.resolve('10000000000001@lid', 'default', 'req-3');
+      expect(third).toMatchObject({ status: 'resolved', cacheHit: false });
+      expect(resolveLidMock).toHaveBeenCalledTimes(2);
+
+      // Bounded maxEntries = 1 evicts first entry when second LID is cached
+      await resolver.resolve('10000000000002@lid', 'default', 'req-4');
+      expect(resolver.getCacheSize()).toBe(1);
+      const evicted = await resolver.resolve('10000000000001@lid', 'default', 'req-5');
+      expect(evicted).toMatchObject({ status: 'resolved', cacheHit: false });
+      expect(resolveLidMock).toHaveBeenCalledTimes(4);
+
+      // Ensure logs never contain full phone or full LID
+      const serializedInfos = JSON.stringify(logger.infos);
+      expect(serializedInfos).not.toContain('6281200000001');
+      expect(serializedInfos).not.toContain('10000000000001');
+    });
+
+    it('enforces whitelist + authoritative database RBAC and rejects inactive DB users or DB failures', async () => {
+      const logger = createSilentLogger();
+      const dbUserLookup: WahaDatabaseUserLookupPort = {
+        findAllWithWhatsappNumber: vi.fn(async () => [
+          {
+            id: 'db_admin_01',
+            role: 'ADMIN' as const,
+            whatsappNumber: '+62 812-0000-0001',
+            isActive: true,
+            name: 'Pengelola Utama',
+          },
+          {
+            id: 'db_staff_inactive',
+            role: 'STAFF' as const,
+            whatsappNumber: '081200000002',
+            isActive: false,
+            name: 'Staf Nonaktif',
+          },
+          {
+            id: 'db_staff_not_whitelisted',
+            role: 'STAFF' as const,
+            whatsappNumber: '6281200000003',
+            isActive: true,
+            name: 'Staf Belum Whitelist',
+          },
+        ]),
+      };
+
+      // Env whitelist lists phone1 as STAFF (default) and phone2 as ADMIN, plus phone4 without DB row
+      const directory = new DatabaseBackedWahaUserDirectory({
+        whitelistUsers: parseWhitelistUsersFromEnv(
+          '6281200000001:STAFF, 6281200000002:ADMIN, 6281200000004:STAFF:env_user_4',
+        ),
+        dbUserLookup,
+        requireWhitelist: true,
+        logger,
+      });
+
+      // DB role (ADMIN) and DB userId override env whitelist role (STAFF)
+      expect(await directory.findByWhatsappNumber('6281200000001')).toEqual({
+        userId: 'db_admin_01',
+        role: 'ADMIN',
+        whatsappNumber: '6281200000001',
+        name: 'Pengelola Utama',
+      });
+
+      // Deactivated DB user is rejected even though present in WAHA_WHITELIST_NUMBERS
+      expect(await directory.findByWhatsappNumber('6281200000002')).toBeNull();
+
+      // Active DB user NOT in WAHA_WHITELIST_NUMBERS is rejected while requireWhitelist = true
+      expect(await directory.findByWhatsappNumber('6281200000003')).toBeNull();
+
+      // Whitelisted prototype number with no DB row falls back to whitelist entry
+      expect(await directory.findByWhatsappNumber('6281200000004')).toEqual({
+        userId: 'env_user_4',
+        role: 'STAFF',
+        whatsappNumber: '6281200000004',
+      });
+
+      // DB outage fails closed (returns null) instead of bypassing DB RBAC
+      const failingDirectory = new DatabaseBackedWahaUserDirectory({
+        whitelistUsers: parseWhitelistUsersFromEnv('6281200000001:ADMIN'),
+        dbUserLookup: {
+          findAllWithWhatsappNumber: vi.fn(async () => {
+            throw new Error('db connection lost');
+          }),
+        },
+        requireWhitelist: true,
+        logger,
+      });
+      expect(await failingDirectory.findByWhatsappNumber('6281200000001')).toBeNull();
+      expect(JSON.stringify(logger.errors)).not.toContain('6281200000001');
+    });
+
+    it('handles end-to-end @lid inbound webhook, replies via verified @lid chatId, enforces fail-closed on errors, and returns 200 for session.status', async () => {
+      const logger = createSilentLogger();
+      const chatLogStore = new InMemoryWahaChatLogStore();
+      const sentBodies: Array<Record<string, unknown>> = [];
+      let lidApiMode: 'ok' | 'unregistered_pn' | 'not_found' | 'timeout' | 'http_500' = 'ok';
+
+      const wahaFetchMock: typeof fetch = vi.fn(async (input, init) => {
+        const url = String(input);
+        if (url.includes('/lids/')) {
+          if (lidApiMode === 'timeout') {
+            const err = new Error('request timed out');
+            err.name = 'TimeoutError';
+            throw err;
+          }
+          if (lidApiMode === 'http_500') {
+            return new Response('internal error', { status: 500 });
+          }
+          if (lidApiMode === 'not_found') {
+            return new Response('not found', { status: 404 });
+          }
+          if (lidApiMode === 'unregistered_pn') {
+            return new Response(
+              JSON.stringify({ lid: '10000000000077@lid', pn: '6289999999999@c.us' }),
+              { status: 200 },
+            );
+          }
+          return new Response(
+            JSON.stringify({ lid: '10000000000001@lid', pn: '6281200000001@c.us' }),
+            { status: 200 },
+          );
+        }
+
+        if (url.endsWith('/api/sendText')) {
+          sentBodies.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+          return new Response(JSON.stringify({ id: `waha_sent_${sentBodies.length}` }), {
+            status: 201,
+          });
+        }
+
+        return new Response(JSON.stringify({ status: 'WORKING' }), { status: 200 });
+      });
+
+      const wahaClient = new WahaHttpClient({
+        baseUrl: 'http://waha:3000',
+        apiKey: 'staging-waha-secret',
+        defaultSession: 'default',
+        maxAttempts: 1,
+        retryDelayMs: 0,
+        fetchImpl: wahaFetchMock,
+        logger,
+        sleepImpl: async () => undefined,
+      });
+
+      const dbUserLookup: WahaDatabaseUserLookupPort = {
+        findAllWithWhatsappNumber: vi.fn(async () => [
+          {
+            id: 'usr_db_admin',
+            role: 'ADMIN' as const,
+            whatsappNumber: '+6281200000001',
+            isActive: true,
+            name: 'Admin Katering',
+          },
+        ]),
+      };
+
+      const ragChatMock = vi.fn(async (input) => ({
+        reply: `Halo ${input.userRole}, pesanan Anda sedang dicek.`,
+        isRelevant: true,
+        toolsCalled: ['get_order_details'],
+        isFallback: false,
+      }));
+
+      const origin = await startServer(
+        {
+          NODE_ENV: 'test',
+          WAHA_WEBHOOK_SECRET: 'hook-secret',
+          WAHA_WHITELIST_NUMBERS: '6281200000001:STAFF',
+        },
+        {
+          whatsapp: {
+            wahaClient,
+            dbUserLookup,
+            chatLogStore,
+            ragClient: { chat: ragChatMock },
+            logger,
+          },
+        },
+      );
+
+      // 1. session.status event -> authenticated webhook returns HTTP 200 (not 422!)
+      const sessionStatusRes = await fetch(`${origin}/api/v1/integrations/whatsapp/webhook`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-WAHA-Token': 'hook-secret' },
+        body: JSON.stringify({
+          event: 'session.status',
+          session: 'default',
+          payload: { name: 'default', status: 'WORKING' },
+        }),
+      });
+      expect(sessionStatusRes.status).toBe(200);
+      expect(((await sessionStatusRes.json()) as { data: { action: string } }).data).toEqual({
+        action: 'ignored',
+        isFallback: false,
+      });
+
+      // Unauthenticated session.status still fails with 401
+      const unauthStatusRes = await fetch(`${origin}/api/v1/integrations/whatsapp/webhook`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          event: 'session.status',
+          session: 'default',
+          payload: { name: 'default', status: 'WORKING' },
+        }),
+      });
+      expect(unauthStatusRes.status).toBe(401);
+
+      // 2. Registered sender via @lid -> resolved via WAHA Identity API, mapped to DB ADMIN role, replied via @lid
+      const lidRes = await fetch(`${origin}/api/v1/integrations/whatsapp/webhook`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-WAHA-Token': 'hook-secret' },
+        body: JSON.stringify({
+          event: 'message',
+          session: 'default',
+          payload: {
+            id: 'msg_lid_001',
+            from: '10000000000001@lid',
+            body: 'Cek pesanan terbaru hari ini',
+            fromMe: false,
+          },
+        }),
+      });
+      expect(lidRes.status).toBe(200);
+      const lidBody = (await lidRes.json()) as { data: Record<string, unknown> };
+      expect(lidBody.data).toMatchObject({
+        action: 'replied',
+        eventId: 'msg_lid_001',
+        userId: 'usr_db_admin',
+        userRole: 'ADMIN',
+        deliveryStatus: 'SENT',
+      });
+      expect(ragChatMock).toHaveBeenCalledTimes(1);
+      expect(ragChatMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'usr_db_admin',
+          userRole: 'ADMIN',
+          conversationId: 'wa_usr_db_admin',
+        }),
+      );
+      expect(sentBodies).toHaveLength(1);
+      expect(sentBodies[0]).toMatchObject({
+        session: 'default',
+        chatId: '10000000000001@lid',
+      });
+
+      // 3. Duplicate @lid webhook -> skipped without calling RAG or sendText again
+      const dupLidRes = await fetch(`${origin}/api/v1/integrations/whatsapp/webhook`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-WAHA-Token': 'hook-secret' },
+        body: JSON.stringify({
+          event: 'message',
+          session: 'default',
+          payload: {
+            id: 'msg_lid_001',
+            from: '10000000000001@lid',
+            body: 'Cek pesanan terbaru hari ini',
+          },
+        }),
+      });
+      expect(dupLidRes.status).toBe(200);
+      expect(((await dupLidRes.json()) as { data: { action: string } }).data.action).toBe(
+        'duplicate_skipped',
+      );
+      expect(ragChatMock).toHaveBeenCalledTimes(1);
+
+      // 4. fromMe message from @lid -> ignored before identity resolution
+      const fromMeLidRes = await fetch(`${origin}/api/v1/integrations/whatsapp/webhook`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-WAHA-Token': 'hook-secret' },
+        body: JSON.stringify({
+          event: 'message',
+          session: 'default',
+          payload: {
+            id: 'msg_lid_self',
+            from: '10000000000001@lid',
+            body: 'Balasan saya sendiri',
+            fromMe: true,
+          },
+        }),
+      });
+      expect(fromMeLidRes.status).toBe(200);
+      expect(((await fromMeLidRes.json()) as { data: { action: string } }).data.action).toBe(
+        'ignored',
+      );
+
+      // 5. Invalid identity format -> ignored with 0 RAG calls
+      const invalidIdRes = await fetch(`${origin}/api/v1/integrations/whatsapp/webhook`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-WAHA-Token': 'hook-secret' },
+        body: JSON.stringify({
+          event: 'message',
+          session: 'default',
+          payload: {
+            id: 'msg_bad_sender',
+            from: 'invalid-lid@lid',
+            body: 'Halo',
+          },
+        }),
+      });
+      expect(invalidIdRes.status).toBe(200);
+      expect(((await invalidIdRes.json()) as { data: { action: string } }).data.action).toBe(
+        'ignored',
+      );
+      expect(ragChatMock).toHaveBeenCalledTimes(1);
+
+      // 6. Resolved @lid whose phone is NOT registered/whitelisted -> rejected_unregistered
+      lidApiMode = 'unregistered_pn';
+      const unregLidRes = await fetch(`${origin}/api/v1/integrations/whatsapp/webhook`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-WAHA-Token': 'hook-secret' },
+        body: JSON.stringify({
+          event: 'message',
+          session: 'default',
+          payload: {
+            id: 'msg_lid_unreg',
+            from: '10000000000077@lid',
+            body: 'Halo saya luar',
+          },
+        }),
+      });
+      expect(unregLidRes.status).toBe(200);
+      expect(((await unregLidRes.json()) as { data: { action: string } }).data.action).toBe(
+        'rejected_unregistered',
+      );
+      expect(ragChatMock).toHaveBeenCalledTimes(1);
+
+      // 7. Unresolved @lid (404) -> fail closed, rejected_identity_unresolved, 0 RAG/outbound calls
+      lidApiMode = 'not_found';
+      const unresolvedRes = await fetch(`${origin}/api/v1/integrations/whatsapp/webhook`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-WAHA-Token': 'hook-secret' },
+        body: JSON.stringify({
+          event: 'message',
+          session: 'default',
+          payload: {
+            id: 'msg_lid_404',
+            from: '10000000000088@lid',
+            body: 'Halo',
+          },
+        }),
+      });
+      expect(unresolvedRes.status).toBe(200);
+      expect(((await unresolvedRes.json()) as { data: { action: string } }).data.action).toBe(
+        'rejected_identity_unresolved',
+      );
+      expect(ragChatMock).toHaveBeenCalledTimes(1);
+
+      // 8. WAHA timeout & HTTP 500 during LID lookup -> fail closed (never grant internal access)
+      lidApiMode = 'timeout';
+      const timeoutRes = await fetch(`${origin}/api/v1/integrations/whatsapp/webhook`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-WAHA-Token': 'hook-secret' },
+        body: JSON.stringify({
+          event: 'message',
+          session: 'default',
+          payload: {
+            id: 'msg_lid_timeout',
+            from: '10000000000091@lid',
+            body: 'Cek jadwal',
+          },
+        }),
+      });
+      expect(timeoutRes.status).toBe(200);
+      expect(((await timeoutRes.json()) as { data: { action: string } }).data.action).toBe(
+        'rejected_identity_unresolved',
+      );
+
+      lidApiMode = 'http_500';
+      const apiFailRes = await fetch(`${origin}/api/v1/integrations/whatsapp/webhook`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-WAHA-Token': 'hook-secret' },
+        body: JSON.stringify({
+          event: 'message',
+          session: 'default',
+          payload: {
+            id: 'msg_lid_500',
+            from: '10000000000092@lid',
+            body: 'Cek jadwal',
+          },
+        }),
+      });
+      expect(apiFailRes.status).toBe(200);
+      expect(((await apiFailRes.json()) as { data: { action: string } }).data.action).toBe(
+        'rejected_identity_unresolved',
+      );
+      expect(ragChatMock).toHaveBeenCalledTimes(1);
+      expect(sentBodies).toHaveLength(1);
+
+      // 9. Registered sender via @c.us still replies with @c.us
+      const cusRes = await fetch(`${origin}/api/v1/integrations/whatsapp/webhook`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-WAHA-Token': 'hook-secret' },
+        body: JSON.stringify({
+          event: 'message',
+          session: 'default',
+          payload: {
+            id: 'msg_cus_001',
+            from: '6281200000001@c.us',
+            body: 'Cek pesanan via c.us',
+          },
+        }),
+      });
+      expect(cusRes.status).toBe(200);
+      expect(sentBodies).toHaveLength(2);
+      expect(sentBodies[1]).toMatchObject({
+        session: 'default',
+        chatId: '6281200000001@c.us',
+      });
+
+      // Verify zero PII or secret leaks across all captured logs
+      const allLogs = JSON.stringify([...logger.infos, ...logger.warns, ...logger.errors]);
+      expect(allLogs).not.toContain('staging-waha-secret');
+      expect(allLogs).not.toContain('hook-secret');
+      expect(allLogs).not.toContain('6281200000001');
+      expect(allLogs).not.toContain('6289999999999');
+      expect(allLogs).not.toContain('10000000000001');
+      expect(allLogs).not.toContain('10000000000077');
+      expect(allLogs).not.toContain('10000000000088');
+      expect(allLogs).not.toContain('10000000000091');
+      expect(allLogs).not.toContain('10000000000092');
+    });
+  });
+
+  describe('WhatsApp Markdown formatter (formatMarkdownForWhatsapp)', () => {
+    it('converts headings, double-asterisk bold, inline code, bullets, links, and strikethrough to native WhatsApp syntax', () => {
+      const input = [
+        'Saya **Asisten Operasional Catering Si Kembar** siap membantu.',
+        '',
+        '### 📋 Fitur Utama',
+        '- **Cek jadwal produksi** dapur',
+        '* **Lihat status** `DRAFT` dan ~~dibatalkan~~',
+        '  - Sub-catatan [Panduan](https://example.com/sop)',
+        '---',
+        'Catatan: total sisa **Rp2.977.000**.',
+      ].join('\n');
+
+      const formatted = formatMarkdownForWhatsapp(input);
+      expect(formatted).toBe(
+        [
+          'Saya *Asisten Operasional Catering Si Kembar* siap membantu.',
+          '',
+          '*📋 Fitur Utama*',
+          '• *Cek jadwal produksi* dapur',
+          '• *Lihat status* DRAFT dan ~dibatalkan~',
+          '  • Sub-catatan Panduan (https://example.com/sop)',
+          '',
+          'Catatan: total sisa *Rp2.977.000*.',
+        ].join('\n'),
+      );
+      expect(formatted).not.toContain('**');
+      expect(formatted).not.toContain('###');
+      expect(formatted).not.toContain('`');
+    });
+
+    it('converts 2-column Markdown tables into compact WhatsApp key-value bullets', () => {
+      const input = [
+        'Berikut estimasi kebutuhan bahan baku untuk **100 box Ayam Goreng Lengkuas**:',
+        '',
+        '| Bahan | Kebutuhan |',
+        '|---|---|',
+        '| Ayam Potong | 12,5 kg |',
+        '| Beras Putih | 15 kg |',
+        '| Tahu Putih | 10 pack (100 butir) |',
+      ].join('\n');
+
+      const formatted = formatMarkdownForWhatsapp(input);
+      expect(formatted).toBe(
+        [
+          'Berikut estimasi kebutuhan bahan baku untuk *100 box Ayam Goreng Lengkuas*:',
+          '',
+          '• *Ayam Potong*: 12,5 kg',
+          '• *Beras Putih*: 15 kg',
+          '• *Tahu Putih*: 10 pack (100 butir)',
+        ].join('\n'),
+      );
+      expect(formatted).not.toContain('|---|');
+    });
+
+    it('converts multi-column order and invoice tables into scannable numbered WhatsApp cards', () => {
+      const input = [
+        'Berikut tagihan yang belum lunas:',
+        '',
+        '**🔴 Belum dibayar (UNPAID)**',
+        '',
+        '| Invoice | Pesanan | Pemesan | Tanggal Acara | Total | Sisa Tagihan |',
+        '|---|---|---|---|---|---|',
+        '| INV-20261125-003 | ORD-20261125-003 | Ibu Siti (Warga Kotagede) | 2026-11-28 | Rp840.000 | Rp840.000 |',
+        '| INV-202601-A05E | ORD-202601-279C | Hendra Wijaya | 2026-01-29 | Rp650.000 | Rp650.000 |',
+        '',
+        '### 📋 Pesanan terbaru (2 data)',
+        '| Kode | Pemesan | Tanggal Acara | Porsi | Menu | Status |',
+        '|---|---|---|---|---|---|',
+        '| ORD-20261125-001 | Bu Rina | 2026-11-25, 09:30 | 100 | Nasi Box Ayam Goreng Lengkuas | `IN_PREPARATION` |',
+      ].join('\n');
+
+      const formatted = formatMarkdownForWhatsapp(input);
+      expect(formatted).toBe(
+        [
+          'Berikut tagihan yang belum lunas:',
+          '',
+          '*🔴 Belum dibayar (UNPAID)*',
+          '',
+          '1. *INV-20261125-003* - Ibu Siti (Warga Kotagede)',
+          '   • Pesanan: ORD-20261125-003',
+          '   • Tanggal Acara: 2026-11-28',
+          '   • Total: Rp840.000',
+          '   • Sisa Tagihan: Rp840.000',
+          '',
+          '2. *INV-202601-A05E* - Hendra Wijaya',
+          '   • Pesanan: ORD-202601-279C',
+          '   • Tanggal Acara: 2026-01-29',
+          '   • Total: Rp650.000',
+          '   • Sisa Tagihan: Rp650.000',
+          '',
+          '*📋 Pesanan terbaru (2 data)*',
+          '',
+          '1. *ORD-20261125-001* - Bu Rina',
+          '   • Tanggal Acara: 2026-11-25, 09:30',
+          '   • Porsi: 100',
+          '   • Menu: Nasi Box Ayam Goreng Lengkuas',
+          '   • Status: IN_PREPARATION',
+        ].join('\n'),
+      );
+      expect(formatted).not.toContain('|');
+      expect(formatted).not.toContain('**');
+    });
+
+    it('applies WhatsApp formatting automatically to outbound RAG replies in WahaIntegrationService while preserving raw ChatLog reply', async () => {
+      const logger = createSilentLogger();
+      const chatLogStore = new InMemoryWahaChatLogStore();
+      const userDirectory = new InMemoryWahaUserDirectory([
+        { userId: 'usr_admin_01', role: 'ADMIN', whatsappNumber: '6281200000001' },
+      ]);
+      const rawMarkdownReply = [
+        '### 💳 Tagihan belum lunas',
+        '| Invoice | Pemesan | Sisa |',
+        '|---|---|---|',
+        '| INV-20261125-001 | Bu Rina | **Rp1.000.000** |',
+      ].join('\n');
+
+      const sentTexts: string[] = [];
+      const wahaClient: WahaOutboundPort = {
+        sendTextMessage: vi.fn(async (input) => {
+          sentTexts.push(input.text);
+          return {
+            status: 'SENT' as const,
+            normalizedPhone: '6281200000001',
+            attempts: 1,
+            messageId: 'sent_fmt_1',
+          };
+        }),
+        getSessionStatus: vi.fn(async () => ({
+          connected: true,
+          state: 'WORKING' as const,
+          session: 'default',
+        })),
+      };
+
+      const service = new WahaIntegrationService({
+        wahaClient,
+        userDirectory,
+        chatLogStore,
+        ragClient: {
+          chat: vi.fn(async () => ({
+            reply: rawMarkdownReply,
+            isRelevant: true,
+            toolsCalled: ['get_invoice_and_payment_status'],
+            isFallback: false,
+          })),
+        },
+        logger,
+      });
+
+      const result = await service.handleInboundWebhook(
+        {
+          event: 'message',
+          session: 'default',
+          payload: {
+            id: 'msg_fmt_001',
+            from: '6281200000001@c.us',
+            body: 'tagihan belum lunas',
+          },
+        },
+        'req-fmt-1',
+      );
+
+      expect(result.action).toBe('replied');
+      expect(sentTexts).toEqual([
+        [
+          '*💳 Tagihan belum lunas*',
+          '',
+          '1. *INV-20261125-001* - Bu Rina',
+          '   • Sisa: *Rp1.000.000*',
+        ].join('\n'),
+      ]);
+      expect(chatLogStore.listEntries()[0]?.assistantReply).toBe(rawMarkdownReply);
+    });
+  });
+
+  describe('WAHA_BOT_DEBUG RAG debug footer (Style C)', () => {
+    it('parses WAHA_BOT_DEBUG fail-closed (false by default)', () => {
+      expect(parseWahaBotDebugFlag(undefined)).toBe(false);
+      expect(parseWahaBotDebugFlag('')).toBe(false);
+      expect(parseWahaBotDebugFlag('false')).toBe(false);
+      expect(parseWahaBotDebugFlag('0')).toBe(false);
+      expect(parseWahaBotDebugFlag('random')).toBe(false);
+      expect(parseWahaBotDebugFlag('true')).toBe(true);
+      expect(parseWahaBotDebugFlag(' TRUE ')).toBe(true);
+      expect(parseWahaBotDebugFlag('1')).toBe(true);
+      expect(parseWahaBotDebugFlag('yes')).toBe(true);
+      expect(parseWahaBotDebugFlag('on')).toBe(true);
+    });
+
+    it('renders compact Style C debug footer for RAG Live, OOD Rejected, AI Fallback, and truncated sources', () => {
+      expect(
+        formatWahaDebugFooter({
+          userRole: 'ADMIN',
+          isRelevant: true,
+          isFallback: false,
+          toolsCalled: [
+            'get_invoice_and_payment_status',
+            'search_catering_knowledge',
+            'get_invoice_and_payment_status',
+          ],
+          sources: [
+            { source: 'postgresql:invoices', referenceId: 'INV-20261125-001' },
+            { source: 'payment_policy.md', version: '1.0', validationStatus: 'verified' },
+            { source: 'payment_policy.md', version: '1.0', validationStatus: 'verified' },
+          ],
+          latencyMs: 4820,
+          requestId: '9a0d46da-3621-4752-8c29-ff8aa0f5dcea',
+        }),
+      ).toBe(
+        [
+          '──────────',
+          '_🛠️ Debug RAG_',
+          '• Tool: get_invoice_and_payment_status, search_catering_knowledge',
+          '• Sumber: postgresql:invoices (INV-20261125-001), payment_policy.md (v1.0, verified)',
+          '• Info: ADMIN · RAG Live · 4,8 dtk · #9a0d46da',
+        ].join('\n'),
+      );
+
+      expect(
+        formatWahaDebugFooter({
+          userRole: 'STAFF',
+          isRelevant: false,
+          isFallback: false,
+          toolsCalled: [],
+          sources: [],
+          latencyMs: 412,
+          requestId: 'abcd1234-9999',
+        }),
+      ).toBe(
+        [
+          '──────────',
+          '_🛠️ Debug RAG_',
+          '• Tool: - (disaring AI-02, 0 panggilan LLM)',
+          '• Sumber: -',
+          '• Info: STAFF · OOD Rejected · 412 ms · #abcd1234',
+        ].join('\n'),
+      );
+
+      const fallbackFooter = formatWahaDebugFooter({
+        userRole: 'ADMIN',
+        isRelevant: true,
+        isFallback: true,
+        fallbackErrorCode: 'AI_TIMEOUT',
+        toolsCalled: [],
+        sources: [
+          { source: 's1.md' },
+          { source: 's2.md' },
+          { source: 's3.md' },
+          { source: 's4.md' },
+          { source: 's5.md' },
+        ],
+        latencyMs: 18000,
+        requestId: 'timeout99',
+      });
+      expect(fallbackFooter).toContain('• Sumber: s1.md, s2.md, s3.md, s4.md (+1 lainnya)');
+      expect(fallbackFooter).toContain(
+        '• Info: ADMIN · Fallback (AI_TIMEOUT) · 18,0 dtk · #timeout9',
+      );
+    });
+
+    it('appends debug footer to outbound WhatsApp reply only when WAHA_BOT_DEBUG=true and never pollutes ChatLog', async () => {
+      const userDirectory = new InMemoryWahaUserDirectory([
+        { userId: 'usr_admin_01', role: 'ADMIN', whatsappNumber: '6281200000001' },
+      ]);
+
+      const ragOutput = {
+        reply: 'Minimal DP adalah **60%** dari total tagihan.',
+        isRelevant: true,
+        toolsCalled: ['search_catering_knowledge'],
+        sources: [{ source: 'payment_policy.md', version: '1.0', validationStatus: 'verified' }],
+        isFallback: false,
+      };
+
+      // Case 1: WAHA_BOT_DEBUG=true -> debug footer appended to outbound message, ChatLog stays clean
+      const debugSentTexts: string[] = [];
+      const debugChatLog = new InMemoryWahaChatLogStore();
+      const debugOrigin = await startServer(
+        {
+          NODE_ENV: 'test',
+          WAHA_WEBHOOK_SECRET: 'hook-secret',
+          WAHA_BOT_DEBUG: 'true',
+        },
+        {
+          whatsapp: {
+            userDirectory,
+            chatLogStore: debugChatLog,
+            ragClient: { chat: vi.fn(async () => ragOutput) },
+            wahaClient: {
+              sendTextMessage: vi.fn(async (input) => {
+                debugSentTexts.push(input.text);
+                return {
+                  status: 'SENT' as const,
+                  normalizedPhone: '6281200000001',
+                  attempts: 1,
+                  messageId: 'dbg_1',
+                };
+              }),
+              getSessionStatus: vi.fn(async () => ({
+                connected: true,
+                state: 'WORKING' as const,
+                session: 'default',
+              })),
+            },
+            logger: createSilentLogger(),
+          },
+        },
+      );
+
+      const debugRes = await fetch(`${debugOrigin}/api/v1/integrations/whatsapp/webhook`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-WAHA-Token': 'hook-secret' },
+        body: JSON.stringify({
+          event: 'message',
+          session: 'default',
+          payload: { id: 'msg_dbg_on', from: '6281200000001@c.us', body: 'Aturan DP?' },
+        }),
+      });
+      expect(debugRes.status).toBe(200);
+      expect(debugSentTexts).toHaveLength(1);
+      expect(debugSentTexts[0]).toContain('Minimal DP adalah *60%* dari total tagihan.');
+      expect(debugSentTexts[0]).toContain('_🛠️ Debug RAG_');
+      expect(debugSentTexts[0]).toContain('• Tool: search_catering_knowledge');
+      expect(debugSentTexts[0]).toContain('• Sumber: payment_policy.md (v1.0, verified)');
+      expect(debugSentTexts[0]).toContain('ADMIN · RAG Live');
+      // ChatLog must store raw reply without debug footer
+      expect(debugChatLog.listEntries()[0]?.assistantReply).toBe(ragOutput.reply);
+      expect(debugChatLog.listEntries()[0]?.assistantReply).not.toContain('Debug RAG');
+
+      // Case 2: WAHA_BOT_DEBUG=false -> clean reply without debug footer
+      const cleanSentTexts: string[] = [];
+      const cleanOrigin = await startServer(
+        {
+          NODE_ENV: 'test',
+          WAHA_WEBHOOK_SECRET: 'hook-secret',
+          WAHA_BOT_DEBUG: 'false',
+        },
+        {
+          whatsapp: {
+            userDirectory,
+            chatLogStore: new InMemoryWahaChatLogStore(),
+            ragClient: { chat: vi.fn(async () => ragOutput) },
+            wahaClient: {
+              sendTextMessage: vi.fn(async (input) => {
+                cleanSentTexts.push(input.text);
+                return {
+                  status: 'SENT' as const,
+                  normalizedPhone: '6281200000001',
+                  attempts: 1,
+                  messageId: 'clean_1',
+                };
+              }),
+              getSessionStatus: vi.fn(async () => ({
+                connected: true,
+                state: 'WORKING' as const,
+                session: 'default',
+              })),
+            },
+            logger: createSilentLogger(),
+          },
+        },
+      );
+
+      const cleanRes = await fetch(`${cleanOrigin}/api/v1/integrations/whatsapp/webhook`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-WAHA-Token': 'hook-secret' },
+        body: JSON.stringify({
+          event: 'message',
+          session: 'default',
+          payload: { id: 'msg_dbg_off', from: '6281200000001@c.us', body: 'Aturan DP?' },
+        }),
+      });
+      expect(cleanRes.status).toBe(200);
+      expect(cleanSentTexts).toEqual(['Minimal DP adalah *60%* dari total tagihan.']);
+    });
+
+    it('never leaks WAHA_BOT_DEBUG tool/source footer to EXTERNAL customers even when enabled', async () => {
+      const sentTexts: string[] = [];
+      const agentClient: WahaAgentClientPort = {
+        agentChat: vi.fn(async () => ({
+          reply: 'Harga paket **Nasi Box** mulai Rp25.000.',
+          conversation_id: 'wa_ext_1',
+          route: 'knowledge_agent' as const,
+          status: 'answered' as const,
+          agent_id: 'knowledge_agent' as const,
+          intent_prediction: {
+            intent: 'product_inquiry' as const,
+            confidence: 0.95,
+            needs_clarification: false,
+            model_version: 'intent_v2.2.0',
+            top_k: [{ intent: 'product_inquiry' as const, probability: 0.95 }],
+          },
+          override_reason: null,
+          selected_skills: ['menu-inquiry@1.0.0'],
+          tools_called: ['get_menu_catalog'],
+          sources: [
+            {
+              source: 'menus.md',
+              category: 'menu',
+              version: '1.0',
+              validated_at: '2026-12-01',
+              validation_status: 'validated',
+            },
+          ],
+          is_fallback: false,
+          tokens_used: 120,
+          pending_confirmation: null,
+          trace_id: 'trace-ext-debug',
+        })),
+      };
+      const service = new WahaIntegrationService({
+        wahaClient: {
+          sendTextMessage: vi.fn(async (input) => {
+            sentTexts.push(input.text);
+            return {
+              status: 'SENT' as const,
+              normalizedPhone: '6281999888777',
+              attempts: 1,
+              messageId: 'ext_dbg_1',
+            };
+          }),
+          getSessionStatus: vi.fn(async () => ({
+            connected: true,
+            state: 'WORKING' as const,
+            session: 'default',
+          })),
+        },
+        userDirectory: new InMemoryWahaUserDirectory([]),
+        chatLogStore: new InMemoryWahaChatLogStore(),
+        ragClient: { chat: vi.fn() },
+        agentClient,
+        aiV2Enabled: true,
+        externalChatEnabled: true,
+        debugFooterEnabled: true,
+        logger: createSilentLogger(),
+      });
+
+      const res = await service.handleInboundWebhook(
+        {
+          event: 'message',
+          session: 'default',
+          payload: { id: 'ext_dbg_in_1', from: '6281999888777@c.us', body: 'Harga nasi box?' },
+        },
+        'req-ext-dbg',
+      );
+      expect(res.action).toBe('replied');
+      expect(res.audience).toBe('EXTERNAL');
+      expect(sentTexts).toEqual(['Harga paket *Nasi Box* mulai Rp25.000.']);
+      expect(sentTexts[0]).not.toContain('get_menu_catalog');
+      expect(sentTexts[0]).not.toContain('Debug RAG');
     });
   });
 });

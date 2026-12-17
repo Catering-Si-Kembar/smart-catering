@@ -9,6 +9,12 @@ from app.insight.schemas import DerivedKPIFacts
 DETERMINISTIC_FALLBACK_MODEL: Final[str] = "deterministic-template-fallback"
 
 
+def _natural_period_phrase(period: str) -> str:
+    if period.lower() == "semua periode":
+        return "sepanjang seluruh periode yang tercatat"
+    return f"pada periode {period}"
+
+
 def build_deterministic_insight(
     request: InsightGenerateRequest,
     facts: DerivedKPIFacts,
@@ -18,13 +24,18 @@ def build_deterministic_insight(
 ) -> InsightGenerateData:
     """Build an executive-ready deterministic insight guaranteed 100% numerically faithful."""
     period = sanitize_prompt_text(request.period)
+    period_phrase = _natural_period_phrase(period)
 
     if facts.total_orders == 0:
         executive_summary = (
-            f"Pada periode {period}, belum tercatat pesanan masuk (0 pesanan) dengan total "
-            f"omzet {facts.formatted_revenue} dan {facts.unpaid_invoices} invoice belum lunas. "
-            "Kondisi ini menjadi momen tepat untuk memastikan pencatatan pesanan lengkap dan "
-            "menyiapkan penawaran paket untuk pelanggan."
+            f"Halo Tim Pengelola Catering Si Kembar, {period_phrase} sistem belum mencatat "
+            f"pesanan masuk (0 pesanan) dengan total omzet {facts.formatted_revenue}. "
+            f"Saat ini tercatat {facts.unpaid_invoices} invoice belum lunas sehingga tidak ada "
+            "tekanan tagihan baru pada rentang tersebut. Situasi yang masih tenang ini bisa "
+            "dimanfaatkan dengan baik untuk memastikan seluruh pesanan dari WhatsApp atau telepon "
+            "sudah tercatat rapi di sistem. Selain itu, tim dapur dan pengelola dapat menyiapkan "
+            "penawaran paket terbaik serta mengecek kesiapan bahan baku utama agar siap bergerak "
+            "cepat saat pesanan baru masuk."
         )
         zero_highlights = [
             f"Skala Transaksi: Tercatat 0 pesanan dengan omzet {facts.formatted_revenue} "
@@ -70,13 +81,53 @@ def build_deterministic_insight(
             is_fallback=True,
         )
 
+    top_menu_sentence = ""
+    if facts.top_menu_shares:
+        top_item = facts.top_menu_shares[0]
+        top_menu_sentence = (
+            f" Dari sisi permintaan menu, {top_item.name} tampil paling diminati dengan kontribusi "
+            f"{top_item.portions} porsi ({top_item.share_pct}% dari "
+            f"{facts.total_top_menu_portions} porsi menu unggulan)."
+        )
+
+    cashflow_sentence = (
+        f"Untuk arus kas, estimasi rasio pelunasan berada di angka {facts.settled_rate_pct}% "
+        f"dengan {facts.unpaid_invoices} invoice yang masih menunggu pelunasan."
+        if facts.unpaid_invoices > 0
+        else (
+            f"Kabar baik di sisi keuangan, seluruh tagihan terpantau tertib dengan estimasi rasio "
+            f"pelunasan {facts.settled_rate_pct}% dan {facts.unpaid_invoices} invoice belum lunas."
+        )
+    )
+
+    priority_sentence = (
+        f"Fokus utama pengelola saat ini adalah menuntaskan {facts.uncompleted_orders} pesanan "
+        f"aktif di dapur sekaligus mengawal penagihan H-1 untuk {facts.unpaid_invoices} invoice "
+        "yang belum lunas agar operasional dan arus kas tetap lancar."
+        if facts.uncompleted_orders > 0 and facts.unpaid_invoices > 0
+        else (
+            f"Fokus utama saat ini adalah memastikan {facts.uncompleted_orders} pesanan aktif "
+            "di dapur selesai dan terkirim tepat waktu."
+            if facts.uncompleted_orders > 0
+            else (
+                f"Fokus utama saat ini adalah menindaklanjuti penagihan H-1 untuk "
+                f"{facts.unpaid_invoices} invoice yang belum lunas."
+                if facts.unpaid_invoices > 0
+                else (
+                    "Secara keseluruhan ritme dapur dan keuangan berjalan sangat baik dan patut "
+                    "dipertahankan untuk pesanan berikutnya."
+                )
+            )
+        )
+    )
+
     executive_summary = (
-        f"Sepanjang {period}, Catering Si Kembar mencatat {facts.total_orders} pesanan "
-        f"dengan total omzet {facts.formatted_revenue} (rata-rata "
-        f"{facts.formatted_average_order_value} per pesanan). Tingkat penyelesaian dapur "
-        f"mencapai {facts.completion_rate_pct}% ({facts.completed_orders} dari "
-        f"{facts.total_orders} pesanan selesai) dengan {facts.unpaid_invoices} invoice belum "
-        "lunas."
+        f"Halo Tim Pengelola Catering Si Kembar, {period_phrase} usaha mencatat "
+        f"{facts.total_orders} pesanan dengan total omzet {facts.formatted_revenue} dan rata-rata "
+        f"nilai transaksi sebesar {facts.formatted_average_order_value} per pesanan. "
+        f"Kinerja eksekusi dapur terpantau solid dengan tingkat penyelesaian "
+        f"{facts.completion_rate_pct}% ({facts.completed_orders} dari {facts.total_orders} "
+        f"pesanan telah selesai). {cashflow_sentence}{top_menu_sentence} {priority_sentence}"
     )
 
     key_highlights = [

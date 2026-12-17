@@ -1,5 +1,7 @@
-# Data Mentah UMKM (`data/raw`)
+# Data Mentah (`data/raw`)
 
-Tempat menyimpan data primer Catering Si Kembar yang sudah dianonimkan (tanpa data gaji karyawan atau identitas pribadi pelanggan).
+Tempat menyimpan 9 tabel CSV mentah lokal yang menjadi **_single source of truth_ struktur data dan dataset proyek** (`customers.csv`, `menus.csv`, `ingredients.csv`, `recipe_items.csv`, `orders.csv`, `order_items.csv`, `invoices.csv`, `payments.csv`, `feedbacks.csv`) sebelum divalidasi dan dianonimkan oleh [`notebooks/01_data_wrangling.ipynb`](../../notebooks/01_data_wrangling.ipynb).
 
-**Aturan Git:** Seluruh berkas data di dalam direktori ini diabaikan oleh `.gitignore` kecuali `README.md`, sehingga data mentah UMKM tidak masuk ke repositori publik.
+- **Konvensi aktual `data/raw/`:** PK `id` berupa CUID 25 karakter (`cm...`), timestamp ISO-8601 UTC (`createdAt`, `paidAt`, `dpPaidAt`, `paidOffAt`), uang Rupiah integer, nomor order `ORD-YYYYMM-<4-HEX>` & invoice `INV-YYYYMM-<4-HEX>`, telepon `628...`, `eventTime` `"HH:mm"`, `invoices.minDpAmount = 60% × totalAmount`, `menus.category ∈ {'Nasi Boks 10K', 'Nasi Boks 13K', 'Nasi Boks 16K'}`, `ingredients.baseUnit ∈ {'gram', 'ml', 'pcs'}` & `shoppingUnit ∈ {'kg', 'liter', 'pack', 'papan'}`, serta `payments.invoiceId -> invoices.id`.
+- **Status data saat ini:** Berisikan `20` pesanan simulasi (`10` pelanggan, `14` menu, `18` bahan baku, `102` baris resep, `30` item pesanan, `38` pembayaran, `18` ulasan) bertanda `isSynthetic = true` (bukan transaksi riil UMKM). Data primer riil Catering Si Kembar tetap `[Menunggu Konfirmasi PIC]`.
+- **Aturan Git & Privasi:** Seluruh berkas CSV di dalam direktori ini diabaikan oleh `.gitignore` kecuali `README.md`, sehingga data mentah maupun kolom PII (`name`, `phone`, `address`, `customerName`, `deliveryAddress`) dan data sensitif lain tidak pernah masuk ke repositori Git.

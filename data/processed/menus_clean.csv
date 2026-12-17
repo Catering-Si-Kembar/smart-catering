@@ -1,11 +1,15 @@
-menu_id,menu_name,menu_group,selling_price,unit,is_synthetic
-MNU-001,Paket Nasi Box Ayam Bakar Madu,ayam,28000,box,False
-MNU-002,Paket Nasi Box Ayam Goreng Lengkuas,ayam,26000,box,False
-MNU-003,Paket Nasi Box Rendang Daging Sapi,daging,36000,box,False
-MNU-004,Paket Nasi Box Empal Gepuk Spesial,daging,35000,box,False
-MNU-005,Paket Nasi Box Ikan Kakap Asam Manis,ikan,30000,box,False
-MNU-006,Paket Nasi Box Telur Balado Hemat,vegetarian,19000,box,False
-MNU-007,Paket Nasi Kuning Komplit,nasi_spesial,29000,box,False
-MNU-008,Paket Nasi Uduk Ayam Kremes,nasi_spesial,27000,box,False
-MNU-009,Paket Nasi Box Rawon Daging Sapi,daging,34000,box,False
-MNU-010,Paket Nasi Box Soto Ayam Lamongan,ayam,25000,box,False
+menu_id,menu_name,menu_category,price_tier,unit_price,description,is_active,is_synthetic,created_at,updated_at
+cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Nasi Boks 10K,Paket 10K,10000,,True,True,2026-12-09T09:00:00.000Z,
+cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Nasi Boks 10K,Paket 10K,10000,,True,True,2026-12-09T09:00:00.000Z,
+cm59be7ea85c7ea6e7b2fa2c1,Paket Nasi Boks C - Ayam Rendang (Rp. 10.000),Nasi Boks 10K,Paket 10K,10000,,True,True,2026-12-09T09:00:00.000Z,
+cm59af11045321ef838c7faa1,Paket Nasi Boks D - Ayam Semur (Rp. 10.000),Nasi Boks 10K,Paket 10K,10000,,True,True,2026-12-09T09:00:00.000Z,
+cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Nasi Boks 13K,Paket 13K,13000,,True,True,2026-12-09T09:00:00.000Z,
+cm6ea7acdf70e425c9526ac0c,Paket Nasi Boks B - Telur Semur & Tempe Kering (Rp. 13.000),Nasi Boks 13K,Paket 13K,13000,,True,True,2026-12-09T09:00:00.000Z,
+cmd8b4c274ff6c02bfc89dbeb,Paket Nasi Boks C - Telur Balado & Orak-arik Tempe (Rp. 13.000),Nasi Boks 13K,Paket 13K,13000,,True,True,2026-12-09T09:00:00.000Z,
+cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),Nasi Boks 13K,Paket 13K,13000,,True,True,2026-12-09T09:00:00.000Z,
+cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Nasi Boks 16K,Paket 16K,16000,,True,True,2026-12-09T09:00:00.000Z,
+cma1c31e3a13e97ce20f57f24,Paket Nasi Boks B - Nasi Uduk Ayam Crispy (Rp. 16.000),Nasi Boks 16K,Paket 16K,16000,,True,True,2026-12-09T09:00:00.000Z,
+cm8b463b1cc2aef8e1400f0d1,Paket Nasi Boks C - Nasi Kuning Ayam Bacem (Rp. 16.000),Nasi Boks 16K,Paket 16K,16000,,True,True,2026-12-09T09:00:00.000Z,
+cmf721d9fa302840c660906e8,Paket Nasi Boks D - Ayam Crispy/Semur & Sayur (Rp. 16.000),Nasi Boks 16K,Paket 16K,16000,,True,True,2026-12-09T09:00:00.000Z,
+cmc4e026df5baf4e984748bfc,Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),Nasi Boks 16K,Paket 16K,16000,,True,True,2026-12-09T09:00:00.000Z,
+cm91a2b0e7186a2c7a97497eb,Paket Nasi Boks F - Ayam Tongseng & Tempe Lombok Ijo (Rp. 16.000),Nasi Boks 16K,Paket 16K,16000,,True,True,2026-12-09T09:00:00.000Z,
