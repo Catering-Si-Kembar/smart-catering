@@ -13,7 +13,6 @@ coverage/
 .env
 .env.*
 !.env.example
-!.env.e2e.example
 
 # Artefak TypeScript/Next.js dan Prisma Client hasil generate
 *.tsbuildinfo
