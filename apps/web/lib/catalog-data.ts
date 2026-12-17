@@ -14,12 +14,7 @@ export function buildWhatsAppUrl(message: string): string {
   return `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(message)}`;
 }
 
-export type ServiceSlug =
-  | 'prasmanan'
-  | 'nasi-snack'
-  | 'aqiqah'
-  | 'tasyakuran'
-  | 'ater-tumpeng';
+export type ServiceSlug = 'prasmanan' | 'nasi-snack' | 'aqiqah' | 'tasyakuran' | 'ater-tumpeng';
 
 export type ServiceIconKey = 'wedding' | 'box' | 'aqiqah' | 'tasyakuran' | 'tumpeng';
 
@@ -609,7 +604,13 @@ export const AQIQAH_BOKS_ITEMS: readonly PackageItem[] = [
   {
     name: 'Boks 20x20 cm (Standar / +Mie)',
     price: 'Rp15.000 - Rp20.000',
-    menu: ['Nasi Putih', 'Gudangan / Urap', 'Telur', 'Opsional Mie Goreng', 'Acar, Pisang & Kerupuk'],
+    menu: [
+      'Nasi Putih',
+      'Gudangan / Urap',
+      'Telur',
+      'Opsional Mie Goreng',
+      'Acar, Pisang & Kerupuk',
+    ],
   },
   {
     name: 'Boks 20x20 (+Ayam) / 22x22 / 24x24',

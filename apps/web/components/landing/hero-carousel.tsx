@@ -43,7 +43,11 @@ export function HeroAndInquiry() {
 
   return (
     <>
-      <section id="beranda" className="hero-full" aria-label="Sorotan utama Catering Si Kembar Jogja">
+      <section
+        id="beranda"
+        className="hero-full"
+        aria-label="Sorotan utama Catering Si Kembar Jogja"
+      >
         <div id="hero-slides" className="hero-slides" aria-hidden="true">
           {HERO_SLIDES.map((slide, idx) => (
             <div key={slide.src} className={`hero-slide${idx === heroIdx ? ' is-active' : ''}`}>
@@ -103,9 +107,7 @@ export function HeroAndInquiry() {
               id="hero-pause"
               className="hero-ctrl-btn"
               aria-label={
-                heroPaused
-                  ? 'Lanjutkan pergantian foto otomatis'
-                  : 'Jeda pergantian foto otomatis'
+                heroPaused ? 'Lanjutkan pergantian foto otomatis' : 'Jeda pergantian foto otomatis'
               }
               onClick={() => setHeroPaused((prev) => !prev)}
             >

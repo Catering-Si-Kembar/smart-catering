@@ -48,12 +48,7 @@ describe('navigation helpers', () => {
     ]);
 
     expect(staffBar).toHaveLength(4);
-    expect(staffBar.map((item) => item.href)).toEqual([
-      '/dashboard',
-      '/pesanan',
-      '/menu',
-      '/chat',
-    ]);
+    expect(staffBar.map((item) => item.href)).toEqual(['/dashboard', '/pesanan', '/menu', '/chat']);
   });
 
   it('enforces route access checks for ADMIN vs STAFF and allows non-restricted routes', () => {

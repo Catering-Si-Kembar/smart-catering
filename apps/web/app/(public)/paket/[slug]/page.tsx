@@ -394,10 +394,7 @@ export default async function PackageCategoryPage({ params }: CategoryPageProps)
                     ucapan dicetak rapi di setiap boks.
                   </p>
                 </div>
-                <OrderTriggerButton
-                  className="btn btn-primary"
-                  defaultPaket="Tasyakuran / Kenduri"
-                >
+                <OrderTriggerButton className="btn btn-primary" defaultPaket="Tasyakuran / Kenduri">
                   Pesan via Form Cepat
                 </OrderTriggerButton>
               </div>
