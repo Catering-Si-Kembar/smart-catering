@@ -442,7 +442,7 @@ function BillingPageContent() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-nowrap">
           <Button
             type="button"
             variant="outline"
@@ -456,7 +456,7 @@ function BillingPageContent() {
             type="button"
             variant="outline"
             size="icon"
-            className="h-[44px] w-[44px]"
+            className="h-[44px] w-[44px] shrink-0"
             aria-label="Muat ulang daftar tagihan"
             onClick={() => {
               triggerListReload();

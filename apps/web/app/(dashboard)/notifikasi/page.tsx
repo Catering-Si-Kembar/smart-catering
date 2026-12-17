@@ -298,7 +298,7 @@ export default function NotificationsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-nowrap">
           <Button
             type="button"
             variant="outline"
