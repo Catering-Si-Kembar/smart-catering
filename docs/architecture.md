@@ -1,6 +1,6 @@
 # Arsitektur — Hybrid Minimal Monorepo
 
-**Diperbarui:** 2026-11-23 · **Keputusan:** diterima untuk Fondasi Arsitektur, Express + Joi + Rute /api/v1, dan Ruang Kerja Tim
+**Diperbarui:** 2026-12-16 (bagian AI V2) · **Keputusan:** diterima untuk Fondasi Arsitektur, Express + Joi + Rute /api/v1, dan Ruang Kerja Tim
 
 ## Diagram arsitektur
 
@@ -137,6 +137,81 @@ Semua respons error (`400`, `401`, `403`, `404`, `405`, `422`, `500`) pada API d
 - **Isolasi dua sumber `.env`:** `apps/web` hanya membaca `apps/web/.env` (`NEXT_PUBLIC_APP_NAME` dan `API_BASE_URL` server-only) dan tidak pernah membaca root `.env`. Sebaliknya, root `.env` dipakai untuk backend (`api`, `ai-service`, `worker`), Prisma CLI, dan Docker Compose dengan penyaringan allowlist per layanan melalui `scripts/service-environment.mjs`, `scripts/run-service.mjs`, serta `apps/ai-service/app/config.py` (tanpa workspace `.env` tambahan di `apps/api`, `apps/ai-service`, `apps/worker`, atau `packages/db`).
 - `API_BASE_URL` adalah env **server-only** web untuk future SSR/server action. Jangan menggantinya dengan env `NEXT_PUBLIC_*` atau meneruskan secret ke props/HTML/client bundle.
 - `AI_SERVICE_URL` adalah env **server-only** pada `apps/api` untuk komunikasi backend-ke-AI internal di masa depan; browser dan Vercel tidak memanggil `ai-service` secara langsung.
+
+## AI V2 (branch `ai-v2`)
+
+Bagian ini menjelaskan kode di branch `ai-v2`, yang belum dipromosikan ke `dev`. Bagian lain dokumen ini masih menggambarkan fondasi awal. Rancangan lengkapnya ada di [paket AI V2](ai-v2/README.md).
+
+### Alur satu pesan
+
+```mermaid
+flowchart TD
+    WEBI["Web internal: /chat"] --> API
+    WEBE["Web pelanggan: /tanya"] --> API
+    WA["WhatsApp lewat WAHA"] --> API
+    API["apps/api<br/>menentukan identitas, peran, dan riwayat"] -->|POST /api/v1/agents/chat| GUARD
+
+    subgraph AI["apps/ai-service"]
+        GUARD["Guardrail"] --> CTX["Gabungkan dengan konteks percakapan"]
+        CTX --> INTENT["Classifier 6 intent"]
+        INTENT --> ROUTE["Router dan pemeriksaan hak akses"]
+        ROUTE -->|ditolak, sapaan, di luar domain, atau belum jelas| FIXED["Balasan tetap, tanpa LLM"]
+        ROUTE --> AGENT["Satu dari empat agen<br/>skill dan tool sesuai peran"]
+        AGENT --> LLM["LLM memilih tool dan menyusun jawaban"]
+        AGENT --> FLOW["Alur keluhan, tanpa LLM"]
+    end
+
+    LLM -->|dokumen| CHROMA["ChromaDB<br/>publik atau internal"]
+    LLM -->|data operasional| TOOLS["apps/api: /internal/agent-tools"]
+    FLOW -->|buat tiket setelah konfirmasi| TOOLS
+    TOOLS --> DB["PostgreSQL"]
+```
+
+### Agen dan hak akses
+
+| Agen                | Menangani                                          | Pengguna                    |
+| ------------------- | -------------------------------------------------- | --------------------------- |
+| `knowledge_agent`   | Menu, harga satuan, kebijakan, dan pertanyaan umum | Internal dan pelanggan      |
+| `transaction_agent` | Estimasi harga, status pesanan, dan tagihan        | Internal dan pelanggan      |
+| `complaint_agent`   | Keluhan dan status tiket                           | Internal dan pelanggan      |
+| `operations_agent`  | Produksi, KPI, penjualan, dan insight bisnis       | Internal (`ADMIN`, `STAFF`) |
+
+- **Identitas ditentukan `apps/api`**, bukan oleh isi pesan. Peran diperiksa di router, saat memilih tool, dan sekali lagi di endpoint `/internal/agent-tools`.
+- `STAFF` tidak bisa membuka omzet, KPI, tagihan, dan insight bisnis.
+- Pelanggan hanya bisa melihat pesanan dan tagihan miliknya, setelah identitasnya terverifikasi: lewat nomor pengirim di WhatsApp, atau lewat nomor pesanan dan nomor telepon di web.
+- Pelanggan hanya mendapat dokumen ChromaDB dengan `visibility: public`. SOP internal tidak ikut dicari.
+- LLM tidak mengakses database. Total harga dan DP dihitung server lewat tool `calculate_order_estimate`.
+
+### Percakapan dan tiket keluhan
+
+- Riwayat dan draf keluhan disimpan `apps/api` di PostgreSQL. `apps/ai-service` tidak menyimpan percakapan.
+- Draf keluhan berlaku 15 menit. Tiket dibuat hanya setelah konfirmasi, dan konfirmasi berulang mengembalikan tiket yang sama.
+- Pemberitahuan ke `ADMIN` ditulis ke `notification_logs`. Pesan WhatsApp-nya dikirim oleh worker pengingat, jadi bisa terlambat sesuai jadwal worker.
+
+### Saat layanan terganggu
+
+| Kondisi                       | Perilaku                                                               |
+| ----------------------------- | ---------------------------------------------------------------------- |
+| LLM mati atau melewati batas  | Balasan menyatakan layanan terganggu, dengan `is_fallback=true`        |
+| ChromaDB atau `apps/api` mati | Tool berstatus `unavailable`, dan bot tidak mengarang datanya          |
+| Model intent tidak tersedia   | Bot meminta penjelasan; hak akses tidak bertambah                      |
+| Angka insight dari SLM salah  | Guardrail menolaknya dan memakai template dari KPI yang sudah dihitung |
+
+### Menyalakan dan mematikan
+
+| Variabel                         | Default     | Fungsi                                                    |
+| -------------------------------- | ----------- | --------------------------------------------------------- |
+| `AI_V2_ENABLED`                  | `false`     | Memakai agen V2. Bila `false`, `/chat` kembali ke alur V1 |
+| `AI_V2_COMPLAINT_WRITES_ENABLED` | `true`      | Mengizinkan pembuatan tiket keluhan                       |
+| `WAHA_EXTERNAL_CHAT_ENABLED`     | `false`     | Melayani nomor WhatsApp pelanggan                         |
+| `AI_V2_PROMPT_VERSION`           | `1.0.0`     | Versi prompt                                              |
+| `AI_V2_GENERATION_PROFILE`       | `legacy_v1` | Parameter LLM                                             |
+
+Pelanggan tidak pernah dialihkan ke alur V1, karena V1 dibuat untuk tim internal. Urutan mematikannya ada di [runbook rollback](ai-v2/e2e/rollback-runbook.md).
+
+### Status bukti
+
+Test otomatis mencakup router, hak akses, tool, alur keluhan, dan kanal WhatsApp. Evaluasi classifier dan percakapan ada di [README AI Service](../apps/ai-service/README.md). Uji end-to-end di staging CT 104 (E01-E24), uji rollback, dan uji insight di Jetson: `not run`.
 
 ## Lokal dibanding VPS
 

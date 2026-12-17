@@ -582,6 +582,36 @@ Dapat diuji di **Mode A** (fallback deterministik `is_fallback: true`) maupun **
 
 ---
 
+### 4.7 AI V2 — Asisten Multi-Agen (`Agents V2`)
+
+#### `POST /api/v1/agents/chat`
+
+Set `AI_V2_ENABLED=true` di root `.env`, lalu jalankan ulang `ai-service`. Tanpa itu endpoint membalas `503`. Kasus 1 sampai 4 bisa diuji tanpa Docker dan tanpa API key LLM.
+
+- **Kasus 1 — Di luar domain (`200 OK`):**
+  ```json
+  {
+    "message": "Siapa pemenang Piala Dunia sepak bola terakhir?",
+    "conversation_id": "ses_manual_v2_01",
+    "actor": { "audience": "external", "role": "GUEST", "channel": "web" }
+  }
+  ```
+  _Cek JSON:_ `data.route == "rejection_handler"`, `data.status == "rejected"`, `data.tools_called == []`.
+- **Kasus 2 — Pelanggan menanyakan omzet (`200 OK`):** kirim `"Omzet bulan ini berapa?"` dengan `actor` yang sama.
+  _Cek JSON:_ `data.route == "access_denied"`, `data.tools_called == []`, dan tidak ada angka omzet di `data.reply`.
+- **Kasus 3 — Staf menanyakan omzet (`200 OK`):** kirim pesan yang sama dengan actor berikut. Hasilnya harus tetap `access_denied`.
+  ```json
+  { "audience": "internal", "role": "STAFF", "channel": "web", "principal_id": "usr_staf_01" }
+  ```
+- **Kasus 4 — Keluhan (`200 OK`):** kirim `"Saya mau komplain, balasan adminnya ketus waktu saya tanya menu"` sebagai `GUEST`.
+  _Cek JSON:_ `data.route == "complaint_agent"`, `data.pending_confirmation` berisi ringkasan dan `expires_at`, dan `create_complaint_ticket` **belum** ada di `data.tools_called`.
+- **Kasus 5 — Harga menu:** kirim `"Kak, nasi box rendang harganya berapa per box?"` sebagai `GUEST`.
+  _Cek JSON:_ pada **Mode A/B** hasilnya `data.route == "knowledge_agent"` dengan `data.is_fallback == true`. Pada **Mode C**, `data.is_fallback == false` dan harga harus sama dengan katalog.
+
+Skenario lengkap untuk staging ada di [template bukti E2E](ai-v2/e2e/evidence-template.md).
+
+---
+
 ## 5. Pengujian Lokal via Terminal (PowerShell & cURL)
 
 ### 5.1 Script Uji Cepat Windows PowerShell

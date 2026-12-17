@@ -80,6 +80,17 @@ Pengembangan telah melampaui fondasi Fase 0 dan saat ini berada di **Milestone M
 - Wrangling data UMKM, EDA KPI, kamus data, dan forecasting permintaan per menu (`DS-01`–`DS-06`).
 - Integrasi kanal WhatsApp (`AI-07`) serta bring-up live Staging VPS, Vercel, dan Modal GPU (`OPS-03`–`OPS-06`).
 
+### AI V2 (branch `ai-v2`, belum dipromosikan ke `dev`)
+
+AI V2 mengubah asisten AI dari satu alur RAG menjadi beberapa agen yang dipilih berdasarkan maksud pesan. Kodenya sudah ada dan defaultnya **nonaktif** (`AI_V2_ENABLED=false`).
+
+- **Maksud pesan:** classifier buatan sendiri dengan 6 kelas, yaitu info menu, transaksi, keluhan, operasional bisnis, sapaan, dan di luar domain.
+- **Empat agen:** info menu, transaksi, keluhan, dan operasional. Tiap agen hanya mendapat tool yang diizinkan untuk peran penggunanya.
+- **Dua jenis pengguna:** tim internal dan pelanggan, masing-masing lewat web dan WhatsApp. Pelanggan tidak bisa membuka omzet, SOP internal, atau pesanan orang lain.
+- **Keluhan:** tiket dibuat hanya setelah pelanggan mengonfirmasi ringkasannya, lalu diteruskan ke pengelola.
+
+Rancangan teknisnya ada di [Arsitektur](docs/architecture.md#ai-v2-branch-ai-v2), hasil evaluasinya di [README AI Service](apps/ai-service/README.md), dan rencana uji staging di [`docs/ai-v2/e2e`](docs/ai-v2/e2e/evidence-template.md). Uji end-to-end di staging: `not run`.
+
 **Redis + BullMQ hanya opsi masa depan**, tidak diinstal atau dijalankan. Telegram tidak digunakan. Cakupan resmi dan batas fitur tercatat dalam [PRD Utama](docs/PRD.md) dan [27 spesifikasi issue](docs/spec/issues/README.md).
 
 ## Arsitektur
@@ -369,7 +380,7 @@ npm run smoke
 
 Bebaskan port `3000`, `3001`, `3002`, dan `8001` sebelum `smoke`. Vitest V8 memeriksa helper kontrak REST di `apps/api/src`, environment worker, dan loader environment layanan (`scripts/service-environment.mjs`); Pytest memeriksa `apps/ai-service/app`. Threshold minimum coverage **80% berlaku pada scope suite**, bukan klaim seluruh UI/repository sudah tercakup.
 
-Workflow [CI Dev](.github/workflows/ci.yml) hanya terpicu pada **push ke `dev`** dan **pull request bertarget `dev`**. Workflow mencakup test/coverage, quality checks, Prisma, build, smoke, validasi Compose, serta build image VPS tanpa deployment. Coverage diunggah sebagai artifact CI.
+Workflow [CI Dev](.github/workflows/ci.yml) terpicu pada **push** dan **pull request** untuk branch `dev` dan `ai-v2`. Workflow mencakup test/coverage, quality checks, Prisma, build, smoke, validasi Compose, serta build image VPS tanpa deployment. Coverage diunggah sebagai artifact CI.
 
 Skenario end-to-end **100 nasi box** bisa dijalankan dengan `npm run e2e:100-box` terhadap API lokal ber-data seed. Skrip ini membuat data sungguhan, jadi jangan arahkan ke database produksi. Hasil uji internal, kecocokan hitung bahan 10, 50, dan 100 porsi, serta formulir pengukuran waktu proses untuk demo PIC ada di [Pengukuran Waktu Proses & Uji E2E](docs/pengukuran-waktu-proses.md). Panduan pemakaian aplikasi untuk staf dan Pengelola ada di [Panduan Pengguna](docs/user-manual.md).
 
