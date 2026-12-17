@@ -127,6 +127,16 @@ _ORDER_STATEMENT_PATTERN: Final[re.Pattern[str]] = re.compile(
     re.IGNORECASE,
 )
 
+# Explicit how-to-order questions (e.g., "bagaimana cara memesan di catering ini").
+_ORDERING_HOW_TO_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:"
+    r"(?:bagaimana|gimana|gmn)\s+(?:ya\s+)?(?:cara\s+)?(?:pesan|pesen|memesan|order|pemesanan)"
+    r"|cara\s+(?:pesan|pesen|memesan|order|pemesanan)(?:nya)?"
+    r"|(?:mau|ingin|pengen|pingin)\s+(?:pesan|pesen|memesan|order)\s+(?:di\s+)?(?:catering|katering|nasi|box|boks|paket|tumpeng|prasmanan)"
+    r")\b",
+    re.IGNORECASE,
+)
+
 
 def has_reported_incident(text: str) -> bool:
     """Return True when the text reports a delivery, order, or payment problem that happened."""
@@ -191,4 +201,9 @@ def route_from_signals(
 
     if intent == "transaction" and unsure and about_payment:
         return "transaction_agent", "signal:payment_or_cancellation"
+
+    if (
+        unsure or intent in {"out_of_domain", "other", "product_inquiry"}
+    ) and _ORDERING_HOW_TO_PATTERN.search(message):
+        return "transaction_agent", "signal:ordering_how_to"
     return None

@@ -124,6 +124,12 @@ export interface WahaOutboundMessageInput {
   readonly requestId?: string;
 }
 
+export interface WahaPresenceInput {
+  readonly to: string;
+  readonly session?: string;
+  readonly requestId?: string;
+}
+
 export type WahaOutboundStatus = 'SENT' | 'DUPLICATE_SKIPPED' | 'FAILED_FALLBACK';
 
 export interface WahaOutboundSendResult {
@@ -257,6 +263,9 @@ export interface WahaOutboundPort {
   sendTextMessage(input: WahaOutboundMessageInput): Promise<WahaOutboundSendResult>;
   getSessionStatus(session?: string): Promise<WahaSessionSnapshot>;
   resolveLid?(input: WahaResolveLidInput): Promise<WahaLidResolutionResult>;
+  sendSeen?(input: WahaPresenceInput): Promise<void>;
+  startTyping?(input: WahaPresenceInput): Promise<void>;
+  stopTyping?(input: WahaPresenceInput): Promise<void>;
 }
 
 export interface WahaLogger {

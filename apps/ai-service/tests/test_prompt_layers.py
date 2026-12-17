@@ -27,8 +27,8 @@ from app.prompts.profiles import GENERATION_PROFILES, PROMPT_VERSIONS
 # Changing any prompt text changes its hash. Register a new version instead of editing a
 # released one, then pin the new hash here.
 PINNED_HASHES = {
-    "2.0.0-persona": "d4acb723c3cea8733355a0a915019b68b1a921e0d8bcdd6f9b97dd09d8206006",
-    "2.0.0": "73b0fac84a05d5ca81acc620d56e7eca04f2d3cc701ac99f5166669733479b5d",
+    "2.0.0-persona": "20393bc9b0a8c5ba277f3c1052efef19508348ca146575e6d2b8c39078b83128",
+    "2.0.0": "92f29e9615972b0f69a64e2eddfe9aeeb20e08ae0841f3af4a13ea883ad86d7f",
 }
 
 

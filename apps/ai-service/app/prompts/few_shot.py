@@ -32,7 +32,8 @@ FEW_SHOT_EXAMPLES: Final[tuple[FewShotExample, ...]] = (
         user="Halo kak, menu [NAMA_MENU] masih ada? Sekalian harganya ya",
         assistant=(
             "Masih ada, Kak. [NAMA_MENU_DARI_TOOL] harganya [HARGA_DARI_TOOL] per "
-            "[SATUAN_DARI_TOOL]."
+            "[SATUAN_DARI_TOOL]. Mau sekalian saya hitungkan perkiraan biayanya untuk jumlah "
+            "porsi acara Kakak?"
         ),
     ),
     FewShotExample(
@@ -55,8 +56,9 @@ FEW_SHOT_EXAMPLES: Final[tuple[FewShotExample, ...]] = (
         situation="menu sudah ada di state, tool estimasi sudah dipanggil",
         user="Menu yang barusan, buat [JUMLAH] porsi jatuhnya berapa?",
         assistant=(
-            "Untuk [JUMLAH] porsi [MENU_DARI_STATE], estimasinya [TOTAL_DARI_TOOL]. Ini belum "
-            "menjadi pesanan; konfirmasinya lewat admin."
+            "Untuk [JUMLAH] porsi [MENU_DARI_STATE], perkiraan totalnya [TOTAL_DARI_TOOL]. "
+            "Kalau mau dibandingkan dengan menu lain atau mau lanjut konfirmasi jadwal ke admin, "
+            "tinggal kabari saja ya, Kak."
         ),
     ),
     FewShotExample(

@@ -1250,3 +1250,64 @@ def test_pure_casual_greetings_route_to_general_handler_without_hijacking_questi
     )
     assert question_decision.route == "transaction_agent"
     assert question_decision.agent_id == "transaction_agent"
+
+
+def test_spoiled_food_complaint_overrides_transaction_prediction_and_how_to_order_rescued() -> None:
+    router = DeterministicRoleAwareRouter()
+    actor = AgentTrustedActor(audience="external", role="GUEST", channel="whatsapp")
+
+    # Screenshot 6 regression: spoiled food misclassified as transaction (0.60) -> complaint_agent
+    complaint_decision = router.decide(
+        message="saya kemarin pesan 50 nasi box tapi terdapat 20box yang basi itu gimana ya kak",
+        actor=actor,
+        prediction=_make_prediction("transaction", confidence=0.60, needs_clarification=False),
+        active_workflow=None,
+        available_tools=[
+            "predict_sentiment",
+            "create_complaint_ticket",
+            "search_catering_knowledge",
+        ],
+    )
+    assert complaint_decision.route == "complaint_agent"
+    assert complaint_decision.agent_id == "complaint_agent"
+
+    # Screenshot 1 regression: how-to-order predicted OOD -> transaction_agent
+    for msg in (
+        "bagaimana cara memesan di catering ini,",
+        "gimana cara pesan nasi box kak?",
+        "mau order catering buat acara",
+    ):
+        order_decision = router.decide(
+            message=msg,
+            actor=actor,
+            prediction=_make_prediction(
+                "out_of_domain", confidence=0.82, needs_clarification=False
+            ),
+            active_workflow=None,
+            available_tools=["search_catering_knowledge", "get_menu_catalog"],
+        )
+        assert order_decision.route == "transaction_agent", f"Failed for {msg!r}"
+        assert order_decision.agent_id == "transaction_agent"
+
+
+def test_context_aware_time_greeting_and_external_forbidden_reply_no_admin_leak() -> None:
+    from app.agents.handlers import EXTERNAL_TOOL_FORBIDDEN_REPLY, build_general_reply
+    from app.contracts import RagChatHistoryItem
+
+    wa_guest = AgentTrustedActor(audience="external", role="GUEST", channel="whatsapp")
+
+    first_greet = build_general_reply(wa_guest, "hallo selamat siang")
+    assert "selamat siang, Kak" in first_greet
+    assert "Menu & harga" in first_greet
+
+    mid_convo_greet = build_general_reply(
+        wa_guest,
+        "hallo selamat siang",
+        history=[RagChatHistoryItem(role="user", content="100 box nasi ayam berapa?")],
+    )
+    assert "selamat siang, Kak" in mid_convo_greet
+    assert "dilanjutkan" in mid_convo_greet
+    assert "Selamat datang" not in mid_convo_greet
+
+    assert "data keuangan" not in EXTERNAL_TOOL_FORBIDDEN_REPLY.lower()
+    assert "ADMIN" not in EXTERNAL_TOOL_FORBIDDEN_REPLY
