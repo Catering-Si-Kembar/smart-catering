@@ -18,9 +18,7 @@ import { ServiceCategoryIcon } from '@/components/landing/package-components';
 import { ScrollReveal } from '@/components/landing/scroll-reveal';
 
 export const metadata: Metadata = {
-  title: {
-    absolute: 'Catering Si Kembar Jogja · Layanan Katering Sleman & Yogyakarta',
-  },
+  title: 'Catering Si Kembar Jogja · Layanan Katering Sleman & Yogyakarta',
   description:
     'Catering Si Kembar Jogja di Maguwoharjo, Sleman. Melayani nasi boks, snack boks, prasmanan pernikahan, aqiqah, tasyakuran, ater-ater, dan nasi tumpeng.',
 };
