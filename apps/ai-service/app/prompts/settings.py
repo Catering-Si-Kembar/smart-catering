@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Final, Literal, cast
 
-from app.prompts.personas import Audience
+from app.contracts import AgentAudience
 from app.prompts.profiles import (
     PROMPT_VERSIONS,
     GenerationProfile,
@@ -48,7 +48,7 @@ class ResponseSettings:
         return self.prompt_version != LEGACY_PROMPT_VERSION
 
     def profile_for_call(
-        self, *, audience: Audience, can_call_tools: bool, has_tool_results: bool
+        self, *, audience: AgentAudience, can_call_tools: bool, has_tool_results: bool
     ) -> GenerationProfile:
         """Stay tool-safe until tool evidence exists, then switch to the reply profile."""
         if self.generation_mode == "legacy_v1":

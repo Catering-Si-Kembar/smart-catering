@@ -3,9 +3,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Final, Literal
 
-# Mirrors AgentAudience / AgentChannel in the M3 contracts; switch to those once merged.
-Audience = Literal["internal", "external"]
-Channel = Literal["web", "whatsapp"]
+from app.contracts import AgentAudience, AgentChannel
+
 PersonaId = Literal["external_web", "external_whatsapp", "internal"]
 
 _EXTERNAL_CORE: Final[str] = (
@@ -42,20 +41,20 @@ PERSONAS: Final[Mapping[PersonaId, str]] = {
     ),
 }
 
-_INTERNAL_CHANNEL_FORMAT: Final[Mapping[Channel, str]] = {
+_INTERNAL_CHANNEL_FORMAT: Final[Mapping[AgentChannel, str]] = {
     "web": "Format: tabel Markdown untuk jadwal, pesanan, tagihan, atau bahan baku.",
     "whatsapp": "Format: poin ringkas yang mudah dibaca di ponsel, tanpa tabel Markdown.",
 }
 
 
-def resolve_persona_id(audience: Audience, channel: Channel) -> PersonaId:
+def resolve_persona_id(audience: AgentAudience, channel: AgentChannel) -> PersonaId:
     """Map the server-verified audience and channel to a persona."""
     if audience == "internal":
         return "internal"
     return "external_whatsapp" if channel == "whatsapp" else "external_web"
 
 
-def render_persona(audience: Audience, channel: Channel) -> str:
+def render_persona(audience: AgentAudience, channel: AgentChannel) -> str:
     """Return persona text, adding the channel format that the shared internal persona needs."""
     persona = PERSONAS[resolve_persona_id(audience, channel)]
     if audience == "internal":

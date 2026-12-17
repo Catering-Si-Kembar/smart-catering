@@ -544,7 +544,7 @@ def test_scenario_e02_external_wa_order_estimate_is_deterministic_and_readonly()
     )
 
     assert res.route == "transaction_agent"
-    assert "price-estimation@1.0.0" in res.selected_skills
+    assert "price-estimation@1.1.0" in res.selected_skills
     assert res.tools_called == ["calculate_order_estimate"]
     assert backend.db_mutations == 0
     assert "Rp2.800.000" in res.reply

@@ -7,6 +7,11 @@ from datetime import UTC, datetime
 from typing import Final, Literal
 
 from app.agents.configs import AGENT_CONFIGS, INTENT_TO_ROUTE, SPECIALIZED_AGENT_ROUTES
+from app.agents.intent_signals import (
+    has_reported_incident,
+    reports_late_catering_delivery,
+    route_from_signals,
+)
 from app.agents.policy import PolicyEngine
 from app.agents.state import RouteDecision
 from app.contracts import (
@@ -49,7 +54,8 @@ _OOD_HINT_PATTERN: Final[re.Pattern[str]] = re.compile(
 # Safety net addressing PR #125 challenge-set error analysis where natural complaints
 # (food safety, wrong/missing items, rude courier, leaking packaging) were predicted OOD.
 _NON_CATERING_COMPLAINT_EXCLUSION: Final[re.Pattern[str]] = re.compile(
-    r"\b(servis\s+motor|bengkel\s+motor|motor\s+saya\s+terlambat\s+diservis)\b",
+    r"\b(servis\s+motor|bengkel\s+motor|motor\s+saya\s+terlambat\s+diservis|"
+    r"laptop|smartphone|toko\s+(?:daring|online|sebelah)|marketplace)\b",
     re.IGNORECASE,
 )
 
@@ -290,7 +296,7 @@ _COMPLAINT_DETAIL_SIGNAL_PATTERN: Final[re.Pattern[str]] = re.compile(
 
 _EXPLICIT_SEPARATE_TOPIC_QUESTION_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"\b(daftar\s+menu|menu\s+apa|paket\s+apa|berapa\s+(?:harga|total|biaya|dp|omzet|pendapatan)|"
-    r"estimasi|hitung(?:kan|in)?|mau\s+pesan\s+baru|pesan\s+baru|aturan\s+dp|"
+    r"estimasi|h?itung(?:kan|in)?|mau\s+pesan\s+baru|pesan\s+baru|aturan\s+dp|"
     r"minimal\s+order|jadwal\s+produksi|omzet|pendapatan|laporan\s+penjualan|"
     r"insight\s+bisnis|prediksi\s+permintaan|(?:mau|ingin|bisa)\s+(?:pesan|order)|invoice|"
     r"harga(?:nya)?|rekening|status\s+(?:pesanan|order))\b",
@@ -304,7 +310,21 @@ _QUESTION_PATTERN: Final[re.Pattern[str]] = re.compile(
 
 _ANAPHORIC_FOLLOWUP_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"\b(yang\s+(?:tadi|itu|ini|pertama|kedua|terakhir)|tadi|barusan|sebelumnya|"
-    r"kalau\s+\d+|kalo\s+\d+|detailnya|rinciannya|harganya|totalnya|statusnya)\b",
+    r"kalau\s+\d+|kalo\s+\d+|detailnya|rinciannya|harganya|totalnya|tagihannya|statusnya)\b",
+    re.IGNORECASE,
+)
+
+# A short comparison after a sales question ("dibanding okt naik ga", "kalau bulan lalu?") only
+# has meaning together with that question.
+_PERIOD_COMPARISON_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:(?:di)?banding(?:kan|in)?|naik|turun|(?:bulan|minggu|tahun)\s+(?:lalu|kemarin|"
+    r"sebelumnya|ini)|jan(?:uari)?|feb(?:ruari)?|mar(?:et)?|apr(?:il)?|mei|juni?|juli?|"
+    r"agu(?:stus)?|agt|sep(?:t|tember)?|okt(?:ober)?|nov(?:ember)?|des(?:ember)?)\b",
+    re.IGNORECASE,
+)
+
+_BUSINESS_METRIC_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:omzet|omset|penjualan|pendapatan|revenue|kpi|piutang)(?:nya)?\b",
     re.IGNORECASE,
 )
 
@@ -424,7 +444,7 @@ def has_complaint_safety_signal(text: str) -> bool:
     stripped = text.strip()
     if not stripped or _NON_CATERING_COMPLAINT_EXCLUSION.search(stripped):
         return False
-    if _COMPLAINT_SAFETY_NON_RAW_PATTERN.search(stripped):
+    if _COMPLAINT_SAFETY_NON_RAW_PATTERN.search(stripped) or has_reported_incident(stripped):
         return True
     if _RAW_FOOD_COMPLAINT_PATTERN.search(stripped):
         return not bool(_RAW_INGREDIENT_INVENTORY_EXCLUSION.search(stripped))
@@ -442,6 +462,18 @@ def is_workflow_followup_message(text: str) -> bool:
         or _ANAPHORIC_FOLLOWUP_PATTERN.search(stripped)
         or is_conversational_followup(stripped)
     )
+
+
+def _find_compared_metric_turn(message: str, user_turns: Sequence[str]) -> str | None:
+    """Return the business-metric question that a period comparison ("dibanding okt") refers to."""
+    if not _PERIOD_COMPARISON_PATTERN.search(message):
+        return None
+    for turn in reversed(user_turns):
+        if _BUSINESS_METRIC_PATTERN.search(turn):
+            return turn
+        if not _PERIOD_COMPARISON_PATTERN.search(turn):
+            return None
+    return None
 
 
 def resolve_context(
@@ -475,14 +507,15 @@ def resolve_context(
     stripped = message.strip()
     if (
         len(stripped) <= 60
-        and _ANAPHORIC_FOLLOWUP_PATTERN.search(stripped)
         and not has_out_of_domain_hint(stripped)
         and not has_complaint_safety_signal(stripped)
-        and recent
     ):
-        last_user_turns = [turn.content for turn in recent if turn.role == "user"]
-        if last_user_turns:
-            prior = sanitize_untrusted_text(last_user_turns[-1], max_chars=120)
+        user_turns = [turn.content for turn in recent if turn.role == "user"]
+        referenced = _find_compared_metric_turn(stripped, user_turns)
+        if referenced is None and user_turns and _ANAPHORIC_FOLLOWUP_PATTERN.search(stripped):
+            referenced = user_turns[-1]
+        if referenced is not None:
+            prior = sanitize_untrusted_text(referenced, max_chars=120)
             return f"{prior} | {stripped}", context_summary
 
     return stripped, context_summary
@@ -526,7 +559,8 @@ class DeterministicRoleAwareRouter:
         override_reason: str | None = None
         reason = f"intent:{prediction.intent}"
 
-        candidate_route: AgentRoute = INTENT_TO_ROUTE[prediction.intent]
+        signal = self._signal_route(message=message, actor=actor, prediction=prediction)
+        candidate_route: AgentRoute = signal[0] if signal else INTENT_TO_ROUTE[prediction.intent]
 
         if active_workflow is not None:
             is_pending_complaint = (
@@ -546,6 +580,7 @@ class DeterministicRoleAwareRouter:
             if expired_pending_complaint and not is_confirm_or_cancel:
                 candidate_route, reason, override_reason = self._apply_prediction_gates(
                     message=message,
+                    actor=actor,
                     prediction=prediction,
                 )
             elif active_workflow.pending_confirmation and is_confirm_or_cancel:
@@ -559,6 +594,7 @@ class DeterministicRoleAwareRouter:
             elif is_pending_complaint:
                 candidate_route, reason, override_reason = self._route_pending_complaint(
                     message=message,
+                    actor=actor,
                     prediction=prediction,
                     reply_kind=reply_kind,
                     paused=paused,
@@ -591,11 +627,13 @@ class DeterministicRoleAwareRouter:
             else:
                 candidate_route, reason, override_reason = self._apply_prediction_gates(
                     message=message,
+                    actor=actor,
                     prediction=prediction,
                 )
         else:
             candidate_route, reason, override_reason = self._apply_prediction_gates(
                 message=message,
+                actor=actor,
                 prediction=prediction,
             )
 
@@ -646,10 +684,23 @@ class DeterministicRoleAwareRouter:
             status=status_map[candidate_route],  # type: ignore[arg-type]
         )
 
+    @staticmethod
+    def _signal_route(
+        *, message: str, actor: AgentTrustedActor, prediction: IntentPredictData
+    ) -> tuple[AgentRoute, str] | None:
+        """Apply wording rules, except for messages clearly about something else."""
+        if _NON_CATERING_COMPLAINT_EXCLUSION.search(message):
+            return None
+        # Rain or traffic is often the stated reason of a late delivery, not the topic.
+        if has_out_of_domain_hint(message) and not reports_late_catering_delivery(message):
+            return None
+        return route_from_signals(message=message, actor=actor, prediction=prediction)
+
     def _route_pending_complaint(
         self,
         *,
         message: str,
+        actor: AgentTrustedActor,
         prediction: IntentPredictData,
         reply_kind: WorkflowReplyKind | None,
         paused: bool,
@@ -671,6 +722,7 @@ class DeterministicRoleAwareRouter:
 
         route, reason, override_reason = self._apply_prediction_gates(
             message=message,
+            actor=actor,
             prediction=prediction,
         )
         if paused:
@@ -694,17 +746,24 @@ class DeterministicRoleAwareRouter:
         self,
         *,
         message: str,
+        actor: AgentTrustedActor,
         prediction: IntentPredictData,
     ) -> tuple[AgentRoute, str, str | None]:
         """Apply complaint safety net, OOD confidence gating, and clarification threshold.
 
         Order:
+        0. Explicit wording rules (`intent_signals`) correct known classifier confusions.
         1. Real catering complaints are rescued first (never overruled by OOD hint words like
            'hujan').
         2. OOD hints only apply when the classifier predicts `out_of_domain` or is uncertain
            (`needs_clarification`), so confident in-domain predictions (e.g. 'partai besar',
            'kantor gubernur', 'nonton film', 'lomba olahraga') are never falsely rejected.
         """
+        signal = self._signal_route(message=message, actor=actor, prediction=prediction)
+        if signal is not None:
+            route, reason = signal
+            return route, reason, "intent_signal"
+
         if prediction.intent == "out_of_domain":
             if has_complaint_safety_signal(message):
                 return "complaint_agent", "complaint_safety_net", "complaint_safety_net"

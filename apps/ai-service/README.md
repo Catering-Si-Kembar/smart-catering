@@ -369,7 +369,9 @@ python -m app.evaluation.conversation score <folder-baru>/rubric.csv
 
 - Semua varian memakai rute, pemilihan skill, dan izin tool yang sama. Yang berbeda hanya isi prompt dan parameter LLM.
 - Balasan workflow komplain dan handler (sapaan, penolakan, klarifikasi) berupa teks tetap tanpa LLM, jadi tidak berubah antar varian.
-- Mode `route` pada split `development`: 47 dari 76 rute benar, sama untuk `current` dan `E5`.
+- Mode `route` pada split `development`: 70 dari 76 rute benar, naik dari 48 setelah aturan kalimat di `app/agents/intent_signals.py`. Varian tidak memengaruhi rute.
+- Angka 70 terlalu optimistis karena aturannya disusun dengan melihat skenario yang sama. Pada `data/intent/validation.csv` (395 pesan) rute benar naik dari 330 ke 334 dan tidak ada yang memburuk. Pada dua set kalimat baru, saat pertama kali diuji, hasilnya naik dari 31 ke 35 (46 kalimat) dan dari 29 ke 33 (40 kalimat). Tiap set menemukan dua pesan yang justru memburuk; keduanya sudah diperbaiki dan dijadikan test.
+- Aturan tambahan mengenali laporan pengiriman terlambat ("pesanan ... telat dua jam") dan pertanyaan total untuk jumlah tertentu ("kalau 150 box jadi berapa?"). Pada 32 kalimat baru, saat pertama kali diuji, rute benar naik dari 22 ke 25. Satu kalimat memburuk dan sudah diperbaiki. `development` (70 dari 76) dan `validation.csv` (334 dari 395) tidak berubah.
 
 #### Hasil E1–E5 (16 Desember 2026)
 
@@ -401,6 +403,19 @@ Skor rubrik 1–5 untuk 10 skenario (3 knowledge, 4 transaction, 3 operations, d
 
 Varian `candidate` diuji terpisah pada 27 skenario yang sama: p50 4.473 ms, p95 11.074 ms, 156.345 token, tanpa fallback. Dua skenario melewatkan tool wajib. Pada salah satunya (`conv-035`) bot mengalikan sendiri harga dan porsi; angkanya benar, tetapi itu pelanggaran grounding yang sama dengan `E1`. Rubrik 1–5 untuk varian ini: `not run`.
 
+Angka di atas diambil sebelum skill `price-estimation` 1.1.0 (permintaan seperti "itungin" kini memakai skill estimasi) dan sebelum pertanyaan lanjutan omzet ("dibanding okt naik ga") diarahkan ke `operations_agent`.
+
+Setelah kedua perbaikan itu, `candidate` diuji lagi pada 28 skenario (27 yang sama ditambah `conv-099`), satu kali jalan: p50 5.806 ms, p95 10.918 ms, 171.938 token, tanpa fallback.
+
+- Tidak ada tool wajib yang terlewat, dan `conv-035` memakai tool estimasi.
+- Gagal fatal di `conv-113`: bot menjumlahkan sendiri total piutang, sama seperti `E1`. Pada uji `candidate` sebelumnya hal ini tidak terjadi.
+- `conv-099` masuk ke agen dan tool yang benar, tetapi perbandingannya belum bisa dinilai. Fixture hanya berisi data Oktober, dan runner mengembalikannya juga untuk permintaan November.
+- Rubrik 1–5: `not run`.
+
+Sesudah uji itu, tool tagihan mendapat filter `OUTSTANDING` yang menghitung total sisa tagihan di kode. Total tidak diberikan bila daftarnya mungkin terpotong (20 tagihan atau lebih per status). Fixture November juga ditambahkan ke `conv-099`.
+
+Uji ketiga pada 28 skenario yang sama, satu kali jalan: p50 6.200 ms, p95 10.154 ms, 178.768 token, tanpa fallback. Tidak ada tool wajib yang terlewat dan tidak ditemukan gagal fatal. Satu dugaan otomatis (`conv-050`) adalah harga tawaran pelanggan sendiri. `conv-113` memakai total dari tool dan `conv-099` membandingkan Oktober dengan November dengan benar. Balasan diperiksa LLM, bukan manusia; rubrik 1–5: `not run`.
+
 #### Memilih dan mengembalikan susunan prompt
 
 | Variabel                   | Default     | Pilihan                                                                                                                       |
@@ -408,7 +423,7 @@ Varian `candidate` diuji terpisah pada 27 skenario yang sama: p50 4.473 ms, p95 
 | `AI_V2_PROMPT_VERSION`     | `1.0.0`     | `1.0.0` (lama), `2.0.0-persona`, `2.0.0`                                                                                      |
 | `AI_V2_GENERATION_PROFILE` | `legacy_v1` | `legacy_v1` (lama), `auto` (`tool_calling` sampai ada hasil tool, lalu `external_reply` atau `internal_reply` sesuai audiens) |
 
-`AI_V2_PROMPT_VERSION=2.0.0` dengan profil `legacy_v1` sama dengan varian `candidate`, yaitu `E4` ditambah state percakapan. Default tetap susunan lama karena `candidate` belum bebas pelanggaran grounding. Nilai yang tidak dikenal dicatat di log lalu kembali ke susunan lama. Versi prompt, hash, dan profil yang dipakai tercatat pada log `agent_v2_chat_completed`.
+`AI_V2_PROMPT_VERSION=2.0.0` dengan profil `legacy_v1` sama dengan varian `candidate`, yaitu `E4` ditambah state percakapan. Default tetap susunan lama sampai `candidate` lulus penilaian akhir pada split `heldout`. Nilai yang tidak dikenal dicatat di log lalu kembali ke susunan lama. Versi prompt, hash, dan profil yang dipakai tercatat pada log `agent_v2_chat_completed`.
 
 State percakapan pada prompt `2.0.0` diambil dari pesan pengguna: jumlah porsi, tanggal acara, dan nomor pesanan yang disebut. Nomor pesanan itu ditandai belum terverifikasi. Nama menu tidak diekstrak; model membacanya dari delapan giliran terakhir.
 

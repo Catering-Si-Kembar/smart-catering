@@ -1,0 +1,194 @@
+"""Narrow wording rules that correct known confusions of the intent classifier.
+
+The rules follow the label boundaries in data/intent/annotation_guideline.md. Each one needs an
+explicit wording, so an ordinary message keeps the classifier's decision. They only choose a
+route; PolicyEngine still decides whether the caller may use it.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Final
+
+from app.contracts import AgentRoute, AgentTrustedActor, IntentPredictData
+
+_ARRIVE: Final[str] = r"(?:sampai|sampe|nyampe|datang|dateng|tiba)"
+
+# Problems the customer says already happened. Questions about policy must not match.
+_REPORTED_INCIDENT_PATTERN: Final[re.Pattern[str]] = re.compile(
+    # Charged twice: passive verbs only, so "bisa bayar 2x?" stays a payment question.
+    r"\b(?:ke|ter|di)(?:tarik|potong|debit|debet|tagih|charge)\b[\w\s,]{0,20}"
+    r"\b(?:2\s*(?:x|kali)|dua\s+kali|dobel|double)\b|"
+    # Late now: a schedule or "until now" together with "has not arrived".
+    r"\b(?:harusnya|hrsnya|seharusnya|jadwalnya|janjinya|skrg|sekarang|dari\s+tadi|jam\s+segini)\b"
+    rf"[^?]{{0,50}}\b(?:belum|blm|blom)\s+(?:juga\s+)?{_ARRIVE}(?:2|an)?\b|"
+    # Paid, but the bill disagrees.
+    r"\b(?:sudah|udah|udh|sdh)\s+(?:saya\s+|sy\s+|aku\s+)?"
+    r"(?:melunasi|lunas(?:i)?|transfer|tf|bayar|dibayar)\b"
+    r"[^?]{0,60}\b(?:tapi|tetapi|tp|namun|padahal|kok)\b[^?]{0,60}"
+    r"\b(?:masih|belum|blm)\b|"
+    # Ordered one thing, received another: a contrast word or another menu must follow, so
+    # "pesan nasi box yang dikirim ke kantor" stays an order.
+    r"\b(?:pesan|pesen|order)(?:nya|an(?:nya)?)?\b[^?]{1,50}"
+    rf"\b(?:yang|yg)\s+(?:{_ARRIVE}|dikirim|diantar)\s+(?:kok\s+)?"
+    r"(?:malah|justru|ternyata|salah|beda|cuma|cuman|cm|hanya|kurang|"
+    r"(?:nasi|ayam|geprek|rendang|lele|ikan|daging|snack|tumpeng|prasmanan|liwet)\b)",
+    re.IGNORECASE,
+)
+
+# A catering delivery that was late by a stated time.
+_LATE: Final[str] = r"(?:telat|terlambat|ngaret|molor)"
+_LATE_DELIVERY_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:ORD-\w|(?:pesanan|pesenan|order(?:an)?|makanan|catering|katering|kurir|kiriman|"
+    r"pengiriman|nasi|box|boks)(?:nya|ku)?\b)"
+    rf"[^?]{{0,40}}\b{_LATE}\s+(?:(?:hampir|sekitar|lebih\s+dari|sampai)\s+)?"
+    r"(?:sejam|sehari|(?:\d+(?:[.,]\d+)?|setengah|satu|dua|tiga|empat|lima)\s*(?:jam|menit|hari))\b",
+    re.IGNORECASE,
+)
+# Past its schedule and still not here.
+_OVERDUE_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:sudah|udah|udh|sdh)\s+(?:lewat|lebih)\b"
+    rf"[^?]{{0,50}}\b(?:belum|blm|blom)\s+(?:juga\s+)?{_ARRIVE}\b",
+    re.IGNORECASE,
+)
+# Not reports: hypothetical lateness, a request to deliver later, the customer's own late payment,
+# and lists for staff.
+_NOT_A_LATE_REPORT_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:kalau|kalo|klo|jika|bila|apabila|misal(?:nya|kan)?|seandainya|semisal|jangan\s+sampai|"
+    r"bayar|pembayaran(?:nya)?|transfer|tf|dp|pelunasan(?:nya)?|tagihan(?:nya)?|"
+    r"mana\s+(?:saja|aja|yang|yg)|siapa|mundur|diundur|digeser|telat\s+\S+\s+\S+\s+(?:aja|saja))\b",
+    re.IGNORECASE,
+)
+
+# The total for a stated quantity needs the price calculator of the transaction agent.
+_QUANTITY: Final[str] = (
+    r"(?:\d+|dua|tiga|empat|lima)\s*(?:box|boks|kotak|porsi|pax|orang|org|paket|tumpeng)"
+)
+_HOW_MUCH: Final[str] = r"(?:berapa|brapa|brp)"
+_QUANTITY_TOTAL_PATTERN: Final[re.Pattern[str]] = re.compile(
+    rf"\b{_QUANTITY}\b[^?]{{0,25}}\b(?:(?:jadi|total|semua|habis|jatuh)(?:nya)?|kena)\s+"
+    rf"{_HOW_MUCH}\b|"
+    rf"\b{_QUANTITY}\b[^?]{{0,15}}\b{_HOW_MUCH}\s+(?:total|semua)(?:nya)?\b|"
+    # The unit may be missing when the question is clearly about a total.
+    rf"\b(?:pesan|pesen|order|ambil)\s+\d+\b[^?]{{0,15}}\btotal(?:nya)?\s+{_HOW_MUCH}\b|"
+    # A bare "kalau 150 box?" continues a price question.
+    rf"^\W*(?:(?:oke|ok|terus|trus|lalu)\W+)?(?:kalau|kalo|klo)\s+(?:yang\s+tadi\s+)?(?:{_QUANTITY}|\d{{2,}})\W*$",
+    re.IGNORECASE,
+)
+
+_PAYMENT_OR_CANCEL_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:dp|uang\s*muka(?:nya)?|refund|pelunasan|melunasi|invoice|tagihan(?:nya)?|rekening|"
+    r"bukti\s+(?:transfer|tf|bayar|pembayaran)(?:nya)?|(?:di)?batal(?:kan|in)?|pembatalan)\b",
+    re.IGNORECASE,
+)
+_ORDER_CODE_PATTERN: Final[re.Pattern[str]] = re.compile(r"\b(?:ORD|INV)-\w", re.IGNORECASE)
+
+_PRODUCT_POLICY_PATTERN: Final[re.Pattern[str]] = re.compile(
+    # Dietary and halal questions.
+    r"\b(?:halal(?:nya)?|vegetarian|vegan|alergi|alergen|gluten)\b|"
+    # Is a small quantity accepted (minimum order).
+    r"\b(?:cuma|cuman|cm|cman|hanya)\s+"
+    r"(?:(?:sekitar|buat|untuk|butuh|perlu|pesan|pesen|ada)\s+)?\d+\s*"
+    r"(?:box|boks|kotak|porsi|pax|orang|org)\b(?!\s+(?:yang|yg)\b)[^?]{0,50}"
+    r"\b(?:bisa|bs|boleh|blh|masih\s+bisa)\b|"
+    r"\b(?:minimal|minimum|min)\s+(?:order|pesan(?:an)?|pemesanan|pesen)\b|"
+    # How long before the event an order must be placed.
+    r"\bh\s*-?\s*(?:berapa|brp|brapa)\b|"
+    r"\bberapa\s+hari\s+sebelum(?:nya)?\b|"
+    r"\b(?:paling|plg)\s+(?:mepet|lambat|telat)\s+(?:pesan|pesen|order)\b|"
+    # Asking for a recommendation between menus.
+    r"\b(?:enak(?:an|nya)|mending(?:an)?|bagus(?:an|nya)|cocok(?:an|nya))\b[^?]{0,40}"
+    r"\b(?:apa|atau|mana)\b",
+    re.IGNORECASE,
+)
+
+_BEST_SELLER_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:terlaris|best\s*seller|paling\s+(?:laris|laku|favorit|banyak\s+(?:dipesan|dipesen)))\b",
+    re.IGNORECASE,
+)
+
+_BUSINESS_REPORT_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:kpi|insight|omzet|omset|laporan\s+penjualan|ringkasan\s+penjualan|"
+    r"jadwal\s+(?:masak|produksi|dapur)|ada\s+(?:masakan|masak|produksi))\b",
+    re.IGNORECASE,
+)
+
+
+# Short dietary questions that the classifier tends to read as complaints.
+_DIETARY_QUESTION_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\bhalal(?:nya)?\s*(?:ga|gak|nggak|enggak|tidak|kan|ya|\?)|"
+    r"\bada\s+(?:(?:menu|pilihan|opsi)\s+)?(?:(?:yang|yg|buat|untuk)\s+)?(?:vegan|vegetarian)\b",
+    re.IGNORECASE,
+)
+
+# Placing an order that also mentions a diet or a small quantity is still an order.
+_ORDER_STATEMENT_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:saya|sy|aku|mau|tolong)\s+(?:mau\s+)?(?:pesan|pesen|order)\b[^?]{0,20}\d",
+    re.IGNORECASE,
+)
+
+
+def has_reported_incident(text: str) -> bool:
+    """Return True when the text reports a delivery, order, or payment problem that happened."""
+    if _REPORTED_INCIDENT_PATTERN.search(text) or reports_late_catering_delivery(text):
+        return True
+    return bool(_OVERDUE_PATTERN.search(text) and not _NOT_A_LATE_REPORT_PATTERN.search(text))
+
+
+def reports_late_catering_delivery(text: str) -> bool:
+    """Return True when the text names a catering order or courier that was late by some time."""
+    return bool(_LATE_DELIVERY_PATTERN.search(text) and not _NOT_A_LATE_REPORT_PATTERN.search(text))
+
+
+def asks_total_for_quantity(text: str) -> bool:
+    """Return True when the text asks what a stated number of portions costs in total."""
+    return bool(_QUANTITY_TOTAL_PATTERN.search(text))
+
+
+def route_from_signals(
+    *, message: str, actor: AgentTrustedActor, prediction: IntentPredictData
+) -> tuple[AgentRoute, str] | None:
+    """Return (route, reason) when an explicit wording outweighs the classifier, else None."""
+    intent, unsure = prediction.intent, prediction.needs_clarification
+    if intent != "complaint" and (intent != "business_operations" or unsure):
+        if has_reported_incident(message):
+            return "complaint_agent", "signal:reported_incident"
+
+    if (
+        actor.audience == "internal"
+        and (unsure or intent in {"transaction", "product_inquiry", "out_of_domain"})
+        and _BUSINESS_REPORT_PATTERN.search(message)
+        and not _ORDER_CODE_PATTERN.search(message)
+    ):
+        return "operations_agent", "signal:business_report"
+
+    if (
+        actor.audience == "external"
+        and intent == "business_operations"
+        and _BEST_SELLER_PATTERN.search(message)
+        and not _BUSINESS_REPORT_PATTERN.search(message)
+    ):
+        return "knowledge_agent", "signal:best_seller"
+
+    if (
+        intent == "product_inquiry" or (unsure and intent == "transaction")
+    ) and asks_total_for_quantity(message):
+        return "transaction_agent", "signal:quantity_total"
+
+    about_payment = bool(
+        _PAYMENT_OR_CANCEL_PATTERN.search(message) or _ORDER_CODE_PATTERN.search(message)
+    )
+    if (
+        (intent == "transaction" or (unsure and intent != "complaint"))
+        and not about_payment
+        and not _ORDER_STATEMENT_PATTERN.search(message)
+        and _PRODUCT_POLICY_PATTERN.search(message)
+    ):
+        return "knowledge_agent", "signal:product_policy"
+
+    if intent == "complaint" and _DIETARY_QUESTION_PATTERN.search(message):
+        return "knowledge_agent", "signal:product_policy"
+
+    if intent == "transaction" and unsure and about_payment:
+        return "transaction_agent", "signal:payment_or_cancellation"
+    return None
