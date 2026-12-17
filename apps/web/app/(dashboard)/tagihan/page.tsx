@@ -721,13 +721,23 @@ function BillingPageContent() {
                           type="button"
                           variant={isSelected ? 'secondary' : 'outline'}
                           className="min-h-[44px] gap-1.5 text-xs font-bold"
-                          onClick={() => selectInvoice(invoice.id)}
+                          onClick={() => {
+                            selectInvoice(invoice.id);
+                            if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                              setTimeout(() => {
+                                document
+                                  .getElementById('invoice-detail-panel')
+                                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                              }, 60);
+                            }
+                          }}
                         >
                           <Receipt className="h-4 w-4" aria-hidden="true" />
                           <span>Rincian</span>
                         </Button>
 
-                        {invoice.paymentStatus === 'UNPAID' ? (
+                        {invoice.orderStatus !== 'CANCELLED' &&
+                        invoice.paymentStatus === 'UNPAID' ? (
                           <Button
                             type="button"
                             className="min-h-[44px] gap-1.5 text-xs font-bold"
@@ -738,7 +748,7 @@ function BillingPageContent() {
                           </Button>
                         ) : null}
 
-                        {invoice.paymentStatus !== 'PAID' ? (
+                        {invoice.orderStatus !== 'CANCELLED' && invoice.paymentStatus !== 'PAID' ? (
                           <Button
                             type="button"
                             variant={
@@ -808,7 +818,10 @@ function BillingPageContent() {
         </div>
 
         {/* Right Panel: Selected Invoice Detail, Payment History & PDF Controls */}
-        <Card className="h-fit border-[#dad9d6] bg-white shadow-xs lg:col-span-2">
+        <Card
+          id="invoice-detail-panel"
+          className="h-fit scroll-mt-[88px] border-[#dad9d6] bg-white shadow-xs lg:col-span-2 lg:sticky lg:top-[88px] lg:max-h-[calc(100dvh-104px)] lg:overflow-y-auto"
+        >
           <CardHeader>
             <CardTitle className="text-lg sm:text-xl">Rincian Invoice Digital</CardTitle>
             <CardDescription className="text-xs text-[#63635e] sm:text-sm">
