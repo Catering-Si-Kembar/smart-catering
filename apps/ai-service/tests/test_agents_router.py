@@ -1218,3 +1218,35 @@ def test_external_knowledge_search_without_category_strips_internal_sop_chunks()
     assert outcome.not_found is True
     assert outcome.sources == []
     assert "sop.md" not in outcome.content_for_llm
+
+
+def test_pure_casual_greetings_route_to_general_handler_without_hijacking_questions() -> None:
+    router = DeterministicRoleAwareRouter()
+    actor = AgentTrustedActor(audience="external", role="GUEST", channel="whatsapp")
+    low_conf_prediction = _make_prediction(
+        "other",
+        confidence=0.38,
+        needs_clarification=True,
+    )
+
+    for greeting in ("halloo", "halooo kak", "haiii", "permisi min", "assalamualaikum", "p"):
+        decision = router.decide(
+            message=greeting,
+            actor=actor,
+            prediction=low_conf_prediction,
+            active_workflow=None,
+            available_tools=["search_catering_knowledge", "get_menu_catalog"],
+        )
+        assert decision.route == "general_handler", f"Expected general_handler for {greeting!r}"
+        assert decision.status == "completed"
+
+    # A greeting followed by a real catering question MUST still go to the specialist agent.
+    question_decision = router.decide(
+        message="Halo, ada menu nasi box ayam lengkuas? Kalau 100 box berapa?",
+        actor=actor,
+        prediction=_make_prediction("transaction", confidence=0.88),
+        active_workflow=None,
+        available_tools=["get_menu_catalog", "calculate_order_estimate"],
+    )
+    assert question_decision.route == "transaction_agent"
+    assert question_decision.agent_id == "transaction_agent"

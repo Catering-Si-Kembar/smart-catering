@@ -53,6 +53,7 @@ export interface WhatsappRouterOptions {
   readonly externalChatEnabled?: boolean;
   readonly sessionAudienceOverrides?: Readonly<Record<string, WahaAudience>>;
   readonly debugFooterEnabled?: boolean;
+  readonly debugIncludeExternal?: boolean;
   readonly logger?: WahaLogger;
 }
 
@@ -232,6 +233,8 @@ function buildDefaultWahaService(
     options.externalChatEnabled ?? parseBooleanFlag(env['WAHA_EXTERNAL_CHAT_ENABLED']);
   const debugFooterEnabled =
     options.debugFooterEnabled ?? parseWahaBotDebugFlag(env['WAHA_BOT_DEBUG']);
+  const debugIncludeExternal =
+    options.debugIncludeExternal ?? parseWahaBotDebugFlag(env['WAHA_BOT_DEBUG_INCLUDE_EXTERNAL']);
 
   return new WahaIntegrationService({
     wahaClient,
@@ -243,6 +246,7 @@ function buildDefaultWahaService(
     aiV2Enabled,
     externalChatEnabled,
     debugFooterEnabled,
+    debugIncludeExternal,
     ...(options.sessionAudienceOverrides
       ? { sessionAudienceOverrides: options.sessionAudienceOverrides }
       : {}),

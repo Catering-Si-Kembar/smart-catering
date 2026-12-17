@@ -497,6 +497,7 @@ export interface WahaIntegrationServiceDeps {
   readonly externalRateLimiter?: ChatRateLimiter;
   readonly identityResolver?: WhatsappIdentityResolverPort;
   readonly debugFooterEnabled?: boolean;
+  readonly debugIncludeExternal?: boolean;
   readonly fallbackMode?: 'IN_APP_AND_EMAIL' | 'CLOUD_API_TEST';
   readonly maxProcessedInboundIds?: number;
   readonly logger?: WahaLogger;
@@ -536,6 +537,7 @@ export class WahaIntegrationService {
   private readonly externalRateLimiter: ChatRateLimiter;
   private readonly identityResolver: WhatsappIdentityResolverPort;
   private readonly debugFooterEnabled: boolean;
+  private readonly debugIncludeExternal: boolean;
   private readonly fallbackMode: 'IN_APP_AND_EMAIL' | 'CLOUD_API_TEST';
   private readonly maxProcessedInboundIds: number;
   private readonly logger: WahaLogger;
@@ -554,6 +556,7 @@ export class WahaIntegrationService {
     this.externalChatEnabled = deps.externalChatEnabled ?? false;
     this.sessionAudienceOverrides = deps.sessionAudienceOverrides ?? {};
     this.debugFooterEnabled = deps.debugFooterEnabled ?? false;
+    this.debugIncludeExternal = deps.debugIncludeExternal ?? false;
     this.fallbackMode = deps.fallbackMode ?? 'IN_APP_AND_EMAIL';
     this.maxProcessedInboundIds = Math.max(
       1,
@@ -806,6 +809,7 @@ export class WahaIntegrationService {
     let intent: string | null = null;
     let confidence: number | null = null;
     let agentId: string | null = null;
+    let aiStatus: string | undefined;
     let skillsUsed: readonly string[] = [];
     let sources: readonly ChatSourceItem[] = [];
     let debugSources: readonly WahaRagSourceItem[] = [];
@@ -854,6 +858,7 @@ export class WahaIntegrationService {
           { requestId, timeoutMs: DEFAULT_RAG_TIMEOUT_MS },
         );
         reply = aiData.reply;
+        aiStatus = aiData.status;
         isRelevant = aiData.status !== 'rejected';
         toolsCalled = [...aiData.tools_called];
         isFallback = aiData.is_fallback;
@@ -872,6 +877,15 @@ export class WahaIntegrationService {
             ...(src.validated_at ? { validatedAt: src.validated_at } : {}),
             ...(src.validation_status ? { validationStatus: src.validation_status } : {}),
             ...(src.reference_id ? { referenceId: src.reference_id } : {}),
+          }));
+        } else if (this.debugFooterEnabled && this.debugIncludeExternal) {
+          debugSources = sources.map((src) => ({
+            source: src.source,
+            ...(src.category ? { category: src.category } : {}),
+            ...(src.version ? { version: src.version } : {}),
+            ...(src.validatedAt ? { validatedAt: src.validatedAt } : {}),
+            ...(src.validationStatus ? { validationStatus: src.validationStatus } : {}),
+            ...(src.referenceId ? { referenceId: src.referenceId } : {}),
           }));
         }
         nextWorkflowState = serializeWorkflowState(aiData);
@@ -928,20 +942,26 @@ export class WahaIntegrationService {
 
     const latencyMs = Math.max(0, this.nowImpl().getTime() - startedAt);
     const formattedReply = formatMarkdownForWhatsapp(reply) || reply;
-    // Never expose internal tool/source debug footer to EXTERNAL customers.
-    const outboundText =
-      this.debugFooterEnabled && audience === 'INTERNAL' && registeredUser
-        ? `${formattedReply}\n\n${formatWahaDebugFooter({
-            userRole: registeredUser.role,
-            isRelevant,
-            isFallback: isFallback || aiFallbackTriggered,
-            toolsCalled,
-            sources: debugSources,
-            latencyMs,
-            requestId,
-            ...(fallbackErrorCode ? { fallbackErrorCode } : {}),
-          })}`
-        : formattedReply;
+    // Never expose internal tool/source debug footer to EXTERNAL customers unless explicitly opted-in for staging QA.
+    const shouldAppendDebugFooter =
+      this.debugFooterEnabled &&
+      ((audience === 'INTERNAL' && registeredUser !== null) ||
+        (audience === 'EXTERNAL' && this.debugIncludeExternal));
+    const outboundText = shouldAppendDebugFooter
+      ? `${formattedReply}\n\n${formatWahaDebugFooter({
+          userRole: resolvedRole,
+          ...(useV2Agent ? { aiVersion: 'v2' as const, audience } : { aiVersion: 'v1' as const }),
+          ...(aiStatus ? { aiStatus } : {}),
+          ...(useV2Agent ? { agentId, intent, confidence, skillsUsed } : {}),
+          isRelevant,
+          isFallback: isFallback || aiFallbackTriggered,
+          toolsCalled,
+          sources: debugSources,
+          latencyMs,
+          requestId,
+          ...(fallbackErrorCode ? { fallbackErrorCode } : {}),
+        })}`
+      : formattedReply;
     const delivery = await this.wahaClient.sendTextMessage({
       to: replyChatId,
       normalizedPhone: registeredUser?.whatsappNumber ?? normalizedPhone,
