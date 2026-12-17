@@ -16,6 +16,7 @@ import {
 } from '../../lib/index.js';
 import { createAiServiceClient } from '../ai-service/client.js';
 import { DEFAULT_WAHA_SESSION, WahaHttpClient } from './client.js';
+import { WhatsappIdentityResolver } from './identity-resolver.js';
 import { PrismaWahaChatStore, PrismaWahaUserDirectory } from './prisma-adapters.js';
 import {
   HttpWahaRagClient,
@@ -33,6 +34,7 @@ import type {
   WahaOutboundPort,
   WahaRagClientPort,
   WahaUserDirectoryPort,
+  WhatsappIdentityResolverPort,
 } from './types.js';
 
 export interface WhatsappRouterOptions {
@@ -43,14 +45,27 @@ export interface WhatsappRouterOptions {
   readonly chatLogStore?: WahaChatLogPort;
   readonly ragClient?: WahaRagClientPort;
   readonly agentClient?: WahaAgentClientPort;
+  readonly identityResolver?: WhatsappIdentityResolverPort;
   readonly aiV2Enabled?: boolean;
   readonly externalChatEnabled?: boolean;
   readonly sessionAudienceOverrides?: Readonly<Record<string, WahaAudience>>;
   readonly logger?: WahaLogger;
 }
 
-const wahaWebhookBodySchema = Joi.object<WahaInboundWebhookPayload>({
+interface WahaWebhookEnvelope {
+  readonly event: string;
+  readonly session: string;
+  readonly payload: Readonly<Record<string, unknown>>;
+}
+
+const wahaWebhookEnvelopeSchema = Joi.object<WahaWebhookEnvelope>({
   event: Joi.string().trim().min(1).max(64).required(),
+  session: Joi.string().trim().min(1).max(64).default(DEFAULT_WAHA_SESSION),
+  payload: Joi.object().unknown(true).required(),
+}).unknown(true);
+
+const wahaMessageWebhookBodySchema = Joi.object<WahaInboundWebhookPayload>({
+  event: Joi.string().trim().valid('message').required(),
   session: Joi.string().trim().min(1).max(64).default(DEFAULT_WAHA_SESSION),
   payload: Joi.object({
     id: Joi.string().trim().min(1).max(128).required(),
@@ -170,6 +185,13 @@ function buildDefaultWahaService(
   const aiV2Enabled = options.aiV2Enabled ?? parseBooleanFlag(env['AI_V2_ENABLED']);
   const externalChatEnabled =
     options.externalChatEnabled ?? parseBooleanFlag(env['WAHA_EXTERNAL_CHAT_ENABLED']);
+  const clientResolveLid = wahaClient.resolveLid?.bind(wahaClient);
+  const identityResolver =
+    options.identityResolver ??
+    new WhatsappIdentityResolver({
+      ...(clientResolveLid ? { lidLookup: { resolveLid: clientResolveLid } } : {}),
+      ...(options.logger ? { logger: options.logger } : {}),
+    });
 
   return new WahaIntegrationService({
     wahaClient,
@@ -177,6 +199,7 @@ function buildDefaultWahaService(
     chatLogStore,
     ragClient,
     agentClient,
+    identityResolver,
     aiV2Enabled,
     externalChatEnabled,
     ...(options.sessionAudienceOverrides
@@ -223,15 +246,34 @@ export function createWhatsappIntegrationRouter(options: WhatsappRouterOptions =
         try {
           const context = resolveRequestContext(req);
           const rawBody = await parseJsonBody(req);
-          const validation = wahaWebhookBodySchema.validate(rawBody, {
+          const envelopeValidation = wahaWebhookEnvelopeSchema.validate(rawBody, {
             abortEarly: false,
             convert: false,
             allowUnknown: true,
           });
-          if (validation.error) {
-            throw createValidationError(formatJoiIssues(validation.error));
+          if (envelopeValidation.error) {
+            throw createValidationError(formatJoiIssues(envelopeValidation.error));
           }
-          const validatedPayload = validation.value as WahaInboundWebhookPayload;
+
+          const envelope = envelopeValidation.value as WahaWebhookEnvelope;
+          if (envelope.event !== 'message') {
+            sendSuccess(res, {
+              action: 'ignored',
+              isFallback: false,
+            });
+            return;
+          }
+
+          const messageValidation = wahaMessageWebhookBodySchema.validate(rawBody, {
+            abortEarly: false,
+            convert: false,
+            allowUnknown: true,
+          });
+          if (messageValidation.error) {
+            throw createValidationError(formatJoiIssues(messageValidation.error));
+          }
+
+          const validatedPayload = messageValidation.value as WahaInboundWebhookPayload;
           const result = await service.handleInboundWebhook(validatedPayload, context.requestId);
           sendSuccess(res, result);
         } catch (error) {

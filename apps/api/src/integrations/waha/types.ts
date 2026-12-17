@@ -56,10 +56,58 @@ export interface WahaInboundWebhookPayload {
   readonly payload: WahaInboundMessageData;
 }
 
+export interface WahaResolveLidInput {
+  readonly lid: string;
+  readonly session?: string;
+  readonly requestId?: string;
+}
+
+export type WahaLidResolutionResult =
+  | {
+      readonly status: 'resolved';
+      readonly lid: string;
+      readonly pn: string;
+      readonly normalizedPhone: string;
+    }
+  | {
+      readonly status: 'not_found' | 'invalid' | 'failed';
+      readonly lid: string;
+      readonly errorCode: string;
+    };
+
+export interface WahaLidLookupPort {
+  resolveLid(input: WahaResolveLidInput): Promise<WahaLidResolutionResult>;
+}
+
+export type WhatsappResolvedIdentity =
+  | {
+      readonly status: 'resolved';
+      readonly senderKind: 'phone' | 'lid';
+      readonly normalizedPhone: string;
+      readonly replyChatId: string;
+      readonly lid?: string;
+      readonly cacheHit: boolean;
+    }
+  | {
+      readonly status: 'invalid' | 'unresolved' | 'failed';
+      readonly senderKind: 'lid' | 'unknown';
+      readonly errorCode: string;
+      readonly lid?: string;
+    };
+
+export interface WhatsappIdentityResolverPort {
+  resolve(
+    rawSender: string,
+    session: string,
+    requestId?: string,
+  ): Promise<WhatsappResolvedIdentity>;
+}
+
 export interface WahaOutboundMessageInput {
   readonly to: string;
   readonly text: string;
   readonly idempotencyKey: string;
+  readonly normalizedPhone?: string;
   readonly session?: string;
   readonly requestId?: string;
 }
@@ -146,6 +194,7 @@ export type WahaWebhookAction =
   | 'reply_failed_fallback'
   | 'duplicate_skipped'
   | 'rejected_unregistered'
+  | 'rejected_identity_unresolved'
   | 'ignored';
 
 export interface WahaWebhookHandlingResult {
@@ -184,6 +233,7 @@ export interface WahaAgentClientPort {
 export interface WahaOutboundPort {
   sendTextMessage(input: WahaOutboundMessageInput): Promise<WahaOutboundSendResult>;
   getSessionStatus(session?: string): Promise<WahaSessionSnapshot>;
+  resolveLid?(input: WahaResolveLidInput): Promise<WahaLidResolutionResult>;
 }
 
 export interface WahaLogger {
