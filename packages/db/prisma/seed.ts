@@ -43,7 +43,70 @@ export async function seed() {
     },
   });
 
-  console.log(`✓ Seeded users: ${admin.username} (ADMIN), ${staff.username} (STAFF)`);
+  const internalTeamUsers = [
+    {
+      name: 'Adnan Asah',
+      username: 'adnanasah',
+      whatsappNumber: '+6285823560566',
+      passwordHash: hashPassword('asahan123#'),
+      role: 'ADMIN' as const,
+    },
+    {
+      name: 'Rio Andrian Asah',
+      username: 'rioasah',
+      whatsappNumber: '+628977072765',
+      passwordHash: hashPassword('asahan123#'),
+      role: 'ADMIN' as const,
+    },
+    {
+      name: 'Haidar Asah',
+      username: 'haidarasah',
+      whatsappNumber: '+628818756919',
+      passwordHash: hashPassword('asahan123#'),
+      role: 'ADMIN' as const,
+    },
+    {
+      name: 'Zaki Asah',
+      username: 'zakiasah',
+      whatsappNumber: '+6282374333206',
+      passwordHash: hashPassword('asahan123#'),
+      role: 'ADMIN' as const,
+    },
+    {
+      name: 'thlrckr',
+      username: 'thlrckrasah',
+      whatsappNumber: '+6285748197020',
+      passwordHash: hashPassword('asahan123#'),
+      role: 'ADMIN' as const,
+    },
+  ];
+
+  const seededTeamUsernames: string[] = [];
+  for (const member of internalTeamUsers) {
+    const seededMember = await db.user.upsert({
+      where: { username: member.username },
+      update: {
+        name: member.name,
+        passwordHash: member.passwordHash,
+        role: member.role,
+        whatsappNumber: member.whatsappNumber,
+        isActive: true,
+      },
+      create: {
+        username: member.username,
+        passwordHash: member.passwordHash,
+        name: member.name,
+        role: member.role,
+        whatsappNumber: member.whatsappNumber,
+        isActive: true,
+      },
+    });
+    seededTeamUsernames.push(seededMember.username);
+  }
+
+  console.log(
+    `✓ Seeded users: ${admin.username} (ADMIN), ${staff.username} (STAFF), team ADMIN (${seededTeamUsernames.join(', ')})`,
+  );
 
   // 2. Seed Standard Ingredients
   const ingredientsData = [
