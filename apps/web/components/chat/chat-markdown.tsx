@@ -153,9 +153,10 @@ export function ChatMarkdown({ content, className }: ChatMarkdownProps) {
                       className={rowIdx % 2 === 1 ? 'bg-[#fbfbfa]' : 'bg-white'}
                     >
                       {row.map((cell, colIdx) => {
-                        const isCompact = /^(ORD-|INV-|Rp\s?\d|\d{1,2}[/-]\d{1,2})/.test(
-                          cell.trim(),
-                        );
+                        const isCompact =
+                          /^(ORD-|INV-|Rp\s?\d|\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}|\d{1,2}:\d{2})/.test(
+                            cell.trim(),
+                          );
                         return (
                           <td
                             key={`td-${rowIdx}-${colIdx}`}

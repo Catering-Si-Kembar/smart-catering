@@ -6,7 +6,6 @@ import {
   Bot,
   CheckCircle2,
   ChevronDown,
-  ChevronUp,
   Database,
   FileText,
   History,
@@ -552,7 +551,7 @@ export default function ChatPage() {
       ) : null}
 
       {/* Main Responsive Layout */}
-      <div className="grid min-w-0 grid-cols-1 gap-3 h-[calc(100dvh-11.5rem)] lg:h-[calc(100dvh-10.5rem)] lg:grid-cols-[280px_minmax(0,1fr)] lg:items-stretch lg:gap-5">
+      <div className="grid h-[calc(100dvh-16rem)] min-w-0 grid-cols-1 gap-3 sm:h-[calc(100dvh-13rem)] lg:h-[calc(100dvh-10.5rem)] lg:grid-cols-[280px_minmax(0,1fr)] lg:items-stretch lg:gap-5">
         {/* Desktop Sessions Sidebar */}
         <Card className="hidden border-[#dad9d6] lg:flex lg:h-full lg:flex-col lg:overflow-hidden">
           <CardContent className="flex-1 overflow-y-auto p-4">{renderSessionList()}</CardContent>
@@ -646,7 +645,7 @@ export default function ChatPage() {
           ) : null}
 
           {/* Conversation Card */}
-          <Card className="flex min-h-[420px] flex-1 flex-col overflow-hidden border-[#dad9d6] lg:min-h-0">
+          <Card className="flex min-h-0 flex-1 flex-col overflow-hidden border-[#dad9d6]">
             <CardHeader className="flex flex-row items-center justify-between gap-2 border-b border-[#dad9d6] px-4 py-3 sm:px-6">
               <div className="min-w-0">
                 <CardTitle className="truncate text-base font-bold text-[#21201c]">
