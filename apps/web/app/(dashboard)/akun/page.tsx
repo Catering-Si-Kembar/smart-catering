@@ -63,6 +63,7 @@ export default function AccountsPage() {
   const [page, setPage] = React.useState(1);
   const [totalPages, setTotalPages] = React.useState(1);
   const [totalUsers, setTotalUsers] = React.useState(0);
+  const [allowlistCount, setAllowlistCount] = React.useState<number | null>(null);
   const [roleFilter, setRoleFilter] = React.useState<'ALL' | UserRole>('ALL');
   const [activeFilter, setActiveFilter] = React.useState<'ALL' | 'true' | 'false'>('ALL');
   const [whatsappFilter, setWhatsappFilter] = React.useState<'ALL' | 'true' | 'false'>('ALL');
@@ -131,9 +132,16 @@ export default function AccountsPage() {
           params.search = appliedSearch;
         }
 
-        const response = await apiClient.get<ApiSuccess<PublicUser[]>>('/v1/auth/users', {
-          params,
-        });
+        const [response, allowlistResponse] = await Promise.all([
+          apiClient.get<ApiSuccess<PublicUser[]>>('/v1/auth/users', {
+            params,
+          }),
+          apiClient
+            .get<ApiSuccess<PublicUser[]>>('/v1/auth/users', {
+              params: { page: 1, limit: 1, isActive: 'true', hasWhatsapp: 'true' },
+            })
+            .catch(() => null),
+        ]);
         if (cancelled) {
           return;
         }
@@ -141,6 +149,11 @@ export default function AccountsPage() {
         const pagination = response.data.meta.pagination;
         setTotalPages(pagination?.totalPages ?? 1);
         setTotalUsers(pagination?.total ?? response.data.data.length);
+        if (allowlistResponse) {
+          setAllowlistCount(
+            allowlistResponse.data.meta.pagination?.total ?? allowlistResponse.data.data.length,
+          );
+        }
         setListError(null);
       } catch (error) {
         if (cancelled) {
@@ -198,13 +211,13 @@ export default function AccountsPage() {
         },
       );
       const updated = response.data.data;
-      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
       setFeedback({
         tone: 'success',
         title: 'Akun berhasil diperbarui',
         detail: `Perubahan untuk ${updated.name} telah disimpan dan langsung berlaku.`,
       });
       setEditingUser(null);
+      triggerReload();
     } catch (error) {
       const problem = normalizeApiError(error, `/api/v1/auth/users/${editingUser.id}`);
       setEditError(formatProblemMessageId(problem));
@@ -226,7 +239,6 @@ export default function AccountsPage() {
         payload,
       );
       const updated = response.data.data;
-      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
       setFeedback({
         tone: 'success',
         title:
@@ -241,6 +253,7 @@ export default function AccountsPage() {
             : `Status akun ${updated.name} berhasil diperbarui.`,
       });
       setConfirmAction(null);
+      triggerReload();
     } catch (error) {
       const problem = normalizeApiError(error, `/api/v1/auth/users/${confirmAction.target.id}`);
       setFeedback({
@@ -266,6 +279,32 @@ export default function AccountsPage() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isCreateOpen, isSubmitting]);
+
+  React.useEffect(() => {
+    if (!editingUser) {
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isSavingEdit) {
+        setEditingUser(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [editingUser, isSavingEdit]);
+
+  React.useEffect(() => {
+    if (!confirmAction) {
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isRunningAction) {
+        setConfirmAction(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [confirmAction, isRunningAction]);
 
   if (currentRole !== 'ADMIN') {
     return <RestrictedNotice featureName="Manajemen Akun Staf" />;
@@ -382,6 +421,32 @@ export default function AccountsPage() {
           onAction={() => setFeedback(null)}
         />
       ) : null}
+
+      {/* Ringkasan Allowlist WhatsApp Internal */}
+      <Card className="border-border bg-white shadow-2xs">
+        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              Allowlist WhatsApp Internal
+            </p>
+            <p className="text-sm font-semibold text-foreground">
+              {allowlistCount === null
+                ? 'Memuat jumlah akun terhubung...'
+                : `${allowlistCount} akun aktif terhubung ke chatbot WhatsApp Internal`}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Hanya akun berstatus Aktif yang nomor WhatsApp-nya terhubung yang mendapatkan akses
+              chatbot WA Internal (berlaku seketika).
+            </p>
+          </div>
+          <Badge
+            variant="outline"
+            className="w-fit shrink-0 border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800"
+          >
+            {allowlistCount === null ? '...' : `${allowlistCount} Aktif di WA`}
+          </Badge>
+        </CardContent>
+      </Card>
 
       {/* Filter & Search Bar */}
       <Card className="border-border bg-white shadow-2xs">
@@ -513,6 +578,7 @@ export default function AccountsPage() {
                 setListError(null);
                 setRoleFilter('ALL');
                 setActiveFilter('ALL');
+                setWhatsappFilter('ALL');
                 setSearchInput('');
                 setAppliedSearch('');
                 setPage(1);
@@ -570,7 +636,7 @@ export default function AccountsPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 text-xs text-foreground">
-                        <div>{item.whatsappNumber ?? '—'}</div>
+                        <div>{item.whatsappNumber ?? '-'}</div>
                         <Badge
                           variant="outline"
                           className={cn(
@@ -627,6 +693,26 @@ export default function AccountsPage() {
                               Cabut WA
                             </Button>
                           ) : null}
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={item.id === currentUser.id}
+                            title={
+                              item.id === currentUser.id
+                                ? 'Anda tidak dapat menonaktifkan akun sendiri'
+                                : undefined
+                            }
+                            className={cn(
+                              'min-h-[44px] px-2.5 text-xs',
+                              item.isActive
+                                ? 'border-amber-200 text-amber-800 hover:bg-amber-50'
+                                : 'border-emerald-200 text-emerald-800 hover:bg-emerald-50',
+                            )}
+                            onClick={() => setConfirmAction({ type: 'toggleActive', target: item })}
+                          >
+                            {item.isActive ? 'Nonaktifkan' : 'Aktifkan'}
+                          </Button>
                         </div>
                       </td>
                     </tr>
@@ -640,10 +726,17 @@ export default function AccountsPage() {
           <div className="space-y-3 md:hidden">
             {users.map((item) => (
               <Card key={item.id} className="border-border bg-white shadow-2xs">
-                <CardContent className="space-y-2.5 p-4">
+                <CardContent className="space-y-3 p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="truncate text-base font-bold text-foreground">{item.name}</p>
+                      <div className="flex items-center gap-2">
+                        <p className="truncate text-base font-bold text-foreground">{item.name}</p>
+                        {item.id === currentUser.id ? (
+                          <Badge variant="secondary" className="shrink-0 text-xs">
+                            Anda
+                          </Badge>
+                        ) : null}
+                      </div>
                       <p className="truncate text-xs text-muted-foreground">@{item.username}</p>
                     </div>
                     <span
@@ -657,7 +750,7 @@ export default function AccountsPage() {
                       {item.isActive ? 'Aktif' : 'Nonaktif'}
                     </span>
                   </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-xs">
                     <span
                       className={cn(
                         'rounded-md px-2 py-0.5 font-bold',
@@ -668,9 +761,65 @@ export default function AccountsPage() {
                     >
                       {item.role === 'ADMIN' ? 'Pengelola (ADMIN)' : 'Staf Dapur (STAFF)'}
                     </span>
-                    <span className="text-muted-foreground">
-                      {item.whatsappNumber ?? 'Tanpa WA'}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-muted-foreground">
+                        {item.whatsappNumber ?? 'Tanpa WA'}
+                      </span>
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          'text-[10px] font-semibold',
+                          !item.isActive
+                            ? 'border-red-200 bg-red-50 text-red-800'
+                            : item.whatsappNumber
+                              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                              : 'border-amber-200 bg-amber-50 text-amber-800',
+                        )}
+                      >
+                        {!item.isActive
+                          ? 'Akses Dicabut'
+                          : item.whatsappNumber
+                            ? 'WA Internal Aktif'
+                            : 'Belum Terhubung WA'}
+                      </Badge>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="min-h-[44px] flex-1 text-xs"
+                      onClick={() => openEditModal(item)}
+                    >
+                      Edit / Atur WA
+                    </Button>
+                    {item.whatsappNumber ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="min-h-[44px] border-red-200 px-3 text-xs text-red-700 hover:bg-red-50"
+                        onClick={() => setConfirmAction({ type: 'unlink', target: item })}
+                      >
+                        Cabut WA
+                      </Button>
+                    ) : null}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={item.id === currentUser.id}
+                      className={cn(
+                        'min-h-[44px] px-3 text-xs',
+                        item.isActive
+                          ? 'border-amber-200 text-amber-800 hover:bg-amber-50'
+                          : 'border-emerald-200 text-emerald-800 hover:bg-emerald-50',
+                      )}
+                      onClick={() => setConfirmAction({ type: 'toggleActive', target: item })}
+                    >
+                      {item.isActive ? 'Nonaktifkan' : 'Aktifkan'}
+                    </Button>
                   </div>
                 </CardContent>
               </Card>
@@ -916,9 +1065,6 @@ export default function AccountsPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="edit-user-title"
-          onKeyDown={(e) => {
-            if (e.key === 'Escape' && !isSavingEdit) setEditingUser(null);
-          }}
         >
           <div className="w-full max-w-md rounded-2xl border border-border bg-white p-6 shadow-xl">
             <h2 id="edit-user-title" className="text-lg font-bold text-foreground">
@@ -996,12 +1142,10 @@ export default function AccountsPage() {
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
           role="dialog"
           aria-modal="true"
-          onKeyDown={(e) => {
-            if (e.key === 'Escape' && !isRunningAction) setConfirmAction(null);
-          }}
+          aria-labelledby="confirm-action-title"
         >
           <div className="w-full max-w-md rounded-2xl border border-border bg-white p-6 shadow-xl">
-            <h2 className="text-lg font-bold text-foreground">
+            <h2 id="confirm-action-title" className="text-lg font-bold text-foreground">
               {confirmAction.type === 'unlink'
                 ? 'Cabut Nomor WhatsApp?'
                 : confirmAction.target.isActive
