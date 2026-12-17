@@ -36,10 +36,18 @@ export type CreateUserRequest = Readonly<{
   isActive?: boolean;
 }>;
 
+export type UpdateUserRequest = Readonly<{
+  name?: string;
+  role?: UserRole;
+  whatsappNumber?: string | null;
+  isActive?: boolean;
+}>;
+
 export type ListUsersQuery = Readonly<{
   page?: number;
   limit?: number;
   role?: UserRole;
   isActive?: boolean;
+  hasWhatsapp?: boolean;
   search?: string;
 }>;

@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
@@ -441,7 +442,7 @@ function BillingPageContent() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-nowrap">
           <Button
             type="button"
             variant="outline"
@@ -455,7 +456,7 @@ function BillingPageContent() {
             type="button"
             variant="outline"
             size="icon"
-            className="h-[44px] w-[44px]"
+            className="h-[44px] w-[44px] shrink-0"
             aria-label="Muat ulang daftar tagihan"
             onClick={() => {
               triggerListReload();
@@ -484,8 +485,28 @@ function BillingPageContent() {
       {/* Filter Bar */}
       <Card className="border-[#dad9d6] bg-white shadow-2xs">
         <CardContent className="flex flex-col gap-3 p-3.5 sm:p-4 lg:flex-row lg:items-center lg:justify-between">
+          <select
+            aria-label="Filter status pembayaran invoice"
+            value={statusFilter}
+            onChange={(event) => {
+              const next = event.target.value as typeof statusFilter;
+              if (statusFilter === next) return;
+              setIsLoadingList(true);
+              setListError(null);
+              setPage(1);
+              setStatusFilter(next);
+            }}
+            className="min-h-[44px] w-full rounded-lg border border-[#dad9d6] bg-white px-3 text-sm font-semibold text-[#21201c] focus:outline-none focus:ring-2 focus:ring-[#fbcc04] sm:hidden"
+          >
+            {PAYMENT_STATUS_TABS.map((tab) => (
+              <option key={tab.key} value={tab.key}>
+                {tab.label}
+              </option>
+            ))}
+          </select>
+
           <div
-            className="flex flex-wrap gap-1.5"
+            className="hidden gap-1.5 sm:flex sm:flex-wrap"
             role="group"
             aria-label="Filter status pembayaran invoice"
           >
@@ -680,18 +701,43 @@ function BillingPageContent() {
                         </div>
                       </div>
 
+                      {invoice.paymentMethods && invoice.paymentMethods.length > 0 ? (
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                          <span className="font-semibold text-[#63635e]">Dibayar via:</span>
+                          {invoice.paymentMethods.map((method) => (
+                            <Badge
+                              key={method}
+                              variant="outline"
+                              className="border-[#dad9d6] bg-[#f9f9f8] text-xs font-medium text-[#21201c]"
+                            >
+                              {getPaymentMethodLabel(method)}
+                            </Badge>
+                          ))}
+                        </div>
+                      ) : null}
+
                       <div className="flex flex-wrap gap-2">
                         <Button
                           type="button"
                           variant={isSelected ? 'secondary' : 'outline'}
                           className="min-h-[44px] gap-1.5 text-xs font-bold"
-                          onClick={() => selectInvoice(invoice.id)}
+                          onClick={() => {
+                            selectInvoice(invoice.id);
+                            if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                              setTimeout(() => {
+                                document
+                                  .getElementById('invoice-detail-panel')
+                                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                              }, 60);
+                            }
+                          }}
                         >
                           <Receipt className="h-4 w-4" aria-hidden="true" />
                           <span>Rincian</span>
                         </Button>
 
-                        {invoice.paymentStatus === 'UNPAID' ? (
+                        {invoice.orderStatus !== 'CANCELLED' &&
+                        invoice.paymentStatus === 'UNPAID' ? (
                           <Button
                             type="button"
                             className="min-h-[44px] gap-1.5 text-xs font-bold"
@@ -702,7 +748,7 @@ function BillingPageContent() {
                           </Button>
                         ) : null}
 
-                        {invoice.paymentStatus !== 'PAID' ? (
+                        {invoice.orderStatus !== 'CANCELLED' && invoice.paymentStatus !== 'PAID' ? (
                           <Button
                             type="button"
                             variant={
@@ -772,7 +818,10 @@ function BillingPageContent() {
         </div>
 
         {/* Right Panel: Selected Invoice Detail, Payment History & PDF Controls */}
-        <Card className="h-fit border-[#dad9d6] bg-white shadow-xs lg:col-span-2">
+        <Card
+          id="invoice-detail-panel"
+          className="h-fit scroll-mt-[88px] border-[#dad9d6] bg-white shadow-xs lg:col-span-2 lg:sticky lg:top-[88px] lg:max-h-[calc(100dvh-104px)] lg:overflow-y-auto"
+        >
           <CardHeader>
             <CardTitle className="text-lg sm:text-xl">Rincian Invoice Digital</CardTitle>
             <CardDescription className="text-xs text-[#63635e] sm:text-sm">
@@ -802,11 +851,20 @@ function BillingPageContent() {
               <>
                 <div className="space-y-3 rounded-xl border border-[#dad9d6] bg-[#f9f9f8] p-4 text-sm">
                   <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <p className="font-bold text-[#21201c]">Catering Si Kembar</p>
-                      <p className="font-mono text-xs font-bold text-[#9e1b32]">
-                        {selectedDetail.invoiceNumber}
-                      </p>
+                    <div className="flex items-center gap-2.5">
+                      <Image
+                        src="/logo-katering-si-kembar.png"
+                        alt="Logo Catering Si Kembar"
+                        width={36}
+                        height={36}
+                        className="h-9 w-9 shrink-0 rounded-lg object-contain"
+                      />
+                      <div>
+                        <p className="font-bold text-[#21201c]">Catering Si Kembar</p>
+                        <p className="font-mono text-xs font-bold text-[#9e1b32]">
+                          {selectedDetail.invoiceNumber}
+                        </p>
+                      </div>
                     </div>
                     <Badge
                       variant="outline"

@@ -4,8 +4,10 @@ import { parsePaginationQuery } from '../../lib/pagination.js';
 import { sendCreated, sendPaginated, sendSuccess } from '../../lib/responses.js';
 import {
   getValidatedBody,
+  getValidatedParams,
   getValidatedQuery,
   validateBody,
+  validateParams,
   validateQueryMiddleware,
 } from '../../lib/validation.js';
 import { createRequireAuth, requireAdmin, requireAuthContext, requireRole } from './middleware.js';
@@ -13,10 +15,13 @@ import {
   createUserBodySchema,
   listUsersQuerySchema,
   loginBodySchema,
+  updateUserBodySchema,
+  userIdParamsSchema,
   type ListUsersQueryInput,
+  type UserIdParams,
 } from './schemas.js';
 import type { AuthService } from './service.js';
-import type { CreateUserInput, LoginInput } from './types.js';
+import type { CreateUserInput, LoginInput, UpdateUserInput } from './types.js';
 
 export function createAuthRouter(authService: AuthService): Router {
   const router = Router();
@@ -35,6 +40,7 @@ export function createAuthRouter(authService: AuthService): Router {
     const result = await authService.listUsers(pagination, {
       role: query.role,
       isActive: query.isActive === undefined ? undefined : query.isActive === 'true',
+      hasWhatsapp: query.hasWhatsapp === undefined ? undefined : query.hasWhatsapp === 'true',
       search: query.search,
     });
     sendPaginated(res, result.items, result.pagination);
@@ -93,6 +99,25 @@ export function createAuthRouter(authService: AuthService): Router {
     )
     .all((_req, _res, next) => {
       next(createMethodNotAllowedError(['GET', 'HEAD', 'POST']));
+    });
+
+  router
+    .route('/users/:id')
+    .patch(
+      requireAuth,
+      requireAdminRole,
+      validateParams(userIdParamsSchema),
+      validateBody(updateUserBodySchema),
+      async (req, res) => {
+        const auth = requireAuthContext(req);
+        const { id } = getValidatedParams<UserIdParams>(req);
+        const payload = getValidatedBody<UpdateUserInput>(req);
+        const updatedUser = await authService.updateUser(auth.user.id, id, payload);
+        sendSuccess(res, updatedUser);
+      },
+    )
+    .all((_req, _res, next) => {
+      next(createMethodNotAllowedError(['PATCH']));
     });
 
   return router;

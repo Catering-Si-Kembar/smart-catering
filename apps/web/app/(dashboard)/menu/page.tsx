@@ -117,6 +117,7 @@ function MenuCatalogAndCalculatorContent() {
   } | null>(null);
 
   // Calculator state
+  const [visibleMenuCount, setVisibleMenuCount] = React.useState(9);
   const [calcRows, setCalcRows] = React.useState<readonly CalculatorRow[]>([]);
   const [calcResult, setCalcResult] = React.useState<CalculateIngredientsResultDto | null>(null);
   const [isCalculating, setIsCalculating] = React.useState(false);
@@ -565,7 +566,7 @@ function MenuCatalogAndCalculatorContent() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-nowrap">
           {isAdmin ? (
             <Button type="button" className="min-h-[44px] gap-1.5" onClick={openCreateMenuModal}>
               <Plus className="h-4 w-4" aria-hidden="true" />
@@ -576,7 +577,7 @@ function MenuCatalogAndCalculatorContent() {
             type="button"
             variant="outline"
             size="icon"
-            className="h-[44px] w-[44px]"
+            className="h-[44px] w-[44px] shrink-0"
             aria-label="Muat ulang katalog menu"
             onClick={triggerReload}
             disabled={isLoadingMenus}
@@ -897,7 +898,12 @@ function MenuCatalogAndCalculatorContent() {
               Daftar Katalog Menu Katering
             </h2>
             <p className="text-xs text-[#63635e]">
-              Menampilkan {filteredMenus.length} dari {menus.length} menu terdaftar.
+              Menampilkan {Math.min(visibleMenuCount, filteredMenus.length)} dari{' '}
+              {filteredMenus.length} menu
+              {filteredMenus.length !== menus.length
+                ? ` (total ${menus.length} terdaftar)`
+                : ' terdaftar'}
+              .
             </p>
           </div>
         </div>
@@ -910,6 +916,7 @@ function MenuCatalogAndCalculatorContent() {
                 onSubmit={(e) => {
                   e.preventDefault();
                   setAppliedSearch(searchInput.trim());
+                  setVisibleMenuCount(9);
                 }}
                 className="flex flex-1 gap-2"
               >
@@ -925,6 +932,7 @@ function MenuCatalogAndCalculatorContent() {
                       const val = event.target.value;
                       setSearchInput(val);
                       setAppliedSearch(val.trim());
+                      setVisibleMenuCount(9);
                     }}
                     placeholder="Cari nama paket menu atau deskripsi..."
                     aria-label="Cari katalog menu"
@@ -937,7 +945,10 @@ function MenuCatalogAndCalculatorContent() {
                 <select
                   aria-label="Filter kategori menu"
                   value={categoryFilter}
-                  onChange={(event) => setCategoryFilter(event.target.value)}
+                  onChange={(event) => {
+                    setCategoryFilter(event.target.value);
+                    setVisibleMenuCount(9);
+                  }}
                   className="min-h-[44px] rounded-lg border border-[#dad9d6] bg-white px-3 text-xs font-semibold text-[#21201c] focus:border-[#fbcc04] focus:outline-none focus:ring-2 focus:ring-[#fbcc04]"
                 >
                   <option value="ALL">Semua Kategori</option>
@@ -951,9 +962,10 @@ function MenuCatalogAndCalculatorContent() {
                 <select
                   aria-label="Filter status resep"
                   value={recipeFilter}
-                  onChange={(event) =>
-                    setRecipeFilter(event.target.value as 'ALL' | 'WITH_RECIPE' | 'NO_RECIPE')
-                  }
+                  onChange={(event) => {
+                    setRecipeFilter(event.target.value as 'ALL' | 'WITH_RECIPE' | 'NO_RECIPE');
+                    setVisibleMenuCount(9);
+                  }}
                   className="min-h-[44px] rounded-lg border border-[#dad9d6] bg-white px-3 text-xs font-semibold text-[#21201c] focus:border-[#fbcc04] focus:outline-none focus:ring-2 focus:ring-[#fbcc04]"
                 >
                   <option value="ALL">Semua Status Resep</option>
@@ -989,6 +1001,7 @@ function MenuCatalogAndCalculatorContent() {
                   setAppliedSearch('');
                   setCategoryFilter('ALL');
                   setRecipeFilter('ALL');
+                  setVisibleMenuCount(9);
                 }}
               >
                 Reset Filter
@@ -996,117 +1009,137 @@ function MenuCatalogAndCalculatorContent() {
             </CardContent>
           </Card>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {filteredMenus.map((menu) => (
-              <Card
-                key={menu.id}
-                className={cn(
-                  'flex flex-col justify-between border-[#dad9d6] bg-white shadow-xs',
-                  !menu.isActive && 'opacity-75',
-                )}
-              >
-                <CardHeader className="space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Badge
-                        variant="secondary"
-                        className="border-[#dad9d6] bg-[#f1f0ef] text-xs font-semibold text-[#21201c]"
-                      >
-                        {menu.category}
-                      </Badge>
-                      {!menu.isActive ? (
+          <div className="space-y-4">
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {filteredMenus.slice(0, visibleMenuCount).map((menu) => (
+                <Card
+                  key={menu.id}
+                  className={cn(
+                    'flex flex-col justify-between border-[#dad9d6] bg-white shadow-xs',
+                    !menu.isActive && 'opacity-75',
+                  )}
+                >
+                  <CardHeader className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge
+                          variant="secondary"
+                          className="border-[#dad9d6] bg-[#f1f0ef] text-xs font-semibold text-[#21201c]"
+                        >
+                          {menu.category}
+                        </Badge>
+                        {!menu.isActive ? (
+                          <Badge
+                            variant="outline"
+                            className="border-[#dad9d6] bg-[#f9f9f8] text-xs font-semibold text-[#63635e]"
+                          >
+                            Nonaktif
+                          </Badge>
+                        ) : null}
+                      </div>
+
+                      {!menu.hasRecipe ? (
                         <Badge
                           variant="outline"
-                          className="border-[#dad9d6] bg-[#f9f9f8] text-xs font-semibold text-[#63635e]"
+                          className="border-[#f59e0b] bg-[#fffbeb] text-xs font-bold text-[#92400e]"
                         >
-                          Nonaktif
+                          <AlertTriangle className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                          Belum Ada Resep
                         </Badge>
+                      ) : menu.isConfirmedByPic ? (
+                        <Badge
+                          variant="outline"
+                          className="border-[#86efac] bg-[#f0fdf4] text-xs font-bold text-[#166534]"
+                        >
+                          <CheckCircle2 className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                          Dicek PIC
+                        </Badge>
+                      ) : (
+                        <Badge
+                          variant="outline"
+                          className="border-[#dad9d6] bg-[#f9f9f8] text-xs font-bold text-[#63635e]"
+                        >
+                          <Clock className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                          Menunggu Cek PIC
+                        </Badge>
+                      )}
+                    </div>
+                    <CardTitle className="text-lg font-bold text-[#21201c]">{menu.name}</CardTitle>
+                    {menu.description?.trim() ? (
+                      <CardDescription className="text-sm text-[#63635e]">
+                        {menu.description}
+                      </CardDescription>
+                    ) : null}
+                  </CardHeader>
+
+                  <CardContent className="space-y-3">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <p className="font-mono text-lg font-extrabold tabular-nums text-[#9e1b32]">
+                        {formatRupiah(menu.price)}{' '}
+                        <span className="font-sans text-xs font-normal text-[#63635e]">
+                          / porsi
+                        </span>
+                      </p>
+                      {menu.hasRecipe ? (
+                        <span className="text-xs font-semibold text-[#166534]">
+                          {menu.recipeCount} bahan resep
+                        </span>
                       ) : null}
                     </div>
 
-                    {!menu.hasRecipe ? (
-                      <Badge
-                        variant="outline"
-                        className="border-[#f59e0b] bg-[#fffbeb] text-xs font-bold text-[#92400e]"
-                      >
-                        <AlertTriangle className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                        Belum Ada Resep
-                      </Badge>
-                    ) : menu.isConfirmedByPic ? (
-                      <Badge
-                        variant="outline"
-                        className="border-[#86efac] bg-[#f0fdf4] text-xs font-bold text-[#166534]"
-                      >
-                        <CheckCircle2 className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                        Dicek PIC
-                      </Badge>
-                    ) : (
-                      <Badge
-                        variant="outline"
-                        className="border-[#dad9d6] bg-[#f9f9f8] text-xs font-bold text-[#63635e]"
-                      >
-                        <Clock className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                        Menunggu Cek PIC
-                      </Badge>
-                    )}
-                  </div>
-                  <CardTitle className="text-lg font-bold text-[#21201c]">{menu.name}</CardTitle>
-                  <CardDescription className="text-sm text-[#63635e]">
-                    {menu.description || 'Belum ada deskripsi paket menu.'}
-                  </CardDescription>
-                </CardHeader>
-
-                <CardContent className="space-y-3">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <p className="font-mono text-lg font-extrabold tabular-nums text-[#9e1b32]">
-                      {formatRupiah(menu.price)}{' '}
-                      <span className="font-sans text-xs font-normal text-[#63635e]">/ porsi</span>
-                    </p>
-                    {menu.hasRecipe ? (
-                      <span className="text-xs font-semibold text-[#166534]">
-                        {menu.recipeCount} bahan resep
-                      </span>
-                    ) : null}
-                  </div>
-
-                  <div className="flex flex-col gap-2">
-                    <Button
-                      type="button"
-                      variant={calcRows.some((r) => r.menuId === menu.id) ? 'default' : 'secondary'}
-                      className="min-h-[44px] w-full gap-1.5 text-xs font-bold"
-                      onClick={() => handleSelectMenuForCalculator(menu)}
-                    >
-                      <UtensilsCrossed className="h-4 w-4" aria-hidden="true" />
-                      <span>Hitung Bahan Menu Ini</span>
-                    </Button>
-
-                    <div className={cn('grid gap-2', isAdmin ? 'grid-cols-2' : 'grid-cols-1')}>
+                    <div className="flex flex-col gap-2">
                       <Button
                         type="button"
-                        variant="outline"
-                        className="min-h-[44px] gap-1.5 text-xs font-bold"
-                        onClick={() => void openRecipeModal(menu)}
+                        variant={
+                          calcRows.some((r) => r.menuId === menu.id) ? 'default' : 'secondary'
+                        }
+                        className="min-h-[44px] w-full gap-1.5 text-xs font-bold"
+                        onClick={() => handleSelectMenuForCalculator(menu)}
                       >
-                        <BookOpen className="h-4 w-4" aria-hidden="true" />
-                        <span>{isAdmin ? 'Kelola Resep' : 'Lihat Resep'}</span>
+                        <UtensilsCrossed className="h-4 w-4" aria-hidden="true" />
+                        <span>Hitung Bahan Menu Ini</span>
                       </Button>
 
-                      {isAdmin ? (
+                      <div className={cn('grid gap-2', isAdmin ? 'grid-cols-2' : 'grid-cols-1')}>
                         <Button
                           type="button"
                           variant="outline"
                           className="min-h-[44px] gap-1.5 text-xs font-bold"
-                          onClick={() => openEditMenuModal(menu)}
+                          onClick={() => void openRecipeModal(menu)}
                         >
-                          <Pencil className="h-4 w-4" aria-hidden="true" />
-                          <span>Edit Menu</span>
+                          <BookOpen className="h-4 w-4" aria-hidden="true" />
+                          <span>{isAdmin ? 'Kelola Resep' : 'Lihat Resep'}</span>
                         </Button>
-                      ) : null}
+
+                        {isAdmin ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="min-h-[44px] gap-1.5 text-xs font-bold"
+                            onClick={() => openEditMenuModal(menu)}
+                          >
+                            <Pencil className="h-4 w-4" aria-hidden="true" />
+                            <span>Edit Menu</span>
+                          </Button>
+                        ) : null}
+                      </div>
                     </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+            {visibleMenuCount < filteredMenus.length ? (
+              <div className="flex justify-center pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-[44px] px-6"
+                  onClick={() => setVisibleMenuCount((prev) => prev + 9)}
+                >
+                  Tampilkan lebih banyak ({filteredMenus.length - visibleMenuCount} menu tersisa)
+                </Button>
+              </div>
+            ) : null}
           </div>
         )}
       </section>

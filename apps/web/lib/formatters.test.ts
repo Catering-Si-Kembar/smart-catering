@@ -70,7 +70,7 @@ describe('formatters utilities', () => {
 
   it('maps payment methods, order statuses, and valid state transitions', () => {
     expect(getPaymentMethodLabel('TRANSFER_BCA')).toBe('Transfer Bank BCA');
-    expect(getPaymentMethodLabel('CASH')).toBe('Tunai');
+    expect(getPaymentMethodLabel('CASH')).toBe('Tunai (Cash)');
     expect(getPaymentMethodLabel('CUSTOM_BANK')).toBe('CUSTOM BANK');
 
     expect(ORDER_STATUS_META.DRAFT.label).toBe('Menunggu DP');

@@ -43,6 +43,7 @@ export interface InvoiceSummaryDto {
   readonly totalDpPaid: number;
   readonly remainingBalance: number;
   readonly paymentStatus: PaymentStatus;
+  readonly paymentMethods?: readonly string[];
   readonly issuedAt: string;
   readonly dueDate: string | null;
   readonly dpPaidAt: string | null;

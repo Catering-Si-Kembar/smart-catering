@@ -24,7 +24,7 @@ export const metadata: Metadata = {
     template: '%s | Smart Catering',
   },
   description:
-    'Sistem operasional katering Catering Si Kembar (Next.js App Router, Tailwind CSS, API terpisah, Prisma PostgreSQL).',
+    'Sistem operasional terpadu Catering Si Kembar untuk mengelola pesanan, produksi dapur, tagihan, dan analitik.',
 };
 
 type RootLayoutProps = Readonly<{

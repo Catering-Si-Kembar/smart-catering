@@ -184,7 +184,7 @@ function OrdersPageContent() {
           page,
           limit: 10,
           sortBy: 'eventDate',
-          sortOrder: 'asc',
+          sortOrder: 'desc',
           ...(filterStatus !== 'ALL' ? { status: filterStatus } : {}),
           ...(appliedSearch ? { search: appliedSearch } : {}),
           ...(dateFrom ? { dateFrom } : {}),
@@ -563,7 +563,7 @@ function OrdersPageContent() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-nowrap">
           <Button type="button" className="min-h-[44px] gap-1.5" onClick={openCreateOrderModal}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span>Buat Pesanan Baru</span>
@@ -572,7 +572,7 @@ function OrdersPageContent() {
             type="button"
             variant="outline"
             size="icon"
-            className="h-[44px] w-[44px]"
+            className="h-[44px] w-[44px] shrink-0"
             aria-label="Muat ulang daftar pesanan"
             onClick={triggerReload}
             disabled={isLoading}
@@ -670,7 +670,30 @@ function OrdersPageContent() {
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter status pesanan">
+          <select
+            aria-label="Filter status pesanan"
+            value={filterStatus}
+            onChange={(event) => {
+              const next = event.target.value as typeof filterStatus;
+              if (filterStatus === next) return;
+              setIsLoading(true);
+              setPage(1);
+              setFilterStatus(next);
+            }}
+            className="min-h-[44px] w-full rounded-lg border border-[#dad9d6] bg-white px-3 text-sm font-semibold text-[#21201c] focus:outline-none focus:ring-2 focus:ring-[#fbcc04] sm:hidden"
+          >
+            {STATUS_TABS.map((tab) => (
+              <option key={tab.key} value={tab.key}>
+                {tab.label}
+              </option>
+            ))}
+          </select>
+
+          <div
+            className="hidden gap-1.5 sm:flex sm:flex-wrap"
+            role="group"
+            aria-label="Filter status pesanan"
+          >
             {STATUS_TABS.map((tab) => (
               <button
                 key={tab.key}
@@ -896,7 +919,10 @@ function OrdersPageContent() {
                         >
                           <Receipt className="h-4 w-4 text-[#9e1b32]" aria-hidden="true" />
                           <span>
-                            {order.invoice.paymentStatus === 'UNPAID' ? 'Catat DP' : 'Tagihan'}
+                            {order.status !== 'CANCELLED' &&
+                            order.invoice.paymentStatus === 'UNPAID'
+                              ? 'Catat DP'
+                              : 'Tagihan'}
                           </span>
                         </Link>
                       ) : null}
