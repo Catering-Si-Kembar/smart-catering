@@ -18,6 +18,15 @@ from app.contracts import (
     ChromaQueryRequest,
     ChromaQueryResponse,
     ChromaQueryResultItem,
+    ForecastDemandData,
+    ForecastDemandRequest,
+    ForecastDemandResponse,
+    ForecastMenuTotal,
+    ForecastMetadataData,
+    ForecastMetadataResponse,
+    ForecastModelEvaluationItem,
+    ForecastOrderItemRequest,
+    ForecastWeeklyItem,
     InsightGenerateData,
     InsightGenerateRequest,
     InsightGenerateResponse,
@@ -121,6 +130,15 @@ _SCHEMA_MODELS: Final[tuple[type[BaseModel], ...]] = (
     ChromaIngestResponse,
     ReadinessData,
     ReadinessResponse,
+    ForecastOrderItemRequest,
+    ForecastDemandRequest,
+    ForecastMenuTotal,
+    ForecastWeeklyItem,
+    ForecastDemandData,
+    ForecastDemandResponse,
+    ForecastModelEvaluationItem,
+    ForecastMetadataData,
+    ForecastMetadataResponse,
 )
 
 _V1_EXAMPLES: Final[dict[str, dict[str, Any]]] = {
@@ -436,7 +454,11 @@ def _add_protocol_responses(paths: dict[str, Any]) -> dict[str, Any]:
                 responses["504"] = {"$ref": "#/components/responses/GatewayTimeoutProblem"}
             if path == "/api/v1/insight/generate":
                 responses["403"] = {"$ref": "#/components/responses/ForbiddenProblem"}
-            if path == "/api/v1/chroma/query":
+            if path in {
+                "/api/v1/chroma/query",
+                "/api/v1/ml/forecast/demand",
+                "/api/v1/ml/forecast/metadata",
+            }:
                 responses["404"] = {"$ref": "#/components/responses/NotFoundProblem"}
 
             success = responses.get("200", {})
@@ -611,6 +633,10 @@ def build_openapi_schema(document: dict[str, Any]) -> dict[str, Any]:
             {
                 "name": "Knowledge",
                 "description": "ChromaDB vector store and PIC-validated knowledge retrieval.",
+            },
+            {
+                "name": "Forecasting",
+                "description": "Weekly menu demand forecasting and DS-04 evaluation metadata.",
             },
         ],
         "paths": _add_protocol_responses(document.get("paths", {})),

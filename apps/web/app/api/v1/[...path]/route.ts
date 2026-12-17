@@ -1,6 +1,7 @@
 import { handleBffProxyRequest } from '@/lib/api/proxy';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 type RouteContext = Readonly<{
   params: Promise<{ path?: string[] }>;

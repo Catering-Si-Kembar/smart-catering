@@ -10,6 +10,7 @@ import {
   sanitizeExternalSources,
   serializeWorkflowState,
 } from '../../modules/chat/workflow-state.js';
+import { formatMarkdownForWhatsapp, formatWahaDebugFooter } from './format.js';
 import { WhatsappIdentityResolver } from './identity-resolver.js';
 import { maskPhoneForLog, normalizeWhatsappNumber } from './phone.js';
 import { clampWahaHistoryContent } from './prisma-adapters.js';
@@ -29,6 +30,7 @@ import type {
   WahaRagChatInput,
   WahaRagChatOutput,
   WahaRagClientPort,
+  WahaRagSourceItem,
   WahaRegisteredUser,
   WahaResolvedActorRole,
   WahaSessionRecord,
@@ -406,6 +408,8 @@ export class HttpWahaRagClient implements WahaRagClientPort {
         reply?: unknown;
         is_relevant?: unknown;
         tools_called?: unknown;
+        sources?: unknown;
+        tokens_used?: unknown;
         is_fallback?: unknown;
       };
     };
@@ -422,10 +426,59 @@ export class HttpWahaRagClient implements WahaRagClientPort {
     const rawTools = Array.isArray(envelope.data?.tools_called) ? envelope.data.tools_called : [];
     const toolsCalled = rawTools.filter((item): item is string => typeof item === 'string');
 
+    const rawSources = Array.isArray(envelope.data?.sources) ? envelope.data.sources : [];
+    const sources: WahaRagSourceItem[] = [];
+    for (const rawItem of rawSources) {
+      if (typeof rawItem !== 'object' || rawItem === null) {
+        continue;
+      }
+      const record = rawItem as Record<string, unknown>;
+      const source = typeof record['source'] === 'string' ? record['source'].trim() : '';
+      if (!source) {
+        continue;
+      }
+      const category =
+        typeof record['category'] === 'string' && record['category'].trim().length > 0
+          ? record['category'].trim()
+          : undefined;
+      const version =
+        typeof record['version'] === 'string' && record['version'].trim().length > 0
+          ? record['version'].trim()
+          : undefined;
+      const validatedAt =
+        typeof record['validated_at'] === 'string' && record['validated_at'].trim().length > 0
+          ? record['validated_at'].trim()
+          : undefined;
+      const validationStatus =
+        typeof record['validation_status'] === 'string' &&
+        record['validation_status'].trim().length > 0
+          ? record['validation_status'].trim()
+          : undefined;
+      const referenceId =
+        typeof record['reference_id'] === 'string' && record['reference_id'].trim().length > 0
+          ? record['reference_id'].trim()
+          : undefined;
+
+      sources.push({
+        source,
+        ...(category ? { category } : {}),
+        ...(version ? { version } : {}),
+        ...(validatedAt ? { validatedAt } : {}),
+        ...(validationStatus ? { validationStatus } : {}),
+        ...(referenceId ? { referenceId } : {}),
+      });
+    }
+
+    const rawTokens = envelope.data?.tokens_used;
+    const tokensUsed =
+      typeof rawTokens === 'number' && Number.isFinite(rawTokens) ? rawTokens : null;
+
     return {
       reply,
       isRelevant: Boolean(envelope.data?.is_relevant ?? true),
       toolsCalled,
+      sources,
+      tokensUsed,
       isFallback: Boolean(envelope.data?.is_fallback ?? false),
     };
   }
@@ -437,12 +490,13 @@ export interface WahaIntegrationServiceDeps {
   readonly chatLogStore: WahaChatLogPort;
   readonly ragClient: WahaRagClientPort;
   readonly agentClient?: WahaAgentClientPort;
-  readonly identityResolver?: WhatsappIdentityResolverPort;
   readonly aiV2Enabled?: boolean;
   readonly externalChatEnabled?: boolean;
   /** Future-ready hook for multi-session (2-number) topologies without changing DB/harness. */
   readonly sessionAudienceOverrides?: Readonly<Record<string, WahaAudience>>;
   readonly externalRateLimiter?: ChatRateLimiter;
+  readonly identityResolver?: WhatsappIdentityResolverPort;
+  readonly debugFooterEnabled?: boolean;
   readonly fallbackMode?: 'IN_APP_AND_EMAIL' | 'CLOUD_API_TEST';
   readonly maxProcessedInboundIds?: number;
   readonly logger?: WahaLogger;
@@ -476,11 +530,12 @@ export class WahaIntegrationService {
   private readonly chatLogStore: WahaChatLogPort;
   private readonly ragClient: WahaRagClientPort;
   private readonly agentClient: WahaAgentClientPort | undefined;
-  private readonly identityResolver: WhatsappIdentityResolverPort;
   private readonly aiV2Enabled: boolean;
   private readonly externalChatEnabled: boolean;
   private readonly sessionAudienceOverrides: Readonly<Record<string, WahaAudience>>;
   private readonly externalRateLimiter: ChatRateLimiter;
+  private readonly identityResolver: WhatsappIdentityResolverPort;
+  private readonly debugFooterEnabled: boolean;
   private readonly fallbackMode: 'IN_APP_AND_EMAIL' | 'CLOUD_API_TEST';
   private readonly maxProcessedInboundIds: number;
   private readonly logger: WahaLogger;
@@ -498,6 +553,7 @@ export class WahaIntegrationService {
     this.aiV2Enabled = deps.aiV2Enabled ?? false;
     this.externalChatEnabled = deps.externalChatEnabled ?? false;
     this.sessionAudienceOverrides = deps.sessionAudienceOverrides ?? {};
+    this.debugFooterEnabled = deps.debugFooterEnabled ?? false;
     this.fallbackMode = deps.fallbackMode ?? 'IN_APP_AND_EMAIL';
     this.maxProcessedInboundIds = Math.max(
       1,
@@ -505,19 +561,19 @@ export class WahaIntegrationService {
     );
     this.logger = deps.logger ?? DEFAULT_LOGGER;
     this.nowImpl = deps.nowImpl ?? (() => new Date());
-    const clientResolveLid = deps.wahaClient.resolveLid?.bind(deps.wahaClient);
-    this.identityResolver =
-      deps.identityResolver ??
-      new WhatsappIdentityResolver({
-        ...(clientResolveLid ? { lidLookup: { resolveLid: clientResolveLid } } : {}),
-        logger: this.logger,
-      });
     this.externalRateLimiter =
       deps.externalRateLimiter ??
       new SlidingWindowRateLimiter({
         limit: DEFAULT_WAHA_EXTERNAL_RATE_LIMIT,
         windowMs: DEFAULT_CHAT_RATE_WINDOW_MS,
         now: () => this.nowImpl().getTime(),
+      });
+    const clientResolveLid = deps.wahaClient.resolveLid?.bind(deps.wahaClient);
+    this.identityResolver =
+      deps.identityResolver ??
+      new WhatsappIdentityResolver({
+        ...(clientResolveLid ? { lidLookup: { resolveLid: clientResolveLid } } : {}),
+        logger: this.logger,
       });
   }
 
@@ -619,7 +675,6 @@ export class WahaIntegrationService {
       }
 
       const normalizedPhone = resolvedIdentity.normalizedPhone;
-      const replyChatId = resolvedIdentity.replyChatId;
       return await this.withPhoneLock(normalizedPhone, async () => {
         const isDuplicateInStore =
           typeof this.chatLogStore.hasProcessedInboundMessage === 'function'
@@ -643,7 +698,8 @@ export class WahaIntegrationService {
           webhook,
           messageId,
           normalizedPhone,
-          replyChatId,
+          resolvedIdentity.replyChatId,
+          resolvedIdentity.senderKind,
           messageText,
           requestId,
         );
@@ -658,6 +714,7 @@ export class WahaIntegrationService {
     messageId: string,
     normalizedPhone: string,
     replyChatId: string,
+    senderKind: 'phone' | 'lid',
     messageText: string,
     requestId: string,
   ): Promise<WahaWebhookHandlingResult> {
@@ -688,6 +745,7 @@ export class WahaIntegrationService {
         this.logger.warn({
           event: 'waha_unregistered_sender_rejected',
           sender: maskPhoneForLog(normalizedPhone),
+          senderKind,
           eventId: messageId,
           requestId,
         });
@@ -750,6 +808,8 @@ export class WahaIntegrationService {
     let agentId: string | null = null;
     let skillsUsed: readonly string[] = [];
     let sources: readonly ChatSourceItem[] = [];
+    let debugSources: readonly WahaRagSourceItem[] = [];
+    let fallbackErrorCode: string | undefined;
     let nextWorkflowState: unknown = null;
     let updateWorkflowState = false;
 
@@ -804,18 +864,29 @@ export class WahaIntegrationService {
         const normalizedSources = toWahaSourceItems(aiData.sources);
         sources =
           audience === 'EXTERNAL' ? sanitizeExternalSources(normalizedSources) : normalizedSources;
+        if (audience === 'INTERNAL') {
+          debugSources = aiData.sources.map((src) => ({
+            source: src.source,
+            ...(src.category ? { category: src.category } : {}),
+            ...(src.version ? { version: src.version } : {}),
+            ...(src.validated_at ? { validatedAt: src.validated_at } : {}),
+            ...(src.validation_status ? { validationStatus: src.validation_status } : {}),
+            ...(src.reference_id ? { referenceId: src.reference_id } : {}),
+          }));
+        }
         nextWorkflowState = serializeWorkflowState(aiData);
         updateWorkflowState = true;
       } catch (error) {
         aiFallbackTriggered = true;
         isFallback = true;
+        fallbackErrorCode = this.classifyErrorCode(error);
         reply = this.selectAiFallbackReply(error);
         this.logger.error({
           event: 'waha_ai_service_fallback',
           audience,
           userRole: resolvedRole,
           sender: maskPhoneForLog(normalizedPhone),
-          errorCode: this.classifyErrorCode(error),
+          errorCode: fallbackErrorCode,
           requestId,
         });
       }
@@ -832,17 +903,19 @@ export class WahaIntegrationService {
         reply = ragOutput.reply;
         isRelevant = ragOutput.isRelevant;
         toolsCalled = ragOutput.toolsCalled;
+        debugSources = ragOutput.sources ?? [];
         isFallback = ragOutput.isFallback;
       } catch (error) {
         aiFallbackTriggered = true;
         isFallback = true;
+        fallbackErrorCode = this.classifyErrorCode(error);
         reply = this.selectAiFallbackReply(error);
         this.logger.error({
           event: 'waha_ai_service_fallback',
           audience,
           userId: registeredUser.userId,
           userRole: registeredUser.role,
-          errorCode: this.classifyErrorCode(error),
+          errorCode: fallbackErrorCode,
           requestId,
         });
       }
@@ -854,10 +927,25 @@ export class WahaIntegrationService {
     }
 
     const latencyMs = Math.max(0, this.nowImpl().getTime() - startedAt);
+    const formattedReply = formatMarkdownForWhatsapp(reply) || reply;
+    // Never expose internal tool/source debug footer to EXTERNAL customers.
+    const outboundText =
+      this.debugFooterEnabled && audience === 'INTERNAL' && registeredUser
+        ? `${formattedReply}\n\n${formatWahaDebugFooter({
+            userRole: registeredUser.role,
+            isRelevant,
+            isFallback: isFallback || aiFallbackTriggered,
+            toolsCalled,
+            sources: debugSources,
+            latencyMs,
+            requestId,
+            ...(fallbackErrorCode ? { fallbackErrorCode } : {}),
+          })}`
+        : formattedReply;
     const delivery = await this.wahaClient.sendTextMessage({
       to: replyChatId,
-      normalizedPhone,
-      text: reply,
+      normalizedPhone: registeredUser?.whatsappNumber ?? normalizedPhone,
+      text: outboundText,
       idempotencyKey: `wa_reply:${messageId}`,
       session: webhook.session,
       requestId,

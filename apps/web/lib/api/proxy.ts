@@ -13,6 +13,26 @@ import {
 } from '../auth/session';
 
 const DEFAULT_PROXY_TIMEOUT_MS = 15_000;
+const LONG_PROXY_TIMEOUT_MS = 35_000;
+const LONG_TIMEOUT_PATH_PREFIXES = [
+  'analytics/insights',
+  'analytics/report',
+  'analytics/upload',
+  'chat/messages',
+  'chat/external/messages',
+] as const;
+
+export function resolveProxyTimeoutMs(relativePath: string): number {
+  const normalized = relativePath.toLowerCase();
+  if (
+    LONG_TIMEOUT_PATH_PREFIXES.some(
+      (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`),
+    )
+  ) {
+    return LONG_PROXY_TIMEOUT_MS;
+  }
+  return DEFAULT_PROXY_TIMEOUT_MS;
+}
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const CONTROL_CHAR_PATTERN = /[\u0000-\u001f\u007f]/;
 
@@ -242,7 +262,7 @@ export async function handleBffProxyRequest(
   const clientIp = isExternalChat ? extractClientIp(request) : null;
   const headers = buildForwardedHeaders(request, requestId, sessionToken, backendApiKey, clientIp);
   const fetchFn = options.fetchImpl ?? fetch;
-  const timeoutMs = options.timeoutMs ?? DEFAULT_PROXY_TIMEOUT_MS;
+  const timeoutMs = options.timeoutMs ?? resolveProxyTimeoutMs(relativePath);
 
   let requestBody: ArrayBuffer | undefined;
   if (method !== 'GET' && method !== 'HEAD') {
