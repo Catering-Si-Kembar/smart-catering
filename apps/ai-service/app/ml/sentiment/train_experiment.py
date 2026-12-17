@@ -16,6 +16,8 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import importlib
+import importlib.util
 import json
 import time
 from collections.abc import Callable
@@ -23,27 +25,36 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import joblib  # type: ignore[import-untyped]
-from sklearn.calibration import CalibratedClassifierCV  # type: ignore[import-untyped]
-from sklearn.feature_extraction.text import TfidfVectorizer  # type: ignore[import-untyped]
-from sklearn.linear_model import LogisticRegression, SGDClassifier  # type: ignore[import-untyped]
-from sklearn.metrics import (  # type: ignore[import-untyped]
-    accuracy_score,
-    confusion_matrix,
-    f1_score,
-    precision_score,
-    recall_score,
-)
-from sklearn.model_selection import StratifiedKFold, cross_val_score  # type: ignore[import-untyped]
-from sklearn.naive_bayes import ComplementNB  # type: ignore[import-untyped]
-from sklearn.pipeline import FeatureUnion, Pipeline  # type: ignore[import-untyped]
-from sklearn.svm import LinearSVC  # type: ignore[import-untyped]
-
 from app.ml.sentiment.inference import apply_contrast_complaint_guard
 from app.ml.sentiment.preprocess import (
     sentiment_char_wb_3_5,
     sentiment_word_1_2,
 )
+
+
+def _opt_attr(mod_name: str, attr: str) -> Any:
+    root = mod_name.split(".")[0]
+    if importlib.util.find_spec(root) is None:
+        return None
+    return getattr(importlib.import_module(mod_name), attr, None)
+
+
+joblib: Any = importlib.import_module("joblib") if importlib.util.find_spec("joblib") else None
+CalibratedClassifierCV: Any = _opt_attr("sklearn.calibration", "CalibratedClassifierCV")
+TfidfVectorizer: Any = _opt_attr("sklearn.feature_extraction.text", "TfidfVectorizer")
+LogisticRegression: Any = _opt_attr("sklearn.linear_model", "LogisticRegression")
+SGDClassifier: Any = _opt_attr("sklearn.linear_model", "SGDClassifier")
+accuracy_score: Any = _opt_attr("sklearn.metrics", "accuracy_score")
+confusion_matrix: Any = _opt_attr("sklearn.metrics", "confusion_matrix")
+f1_score: Any = _opt_attr("sklearn.metrics", "f1_score")
+precision_score: Any = _opt_attr("sklearn.metrics", "precision_score")
+recall_score: Any = _opt_attr("sklearn.metrics", "recall_score")
+StratifiedKFold: Any = _opt_attr("sklearn.model_selection", "StratifiedKFold")
+cross_val_score: Any = _opt_attr("sklearn.model_selection", "cross_val_score")
+ComplementNB: Any = _opt_attr("sklearn.naive_bayes", "ComplementNB")
+FeatureUnion: Any = _opt_attr("sklearn.pipeline", "FeatureUnion")
+Pipeline: Any = _opt_attr("sklearn.pipeline", "Pipeline")
+LinearSVC: Any = _opt_attr("sklearn.svm", "LinearSVC")
 
 REPO_ROOT = Path(__file__).resolve().parents[5]
 BASE_DATA_PATH = REPO_ROOT / "data" / "synthetic" / "sentiment_dataset.csv"
@@ -60,7 +71,7 @@ def _load_csv_rows(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(handle))
 
 
-def _make_word_vectorizer() -> TfidfVectorizer:
+def _make_word_vectorizer() -> Any:
     return TfidfVectorizer(
         analyzer=sentiment_word_1_2,
         lowercase=False,
@@ -69,7 +80,7 @@ def _make_word_vectorizer() -> TfidfVectorizer:
     )
 
 
-def _make_word_char_union() -> FeatureUnion:
+def _make_word_char_union() -> Any:
     return FeatureUnion(
         [
             (
@@ -101,7 +112,7 @@ class SentimentCandidate:
     use_supplement: bool
     use_contrast_guard: bool
     portable: bool
-    build_pipeline: Callable[[], Pipeline]
+    build_pipeline: Callable[[], Any]
 
 
 def build_candidates() -> list[SentimentCandidate]:
@@ -211,7 +222,7 @@ def build_candidates() -> list[SentimentCandidate]:
 
 
 def _predict_single(
-    pipeline: Pipeline, text: str, *, use_contrast_guard: bool
+    pipeline: Any, text: str, *, use_contrast_guard: bool
 ) -> tuple[str, float, bool]:
     classes = list(pipeline.classes_)
     pos_idx = classes.index("positive")
@@ -238,7 +249,7 @@ def _predict_single(
 
 
 def _evaluate_split(
-    pipeline: Pipeline,
+    pipeline: Any,
     rows: list[dict[str, str]],
     *,
     use_contrast_guard: bool,
@@ -295,13 +306,13 @@ def _evaluate_split(
 
 
 def export_portable_word_char_lr(
-    pipeline: Pipeline,
+    pipeline: Any,
     *,
     model_version: str,
     contrast_guard: bool,
 ) -> dict[str, Any]:
-    union: FeatureUnion = pipeline.named_steps["vec"]
-    clf: LogisticRegression = pipeline.named_steps["clf"]
+    union: Any = pipeline.named_steps["vec"]
+    clf: Any = pipeline.named_steps["clf"]
     classes = [str(c) for c in clf.classes_]
     pos_is_class_1 = classes[1] == "positive"
     coef_arr = clf.coef_[0].tolist()
@@ -313,7 +324,7 @@ def export_portable_word_char_lr(
     feature_blocks: list[dict[str, Any]] = []
     analyzer_names = {"word": "sentiment_word_1_2", "char": "sentiment_char_wb_3_5"}
     for name, transformer in union.transformer_list:
-        vec: TfidfVectorizer = transformer
+        vec: Any = transformer
         feature_blocks.append(
             {
                 "name": name,
@@ -416,7 +427,7 @@ def main() -> None:
 
     skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
     results: list[dict[str, Any]] = []
-    fitted_pipelines: dict[str, Pipeline] = {}
+    fitted_pipelines: dict[str, Any] = {}
 
     for cand in build_candidates():
         train_rows = base_train + supp_train if cand.use_supplement else base_train

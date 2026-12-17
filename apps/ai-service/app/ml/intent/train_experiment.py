@@ -12,25 +12,38 @@ Usage:
 from __future__ import annotations
 
 import csv
+import importlib
+import importlib.util
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-from sklearn.calibration import CalibratedClassifierCV  # type: ignore[import-untyped]
-from sklearn.ensemble import VotingClassifier  # type: ignore[import-untyped]
-from sklearn.feature_extraction.text import TfidfVectorizer  # type: ignore[import-untyped]
-from sklearn.linear_model import LogisticRegression, SGDClassifier  # type: ignore[import-untyped]
-from sklearn.metrics import accuracy_score, f1_score  # type: ignore[import-untyped]
-from sklearn.naive_bayes import ComplementNB  # type: ignore[import-untyped]
-from sklearn.pipeline import FeatureUnion, Pipeline  # type: ignore[import-untyped]
-from sklearn.svm import LinearSVC  # type: ignore[import-untyped]
-
 from app.ml.intent.inference import IntentClassifierService
 from app.ml.intent.preprocess import char_analyzer, word_analyzer
 from app.ml.relevance.inference import RelevanceClassifierService
+
+
+def _opt_attr(mod_name: str, attr: str) -> Any:
+    root = mod_name.split(".")[0]
+    if importlib.util.find_spec(root) is None:
+        return None
+    return getattr(importlib.import_module(mod_name), attr, None)
+
+
+np: Any = importlib.import_module("numpy") if importlib.util.find_spec("numpy") else None
+CalibratedClassifierCV: Any = _opt_attr("sklearn.calibration", "CalibratedClassifierCV")
+VotingClassifier: Any = _opt_attr("sklearn.ensemble", "VotingClassifier")
+TfidfVectorizer: Any = _opt_attr("sklearn.feature_extraction.text", "TfidfVectorizer")
+LogisticRegression: Any = _opt_attr("sklearn.linear_model", "LogisticRegression")
+SGDClassifier: Any = _opt_attr("sklearn.linear_model", "SGDClassifier")
+accuracy_score: Any = _opt_attr("sklearn.metrics", "accuracy_score")
+f1_score: Any = _opt_attr("sklearn.metrics", "f1_score")
+ComplementNB: Any = _opt_attr("sklearn.naive_bayes", "ComplementNB")
+FeatureUnion: Any = _opt_attr("sklearn.pipeline", "FeatureUnion")
+Pipeline: Any = _opt_attr("sklearn.pipeline", "Pipeline")
+LinearSVC: Any = _opt_attr("sklearn.svm", "LinearSVC")
 
 REPO_ROOT = Path(__file__).resolve().parents[5]
 INTENT_DIR = REPO_ROOT / "data" / "intent"
@@ -51,7 +64,7 @@ def _load_intent_split(path: Path) -> tuple[list[str], list[str]]:
     return texts, labels
 
 
-def _make_union(*, sublinear_tf: bool) -> FeatureUnion:
+def _make_union(*, sublinear_tf: bool) -> Any:
     return FeatureUnion(
         [
             (
@@ -81,7 +94,7 @@ class IntentCandidate:
     code: str
     name: str
     portable: bool
-    build_pipeline: Callable[[], Pipeline]
+    build_pipeline: Callable[[], Any]
 
 
 def build_candidates() -> list[IntentCandidate]:
@@ -205,7 +218,7 @@ def build_candidates() -> list[IntentCandidate]:
 
 
 def _eval_confidence_gate(
-    probs: np.ndarray,
+    probs: Any,
     classes: list[str],
     y_true: list[str],
     *,

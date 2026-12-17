@@ -13,6 +13,8 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import importlib
+import importlib.util
 import json
 import math
 from collections.abc import Callable, Sequence
@@ -21,13 +23,23 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-import pandas as pd  # type: ignore[import-untyped]
-from sklearn.ensemble import (  # type: ignore[import-untyped]
-    HistGradientBoostingRegressor,
-    RandomForestRegressor,
+
+def _ml_mod(name: str) -> Any:
+    return importlib.import_module(name)
+
+
+np: Any = _ml_mod("numpy") if importlib.util.find_spec("numpy") else None
+pd: Any = _ml_mod("pandas") if importlib.util.find_spec("pandas") else None
+_sk_ensemble: Any = _ml_mod("sklearn.ensemble") if importlib.util.find_spec("sklearn") else None
+_sk_linear: Any = _ml_mod("sklearn.linear_model") if importlib.util.find_spec("sklearn") else None
+HistGradientBoostingRegressor: Any = (
+    getattr(_sk_ensemble, "HistGradientBoostingRegressor", None) if _sk_ensemble else None
 )
-from sklearn.linear_model import Ridge, TweedieRegressor  # type: ignore[import-untyped]
+RandomForestRegressor: Any = (
+    getattr(_sk_ensemble, "RandomForestRegressor", None) if _sk_ensemble else None
+)
+Ridge: Any = getattr(_sk_linear, "Ridge", None) if _sk_linear else None
+TweedieRegressor: Any = getattr(_sk_linear, "TweedieRegressor", None) if _sk_linear else None
 
 REPO_ROOT = Path(__file__).resolve().parents[5]
 SYNTHETIC_52W_PATH = REPO_ROOT / "data" / "synthetic" / "forecast_benchmark_52w.csv"
@@ -43,7 +55,7 @@ def _week_monday(day: date) -> date:
     return day - timedelta(days=day.weekday())
 
 
-def load_52w_pivot(path: Path = SYNTHETIC_52W_PATH) -> pd.DataFrame:
+def load_52w_pivot(path: Path = SYNTHETIC_52W_PATH) -> Any:
     df = pd.read_csv(path)
     df = df[df["status"].astype(str).str.upper() != "CANCELLED"].copy()
     df["week_start"] = df["event_date"].apply(
@@ -60,7 +72,7 @@ def load_52w_pivot(path: Path = SYNTHETIC_52W_PATH) -> pd.DataFrame:
 
 def load_legacy_sparse_pivot(
     items_path: Path = LEGACY_ITEMS_PATH,
-) -> pd.DataFrame:
+) -> Any:
     items = pd.read_csv(items_path)
     items = items[items["order_status"].astype(str).str.upper() != "CANCELLED"].copy()
     items["week_start"] = items["event_date"].apply(
@@ -132,20 +144,17 @@ def forecast_tsb_1d(
     return max(0.0, prob * z)
 
 
-def _top_down_allocate(
-    history: pd.DataFrame, total_pred: float, prop_window: int = 8
-) -> np.ndarray[Any, Any]:
+def _top_down_allocate(history: Any, total_pred: float, prop_window: int = 8) -> Any:
     weights = history.iloc[-prop_window:].sum(axis=0).to_numpy(dtype=float)
     w_sum = float(weights.sum())
     if w_sum > 0.0:
         shares = weights / w_sum
     else:
         shares = np.full(history.shape[1], 1.0 / max(1, history.shape[1]), dtype=float)
-    result: np.ndarray[Any, Any] = np.maximum(0.0, shares * max(0.0, float(total_pred)))
-    return result
+    return np.maximum(0.0, shares * max(0.0, float(total_pred)))
 
 
-def _build_panel_features(pivot: pd.DataFrame) -> pd.DataFrame:
+def _build_panel_features(pivot: Any) -> Any:
     """Strictly causal lag/rolling/seasonality/intermittency features."""
     idx = pivot.index
     woy = idx.isocalendar().week.to_numpy().astype(float)
@@ -234,7 +243,7 @@ PANEL_FEATS = [
 ]
 
 
-def _build_total_features(total_series: pd.Series) -> pd.DataFrame:
+def _build_total_features(total_series: Any) -> Any:
     idx = total_series.index
     woy = idx.isocalendar().week.to_numpy().astype(float)
     shifted = total_series.shift(1)
@@ -282,14 +291,14 @@ class ModelCandidate:
     portable: bool
     artifact_candidate: bool
     spec: dict[str, Any]
-    predict_horizon: Callable[[pd.DataFrame, int], np.ndarray]
+    predict_horizon: Callable[[Any, int], Any]
 
 
 def _recursive_stat(
-    train_df: pd.DataFrame,
+    train_df: Any,
     horizon: int,
-    step_fn: Callable[[pd.DataFrame], np.ndarray],
-) -> np.ndarray:
+    step_fn: Callable[[Any], Any],
+) -> Any:
     ext = train_df.copy()
     preds: list[np.ndarray] = []
     for _ in range(horizon):
@@ -302,8 +311,8 @@ def _recursive_stat(
 
 def _make_direct_ml_predictor(
     estimator_factory: Callable[[], Any],
-) -> Callable[[pd.DataFrame, int], np.ndarray]:
-    def _predict(train_df: pd.DataFrame, horizon: int) -> np.ndarray:
+) -> Callable[[Any, int], Any]:
+    def _predict(train_df: Any, horizon: int) -> Any:
         feat_df = _build_panel_features(train_df)
         train_rows = feat_df.iloc[train_df.shape[1] * 4 :] if len(train_df) > 6 else feat_df
         model = estimator_factory()
@@ -327,8 +336,8 @@ def _make_direct_ml_predictor(
 def _make_topdown_ml_predictor(
     estimator_factory: Callable[[], Any],
     prop_window: int = 8,
-) -> Callable[[pd.DataFrame, int], np.ndarray]:
-    def _predict(train_df: pd.DataFrame, horizon: int) -> np.ndarray:
+) -> Callable[[Any, int], Any]:
+    def _predict(train_df: Any, horizon: int) -> Any:
         tot_series = train_df.sum(axis=1)
         feat_df = _build_total_features(tot_series)
         train_rows = feat_df.iloc[4:] if len(feat_df) > 6 else feat_df
@@ -625,7 +634,7 @@ def build_candidates() -> list[ModelCandidate]:
 
 
 def evaluate_walk_forward(
-    pivot: pd.DataFrame,
+    pivot: Any,
     candidates: Sequence[ModelCandidate],
     *,
     train_weeks: int,
@@ -696,8 +705,8 @@ def render_markdown_report(
     dense_results: list[dict[str, Any]],
     sparse_results: list[dict[str, Any]],
     winner: dict[str, Any],
-    dense_pivot: pd.DataFrame,
-    sparse_pivot: pd.DataFrame,
+    dense_pivot: Any,
+    sparse_pivot: Any,
 ) -> str:
     dense_zero_rate = float((dense_pivot.to_numpy() == 0.0).mean() * 100.0)
     sparse_zero_rate = float((sparse_pivot.to_numpy() == 0.0).mean() * 100.0)
