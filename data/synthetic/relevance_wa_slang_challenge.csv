@@ -1,0 +1,61 @@
+id,text,relevance_label,intent_label,category,is_synthetic
+wa_001,"kak klo 50box ayam lengkuas brp ya",relevant,product_inquiry,slang_price,true
+wa_002,"bs kirim bsok jam 7 pagi ke sleman gak min",relevant,product_inquiry,slang_delivery,true
+wa_003,"menu 13rb isinya apa aja sih kak",relevant,product_inquiry,slang_menu,true
+wa_004,"dp nya minimal brp persen kak buat 100 porsi",relevant,product_inquiry,slang_dp,true
+wa_005,"ada paket prasmanan buat 200 org ga min",relevant,product_inquiry,slang_menu,true
+wa_006,"halal ga kak makanannya trs ada sertifikatnya?",relevant,product_inquiry,slang_halal,true
+wa_007,"min pesenan sy yg kmrn no ORD-202611-001 udah fix blm",relevant,transaction,slang_order_status,true
+wa_008,"mau pesen 80 nasi kotak ayam crispy tgl 25 bsok kak",relevant,transaction,slang_order,true
+wa_009,"sy mau transfer dp skrg no rek bca nya brp ya",relevant,transaction,slang_payment,true
+wa_010,"kak yg pesenan kmrn jd batal gak ya tlg cek",relevant,transaction,slang_cancel,true
+wa_011,"tagihan invoice ku bulan ini udah lunas blm min",relevant,transaction,slang_invoice,true
+wa_012,"bs ubah porsi dr 60 jd 75 box utk acara sabtu?",relevant,transaction,slang_modify,true
+wa_013,"kak makananny udh nyampe tp telat 40 mnt nih",relevant,complaint,slang_late,true
+wa_014,"min kok sambelny lupa dimasukin smua sih",relevant,complaint,slang_missing,true
+wa_015,"waduh box nya penyok parah trs kuah tumpah kak",relevant,complaint,slang_damaged,true
+wa_016,"aymnya agak bau basi kak gmn tanggung jwbnya",relevant,complaint,slang_spoiled,true
+wa_017,"pesen 100 yg dtg cm 92 kurang 8 box min",relevant,complaint,slang_shortage,true
+wa_018,"nasi ny keras bgt kyk blm mateng kecewa sih",relevant,complaint,slang_quality,true
+wa_019,"brp bahan baku buat masak 120 box ayam tongseng bsk",relevant,business_operations,slang_recipe,true
+wa_020,"jadwal masak dapur utk besok ada pesanan apa aja",relevant,business_operations,slang_schedule,true
+wa_021,"rekap omset bln ini sm pesanan yg blm lunas dong",relevant,business_operations,slang_analytics,true
+wa_022,"cek stok sm kalkulasi belanja utk 200 porsi rendang",relevant,business_operations,slang_procurement,true
+wa_023,"sop penanganan komplain pelanggan di dapur gmn ya",relevant,business_operations,slang_sop,true
+wa_024,"daftar acara minggu dpn yg perlu reminder h-1",relevant,business_operations,slang_reminder,true
+wa_025,"halo kak met pagi",relevant,other,slang_greeting,true
+wa_026,"makasih banyak ya min udh dibantu",relevant,other,slang_thanks,true
+wa_027,"km bs bantu apa aja sih disini",relevant,other,slang_capability,true
+wa_028,"ok siap kak makasi infony",relevant,other,slang_ack,true
+wa_029,"p kak",relevant,other,slang_ping,true
+wa_030,"assalamualaikum min mau nanya",relevant,other,slang_greeting,true
+wa_031,"skor bola semalem madrid vs barca brp ya",out_of_domain,out_of_domain,slang_sports,true
+wa_032,"tlg bikinin kode python buat scraping ig dong",out_of_domain,out_of_domain,slang_coding,true
+wa_033,"harga bitcoin sm eth hari ini brp bro",out_of_domain,out_of_domain,slang_crypto,true
+wa_034,"cuaca jogja bsok hujan deras ga kira2",out_of_domain,out_of_domain,slang_weather,true
+wa_035,"rekomendasi hp 3 jutaan kamera bagus 2026",out_of_domain,out_of_domain,slang_gadget,true
+wa_036,"cara benerin motor beat brebet pas digas gmn",out_of_domain,out_of_domain,slang_automotive,true
+wa_037,"siapa presiden amerika skrg ya",out_of_domain,out_of_domain,slang_politics,true
+wa_038,"jadwal film bioskop xxi amplaz hari ini",out_of_domain,out_of_domain,slang_movie,true
+wa_039,"rumus excel vlookup beda sheet gimana caranya",out_of_domain,out_of_domain,slang_excel,true
+wa_040,"tolong kerjain pr matematika integral ini dong",out_of_domain,out_of_domain,slang_homework,true
+wa_041,"obat sakit kepala sebelah yg ampuh di apotek",out_of_domain,out_of_domain,slang_medical,true
+wa_042,"tiket kereta jogja jakarta paling murah jam brp",out_of_domain,out_of_domain,slang_travel,true
+wa_043,"cara daftar cpns 2026 syaratnya apa aja",out_of_domain,out_of_domain,slang_gov,true
+wa_044,"resep bikin kue ulang tahun black forest di rumah",out_of_domain,out_of_domain,slang_home_baking,true
+wa_045,"ceritain dong sejarah candi borobudur singkat",out_of_domain,out_of_domain,slang_history,true
+wa_046,"lirik lagu komang raim laode lengkap dong",out_of_domain,out_of_domain,slang_music,true
+wa_047,"gimana cara install windows 11 pake flashdisk",out_of_domain,out_of_domain,slang_tech,true
+wa_048,"kurs dollar ke rupiah skrg nyampe brp",out_of_domain,out_of_domain,slang_finance,true
+wa_049,"tips lolos wawancara kerja di bank bumn",out_of_domain,out_of_domain,slang_career,true
+wa_050,"prediksi togel sgp hari ini angka jitu",out_of_domain,out_of_domain,slang_gambling,true
+wa_051,"cara top up diamond ml murah lewat dana",out_of_domain,out_of_domain,slang_gaming,true
+wa_052,"jarak jogja ke surabaya naik tol brp jam",out_of_domain,out_of_domain,slang_travel,true
+wa_053,"translate kalimat bahasa inggris ini ke indonesia",out_of_domain,out_of_domain,slang_translate,true
+wa_054,"saham bbca bagus dibeli skrg ga ya",out_of_domain,out_of_domain,slang_stocks,true
+wa_055,"alamat bengkel mobil 24 jam terdekat di bantul",out_of_domain,out_of_domain,slang_automotive,true
+wa_056,"rekomendasi hotel murah deket malioboro ada kolam",out_of_domain,out_of_domain,slang_hotel,true
+wa_057,"berapa kalori dalam 1 buah apel merah",out_of_domain,out_of_domain,slang_health,true
+wa_058,"buatkan puisi romantis buat anniversary pacar",out_of_domain,out_of_domain,slang_creative,true
+wa_059,"kenapa wifi indihome lampu los merah terus",out_of_domain,out_of_domain,slang_isp,true
+wa_060,"cara perpanjang stnk motor online lewat signal",out_of_domain,out_of_domain,slang_gov,true

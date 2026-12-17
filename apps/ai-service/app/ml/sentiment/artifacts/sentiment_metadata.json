@@ -1,132 +1,179 @@
 {
   "modelName": "sentiment_classifier",
-  "version": "1.0.0",
-  "modelVersion": "sentiment_lr_v1.0",
-  "algorithm": "LogisticRegression (TF-IDF)",
+  "version": "2.0.0",
+  "modelVersion": "sentiment_lr_v2.0",
+  "algorithm": "Negation-Aware Word (1-2) + Char_wb (3-5) TF-IDF + LogisticRegression + Contrast Guard",
   "classes": ["positive", "negative"],
   "isSynthetic": true,
   "needsAttentionThreshold": 0.75,
+  "contrastGuardEnabled": true,
+  "joblib_sha256": "01d0e0f3a35a2d1de18a1f22e58c32410c8742d37c6833741770486dd233eda4",
+  "imbalanceHandling": "StratifiedKFold 5-split CV + mixed-sentiment & negation-scope balanced supplement",
   "metrics": {
-    "f1Score": 0.9677,
-    "precision": 1.0,
-    "recall": 0.9375,
-    "accuracy": 0.9762
+    "f1Score": 0.9846,
+    "precision": 0.9697,
+    "recall": 1.0,
+    "accuracy": 0.9881
   },
-  "imbalanceHandling": "StratifiedKFold 5-split + GridSearchCV evaluated class_weight in ['balanced', None]; selected class_weight=None by CV f1_macro",
+  "challengeMetrics": {
+    "n": 80,
+    "accuracy": 0.875,
+    "macroF1": 0.8698,
+    "mixedNegativeRecall": 1.0,
+    "mixedNeedsAttentionRecall": 0.9333,
+    "positiveNegationAccuracy": 0.75,
+    "positiveNegationFalseAlarmRate": 0.0,
+    "waSlangAccuracy": 0.8333
+  },
   "datasetStats": {
-    "totalSamples": 420,
-    "trainSamples": 336,
-    "testSamples": 84,
-    "positiveSamples": 260,
-    "negativeSamples": 160,
-    "mixedSamples": 20
+    "baseTotalSamples": 420,
+    "supplementTrainSamples": 85,
+    "totalTrainSamples": 421,
+    "holdoutTestSamples": 84,
+    "challengeTestSamples": 80
   },
   "modelComparison": [
     {
-      "model": "MultinomialNB (baseline)",
-      "holdoutF1": 0.9841,
-      "holdoutAccuracy": 0.9881
-    },
-    {
-      "model": "LogisticRegression (baseline)",
-      "holdoutF1": 0.9508,
-      "holdoutAccuracy": 0.9643
-    },
-    {
-      "model": "LogisticRegression (tuned)",
+      "code": "S1",
+      "model": "Word TF-IDF + LR (base only, baseline)",
+      "portable": true,
+      "cvMacroF1": 0.9841,
       "holdoutF1": 0.9677,
       "holdoutAccuracy": 0.9762,
-      "bestParams": {
-        "clf__C": 2.0,
-        "clf__class_weight": null,
-        "tfidf__ngram_range": [1, 2],
-        "tfidf__sublinear_tf": false
-      }
+      "challengeMacroF1": 0.6305,
+      "challengeAccuracy": 0.6375,
+      "mixedNeedsAttentionRecall": 0.0
+    },
+    {
+      "code": "S2",
+      "model": "Word TF-IDF + LR (base + mixed supplement)",
+      "portable": true,
+      "cvMacroF1": 0.9659,
+      "holdoutF1": 0.9688,
+      "holdoutAccuracy": 0.9762,
+      "challengeMacroF1": 0.8599,
+      "challengeAccuracy": 0.8625,
+      "mixedNeedsAttentionRecall": 0.2667
+    },
+    {
+      "code": "S3",
+      "model": "Word+Char TF-IDF + LR (base + mixed supplement)",
+      "portable": true,
+      "cvMacroF1": 0.9611,
+      "holdoutF1": 0.9688,
+      "holdoutAccuracy": 0.9762,
+      "challengeMacroF1": 0.821,
+      "challengeAccuracy": 0.825,
+      "mixedNeedsAttentionRecall": 0.4333
+    },
+    {
+      "code": "S4",
+      "model": "Word+Char TF-IDF + Calibrated LinearSVC",
+      "portable": false,
+      "cvMacroF1": 0.9588,
+      "holdoutF1": 0.9846,
+      "holdoutAccuracy": 0.9881,
+      "challengeMacroF1": 0.8298,
+      "challengeAccuracy": 0.8375,
+      "mixedNeedsAttentionRecall": 0.7333
+    },
+    {
+      "code": "S5",
+      "model": "Word+Char TF-IDF + ComplementNB",
+      "portable": false,
+      "cvMacroF1": 0.9469,
+      "holdoutF1": 0.9538,
+      "holdoutAccuracy": 0.9643,
+      "challengeMacroF1": 0.7656,
+      "challengeAccuracy": 0.775,
+      "mixedNeedsAttentionRecall": 0.8667
+    },
+    {
+      "code": "S6",
+      "model": "Word+Char TF-IDF + SGD (modified_huber)",
+      "portable": false,
+      "cvMacroF1": 0.9242,
+      "holdoutF1": 0.9846,
+      "holdoutAccuracy": 0.9881,
+      "challengeMacroF1": 0.821,
+      "challengeAccuracy": 0.825,
+      "mixedNeedsAttentionRecall": 0.8333
+    },
+    {
+      "code": "S7",
+      "model": "Word+Char TF-IDF + LR + Contrast-Aware Guard",
+      "portable": true,
+      "cvMacroF1": 0.9611,
+      "holdoutF1": 0.9846,
+      "holdoutAccuracy": 0.9881,
+      "challengeMacroF1": 0.8698,
+      "challengeAccuracy": 0.875,
+      "mixedNeedsAttentionRecall": 0.9333
     }
   ],
   "tuningComparison": {
     "beforeTuning": {
-      "holdoutF1": 0.9508,
-      "holdoutAccuracy": 0.9643
-    },
-    "afterTuning": {
       "holdoutF1": 0.9677,
       "holdoutAccuracy": 0.9762,
-      "bestParams": {
-        "clf__C": 2.0,
-        "clf__class_weight": null,
-        "tfidf__ngram_range": [1, 2],
-        "tfidf__sublinear_tf": false
-      }
+      "challengeMacroF1": 0.6305
+    },
+    "afterTuning": {
+      "holdoutF1": 0.9846,
+      "holdoutAccuracy": 0.9881,
+      "challengeMacroF1": 0.8698
     }
   },
   "confusionMatrix": {
     "labels": ["positive", "negative"],
     "matrix": [
-      [52, 0],
-      [2, 30]
+      [51, 1],
+      [0, 32]
     ]
   },
   "errorAnalysis": {
-    "misclassifiedHoldout": [
-      {
-        "text": "Makanannya enak dan bumbunya pas, tapi pengantarannya terlambat 40 menit.",
-        "actual": "negative",
-        "predicted": "positive",
-        "confidence": 0.7028,
-        "category": "mixed_negative"
-      },
-      {
-        "text": "Makan siang diantar tepat waktu, sayang sambalnya lupa dimasukkan ke box.",
-        "actual": "negative",
-        "predicted": "positive",
-        "confidence": 0.5957,
-        "category": "mixed_negative"
-      }
-    ],
     "mixedSentimentExamples": [
       {
         "text": "Makanannya enak dan bumbunya pas, tapi pengantarannya terlambat 40 menit.",
-        "predicted": "positive",
-        "probabilities": {
-          "positive": 0.7028,
-          "negative": 0.2972
-        },
-        "needsAttention": false,
-        "note": "Kalimat ulasan bernada campuran memuat pujian dan keluhan sekaligus; skema 2 kelas mengklasifikasikan berdasarkan bobot leksikal terkuat."
-      },
-      {
-        "text": "Ayam bakarnya mantap sekali, cuma sayang porsi nasinya terlalu sedikit.",
         "predicted": "negative",
         "probabilities": {
-          "positive": 0.4194,
-          "negative": 0.5806
+          "positive": 0.2,
+          "negative": 0.8
         },
-        "needsAttention": false,
-        "note": "Kalimat ulasan bernada campuran memuat pujian dan keluhan sekaligus; skema 2 kelas mengklasifikasikan berdasarkan bobot leksikal terkuat."
+        "needsAttention": true,
+        "note": "Contrast-aware clause guard mendeteksi keluhan operasional pasca-konjungsi kontras."
       },
       {
-        "text": "Datang tepat waktu dan rapi, namun rasa sayurnya agak hambar dan dingin.",
+        "text": "Makan siang diantar tepat waktu, sayang sambalnya lupa dimasukkan ke box.",
         "predicted": "negative",
         "probabilities": {
-          "positive": 0.4557,
-          "negative": 0.5443
+          "positive": 0.2,
+          "negative": 0.8
         },
-        "needsAttention": false,
-        "note": "Kalimat ulasan bernada campuran memuat pujian dan keluhan sekaligus; skema 2 kelas mengklasifikasikan berdasarkan bobot leksikal terkuat."
+        "needsAttention": true,
+        "note": "Contrast-aware clause guard mendeteksi keluhan operasional pasca-konjungsi kontras."
       },
       {
-        "text": "Harga terjangkau dan admin ramah, tetapi kemasan beberapa dus penyok.",
+        "text": "Ayam bakarnya memang gurih banget, cuma porsi nasinya terlalu sedikit buat orang dewasa.",
         "predicted": "negative",
         "probabilities": {
-          "positive": 0.3576,
-          "negative": 0.6424
+          "positive": 0.1918,
+          "negative": 0.8082
         },
-        "needsAttention": false,
-        "note": "Kalimat ulasan bernada campuran memuat pujian dan keluhan sekaligus; skema 2 kelas mengklasifikasikan berdasarkan bobot leksikal terkuat."
+        "needsAttention": true,
+        "note": "Contrast-aware clause guard mendeteksi keluhan operasional pasca-konjungsi kontras."
+      },
+      {
+        "text": "Harga bersahabat dan stafnya sopan, tetapi 6 kotak di bawah penyok cukup parah.",
+        "predicted": "negative",
+        "probabilities": {
+          "positive": 0.0945,
+          "negative": 0.9055
+        },
+        "needsAttention": true,
+        "note": "Contrast-aware clause guard mendeteksi keluhan operasional pasca-konjungsi kontras."
       }
     ],
-    "summary": "Evaluasi holdout test set menunjukkan bahwa LogisticRegression dengan TF-IDF mencapai kinerja tinggi (F1 >= 0.85). Analisis error pada ulasan bernada campuran (mixed sentiment) mengungkapkan bahwa model 2 kelas bergantung pada bobot dominan kata kunci keluhan (mis. 'terlambat', 'penyok', 'basi'). Threshold needsAttention=0.75 secara efektif menyaring keluhan prioritas tinggi untuk eskalasi Dasbor Analitik FS-08."
+    "summary": "Upgrade v2.0 dengan negation-scope binding, fitur Word+Char_wb TF-IDF, dan contrast-aware clause guard meningkatkan recall eskalasi needsAttention pada ulasan campuran sekaligus menjaga akurasi pada jebakan negasi positif."
   },
-  "avgInferenceLatencyMs": 1.778
+  "avgInferenceLatencyMs": 0.534
 }

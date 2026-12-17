@@ -1,0 +1,86 @@
+id,text,sentiment,category,is_synthetic,split
+sup_mix_001,"Ayam bakarnya enak banget, tapi pengantarannya telat hampir satu jam.",negative,mixed_negative,true,train
+sup_mix_002,"Rasa masakannya cocok di lidah tamu, namun nasi box datang dalam kondisi sudah dingin.",negative,mixed_negative,true,train
+sup_mix_003,"Admin ramah dan fast respon, cuma sayang sambalnya lupa dimasukkan ke beberapa dus.",negative,mixed_negative,true,train
+sup_mix_004,"Kemasan rapi dan bersih, tapi porsi lauknya terlalu sedikit untuk harga segini.",negative,mixed_negative,true,train
+sup_mix_005,"Nasi kuningnya wangi, sayang ayam lengkuasnya agak keras dan terlalu asin.",negative,mixed_negative,true,train
+sup_mix_006,"Bumbu rendangnya mantap, padahal tamu sudah menunggu tapi kurir datang terlambat 35 menit.",negative,mixed_negative,true,train
+sup_mix_007,"Harga terjangkau dan porsi nasi cukup, hanya saja sayur kreceknya terasa agak basi.",negative,mixed_negative,true,train
+sup_mix_008,"Tampilan box bagus sekali, tapi beberapa kotak penyok dan kuahnya tumpah ke nasi.",negative,mixed_negative,true,train
+sup_mix_009,"Pelayanan pemesanan mudah, namun jumlah box yang dikirim kurang 5 porsi dari pesanan.",negative,mixed_negative,true,train
+sup_mix_010,"Lauk ayam crispy renyah, cuma tempe oreknya terlalu manis dan berminyak.",negative,mixed_negative,true,train
+sup_mix_011,"Sajian prasmanan lengkap, tapi sendok dan tisu lupa dibawa oleh tim pengantar.",negative,mixed_negative,true,train
+sup_mix_012,"Makanannya lumayan lezat, sayang sekali buah pencuci mulutnya tidak segar.",negative,mixed_negative,true,train
+sup_mix_013,"Nasi uduknya gurih, tapi telurnya ada yang bau tidak sedap saat dibuka.",negative,mixed_negative,true,train
+sup_mix_014,"Respon admin cepat, namun jadwal kirim meleset jauh dari kesepakatan jam 11.",negative,mixed_negative,true,train
+sup_mix_015,"Rasanya oke kok, cuma kuah tongsengnya terlalu encer dan kurang hangat.",negative,mixed_negative,true,train
+sup_mix_016,"Box terlihat elegan, tapi isi menu tidak sesuai dengan paket yang kami pesan.",negative,mixed_negative,true,train
+sup_mix_017,"Ayam semurnya empuk, namun nasinya agak pera dan terasa kurang matang.",negative,mixed_negative,true,train
+sup_mix_018,"Secara keseluruhan enak, hanya saja kebersihan lalapan perlu dicek lagi karena kurang segar.",negative,mixed_negative,true,train
+sup_mix_019,"Datang pagi tepat waktu, tapi pas dibuka lauk rendangnya keasinan banget.",negative,mixed_negative,true,train
+sup_mix_020,"Bumbu bacemnya pas, sayang kerupuknya sudah melempem semua.",negative,mixed_negative,true,train
+sup_mix_021,kak makananny udh dtg tp telat bgt 45 menit tamu udh laper,negative,wa_slang_negative,true,train
+sup_mix_022,min bumbuny pas cmn ayamnya msh agak dingin pas dibuka,negative,wa_slang_negative,true,train
+sup_mix_023,porsiny dikit bgt kak ga sebanding sm harganya,negative,wa_slang_negative,true,train
+sup_mix_024,waduh kak td nemu potongan plastik kecil di sayur kreceknya,negative,wa_slang_negative,true,train
+sup_mix_025,nasi boxny nyampe tepat waktu sih tp sambel sm sendoknya gak ada,negative,wa_slang_negative,true,train
+sup_mix_026,maaf kak sayur asemnya udh agak kecut ky mau basi gt,negative,wa_slang_negative,true,train
+sup_mix_027,kurirny susah dihubungi trs dtgny mepet bgt acara udh mulai,negative,wa_slang_negative,true,train
+sup_mix_028,dusnya bnyk yg penyok kak kuah tongsengny bocor kemana2,negative,wa_slang_negative,true,train
+sup_mix_029,pesen 100 box yg dateng cuma 94 box kurang 6 kak gmn ini,negative,wa_slang_negative,true,train
+sup_mix_030,ayam crispyny alot bgt kak kyk gorengan kemarin,negative,wa_slang_negative,true,train
+sup_mix_031,nasiny lembek banget kyk bubur jd kurang enak dimakan,negative,wa_slang_negative,true,train
+sup_mix_032,rasany hambar bgt kak kurang garam sm bumbu,negative,wa_slang_negative,true,train
+sup_mix_033,adminny balesnya lama bgt padahal mau konfirmasi perubahan jam,negative,wa_slang_negative,true,train
+sup_mix_034,telor baladony gosong sebagian kak sayang bgt,negative,wa_slang_negative,true,train
+sup_mix_035,kemasan berantakan bgt kak gak rapi kyk pesanan sebelumnya,negative,wa_slang_negative,true,train
+sup_mix_036,kecewa sih kali ini dtgnya molor setengah jam lebih,negative,wa_slang_negative,true,train
+sup_mix_037,lauknya ketuker kak hrsnya ayam rendang malah dikasih semur,negative,wa_slang_negative,true,train
+sup_mix_038,sayurnya udah dingin sm agak berbau gak enak kak,negative,wa_slang_negative,true,train
+sup_mix_039,tadi pas acara banyak tamu komplain nasinya keras banget,negative,wa_slang_negative,true,train
+sup_mix_040,tolong dicek lagi kak kualitasnya kali ini menurun drastis,negative,wa_slang_negative,true,train
+sup_mix_041,makasih kak nasi boxny mantap poll tamu2 pd nanya pesen dmn,positive,wa_slang_positive,true,train
+sup_mix_042,alhamdulillah dtgny ontime bgt makanan msh anget semua,positive,wa_slang_positive,true,train
+sup_mix_043,ayam lengkuasny juara kak bumbuny meresap sampe tulang,positive,wa_slang_positive,true,train
+sup_mix_044,recommended bgt katering si kembar harga murah tp kualitas oke,positive,wa_slang_positive,true,train
+sup_mix_045,ud langganan 3x buat rapat kantor selalu puas gak pernah zonk,positive,wa_slang_positive,true,train
+sup_mix_046,sambelny nampol bgt kak porsiny jg bikin kenyang pol,positive,wa_slang_positive,true,train
+sup_mix_047,kurirnya ramah bgt bantu angkut sampe ruang rapat makasih ya,positive,wa_slang_positive,true,train
+sup_mix_048,packing rapi bgt gak ada yg penyok sm sekali mantap,positive,wa_slang_positive,true,train
+sup_mix_049,tamu pengajian pd muji rendangnya empuk bgt kak insyaallah repeat order,positive,wa_slang_positive,true,train
+sup_mix_050,adminny gercep bgt bales chat ngebantu bgt pas mepet acara,positive,wa_slang_positive,true,train
+sup_mix_051,nasi kuningny wangi bgt anak2 sm orang tua pd suka semua,positive,wa_slang_positive,true,train
+sup_mix_052,porsi gede harga bersahabat rasa bintang lima sukses terus kak,positive,wa_slang_positive,true,train
+sup_mix_053,pengiriman cepet bgt sebelum jam 11 udah sampai lokasi,positive,wa_slang_positive,true,train
+sup_mix_054,bersih higienis rasanya pas ga terlalu asin ga terlalu manis,positive,wa_slang_positive,true,train
+sup_mix_055,menu 16rb nya komplit bgt puas banget pesen disini,positive,wa_slang_positive,true,train
+sup_mix_056,"Rasanya tidak mengecewakan sama sekali, tamu kantor sangat puas.",positive,positive_negation,true,train
+sup_mix_057,"Tidak ada yang kurang sedikit pun, jumlah box pas dan tepat waktu.",positive,positive_negation,true,train
+sup_mix_058,"Bukan cuma enak, tapi pengantarannya juga sangat cepat dan rapi.",positive,positive_negation,true,train
+sup_mix_059,"Pengiriman tidak telat sama sekali, malah datang 15 menit lebih awal.",positive,positive_negation,true,train
+sup_mix_060,"Harganya terjangkau, tapi kualitas rasa dan kemasannya tetap premium.",positive,positive_negation,true,train
+sup_mix_061,"Tidak pernah kecewa pesan di Catering Si Kembar, selalu konsisten lezat.",positive,positive_negation,true,train
+sup_mix_062,"Ayamnya tidak keras dan tidak keasinan, bumbunya benar-benar pas.",positive,positive_negation,true,train
+sup_mix_063,"Walau pesan mendadak H-2, tapi pelayanan tetap ramah dan masakan sempurna.",positive,positive_negation,true,train
+sup_mix_064,"Boxnya tidak ada yang penyok atau tumpah, semua tertata rapi.",positive,positive_negation,true,train
+sup_mix_065,"Nasi tidak lembek dan tidak dingin, masih hangat saat acara dimulai.",positive,positive_negation,true,train
+sup_mix_066,"Sempat khawatir karena hujan deras, namun kurir tetap datang tepat waktu.",positive,positive_negation,true,train
+sup_mix_067,"Porsi bukan hanya banyak, tapi rasanya juga gurih dan bikin nagih.",positive,positive_negation,true,train
+sup_mix_068,"Tidak terasa hambar sama sekali, justru bumbunya kaya rempah.",positive,positive_negation,true,train
+sup_mix_069,"Meski jumlah pesanan 200 box, namun tidak ada satu pun yang kurang atau tertukar.",positive,positive_negation,true,train
+sup_mix_070,"Ga pernah gagal sih katering ini, gak telat dan gak mengecewakan.",positive,positive_negation,true,train
+sup_mix_071,"Tadinya ragu karena harga murah, tapi ternyata rasanya mewah banget.",positive,positive_negation,true,train
+sup_mix_072,"Sayurnya segar tidak layu, sambalnya juga pas tidak terlalu pedas.",positive,positive_negation,true,train
+sup_mix_073,"Tidak ada keluhan dari peserta seminar, semuanya bilang sangat enak.",positive,positive_negation,true,train
+sup_mix_074,"Meskipun jaraknya lumayan jauh, tapi nasi box sampai hangat dan utuh.",positive,positive_negation,true,train
+sup_mix_075,"Bukan sekadar murah, namun pelayanan dan rasanya benar-benar memuaskan.",positive,positive_negation,true,train
+sup_mix_076,Pesanan 150 box datang terlambat 50 menit sehingga jadwal konsumsi seminar mundur.,negative,pengiriman,true,train
+sup_mix_077,Beberapa paket nasi box bau tengik pada lauk oseng tempenya.,negative,rasa_bumbu,true,train
+sup_mix_078,Jumlah box kurang 10 buah dari invoice yang sudah dilunasi.,negative,pelayanan,true,train
+sup_mix_079,Makanan sampai dalam keadaan dingin sekali dan ayamnya alot.,negative,rasa_bumbu,true,train
+sup_mix_080,Kuah rendang bocor membasahi kantong plastik dan dus bawah hancur.,negative,kemasan,true,train
+sup_mix_081,"Ada rambut di salah satu box nasi kuning, mohon perbaiki kebersihan dapur.",negative,kebersihan,true,train
+sup_mix_082,Kami pesan ayam bacem tapi yang dikirim semuanya ayam semur tanpa konfirmasi.,negative,pelayanan,true,train
+sup_mix_083,Sambal terlalu sedikit dan beberapa box tidak dapat sendok sama sekali.,negative,kemasan,true,train
+sup_mix_084,Nasi terasa setengah matang dan keras di bagian tengah.,negative,rasa_bumbu,true,train
+sup_mix_085,Komunikasi kurir buruk dan pengiriman terlambat lebih dari setengah jam.,negative,pengiriman,true,train
