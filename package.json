@@ -54,7 +54,12 @@
     "smoke": "node scripts/smoke.mjs",
     "e2e:100-box": "node scripts/e2e-100-box.mjs",
     "e2e:ai-v2": "node scripts/e2e-ai-v2.mjs",
-    "qa:ai-v2": "node scripts/qa-ai-enduser.mjs"
+    "qa:ai-v2": "node scripts/qa-ai-enduser.mjs",
+    "e2e:web:install": "npm run e2e:install --workspace=@smart-catering/web",
+    "e2e:web:live": "npm run e2e:live --workspace=@smart-catering/web",
+    "e2e:web:headed": "npm run e2e:live:headed --workspace=@smart-catering/web",
+    "e2e:web:ui": "npm run e2e:ui --workspace=@smart-catering/web",
+    "e2e:web:report": "npm run e2e:report --workspace=@smart-catering/web"
   },
   "allowScripts": {
     "@prisma/engines@7.10.1": true,
