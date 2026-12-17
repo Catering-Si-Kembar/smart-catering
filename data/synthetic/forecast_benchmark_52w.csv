@@ -1,0 +1,344 @@
+order_number,event_date,week_start,menu_id,menu_name,price_tier,portions,unit_price,status,is_synthetic
+SIM26-W01-001,2026-01-07,2026-01-05,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,115,10000,DELIVERED,true
+SIM26-W01-002,2026-01-07,2026-01-05,cmc4e026df5baf4e984748bfc,Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),Paket 16K,65,16000,DELIVERED,true
+SIM26-W01-003,2026-01-09,2026-01-05,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,100,10000,DELIVERED,true
+SIM26-W01-003,2026-01-09,2026-01-05,cm6ea7acdf70e425c9526ac0c,Paket Nasi Boks B - Telur Semur & Tempe Kering (Rp. 13.000),Paket 13K,60,13000,DELIVERED,true
+SIM26-W01-004,2026-01-10,2026-01-05,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,75,13000,DELIVERED,true
+SIM26-W02-005,2026-01-12,2026-01-12,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,90,16000,DELIVERED,true
+SIM26-W02-005,2026-01-12,2026-01-12,cma1c31e3a13e97ce20f57f24,Paket Nasi Boks B - Nasi Uduk Ayam Crispy (Rp. 16.000),Paket 16K,45,16000,DELIVERED,true
+SIM26-W02-006,2026-01-13,2026-01-12,cm91a2b0e7186a2c7a97497eb,Paket Nasi Boks F - Ayam Tongseng & Tempe Lombok Ijo (Rp. 16.000),Paket 16K,55,16000,DELIVERED,true
+SIM26-W02-006,2026-01-13,2026-01-12,cmd8b4c274ff6c02bfc89dbeb,Paket Nasi Boks C - Telur Balado & Orak-arik Tempe (Rp. 13.000),Paket 13K,70,13000,DELIVERED,true
+SIM26-W02-007,2026-01-14,2026-01-12,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,75,13000,DELIVERED,true
+SIM26-W02-008,2026-01-15,2026-01-12,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,115,10000,DELIVERED,true
+SIM26-W03-009,2026-01-22,2026-01-19,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,110,10000,DELIVERED,true
+SIM26-W03-010,2026-01-23,2026-01-19,cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),Paket 13K,90,13000,DELIVERED,true
+SIM26-W03-011,2026-01-23,2026-01-19,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,85,10000,DELIVERED,true
+SIM26-W03-012,2026-01-25,2026-01-19,cm91a2b0e7186a2c7a97497eb,Paket Nasi Boks F - Ayam Tongseng & Tempe Lombok Ijo (Rp. 16.000),Paket 16K,60,16000,DELIVERED,true
+SIM26-W04-013,2026-01-27,2026-01-26,cm91a2b0e7186a2c7a97497eb,Paket Nasi Boks F - Ayam Tongseng & Tempe Lombok Ijo (Rp. 16.000),Paket 16K,70,16000,DELIVERED,true
+SIM26-W04-014,2026-01-27,2026-01-26,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,145,10000,DELIVERED,true
+SIM26-W04-015,2026-01-31,2026-01-26,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,95,10000,DELIVERED,true
+SIM26-W04-016,2026-01-31,2026-01-26,cm59af11045321ef838c7faa1,Paket Nasi Boks D - Ayam Semur (Rp. 10.000),Paket 10K,75,10000,DELIVERED,true
+SIM26-W04-016,2026-01-31,2026-01-26,cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),Paket 13K,90,13000,DELIVERED,true
+SIM26-W04-017,2026-02-01,2026-01-26,cm59af11045321ef838c7faa1,Paket Nasi Boks D - Ayam Semur (Rp. 10.000),Paket 10K,45,10000,DELIVERED,true
+SIM26-W05-018,2026-02-02,2026-02-02,cma1c31e3a13e97ce20f57f24,Paket Nasi Boks B - Nasi Uduk Ayam Crispy (Rp. 16.000),Paket 16K,65,16000,DELIVERED,true
+SIM26-W05-019,2026-02-02,2026-02-02,cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),Paket 13K,80,13000,DELIVERED,true
+SIM26-W05-020,2026-02-04,2026-02-02,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,110,16000,DELIVERED,true
+SIM26-W05-021,2026-02-06,2026-02-02,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,80,13000,DELIVERED,true
+SIM26-W05-021,2026-02-06,2026-02-02,cmc4e026df5baf4e984748bfc,Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),Paket 16K,55,16000,DELIVERED,true
+SIM26-W06-022,2026-02-09,2026-02-09,cm8b463b1cc2aef8e1400f0d1,Paket Nasi Boks C - Nasi Kuning Ayam Bacem (Rp. 16.000),Paket 16K,65,16000,DELIVERED,true
+SIM26-W06-023,2026-02-09,2026-02-09,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,115,10000,DELIVERED,true
+SIM26-W06-024,2026-02-11,2026-02-09,cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),Paket 13K,75,13000,DELIVERED,true
+SIM26-W06-025,2026-02-12,2026-02-09,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,90,13000,DELIVERED,true
+SIM26-W06-026,2026-02-13,2026-02-09,cm59be7ea85c7ea6e7b2fa2c1,Paket Nasi Boks C - Ayam Rendang (Rp. 10.000),Paket 10K,65,10000,DELIVERED,true
+SIM26-W06-027,2026-02-13,2026-02-09,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,110,10000,DELIVERED,true
+SIM26-W07-028,2026-02-16,2026-02-16,cm8b463b1cc2aef8e1400f0d1,Paket Nasi Boks C - Nasi Kuning Ayam Bacem (Rp. 16.000),Paket 16K,70,16000,DELIVERED,true
+SIM26-W07-028,2026-02-16,2026-02-16,cmd8b4c274ff6c02bfc89dbeb,Paket Nasi Boks C - Telur Balado & Orak-arik Tempe (Rp. 13.000),Paket 13K,70,13000,DELIVERED,true
+SIM26-W07-029,2026-02-21,2026-02-16,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,140,10000,DELIVERED,true
+SIM26-W07-030,2026-02-21,2026-02-16,cmc4e026df5baf4e984748bfc,Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),Paket 16K,70,16000,DELIVERED,true
+SIM26-W08-031,2026-02-24,2026-02-23,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,85,10000,DELIVERED,true
+SIM26-W08-031,2026-02-24,2026-02-23,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,80,16000,DELIVERED,true
+SIM26-W08-032,2026-02-26,2026-02-23,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,80,10000,DELIVERED,true
+SIM26-W08-032,2026-02-26,2026-02-23,cma1c31e3a13e97ce20f57f24,Paket Nasi Boks B - Nasi Uduk Ayam Crispy (Rp. 16.000),Paket 16K,80,16000,DELIVERED,true
+SIM26-W08-033,2026-02-27,2026-02-23,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,75,13000,DELIVERED,true
+SIM26-W09-034,2026-03-03,2026-03-02,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,45,16000,DELIVERED,true
+SIM26-W09-035,2026-03-07,2026-03-02,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,85,16000,DELIVERED,true
+SIM26-W09-036,2026-03-08,2026-03-02,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,110,10000,DELIVERED,true
+SIM26-W10-037,2026-03-11,2026-03-09,cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),Paket 13K,80,13000,DELIVERED,true
+SIM26-W10-038,2026-03-11,2026-03-09,cm59be7ea85c7ea6e7b2fa2c1,Paket Nasi Boks C - Ayam Rendang (Rp. 10.000),Paket 10K,60,10000,DELIVERED,true
+SIM26-W10-038,2026-03-11,2026-03-09,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,110,10000,DELIVERED,true
+SIM26-W10-039,2026-03-12,2026-03-09,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,105,10000,DELIVERED,true
+SIM26-W10-040,2026-03-13,2026-03-09,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,155,10000,DELIVERED,true
+SIM26-W10-040,2026-03-13,2026-03-09,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,125,10000,DELIVERED,true
+SIM26-W11-041,2026-03-17,2026-03-16,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,90,16000,DELIVERED,true
+SIM26-W11-041,2026-03-17,2026-03-16,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,125,10000,DELIVERED,true
+SIM26-W11-042,2026-03-20,2026-03-16,cmc4e026df5baf4e984748bfc,Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),Paket 16K,75,16000,DELIVERED,true
+SIM26-W11-043,2026-03-21,2026-03-16,cm59be7ea85c7ea6e7b2fa2c1,Paket Nasi Boks C - Ayam Rendang (Rp. 10.000),Paket 10K,60,10000,DELIVERED,true
+SIM26-W11-043,2026-03-21,2026-03-16,cm8b463b1cc2aef8e1400f0d1,Paket Nasi Boks C - Nasi Kuning Ayam Bacem (Rp. 16.000),Paket 16K,65,16000,DELIVERED,true
+SIM26-W11-044,2026-03-22,2026-03-16,cm8b463b1cc2aef8e1400f0d1,Paket Nasi Boks C - Nasi Kuning Ayam Bacem (Rp. 16.000),Paket 16K,65,16000,DELIVERED,true
+SIM26-W12-045,2026-03-24,2026-03-23,cmd8b4c274ff6c02bfc89dbeb,Paket Nasi Boks C - Telur Balado & Orak-arik Tempe (Rp. 13.000),Paket 13K,70,13000,DELIVERED,true
+SIM26-W12-045,2026-03-24,2026-03-23,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,85,10000,DELIVERED,true
+SIM26-W12-046,2026-03-25,2026-03-23,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,105,10000,DELIVERED,true
+SIM26-W12-047,2026-03-27,2026-03-23,cmd8b4c274ff6c02bfc89dbeb,Paket Nasi Boks C - Telur Balado & Orak-arik Tempe (Rp. 13.000),Paket 13K,85,13000,DELIVERED,true
+SIM26-W12-048,2026-03-28,2026-03-23,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,105,10000,DELIVERED,true
+SIM26-W12-048,2026-03-28,2026-03-23,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,80,16000,DELIVERED,true
+SIM26-W13-049,2026-03-30,2026-03-30,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,130,10000,DELIVERED,true
+SIM26-W13-050,2026-03-31,2026-03-30,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,160,10000,DELIVERED,true
+SIM26-W13-051,2026-03-31,2026-03-30,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,105,10000,DELIVERED,true
+SIM26-W13-052,2026-04-02,2026-03-30,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,105,13000,DELIVERED,true
+SIM26-W13-053,2026-04-04,2026-03-30,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,130,10000,DELIVERED,true
+SIM26-W13-054,2026-04-05,2026-03-30,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,75,16000,DELIVERED,true
+SIM26-W13-054,2026-04-05,2026-03-30,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,125,10000,DELIVERED,true
+SIM26-W13-055,2026-04-05,2026-03-30,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,105,10000,DELIVERED,true
+SIM26-W14-056,2026-04-06,2026-04-06,cma1c31e3a13e97ce20f57f24,Paket Nasi Boks B - Nasi Uduk Ayam Crispy (Rp. 16.000),Paket 16K,60,16000,DELIVERED,true
+SIM26-W14-057,2026-04-07,2026-04-06,cmc4e026df5baf4e984748bfc,Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),Paket 16K,75,16000,DELIVERED,true
+SIM26-W14-058,2026-04-07,2026-04-06,cm6ea7acdf70e425c9526ac0c,Paket Nasi Boks B - Telur Semur & Tempe Kering (Rp. 13.000),Paket 13K,70,13000,DELIVERED,true
+SIM26-W14-059,2026-04-08,2026-04-06,cm6ea7acdf70e425c9526ac0c,Paket Nasi Boks B - Telur Semur & Tempe Kering (Rp. 13.000),Paket 13K,65,13000,DELIVERED,true
+SIM26-W14-060,2026-04-08,2026-04-06,cma1c31e3a13e97ce20f57f24,Paket Nasi Boks B - Nasi Uduk Ayam Crispy (Rp. 16.000),Paket 16K,75,16000,DELIVERED,true
+SIM26-W14-060,2026-04-08,2026-04-06,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,80,16000,DELIVERED,true
+SIM26-W14-061,2026-04-11,2026-04-06,cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),Paket 13K,95,13000,DELIVERED,true
+SIM26-W14-061,2026-04-11,2026-04-06,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,140,10000,DELIVERED,true
+SIM26-W14-062,2026-04-12,2026-04-06,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,140,10000,DELIVERED,true
+SIM26-W15-063,2026-04-13,2026-04-13,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,110,13000,DELIVERED,true
+SIM26-W15-063,2026-04-13,2026-04-13,cm59af11045321ef838c7faa1,Paket Nasi Boks D - Ayam Semur (Rp. 10.000),Paket 10K,75,10000,DELIVERED,true
+SIM26-W15-064,2026-04-14,2026-04-13,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,105,13000,DELIVERED,true
+SIM26-W15-065,2026-04-15,2026-04-13,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,85,10000,DELIVERED,true
+SIM26-W15-066,2026-04-15,2026-04-13,cmc4e026df5baf4e984748bfc,Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),Paket 16K,80,16000,DELIVERED,true
+SIM26-W15-067,2026-04-16,2026-04-13,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,100,16000,DELIVERED,true
+SIM26-W15-067,2026-04-16,2026-04-13,cmc4e026df5baf4e984748bfc,Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),Paket 16K,95,16000,DELIVERED,true
+SIM26-W15-068,2026-04-17,2026-04-13,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,125,10000,DELIVERED,true
+SIM26-W15-069,2026-04-17,2026-04-13,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,110,13000,DELIVERED,true
+SIM26-W15-069,2026-04-17,2026-04-13,cm59be7ea85c7ea6e7b2fa2c1,Paket Nasi Boks C - Ayam Rendang (Rp. 10.000),Paket 10K,70,10000,DELIVERED,true
+SIM26-W15-070,2026-04-18,2026-04-13,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,145,10000,DELIVERED,true
+SIM26-W15-070,2026-04-18,2026-04-13,cmf721d9fa302840c660906e8,Paket Nasi Boks D - Ayam Crispy/Semur & Sayur (Rp. 16.000),Paket 16K,80,16000,DELIVERED,true
+SIM26-W15-071,2026-04-18,2026-04-13,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,130,10000,DELIVERED,true
+SIM26-W15-071,2026-04-18,2026-04-13,cmc4e026df5baf4e984748bfc,Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),Paket 16K,80,16000,DELIVERED,true
+SIM26-W16-072,2026-04-20,2026-04-20,cmc4e026df5baf4e984748bfc,Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),Paket 16K,65,16000,DELIVERED,true
+SIM26-W16-073,2026-04-21,2026-04-20,cm59af11045321ef838c7faa1,Paket Nasi Boks D - Ayam Semur (Rp. 10.000),Paket 10K,85,10000,DELIVERED,true
+SIM26-W16-074,2026-04-21,2026-04-20,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,90,13000,DELIVERED,true
+SIM26-W16-075,2026-04-21,2026-04-20,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,90,13000,DELIVERED,true
+SIM26-W16-076,2026-04-24,2026-04-20,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,105,13000,DELIVERED,true
+SIM26-W16-076,2026-04-24,2026-04-20,cm59be7ea85c7ea6e7b2fa2c1,Paket Nasi Boks C - Ayam Rendang (Rp. 10.000),Paket 10K,85,10000,DELIVERED,true
+SIM26-W16-077,2026-04-25,2026-04-20,cm59be7ea85c7ea6e7b2fa2c1,Paket Nasi Boks C - Ayam Rendang (Rp. 10.000),Paket 10K,75,10000,DELIVERED,true
+SIM26-W16-078,2026-04-25,2026-04-20,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,145,10000,DELIVERED,true
+SIM26-W16-078,2026-04-25,2026-04-20,cma1c31e3a13e97ce20f57f24,Paket Nasi Boks B - Nasi Uduk Ayam Crispy (Rp. 16.000),Paket 16K,90,16000,DELIVERED,true
+SIM26-W16-079,2026-04-26,2026-04-20,cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),Paket 13K,90,13000,DELIVERED,true
+SIM26-W17-080,2026-04-28,2026-04-27,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,75,16000,DELIVERED,true
+SIM26-W17-081,2026-04-29,2026-04-27,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,120,10000,DELIVERED,true
+SIM26-W17-082,2026-04-29,2026-04-27,cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),Paket 13K,75,13000,DELIVERED,true
+SIM26-W17-083,2026-04-29,2026-04-27,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,130,10000,DELIVERED,true
+SIM26-W17-084,2026-04-29,2026-04-27,cm59be7ea85c7ea6e7b2fa2c1,Paket Nasi Boks C - Ayam Rendang (Rp. 10.000),Paket 10K,90,10000,DELIVERED,true
+SIM26-W17-085,2026-05-01,2026-04-27,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,90,16000,DELIVERED,true
+SIM26-W17-086,2026-05-01,2026-04-27,cmd8b4c274ff6c02bfc89dbeb,Paket Nasi Boks C - Telur Balado & Orak-arik Tempe (Rp. 13.000),Paket 13K,70,13000,DELIVERED,true
+SIM26-W17-086,2026-05-01,2026-04-27,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,125,10000,DELIVERED,true
+SIM26-W17-087,2026-05-01,2026-04-27,cm91a2b0e7186a2c7a97497eb,Paket Nasi Boks F - Ayam Tongseng & Tempe Lombok Ijo (Rp. 16.000),Paket 16K,60,16000,DELIVERED,true
+SIM26-W17-088,2026-05-03,2026-04-27,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,135,10000,DELIVERED,true
+SIM26-W18-089,2026-05-05,2026-05-04,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,100,16000,DELIVERED,true
+SIM26-W18-090,2026-05-06,2026-05-04,cmf721d9fa302840c660906e8,Paket Nasi Boks D - Ayam Crispy/Semur & Sayur (Rp. 16.000),Paket 16K,65,16000,DELIVERED,true
+SIM26-W18-090,2026-05-06,2026-05-04,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,150,10000,DELIVERED,true
+SIM26-W18-091,2026-05-06,2026-05-04,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,85,13000,DELIVERED,true
+SIM26-W18-091,2026-05-06,2026-05-04,cm8b463b1cc2aef8e1400f0d1,Paket Nasi Boks C - Nasi Kuning Ayam Bacem (Rp. 16.000),Paket 16K,80,16000,DELIVERED,true
+SIM26-W18-092,2026-05-10,2026-05-04,cm59be7ea85c7ea6e7b2fa2c1,Paket Nasi Boks C - Ayam Rendang (Rp. 10.000),Paket 10K,75,10000,DELIVERED,true
+SIM26-W18-093,2026-05-10,2026-05-04,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,120,10000,DELIVERED,true
+SIM26-W19-094,2026-05-13,2026-05-11,cm8b463b1cc2aef8e1400f0d1,Paket Nasi Boks C - Nasi Kuning Ayam Bacem (Rp. 16.000),Paket 16K,65,16000,DELIVERED,true
+SIM26-W19-095,2026-05-13,2026-05-11,cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),Paket 13K,65,13000,DELIVERED,true
+SIM26-W19-096,2026-05-14,2026-05-11,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,75,10000,DELIVERED,true
+SIM26-W19-097,2026-05-15,2026-05-11,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,90,13000,DELIVERED,true
+SIM26-W19-098,2026-05-16,2026-05-11,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,95,16000,DELIVERED,true
+SIM26-W20-099,2026-05-18,2026-05-18,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,115,10000,DELIVERED,true
+SIM26-W20-099,2026-05-18,2026-05-18,cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),Paket 13K,80,13000,DELIVERED,true
+SIM26-W20-100,2026-05-18,2026-05-18,cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),Paket 13K,95,13000,DELIVERED,true
+SIM26-W20-100,2026-05-18,2026-05-18,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,95,13000,DELIVERED,true
+SIM26-W20-101,2026-05-20,2026-05-18,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,115,10000,DELIVERED,true
+SIM26-W20-102,2026-05-22,2026-05-18,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,90,10000,DELIVERED,true
+SIM26-W20-103,2026-05-22,2026-05-18,cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),Paket 13K,120,13000,DELIVERED,true
+SIM26-W20-104,2026-05-22,2026-05-18,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,75,16000,DELIVERED,true
+SIM26-W20-105,2026-05-23,2026-05-18,cm8b463b1cc2aef8e1400f0d1,Paket Nasi Boks C - Nasi Kuning Ayam Bacem (Rp. 16.000),Paket 16K,70,16000,DELIVERED,true
+SIM26-W20-106,2026-05-24,2026-05-18,cm91a2b0e7186a2c7a97497eb,Paket Nasi Boks F - Ayam Tongseng & Tempe Lombok Ijo (Rp. 16.000),Paket 16K,65,16000,DELIVERED,true
+SIM26-W21-107,2026-05-26,2026-05-25,cmc4e026df5baf4e984748bfc,Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),Paket 16K,70,16000,DELIVERED,true
+SIM26-W21-108,2026-05-26,2026-05-25,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,135,10000,DELIVERED,true
+SIM26-W21-109,2026-05-29,2026-05-25,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,80,10000,DELIVERED,true
+SIM26-W21-109,2026-05-29,2026-05-25,cm6ea7acdf70e425c9526ac0c,Paket Nasi Boks B - Telur Semur & Tempe Kering (Rp. 13.000),Paket 13K,85,13000,DELIVERED,true
+SIM26-W21-110,2026-05-29,2026-05-25,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,60,10000,DELIVERED,true
+SIM26-W21-111,2026-05-31,2026-05-25,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,70,13000,DELIVERED,true
+SIM26-W21-112,2026-05-31,2026-05-25,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,120,10000,DELIVERED,true
+SIM26-W22-113,2026-06-01,2026-06-01,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,110,10000,DELIVERED,true
+SIM26-W22-114,2026-06-03,2026-06-01,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,100,13000,DELIVERED,true
+SIM26-W22-115,2026-06-04,2026-06-01,cm91a2b0e7186a2c7a97497eb,Paket Nasi Boks F - Ayam Tongseng & Tempe Lombok Ijo (Rp. 16.000),Paket 16K,70,16000,DELIVERED,true
+SIM26-W22-115,2026-06-04,2026-06-01,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,120,10000,DELIVERED,true
+SIM26-W22-116,2026-06-05,2026-06-01,cmd8b4c274ff6c02bfc89dbeb,Paket Nasi Boks C - Telur Balado & Orak-arik Tempe (Rp. 13.000),Paket 13K,85,13000,DELIVERED,true
+SIM26-W22-117,2026-06-06,2026-06-01,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,105,10000,DELIVERED,true
+SIM26-W22-117,2026-06-06,2026-06-01,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,130,16000,DELIVERED,true
+SIM26-W22-118,2026-06-06,2026-06-01,cm59af11045321ef838c7faa1,Paket Nasi Boks D - Ayam Semur (Rp. 10.000),Paket 10K,50,10000,DELIVERED,true
+SIM26-W22-118,2026-06-06,2026-06-01,cmc4e026df5baf4e984748bfc,Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),Paket 16K,85,16000,DELIVERED,true
+SIM26-W22-119,2026-06-06,2026-06-01,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,140,10000,DELIVERED,true
+SIM26-W22-120,2026-06-06,2026-06-01,cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),Paket 13K,70,13000,DELIVERED,true
+SIM26-W23-121,2026-06-08,2026-06-08,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,85,13000,DELIVERED,true
+SIM26-W23-122,2026-06-09,2026-06-08,cmf721d9fa302840c660906e8,Paket Nasi Boks D - Ayam Crispy/Semur & Sayur (Rp. 16.000),Paket 16K,50,16000,DELIVERED,true
+SIM26-W23-123,2026-06-10,2026-06-08,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,80,13000,DELIVERED,true
+SIM26-W23-124,2026-06-12,2026-06-08,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,150,13000,DELIVERED,true
+SIM26-W23-125,2026-06-14,2026-06-08,cmd8b4c274ff6c02bfc89dbeb,Paket Nasi Boks C - Telur Balado & Orak-arik Tempe (Rp. 13.000),Paket 13K,70,13000,DELIVERED,true
+SIM26-W23-126,2026-06-14,2026-06-08,cm59be7ea85c7ea6e7b2fa2c1,Paket Nasi Boks C - Ayam Rendang (Rp. 10.000),Paket 10K,70,10000,DELIVERED,true
+SIM26-W23-126,2026-06-14,2026-06-08,cmd8b4c274ff6c02bfc89dbeb,Paket Nasi Boks C - Telur Balado & Orak-arik Tempe (Rp. 13.000),Paket 13K,85,13000,DELIVERED,true
+SIM26-W24-127,2026-06-16,2026-06-15,cm8b463b1cc2aef8e1400f0d1,Paket Nasi Boks C - Nasi Kuning Ayam Bacem (Rp. 16.000),Paket 16K,60,16000,DELIVERED,true
+SIM26-W24-128,2026-06-16,2026-06-15,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,110,10000,DELIVERED,true
+SIM26-W24-128,2026-06-16,2026-06-15,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,100,10000,DELIVERED,true
+SIM26-W24-129,2026-06-17,2026-06-15,cm8b463b1cc2aef8e1400f0d1,Paket Nasi Boks C - Nasi Kuning Ayam Bacem (Rp. 16.000),Paket 16K,60,16000,DELIVERED,true
+SIM26-W24-130,2026-06-20,2026-06-15,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,105,10000,DELIVERED,true
+SIM26-W24-130,2026-06-20,2026-06-15,cma1c31e3a13e97ce20f57f24,Paket Nasi Boks B - Nasi Uduk Ayam Crispy (Rp. 16.000),Paket 16K,55,16000,DELIVERED,true
+SIM26-W25-131,2026-06-24,2026-06-22,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,140,10000,DELIVERED,true
+SIM26-W25-132,2026-06-25,2026-06-22,cm6ea7acdf70e425c9526ac0c,Paket Nasi Boks B - Telur Semur & Tempe Kering (Rp. 13.000),Paket 13K,70,13000,DELIVERED,true
+SIM26-W25-133,2026-06-26,2026-06-22,cmf721d9fa302840c660906e8,Paket Nasi Boks D - Ayam Crispy/Semur & Sayur (Rp. 16.000),Paket 16K,65,16000,DELIVERED,true
+SIM26-W25-134,2026-06-26,2026-06-22,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,65,16000,DELIVERED,true
+SIM26-W25-135,2026-06-26,2026-06-22,cmf721d9fa302840c660906e8,Paket Nasi Boks D - Ayam Crispy/Semur & Sayur (Rp. 16.000),Paket 16K,70,16000,DELIVERED,true
+SIM26-W25-136,2026-06-27,2026-06-22,cma1c31e3a13e97ce20f57f24,Paket Nasi Boks B - Nasi Uduk Ayam Crispy (Rp. 16.000),Paket 16K,75,16000,DELIVERED,true
+SIM26-W26-137,2026-06-30,2026-06-29,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,80,16000,DELIVERED,true
+SIM26-W26-137,2026-06-30,2026-06-29,cmf721d9fa302840c660906e8,Paket Nasi Boks D - Ayam Crispy/Semur & Sayur (Rp. 16.000),Paket 16K,80,16000,DELIVERED,true
+SIM26-W26-138,2026-07-02,2026-06-29,cmd8b4c274ff6c02bfc89dbeb,Paket Nasi Boks C - Telur Balado & Orak-arik Tempe (Rp. 13.000),Paket 13K,60,13000,DELIVERED,true
+SIM26-W26-138,2026-07-02,2026-06-29,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,100,10000,DELIVERED,true
+SIM26-W26-139,2026-07-03,2026-06-29,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,150,10000,DELIVERED,true
+SIM26-W26-140,2026-07-04,2026-06-29,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,100,16000,DELIVERED,true
+SIM26-W26-141,2026-07-04,2026-06-29,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,115,10000,DELIVERED,true
+SIM26-W26-142,2026-07-05,2026-06-29,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,100,10000,DELIVERED,true
+SIM26-W26-142,2026-07-05,2026-06-29,cm59af11045321ef838c7faa1,Paket Nasi Boks D - Ayam Semur (Rp. 10.000),Paket 10K,70,10000,DELIVERED,true
+SIM26-W27-143,2026-07-08,2026-07-06,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,95,13000,DELIVERED,true
+SIM26-W27-144,2026-07-10,2026-07-06,cm59be7ea85c7ea6e7b2fa2c1,Paket Nasi Boks C - Ayam Rendang (Rp. 10.000),Paket 10K,50,10000,DELIVERED,true
+SIM26-W27-145,2026-07-12,2026-07-06,cm59af11045321ef838c7faa1,Paket Nasi Boks D - Ayam Semur (Rp. 10.000),Paket 10K,60,10000,DELIVERED,true
+SIM26-W27-146,2026-07-12,2026-07-06,cm8b463b1cc2aef8e1400f0d1,Paket Nasi Boks C - Nasi Kuning Ayam Bacem (Rp. 16.000),Paket 16K,65,16000,DELIVERED,true
+SIM26-W27-146,2026-07-12,2026-07-06,cmc4e026df5baf4e984748bfc,Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),Paket 16K,70,16000,DELIVERED,true
+SIM26-W28-147,2026-07-13,2026-07-13,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,145,10000,DELIVERED,true
+SIM26-W28-148,2026-07-14,2026-07-13,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,95,16000,DELIVERED,true
+SIM26-W28-149,2026-07-16,2026-07-13,cmc4e026df5baf4e984748bfc,Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),Paket 16K,85,16000,DELIVERED,true
+SIM26-W28-150,2026-07-18,2026-07-13,cma1c31e3a13e97ce20f57f24,Paket Nasi Boks B - Nasi Uduk Ayam Crispy (Rp. 16.000),Paket 16K,50,16000,DELIVERED,true
+SIM26-W28-151,2026-07-18,2026-07-13,cm59be7ea85c7ea6e7b2fa2c1,Paket Nasi Boks C - Ayam Rendang (Rp. 10.000),Paket 10K,60,10000,DELIVERED,true
+SIM26-W28-152,2026-07-19,2026-07-13,cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),Paket 13K,95,13000,DELIVERED,true
+SIM26-W29-153,2026-07-20,2026-07-20,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,95,13000,DELIVERED,true
+SIM26-W29-154,2026-07-21,2026-07-20,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,75,16000,DELIVERED,true
+SIM26-W29-154,2026-07-21,2026-07-20,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,85,13000,DELIVERED,true
+SIM26-W29-155,2026-07-23,2026-07-20,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,100,13000,DELIVERED,true
+SIM26-W29-155,2026-07-23,2026-07-20,cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),Paket 13K,90,13000,DELIVERED,true
+SIM26-W29-156,2026-07-23,2026-07-20,cmc4e026df5baf4e984748bfc,Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),Paket 16K,70,16000,DELIVERED,true
+SIM26-W29-157,2026-07-25,2026-07-20,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,85,13000,DELIVERED,true
+SIM26-W29-157,2026-07-25,2026-07-20,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,140,10000,DELIVERED,true
+SIM26-W30-158,2026-07-27,2026-07-27,cm59be7ea85c7ea6e7b2fa2c1,Paket Nasi Boks C - Ayam Rendang (Rp. 10.000),Paket 10K,65,10000,DELIVERED,true
+SIM26-W30-159,2026-07-28,2026-07-27,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,65,16000,DELIVERED,true
+SIM26-W30-160,2026-07-30,2026-07-27,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,80,13000,DELIVERED,true
+SIM26-W30-161,2026-07-31,2026-07-27,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,110,10000,DELIVERED,true
+SIM26-W30-162,2026-08-01,2026-07-27,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,105,10000,DELIVERED,true
+SIM26-W30-163,2026-08-02,2026-07-27,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,145,10000,DELIVERED,true
+SIM26-W31-164,2026-08-03,2026-08-03,cma1c31e3a13e97ce20f57f24,Paket Nasi Boks B - Nasi Uduk Ayam Crispy (Rp. 16.000),Paket 16K,70,16000,DELIVERED,true
+SIM26-W31-165,2026-08-04,2026-08-03,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,115,10000,DELIVERED,true
+SIM26-W31-166,2026-08-05,2026-08-03,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,105,13000,DELIVERED,true
+SIM26-W31-167,2026-08-06,2026-08-03,cm8b463b1cc2aef8e1400f0d1,Paket Nasi Boks C - Nasi Kuning Ayam Bacem (Rp. 16.000),Paket 16K,70,16000,DELIVERED,true
+SIM26-W31-167,2026-08-06,2026-08-03,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,110,10000,DELIVERED,true
+SIM26-W31-168,2026-08-08,2026-08-03,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,90,10000,DELIVERED,true
+SIM26-W32-169,2026-08-11,2026-08-10,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,130,10000,DELIVERED,true
+SIM26-W32-170,2026-08-11,2026-08-10,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,100,16000,DELIVERED,true
+SIM26-W32-170,2026-08-11,2026-08-10,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,70,13000,DELIVERED,true
+SIM26-W32-171,2026-08-13,2026-08-10,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,75,16000,DELIVERED,true
+SIM26-W32-171,2026-08-13,2026-08-10,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,140,10000,DELIVERED,true
+SIM26-W32-172,2026-08-14,2026-08-10,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,130,10000,DELIVERED,true
+SIM26-W32-173,2026-08-16,2026-08-10,cmd8b4c274ff6c02bfc89dbeb,Paket Nasi Boks C - Telur Balado & Orak-arik Tempe (Rp. 13.000),Paket 13K,85,13000,DELIVERED,true
+SIM26-W33-174,2026-08-20,2026-08-17,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,70,16000,DELIVERED,true
+SIM26-W33-174,2026-08-20,2026-08-17,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,105,10000,DELIVERED,true
+SIM26-W33-175,2026-08-20,2026-08-17,cmd8b4c274ff6c02bfc89dbeb,Paket Nasi Boks C - Telur Balado & Orak-arik Tempe (Rp. 13.000),Paket 13K,75,13000,DELIVERED,true
+SIM26-W33-175,2026-08-20,2026-08-17,cm91a2b0e7186a2c7a97497eb,Paket Nasi Boks F - Ayam Tongseng & Tempe Lombok Ijo (Rp. 16.000),Paket 16K,70,16000,DELIVERED,true
+SIM26-W33-176,2026-08-21,2026-08-17,cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),Paket 13K,60,13000,DELIVERED,true
+SIM26-W33-176,2026-08-21,2026-08-17,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,105,16000,DELIVERED,true
+SIM26-W33-177,2026-08-21,2026-08-17,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,110,10000,DELIVERED,true
+SIM26-W33-178,2026-08-22,2026-08-17,cm59be7ea85c7ea6e7b2fa2c1,Paket Nasi Boks C - Ayam Rendang (Rp. 10.000),Paket 10K,55,10000,DELIVERED,true
+SIM26-W34-179,2026-08-26,2026-08-24,cmc4e026df5baf4e984748bfc,Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),Paket 16K,50,16000,DELIVERED,true
+SIM26-W34-179,2026-08-26,2026-08-24,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,60,13000,DELIVERED,true
+SIM26-W34-180,2026-08-28,2026-08-24,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,75,10000,DELIVERED,true
+SIM26-W34-181,2026-08-30,2026-08-24,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,80,13000,DELIVERED,true
+SIM26-W35-182,2026-09-01,2026-08-31,cm59af11045321ef838c7faa1,Paket Nasi Boks D - Ayam Semur (Rp. 10.000),Paket 10K,50,10000,DELIVERED,true
+SIM26-W35-183,2026-09-01,2026-08-31,cma1c31e3a13e97ce20f57f24,Paket Nasi Boks B - Nasi Uduk Ayam Crispy (Rp. 16.000),Paket 16K,60,16000,DELIVERED,true
+SIM26-W35-184,2026-09-02,2026-08-31,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,110,10000,DELIVERED,true
+SIM26-W35-185,2026-09-03,2026-08-31,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,70,13000,DELIVERED,true
+SIM26-W35-186,2026-09-06,2026-08-31,cm59be7ea85c7ea6e7b2fa2c1,Paket Nasi Boks C - Ayam Rendang (Rp. 10.000),Paket 10K,65,10000,DELIVERED,true
+SIM26-W36-187,2026-09-09,2026-09-07,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,85,10000,DELIVERED,true
+SIM26-W36-188,2026-09-12,2026-09-07,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,135,10000,DELIVERED,true
+SIM26-W36-188,2026-09-12,2026-09-07,cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),Paket 13K,60,13000,DELIVERED,true
+SIM26-W36-189,2026-09-13,2026-09-07,cm59af11045321ef838c7faa1,Paket Nasi Boks D - Ayam Semur (Rp. 10.000),Paket 10K,80,10000,DELIVERED,true
+SIM26-W36-190,2026-09-13,2026-09-07,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,135,10000,DELIVERED,true
+SIM26-W36-190,2026-09-13,2026-09-07,cm8b463b1cc2aef8e1400f0d1,Paket Nasi Boks C - Nasi Kuning Ayam Bacem (Rp. 16.000),Paket 16K,40,16000,DELIVERED,true
+SIM26-W37-191,2026-09-15,2026-09-14,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,110,10000,DELIVERED,true
+SIM26-W37-191,2026-09-15,2026-09-14,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,110,10000,DELIVERED,true
+SIM26-W37-192,2026-09-16,2026-09-14,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,90,10000,DELIVERED,true
+SIM26-W37-193,2026-09-17,2026-09-14,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,145,10000,DELIVERED,true
+SIM26-W37-194,2026-09-17,2026-09-14,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,110,10000,DELIVERED,true
+SIM26-W37-195,2026-09-17,2026-09-14,cmd8b4c274ff6c02bfc89dbeb,Paket Nasi Boks C - Telur Balado & Orak-arik Tempe (Rp. 13.000),Paket 13K,50,13000,DELIVERED,true
+SIM26-W38-196,2026-09-23,2026-09-21,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,85,13000,DELIVERED,true
+SIM26-W38-197,2026-09-25,2026-09-21,cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),Paket 13K,75,13000,DELIVERED,true
+SIM26-W38-198,2026-09-25,2026-09-21,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,125,10000,DELIVERED,true
+SIM26-W38-199,2026-09-26,2026-09-21,cm59be7ea85c7ea6e7b2fa2c1,Paket Nasi Boks C - Ayam Rendang (Rp. 10.000),Paket 10K,50,10000,DELIVERED,true
+SIM26-W38-199,2026-09-26,2026-09-21,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,115,10000,DELIVERED,true
+SIM26-W39-200,2026-09-29,2026-09-28,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,100,10000,DELIVERED,true
+SIM26-W39-200,2026-09-29,2026-09-28,cm59af11045321ef838c7faa1,Paket Nasi Boks D - Ayam Semur (Rp. 10.000),Paket 10K,65,10000,DELIVERED,true
+SIM26-W39-201,2026-10-01,2026-09-28,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,75,10000,DELIVERED,true
+SIM26-W39-202,2026-10-03,2026-09-28,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,140,10000,DELIVERED,true
+SIM26-W39-202,2026-10-03,2026-09-28,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,90,13000,DELIVERED,true
+SIM26-W39-203,2026-10-03,2026-09-28,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,60,13000,DELIVERED,true
+SIM26-W39-203,2026-10-03,2026-09-28,cmf721d9fa302840c660906e8,Paket Nasi Boks D - Ayam Crispy/Semur & Sayur (Rp. 16.000),Paket 16K,60,16000,DELIVERED,true
+SIM26-W40-204,2026-10-06,2026-10-05,cm6ea7acdf70e425c9526ac0c,Paket Nasi Boks B - Telur Semur & Tempe Kering (Rp. 13.000),Paket 13K,50,13000,DELIVERED,true
+SIM26-W40-205,2026-10-07,2026-10-05,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,75,16000,DELIVERED,true
+SIM26-W40-206,2026-10-07,2026-10-05,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,130,10000,DELIVERED,true
+SIM26-W40-207,2026-10-10,2026-10-05,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,70,16000,DELIVERED,true
+SIM26-W40-208,2026-10-10,2026-10-05,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,120,10000,DELIVERED,true
+SIM26-W40-208,2026-10-10,2026-10-05,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,75,16000,DELIVERED,true
+SIM26-W41-209,2026-10-14,2026-10-12,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,85,16000,DELIVERED,true
+SIM26-W41-209,2026-10-14,2026-10-12,cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),Paket 13K,65,13000,DELIVERED,true
+SIM26-W41-210,2026-10-15,2026-10-12,cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),Paket 13K,90,13000,DELIVERED,true
+SIM26-W41-210,2026-10-15,2026-10-12,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,75,13000,DELIVERED,true
+SIM26-W41-211,2026-10-16,2026-10-12,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,75,16000,DELIVERED,true
+SIM26-W41-212,2026-10-16,2026-10-12,cmd8b4c274ff6c02bfc89dbeb,Paket Nasi Boks C - Telur Balado & Orak-arik Tempe (Rp. 13.000),Paket 13K,40,13000,DELIVERED,true
+SIM26-W41-213,2026-10-16,2026-10-12,cmc4e026df5baf4e984748bfc,Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),Paket 16K,75,16000,DELIVERED,true
+SIM26-W42-214,2026-10-20,2026-10-19,cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),Paket 13K,75,13000,DELIVERED,true
+SIM26-W42-214,2026-10-20,2026-10-19,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,120,10000,DELIVERED,true
+SIM26-W42-215,2026-10-21,2026-10-19,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,95,13000,DELIVERED,true
+SIM26-W42-216,2026-10-24,2026-10-19,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,85,13000,DELIVERED,true
+SIM26-W43-217,2026-10-29,2026-10-26,cmc4e026df5baf4e984748bfc,Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),Paket 16K,55,16000,DELIVERED,true
+SIM26-W43-218,2026-10-29,2026-10-26,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,150,10000,DELIVERED,true
+SIM26-W43-218,2026-10-29,2026-10-26,cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),Paket 13K,95,13000,DELIVERED,true
+SIM26-W43-219,2026-10-30,2026-10-26,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,75,10000,DELIVERED,true
+SIM26-W44-220,2026-11-04,2026-11-02,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,70,16000,DELIVERED,true
+SIM26-W44-221,2026-11-06,2026-11-02,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,90,16000,DELIVERED,true
+SIM26-W44-222,2026-11-07,2026-11-02,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,145,10000,DELIVERED,true
+SIM26-W44-222,2026-11-07,2026-11-02,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,65,16000,DELIVERED,true
+SIM26-W44-223,2026-11-08,2026-11-02,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,75,16000,DELIVERED,true
+SIM26-W44-224,2026-11-08,2026-11-02,cm6ea7acdf70e425c9526ac0c,Paket Nasi Boks B - Telur Semur & Tempe Kering (Rp. 13.000),Paket 13K,60,13000,DELIVERED,true
+SIM26-W45-225,2026-11-09,2026-11-09,cmc4e026df5baf4e984748bfc,Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),Paket 16K,70,16000,DELIVERED,true
+SIM26-W45-226,2026-11-09,2026-11-09,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,85,10000,DELIVERED,true
+SIM26-W45-227,2026-11-12,2026-11-09,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,110,10000,DELIVERED,true
+SIM26-W45-228,2026-11-12,2026-11-09,cma1c31e3a13e97ce20f57f24,Paket Nasi Boks B - Nasi Uduk Ayam Crispy (Rp. 16.000),Paket 16K,70,16000,DELIVERED,true
+SIM26-W46-229,2026-11-18,2026-11-16,cmf721d9fa302840c660906e8,Paket Nasi Boks D - Ayam Crispy/Semur & Sayur (Rp. 16.000),Paket 16K,70,16000,DELIVERED,true
+SIM26-W46-230,2026-11-19,2026-11-16,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,105,13000,DELIVERED,true
+SIM26-W46-231,2026-11-20,2026-11-16,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,130,10000,DELIVERED,true
+SIM26-W46-232,2026-11-20,2026-11-16,cm59be7ea85c7ea6e7b2fa2c1,Paket Nasi Boks C - Ayam Rendang (Rp. 10.000),Paket 10K,55,10000,DELIVERED,true
+SIM26-W46-232,2026-11-20,2026-11-16,cm59af11045321ef838c7faa1,Paket Nasi Boks D - Ayam Semur (Rp. 10.000),Paket 10K,70,10000,DELIVERED,true
+SIM26-W46-233,2026-11-21,2026-11-16,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,85,10000,DELIVERED,true
+SIM26-W47-234,2026-11-24,2026-11-23,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,100,10000,DELIVERED,true
+SIM26-W47-234,2026-11-24,2026-11-23,cmf721d9fa302840c660906e8,Paket Nasi Boks D - Ayam Crispy/Semur & Sayur (Rp. 16.000),Paket 16K,55,16000,DELIVERED,true
+SIM26-W47-235,2026-11-27,2026-11-23,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,110,10000,DELIVERED,true
+SIM26-W47-236,2026-11-27,2026-11-23,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,95,16000,DELIVERED,true
+SIM26-W47-237,2026-11-27,2026-11-23,cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),Paket 13K,65,13000,DELIVERED,true
+SIM26-W47-238,2026-11-28,2026-11-23,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,90,13000,DELIVERED,true
+SIM26-W47-238,2026-11-28,2026-11-23,cmc4e026df5baf4e984748bfc,Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),Paket 16K,90,16000,DELIVERED,true
+SIM26-W48-239,2026-11-30,2026-11-30,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,65,16000,DELIVERED,true
+SIM26-W48-239,2026-11-30,2026-11-30,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,95,10000,DELIVERED,true
+SIM26-W48-240,2026-12-05,2026-11-30,cmf721d9fa302840c660906e8,Paket Nasi Boks D - Ayam Crispy/Semur & Sayur (Rp. 16.000),Paket 16K,65,16000,DELIVERED,true
+SIM26-W48-241,2026-12-05,2026-11-30,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,95,10000,DELIVERED,true
+SIM26-W48-242,2026-12-05,2026-11-30,cm59be7ea85c7ea6e7b2fa2c1,Paket Nasi Boks C - Ayam Rendang (Rp. 10.000),Paket 10K,65,10000,DELIVERED,true
+SIM26-W48-242,2026-12-05,2026-11-30,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,125,10000,DELIVERED,true
+SIM26-W49-243,2026-12-08,2026-12-07,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,155,10000,DELIVERED,true
+SIM26-W49-244,2026-12-09,2026-12-07,cm91a2b0e7186a2c7a97497eb,Paket Nasi Boks F - Ayam Tongseng & Tempe Lombok Ijo (Rp. 16.000),Paket 16K,65,16000,DELIVERED,true
+SIM26-W49-245,2026-12-09,2026-12-07,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,105,13000,DELIVERED,true
+SIM26-W49-246,2026-12-11,2026-12-07,cmc4e026df5baf4e984748bfc,Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),Paket 16K,50,16000,DELIVERED,true
+SIM26-W49-247,2026-12-13,2026-12-07,cmf721d9fa302840c660906e8,Paket Nasi Boks D - Ayam Crispy/Semur & Sayur (Rp. 16.000),Paket 16K,90,16000,DELIVERED,true
+SIM26-W50-248,2026-12-15,2026-12-14,cmc4e026df5baf4e984748bfc,Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),Paket 16K,90,16000,DELIVERED,true
+SIM26-W50-249,2026-12-16,2026-12-14,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,95,13000,DELIVERED,true
+SIM26-W50-250,2026-12-16,2026-12-14,cmf721d9fa302840c660906e8,Paket Nasi Boks D - Ayam Crispy/Semur & Sayur (Rp. 16.000),Paket 16K,60,16000,DELIVERED,true
+SIM26-W50-251,2026-12-18,2026-12-14,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,105,10000,DELIVERED,true
+SIM26-W50-251,2026-12-18,2026-12-14,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,100,10000,DELIVERED,true
+SIM26-W50-252,2026-12-18,2026-12-14,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,145,10000,DELIVERED,true
+SIM26-W50-252,2026-12-18,2026-12-14,cma1c31e3a13e97ce20f57f24,Paket Nasi Boks B - Nasi Uduk Ayam Crispy (Rp. 16.000),Paket 16K,90,16000,DELIVERED,true
+SIM26-W50-253,2026-12-19,2026-12-14,cmf721d9fa302840c660906e8,Paket Nasi Boks D - Ayam Crispy/Semur & Sayur (Rp. 16.000),Paket 16K,70,16000,DELIVERED,true
+SIM26-W50-253,2026-12-19,2026-12-14,cm8b463b1cc2aef8e1400f0d1,Paket Nasi Boks C - Nasi Kuning Ayam Bacem (Rp. 16.000),Paket 16K,65,16000,DELIVERED,true
+SIM26-W50-254,2026-12-19,2026-12-14,cm826013c33dcd31bb71f50be,Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),Paket 10K,90,10000,DELIVERED,true
+SIM26-W50-254,2026-12-19,2026-12-14,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,80,13000,DELIVERED,true
+SIM26-W51-255,2026-12-23,2026-12-21,cm6ea7acdf70e425c9526ac0c,Paket Nasi Boks B - Telur Semur & Tempe Kering (Rp. 13.000),Paket 13K,65,13000,DELIVERED,true
+SIM26-W51-255,2026-12-23,2026-12-21,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,85,16000,DELIVERED,true
+SIM26-W51-256,2026-12-23,2026-12-21,cmc4e026df5baf4e984748bfc,Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),Paket 16K,70,16000,CONFIRMED,true
+SIM26-W51-257,2026-12-24,2026-12-21,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,115,10000,CONFIRMED,true
+SIM26-W51-257,2026-12-24,2026-12-21,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,100,13000,CONFIRMED,true
+SIM26-W51-258,2026-12-25,2026-12-21,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,95,13000,DELIVERED,true
+SIM26-W51-259,2026-12-26,2026-12-21,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,105,16000,DELIVERED,true
+SIM26-W51-260,2026-12-26,2026-12-21,cmd121304fa47d982b156a367,Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),Paket 10K,145,10000,DELIVERED,true
+SIM26-W52-261,2026-12-29,2026-12-28,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,100,13000,DELIVERED,true
+SIM26-W52-262,2026-12-30,2026-12-28,cmd8b4c274ff6c02bfc89dbeb,Paket Nasi Boks C - Telur Balado & Orak-arik Tempe (Rp. 13.000),Paket 13K,65,13000,DELIVERED,true
+SIM26-W52-263,2026-12-31,2026-12-28,cmfa0e121676d8c18ce1af8b6,Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),Paket 13K,90,13000,DELIVERED,true
+SIM26-W52-264,2026-12-31,2026-12-28,cmc4e026df5baf4e984748bfc,Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),Paket 16K,65,16000,CONFIRMED,true
+SIM26-W52-265,2027-01-01,2026-12-28,cm59be7ea85c7ea6e7b2fa2c1,Paket Nasi Boks C - Ayam Rendang (Rp. 10.000),Paket 10K,75,10000,CONFIRMED,true
+SIM26-W52-265,2027-01-01,2026-12-28,cm086707aea4be7f3d2bc06ed,Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),Paket 16K,90,16000,CONFIRMED,true
+SIM26-W52-266,2027-01-01,2026-12-28,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,95,13000,DELIVERED,true
+SIM26-W52-267,2027-01-01,2026-12-28,cm01b477edb9636d2c67bb566,Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),Paket 13K,70,13000,DELIVERED,true
+SIM26-W52-267,2027-01-01,2026-12-28,cma1c31e3a13e97ce20f57f24,Paket Nasi Boks B - Nasi Uduk Ayam Crispy (Rp. 16.000),Paket 16K,75,16000,DELIVERED,true

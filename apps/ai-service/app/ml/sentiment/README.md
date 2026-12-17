@@ -36,27 +36,27 @@ Perintah di atas akan:
 4. Mengekspor ketiga artefak di folder `artifacts/`.
 5. Menghasilkan notebook eksperimen tereksekusi di `notebooks/05_sentiment_analysis.ipynb`.
 
-## 3. Hasil Evaluasi Model Aktual (Holdout Test Set 80:20)
+## 3. Hasil Evaluasi Model Aktual (v2.0 — Holdout + Unseen Challenge Set)
 
-- **Dataset:** 420 ulasan unik (`is_synthetic=true`), distribusi realistis: 260 positif (61.9%) dan
-  160 negatif (38.1%), mencakup 20 ulasan bernada campuran (_mixed sentiment_).
-- **Akurasi:** 97.62% (`0.9762`)
-- **F1-Score (Keluhan/Negative):** 96.77% (`0.9677`)
-- **Precision:** 100.0% (`1.0000`)
-- **Recall:** 93.75% (`0.9375`)
-- **Rata-rata Latensi Inferensi:** 1.778 ms (jauh di bawah SLA target < 50 ms).
+- **Dataset:** 420 ulasan dasar (`336` train / `84` holdout test) + `85` suplemen latih campuran/WA slang (`is_synthetic=true`, 0 overlap) + `80` ulasan uji _challenge_ unseen (komplain campuran, WA slang, jebakan negasi positif).
+- **Akurasi Holdout:** 98.81% (`0.9881`)
+- **F1-Score Holdout (Keluhan/Negative):** 98.46% (`0.9846`)
+- **Challenge Accuracy / Macro F1 (n=80 unseen):** 87.50% (`0.8750`) / 86.98% (`0.8698`)
+- **Mixed-Complaint `needsAttention` Recall (n=30):** 93.33% (`0.9333`, naik dari `0.0000` di baseline v1.0)
+- **Rata-rata Latensi Inferensi Portable:** 0.534 ms (jauh di bawah SLA target < 50 ms).
 
 ### Perbandingan Model
 
-| Model                         | Holdout F1 | Holdout Accuracy | Catatan                                           |
-| ----------------------------- | ---------- | ---------------- | ------------------------------------------------- |
-| MultinomialNB (Baseline)      | 0.9841     | 0.9881           | Baseline Naive Bayes dengan TF-IDF unigram        |
-| LogisticRegression (Baseline) | 0.9508     | 0.9643           | C=1.0, TF-IDF unigram, tanpa sublinear TF         |
-| LogisticRegression (Tuned)    | 0.9677     | 0.9762           | C=2.0, TF-IDF unigram + bigram, class_weight=None |
+| Model                                                | Holdout F1 | Challenge Acc | Challenge F1 | Mixed `needsAttn` Rec |
+| ---------------------------------------------------- | ---------- | ------------- | ------------ | --------------------- |
+| S1 Word TF-IDF + LR (base only, baseline)            | 0.9677     | 0.6375        | 0.6305       | 0.0000                |
+| S3 Word+Char TF-IDF + LR (base + mixed supplement)   | 0.9688     | 0.8250        | 0.8210       | 0.4333                |
+| S4 Word+Char TF-IDF + Calibrated LinearSVC           | 0.9846     | 0.8375        | 0.8298       | 0.7333                |
+| S7 Word+Char TF-IDF + LR + Contrast-Aware Guard (v2) | 0.9846     | 0.8750        | 0.8698       | 0.9333                |
 
 #### Alasan Pemilihan Model & Kalibrasi Probabilitas
 
-Meskipun `MultinomialNB` memperoleh F1 baseline sedikit lebih tinggi pada holdout data sintetis (`0.9841` vs `0.9508`), `LogisticRegression (tuned)` (`F1 0.9677`, `Accuracy 0.9762`) dipilih untuk lingkungan produksi karena menghasilkan kalibrasi probabilitas (`predict_proba`) yang jauh lebih stabil dan reliable. Kalibrasi probabilitas yang konsisten sangat penting untuk penentuan ambang batas prioritas komplain operasional `needsAttention >= 0.75`.
+`S7 (Negation-Aware Word+Char TF-IDF + LogisticRegression + Contrast-Aware Guard)` dipilih untuk produksi karena mempertahankan kalibrasi probabilitas `LogisticRegression` yang stabil (`Holdout F1 0.9846`, latensi `0.534 ms`), 100% portabel ke JSON pure-Python tanpa dependensi ML eksternal, serta menaikkan _recall_ eskalasi `needsAttention >= 0.75` pada ulasan campuran dari `0%` menjadi `93.33%`.
 
 ## 4. Error Analysis & Mixed Sentiment
 

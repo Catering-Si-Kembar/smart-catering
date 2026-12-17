@@ -110,6 +110,58 @@ def _safe_non_negative_int(value: float) -> int:
     return int(round(value))
 
 
+def _ewma_1d(series: Sequence[float], alpha: float) -> float:
+    if not series:
+        return 0.0
+    level = float(series[0])
+    for val in series[1:]:
+        level = alpha * float(val) + (1.0 - alpha) * level
+    return max(0.0, level)
+
+
+def _croston_1d(series: Sequence[float], alpha: float, *, sba: bool) -> float:
+    nonzero = [i for i, v in enumerate(series) if v > 0.0]
+    if not nonzero:
+        return 0.0
+    first_idx = nonzero[0]
+    z = float(series[first_idx])
+    p = max(1.0, float(first_idx + 1))
+    q = 1
+    for val in series[first_idx + 1 :]:
+        if val > 0.0:
+            z = alpha * float(val) + (1.0 - alpha) * z
+            p = alpha * float(q) + (1.0 - alpha) * p
+            q = 1
+        else:
+            q += 1
+    if p <= 0.0:
+        return 0.0
+    factor = (1.0 - alpha / 2.0) if sba else 1.0
+    return max(0.0, factor * (z / p))
+
+
+def _tsb_1d(series: Sequence[float], alpha_d: float, alpha_p: float) -> float:
+    nonzero = [i for i, v in enumerate(series) if v > 0.0]
+    if not nonzero:
+        return 0.0
+    first_idx = nonzero[0]
+    z = float(series[first_idx])
+    prob = 1.0 / max(1.0, float(first_idx + 1))
+    for val in series[first_idx + 1 :]:
+        if val > 0.0:
+            z = alpha_d * float(val) + (1.0 - alpha_d) * z
+            prob = alpha_p * 1.0 + (1.0 - alpha_p) * prob
+        else:
+            prob = (1.0 - alpha_p) * prob
+    return max(0.0, prob * z)
+
+
+_PORTABLE_DIRECT_KINDS: frozenset[str] = frozenset(
+    {"ma", "ewma", "croston", "sba", "tsb", "seasonal_naive"}
+)
+_PORTABLE_TOPDOWN_TOTAL_KINDS: frozenset[str] = frozenset({"ma", "ewma", "croston", "sba", "tsb"})
+
+
 class DemandForecastingService:
     """Service loading DS-04 weekly forecasting artifacts and running inference."""
 
@@ -328,11 +380,60 @@ class DemandForecastingService:
                 sum(row[col_idx] for row in window) / len(window) for col_idx in range(num_menus)
             ]
 
-        if kind == "topdown" and str(spec.get("total_kind", "ma")) == "ma":
-            k = max(1, int(spec.get("k", 4)))
+        if kind == "seasonal_naive":
+            lag = max(1, int(spec.get("lag", 4)))
+            if len(matrix) >= lag:
+                return [float(val) for val in matrix[-lag]]
+            return [
+                sum(row[col_idx] for row in matrix) / max(1, len(matrix))
+                for col_idx in range(num_menus)
+            ]
+
+        if kind == "ewma":
+            alpha = float(spec.get("alpha", 0.30))
+            return [
+                _ewma_1d([row[col_idx] for row in matrix], alpha) for col_idx in range(num_menus)
+            ]
+
+        if kind in {"croston", "sba"}:
+            alpha = float(spec.get("alpha", 0.20))
+            use_sba = kind == "sba"
+            return [
+                _croston_1d([row[col_idx] for row in matrix], alpha, sba=use_sba)
+                for col_idx in range(num_menus)
+            ]
+
+        if kind == "tsb":
+            alpha_d = float(spec.get("alpha_d", 0.20))
+            alpha_p = float(spec.get("alpha_p", 0.20))
+            return [
+                _tsb_1d([row[col_idx] for row in matrix], alpha_d, alpha_p)
+                for col_idx in range(num_menus)
+            ]
+
+        if kind == "topdown":
+            total_kind = str(spec.get("total_kind", "ma"))
             prop_window = max(1, int(spec.get("prop_window", 8)))
-            recent_k = matrix[-k:]
-            total_pred = max(sum(sum(row) for row in recent_k) / len(recent_k), 0.0)
+            totals = [sum(row) for row in matrix]
+            if total_kind == "ma":
+                k = max(1, int(spec.get("k", 4)))
+                recent = totals[-k:]
+                total_pred = max(sum(recent) / max(1, len(recent)), 0.0)
+            elif total_kind == "ewma":
+                alpha = float(spec.get("alpha", 0.30))
+                total_pred = _ewma_1d(totals, alpha)
+            elif total_kind in {"croston", "sba"}:
+                alpha = float(spec.get("alpha", 0.25))
+                total_pred = _croston_1d(totals, alpha, sba=(total_kind == "sba"))
+            elif total_kind == "tsb":
+                alpha_d = float(spec.get("alpha_d", 0.25))
+                alpha_p = float(spec.get("alpha_p", 0.25))
+                total_pred = _tsb_1d(totals, alpha_d, alpha_p)
+            else:
+                raise ForecastArtifactMissingError(
+                    f"Unsupported portable top-down total_kind: {total_kind}"
+                )
+
             prop_rows = matrix[-prop_window:]
             weights = [sum(row[col_idx] for row in prop_rows) for col_idx in range(num_menus)]
             weight_sum = sum(weights)
@@ -355,15 +456,15 @@ class DemandForecastingService:
 
         spec = cast(Mapping[str, Any], bundle["spec"])
         kind = str(spec.get("kind", "ma"))
-        uses_portable_ma = kind == "ma" or (
-            kind == "topdown" and str(spec.get("total_kind", "ma")) == "ma"
+        uses_portable_stat = kind in _PORTABLE_DIRECT_KINDS or (
+            kind == "topdown" and str(spec.get("total_kind", "ma")) in _PORTABLE_TOPDOWN_TOTAL_KINDS
         )
         horizon_weeks = min(MAX_HORIZON_WEEKS, math.ceil(horizon_days / 7))
 
         weekly_items: list[ForecastWeeklyItem] = []
         totals_by_menu: dict[str, int] = {}
 
-        if uses_portable_ma:
+        if uses_portable_stat:
             all_weeks, menu_order, matrix = self._aggregate_weekly_rows(recent_orders)
             totals_by_menu = {menu_id: 0 for menu_id in menu_order}
             last_week = all_weeks[-1]

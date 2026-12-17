@@ -18,9 +18,124 @@ from app.contracts import (
     SentimentPredictData,
     SentimentProbabilities,
 )
-from app.ml.sentiment.preprocess import normalize_sentiment_text, tokenize_sentiment_text
+from app.ml.sentiment.preprocess import (
+    SENTIMENT_ANALYZERS,
+    normalize_sentiment_text,
+    tokenize_sentiment_text,
+)
 
 _NON_ALNUM_PATTERN = re.compile(r"[^0-9a-zA-Z]")
+_CONTRAST_SPLIT_PATTERN = re.compile(
+    r"\b(?:tetapi|tapi|namun|hanya\s+saja|cuma\s+sayang|sayangnya|sayang|cuman|cuma|padahal|tp|cmn)\b",
+    flags=re.IGNORECASE,
+)
+_NEGATION_TOKENS: frozenset[str] = frozenset(
+    {"tidak", "tak", "gak", "ga", "nggak", "ngga", "gk", "ndak", "belum", "tanpa", "bukan", "tiada"}
+)
+_CRITICAL_COMPLAINT_TOKENS: frozenset[str] = frozenset(
+    {
+        "telat",
+        "terlambat",
+        "molor",
+        "basi",
+        "dingin",
+        "lupa",
+        "kurang",
+        "penyok",
+        "lecek",
+        "bocor",
+        "tumpah",
+        "plastik",
+        "rambut",
+        "ulat",
+        "hambar",
+        "keasinan",
+        "asin",
+        "gosong",
+        "alot",
+        "ketuker",
+        "tertukar",
+        "melempem",
+        "kecut",
+        "tengik",
+        "bau",
+        "asam",
+        "sedikit",
+        "dikit",
+        "kecil",
+        "keras",
+        "lembek",
+        "berantakan",
+        "kecewa",
+        "salah",
+        "komplain",
+        "berminyak",
+        "amis",
+        "mentah",
+    }
+)
+
+
+def extract_post_contrast_clause(text: str) -> str | None:
+    """Return the clause following the last contrast conjunction, if meaningful."""
+    matches = list(_CONTRAST_SPLIT_PATTERN.finditer(text))
+    if not matches:
+        return None
+    tail = text[matches[-1].end() :].strip(" ,.;:!?-")
+    if len(tokenize_sentiment_text(tail)) < 2:
+        return None
+    return tail
+
+
+def has_unnegated_complaint_signal(clause: str) -> bool:
+    """Detect critical kitchen/delivery defect terms not preceded by a negation token."""
+    tokens = tokenize_sentiment_text(clause)
+    for idx, tok in enumerate(tokens):
+        if tok in _CRITICAL_COMPLAINT_TOKENS:
+            window_start = max(0, idx - 3)
+            preceding = tokens[window_start:idx]
+            if any(p in _NEGATION_TOKENS for p in preceding):
+                continue
+            return True
+    return False
+
+
+def apply_contrast_complaint_guard(
+    cleaned_text: str,
+    p_pos_full: float,
+    score_clause_fn: Any,
+    *,
+    needs_attention_threshold: float = 0.75,
+) -> tuple[float, float, SentimentLabel, float, bool]:
+    """Adjust sentiment probability when a post-contrast clause carries a real complaint."""
+    p_pos_eff = max(0.0, min(1.0, float(p_pos_full)))
+    p_neg_eff = 1.0 - p_pos_eff
+
+    post_clause = extract_post_contrast_clause(cleaned_text)
+    if post_clause is not None:
+        has_defect = has_unnegated_complaint_signal(post_clause)
+        if has_defect:
+            p_pos_post = max(0.0, min(1.0, float(score_clause_fn(post_clause))))
+            p_neg_post = 1.0 - p_pos_post
+            if p_neg_post >= 0.35:
+                p_neg_eff = max(p_neg_eff, p_neg_post, min(0.88, needs_attention_threshold + 0.05))
+                p_pos_eff = 1.0 - p_neg_eff
+        else:
+            # Pure ML check for strong negative post-contrast clauses without negation traps
+            tokens = tokenize_sentiment_text(post_clause)
+            if len(tokens) >= 3 and not any(t in _NEGATION_TOKENS for t in tokens[:2]):
+                p_pos_post = max(0.0, min(1.0, float(score_clause_fn(post_clause))))
+                p_neg_post = 1.0 - p_pos_post
+                if p_neg_post >= 0.75:
+                    p_neg_eff = max(p_neg_eff, p_neg_post)
+                    p_pos_eff = 1.0 - p_neg_eff
+
+    p_pos = round(p_pos_eff, 4)
+    p_neg = round(1.0 - p_pos, 4)
+    sentiment: SentimentLabel = "positive" if p_pos >= p_neg else "negative"
+    score = p_pos if sentiment == "positive" else p_neg
+    needs_attention = (sentiment == "negative") and (score >= needs_attention_threshold)
+    return p_pos, p_neg, sentiment, score, needs_attention
 
 
 class SentimentArtifactMissingError(RuntimeError):
@@ -138,21 +253,32 @@ class SentimentClassifierService:
 
         raise SentimentArtifactMissingError("Classifier model artifacts are unavailable.")
 
-    def _predict_with_joblib(self, original_text: str, cleaned_text: str) -> SentimentPredictData:
+    def _raw_joblib_p_pos(self, text_input: str) -> float:
         pipeline = self._joblib_pipeline
         assert pipeline is not None
-
         classes = list(getattr(pipeline, "classes_", ["negative", "positive"]))
-        proba = pipeline.predict_proba([cleaned_text])[0]
+        proba = pipeline.predict_proba([text_input])[0]
         prob_dict = {str(cls_name): float(p) for cls_name, p in zip(classes, proba, strict=False)}
+        return prob_dict.get("positive", 0.0)
 
-        p_pos_raw = prob_dict.get("positive", 0.0)
-        p_pos = round(p_pos_raw, 4)
-        p_neg = round(1.0 - p_pos, 4)
-
-        sentiment: SentimentLabel = "positive" if p_pos >= p_neg else "negative"
-        score = p_pos if sentiment == "positive" else p_neg
-        needs_attention = (sentiment == "negative") and (score >= self._needs_attention_threshold)
+    def _predict_with_joblib(self, original_text: str, cleaned_text: str) -> SentimentPredictData:
+        p_pos_raw = self._raw_joblib_p_pos(cleaned_text)
+        use_guard = bool((self._weights or {}).get("contrast_guard", True))
+        if use_guard:
+            p_pos, p_neg, sentiment, score, needs_attention = apply_contrast_complaint_guard(
+                cleaned_text,
+                p_pos_raw,
+                self._raw_joblib_p_pos,
+                needs_attention_threshold=self._needs_attention_threshold,
+            )
+        else:
+            p_pos = round(p_pos_raw, 4)
+            p_neg = round(1.0 - p_pos, 4)
+            sentiment = "positive" if p_pos >= p_neg else "negative"
+            score = p_pos if sentiment == "positive" else p_neg
+            needs_attention = (sentiment == "negative") and (
+                score >= self._needs_attention_threshold
+            )
 
         return SentimentPredictData(
             text=original_text,
@@ -162,40 +288,63 @@ class SentimentClassifierService:
             needsAttention=needs_attention,
         )
 
-    def _predict_with_portable_weights(
-        self, original_text: str, cleaned_text: str
-    ) -> SentimentPredictData:
+    def _raw_portable_p_pos(self, cleaned_text: str) -> float:
         weights = self._weights
         assert weights is not None
 
-        vec_meta = weights["vectorizer"]
-        vocab: dict[str, int] = vec_meta["vocabulary"]
-        idf_list: list[float] = vec_meta["idf"]
-        ngram_min, ngram_max = vec_meta.get("ngram_range", [1, 1])
-        sublinear_tf: bool = bool(vec_meta.get("sublinear_tf", False))
-        norm_type: str = str(vec_meta.get("norm", "l2"))
-
-        tokens = tokenize_sentiment_text(cleaned_text)
-
-        counts: dict[int, int] = {}
-        n_tokens = len(tokens)
-        for n in range(ngram_min, ngram_max + 1):
-            for i in range(n_tokens - n + 1):
-                ngram = " ".join(tokens[i : i + n])
-                if ngram in vocab:
-                    idx = vocab[ngram]
-                    counts[idx] = counts.get(idx, 0) + 1
-
         features: dict[int, float] = {}
-        for idx, count in counts.items():
-            tf = (1.0 + math.log(count)) if (sublinear_tf and count > 0) else float(count)
-            features[idx] = tf * idf_list[idx]
+        if "features" in weights and isinstance(weights["features"], list):
+            offset = 0
+            for block in weights["features"]:
+                analyzer = SENTIMENT_ANALYZERS[str(block["analyzer"])]
+                vocab: dict[str, int] = block["vocabulary"]
+                idf_list: list[float] = block["idf"]
+                sublinear_tf = bool(block.get("sublinear_tf", False))
+                norm_type = str(block.get("norm", "l2"))
+                counts: dict[int, int] = {}
+                for term in analyzer(cleaned_text):
+                    idx = vocab.get(term)
+                    if idx is not None:
+                        counts[idx] = counts.get(idx, 0) + 1
+                block_feats: dict[int, float] = {}
+                for idx, count in counts.items():
+                    tf = (1.0 + math.log(count)) if (sublinear_tf and count > 0) else float(count)
+                    block_feats[idx] = tf * idf_list[idx]
+                if norm_type == "l2" and block_feats:
+                    norm_val = math.sqrt(sum(v * v for v in block_feats.values()))
+                    if norm_val > 0.0:
+                        block_feats = {idx: v / norm_val for idx, v in block_feats.items()}
+                for idx, val in block_feats.items():
+                    features[offset + idx] = val
+                offset += len(idf_list)
+        else:
+            vec_meta = weights["vectorizer"]
+            vocab = vec_meta["vocabulary"]
+            idf_list = vec_meta["idf"]
+            ngram_min, ngram_max = vec_meta.get("ngram_range", [1, 1])
+            sublinear_tf = bool(vec_meta.get("sublinear_tf", False))
+            norm_type = str(vec_meta.get("norm", "l2"))
 
-        if norm_type == "l2" and features:
-            sum_sq = sum(v * v for v in features.values())
-            norm_val = math.sqrt(sum_sq)
-            if norm_val > 0.0:
-                features = {idx: v / norm_val for idx, v in features.items()}
+            tokens = tokenize_sentiment_text(cleaned_text)
+
+            counts = {}
+            n_tokens = len(tokens)
+            for n in range(ngram_min, ngram_max + 1):
+                for i in range(n_tokens - n + 1):
+                    ngram = " ".join(tokens[i : i + n])
+                    if ngram in vocab:
+                        idx = vocab[ngram]
+                        counts[idx] = counts.get(idx, 0) + 1
+
+            for idx, count in counts.items():
+                tf = (1.0 + math.log(count)) if (sublinear_tf and count > 0) else float(count)
+                features[idx] = tf * idf_list[idx]
+
+            if norm_type == "l2" and features:
+                sum_sq = sum(v * v for v in features.values())
+                norm_val = math.sqrt(sum_sq)
+                if norm_val > 0.0:
+                    features = {idx: v / norm_val for idx, v in features.items()}
 
         clf_meta = weights["classifier"]
         clf_type = clf_meta.get("type", "logistic_regression")
@@ -206,12 +355,11 @@ class SentimentClassifierService:
             dot_product = sum(features[idx] * coef[idx] for idx in features if idx < len(coef))
             z = dot_product + intercept
             if z >= 40.0:
-                p_pos_raw = 1.0
-            elif z <= -40.0:
-                p_pos_raw = 0.0
-            else:
-                p_pos_raw = 1.0 / (1.0 + math.exp(-z))
-        elif clf_type == "multinomial_nb":  # pragma: no cover
+                return 1.0
+            if z <= -40.0:
+                return 0.0
+            return 1.0 / (1.0 + math.exp(-z))
+        if clf_type == "multinomial_nb":  # pragma: no cover
             feature_log_prob: list[list[float]] = clf_meta["feature_log_prob"]
             class_log_prior: list[float] = clf_meta["class_log_prior"]
             classes: list[str] = clf_meta.get("classes", ["negative", "positive"])
@@ -230,16 +378,32 @@ class SentimentClassifierService:
             sum_exp = sum(exp_probs)
             probs = [ep / sum_exp for ep in exp_probs]
             prob_map = {cls_name: probs[i] for i, cls_name in enumerate(classes)}
-            p_pos_raw = prob_map.get("positive", 0.0)
-        else:  # pragma: no cover
-            raise NotImplementedError(f"Unsupported classifier type: {clf_type}")
+            return prob_map.get("positive", 0.0)
+        raise NotImplementedError(f"Unsupported classifier type: {clf_type}")
 
-        p_pos = round(p_pos_raw, 4)
-        p_neg = round(1.0 - p_pos, 4)
+    def _predict_with_portable_weights(
+        self, original_text: str, cleaned_text: str
+    ) -> SentimentPredictData:
+        weights = self._weights
+        assert weights is not None
 
-        sentiment: SentimentLabel = "positive" if p_pos >= p_neg else "negative"
-        score = p_pos if sentiment == "positive" else p_neg
-        needs_attention = (sentiment == "negative") and (score >= self._needs_attention_threshold)
+        p_pos_raw = self._raw_portable_p_pos(cleaned_text)
+        use_guard = bool(weights.get("contrast_guard", True))
+        if use_guard:
+            p_pos, p_neg, sentiment, score, needs_attention = apply_contrast_complaint_guard(
+                cleaned_text,
+                p_pos_raw,
+                self._raw_portable_p_pos,
+                needs_attention_threshold=self._needs_attention_threshold,
+            )
+        else:
+            p_pos = round(p_pos_raw, 4)
+            p_neg = round(1.0 - p_pos, 4)
+            sentiment = "positive" if p_pos >= p_neg else "negative"
+            score = p_pos if sentiment == "positive" else p_neg
+            needs_attention = (sentiment == "negative") and (
+                score >= self._needs_attention_threshold
+            )
 
         return SentimentPredictData(
             text=original_text,
