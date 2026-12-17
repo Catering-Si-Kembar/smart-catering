@@ -10,6 +10,7 @@ import {
   sanitizeExternalSources,
   serializeWorkflowState,
 } from '../../modules/chat/workflow-state.js';
+import { WhatsappIdentityResolver } from './identity-resolver.js';
 import { maskPhoneForLog, normalizeWhatsappNumber } from './phone.js';
 import { clampWahaHistoryContent } from './prisma-adapters.js';
 import type {
@@ -34,6 +35,7 @@ import type {
   WahaStatusResponseData,
   WahaUserDirectoryPort,
   WahaWebhookHandlingResult,
+  WhatsappIdentityResolverPort,
 } from './types.js';
 
 export const WAHA_PROTOTYPE_NOTICE =
@@ -435,6 +437,7 @@ export interface WahaIntegrationServiceDeps {
   readonly chatLogStore: WahaChatLogPort;
   readonly ragClient: WahaRagClientPort;
   readonly agentClient?: WahaAgentClientPort;
+  readonly identityResolver?: WhatsappIdentityResolverPort;
   readonly aiV2Enabled?: boolean;
   readonly externalChatEnabled?: boolean;
   /** Future-ready hook for multi-session (2-number) topologies without changing DB/harness. */
@@ -473,6 +476,7 @@ export class WahaIntegrationService {
   private readonly chatLogStore: WahaChatLogPort;
   private readonly ragClient: WahaRagClientPort;
   private readonly agentClient: WahaAgentClientPort | undefined;
+  private readonly identityResolver: WhatsappIdentityResolverPort;
   private readonly aiV2Enabled: boolean;
   private readonly externalChatEnabled: boolean;
   private readonly sessionAudienceOverrides: Readonly<Record<string, WahaAudience>>;
@@ -501,6 +505,13 @@ export class WahaIntegrationService {
     );
     this.logger = deps.logger ?? DEFAULT_LOGGER;
     this.nowImpl = deps.nowImpl ?? (() => new Date());
+    const clientResolveLid = deps.wahaClient.resolveLid?.bind(deps.wahaClient);
+    this.identityResolver =
+      deps.identityResolver ??
+      new WhatsappIdentityResolver({
+        ...(clientResolveLid ? { lidLookup: { resolveLid: clientResolveLid } } : {}),
+        logger: this.logger,
+      });
     this.externalRateLimiter =
       deps.externalRateLimiter ??
       new SlidingWindowRateLimiter({
@@ -570,13 +581,45 @@ export class WahaIntegrationService {
       };
     }
 
-    const normalizedPhone = normalizeWhatsappNumber(webhook.payload.from);
-    if (!normalizedPhone) {
-      return { action: 'ignored', eventId: messageId, isFallback: false };
-    }
-
     this.inFlightInboundIds.add(messageId);
     try {
+      const resolvedIdentity = await this.identityResolver.resolve(
+        webhook.payload.from,
+        webhook.session,
+        requestId,
+      );
+
+      if (resolvedIdentity.status !== 'resolved') {
+        if (resolvedIdentity.status === 'invalid') {
+          this.logger.warn({
+            event: 'waha_invalid_sender_identity_ignored',
+            errorCode: resolvedIdentity.errorCode,
+            eventId: messageId,
+            requestId,
+          });
+          return { action: 'ignored', eventId: messageId, isFallback: false };
+        }
+
+        if (resolvedIdentity.status === 'unresolved') {
+          this.markInboundProcessed(messageId);
+        }
+        this.logger.warn({
+          event: 'waha_identity_resolution_rejected',
+          sender: maskPhoneForLog(resolvedIdentity.lid),
+          status: resolvedIdentity.status,
+          errorCode: resolvedIdentity.errorCode,
+          eventId: messageId,
+          requestId,
+        });
+        return {
+          action: 'rejected_identity_unresolved',
+          eventId: messageId,
+          isFallback: false,
+        };
+      }
+
+      const normalizedPhone = resolvedIdentity.normalizedPhone;
+      const replyChatId = resolvedIdentity.replyChatId;
       return await this.withPhoneLock(normalizedPhone, async () => {
         const isDuplicateInStore =
           typeof this.chatLogStore.hasProcessedInboundMessage === 'function'
@@ -600,6 +643,7 @@ export class WahaIntegrationService {
           webhook,
           messageId,
           normalizedPhone,
+          replyChatId,
           messageText,
           requestId,
         );
@@ -613,6 +657,7 @@ export class WahaIntegrationService {
     webhook: WahaInboundWebhookPayload,
     messageId: string,
     normalizedPhone: string,
+    replyChatId: string,
     messageText: string,
     requestId: string,
   ): Promise<WahaWebhookHandlingResult> {
@@ -810,7 +855,8 @@ export class WahaIntegrationService {
 
     const latencyMs = Math.max(0, this.nowImpl().getTime() - startedAt);
     const delivery = await this.wahaClient.sendTextMessage({
-      to: normalizedPhone,
+      to: replyChatId,
+      normalizedPhone,
       text: reply,
       idempotencyKey: `wa_reply:${messageId}`,
       session: webhook.session,
