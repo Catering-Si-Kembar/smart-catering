@@ -606,14 +606,25 @@ export function ExternalChatView() {
 
   return (
     <div className="relative flex min-h-dvh flex-col overflow-x-clip bg-[#faf9f7] font-sans text-[#1c1917]">
-      {/* Subtle Warm Culinary Ambient Wash + Fine Dot Pattern */}
+      {/* Signature Landing-Style Culinary Arch Pattern + Warm Ambient Wash */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0"
         style={{
           backgroundImage:
-            'radial-gradient(ellipse 68% 38% at 14% 0%, rgba(199, 150, 69, 0.13) 0%, transparent 62%), radial-gradient(ellipse 64% 40% at 88% 2%, rgba(143, 24, 27, 0.08) 0%, transparent 60%), radial-gradient(ellipse 75% 32% at 50% 100%, rgba(143, 24, 27, 0.08) 0%, transparent 68%), radial-gradient(rgba(143, 24, 27, 0.055) 1px, transparent 1px)',
-          backgroundSize: '100% 100%, 100% 100%, 100% 100%, 24px 24px',
+            'radial-gradient(ellipse 68% 40% at 12% 0%, rgba(199, 150, 69, 0.14) 0%, transparent 62%), radial-gradient(ellipse 64% 42% at 88% 2%, rgba(143, 24, 27, 0.09) 0%, transparent 60%), radial-gradient(ellipse 75% 34% at 50% 100%, rgba(143, 24, 27, 0.09) 0%, transparent 68%)',
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0"
+        style={{
+          backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='48' viewBox='0 0 80 48'%3E%3Cg fill='none' stroke='%238f181b' stroke-opacity='0.09' stroke-width='1'%3E%3Cpath d='M0 48a40 40 0 0 1 80 0'/%3E%3Cpath d='M-40 24a40 40 0 0 1 80 0'/%3E%3Cpath d='M40 24a40 40 0 0 1 80 0'/%3E%3Cpath d='M40 8 43 11 40 14 37 11Z' fill='%23c79645' fill-opacity='0.28' stroke='none'/%3E%3Cpath d='M0 32 3 35 0 38 -3 35Z' fill='%23c79645' fill-opacity='0.28' stroke='none'/%3E%3Cpath d='M80 32 83 35 80 38 77 35Z' fill='%23c79645' fill-opacity='0.28' stroke='none'/%3E%3C/g%3E%3C/svg%3E")`,
+          backgroundSize: '80px 48px',
+          maskImage:
+            'radial-gradient(ellipse 92% 88% at 50% 48%, rgba(0,0,0,0.42) 0%, rgba(0,0,0,0.92) 72%, rgba(0,0,0,1) 100%)',
+          WebkitMaskImage:
+            'radial-gradient(ellipse 92% 88% at 50% 48%, rgba(0,0,0,0.42) 0%, rgba(0,0,0,0.92) 72%, rgba(0,0,0,1) 100%)',
         }}
       />
 
@@ -828,45 +839,36 @@ export function ExternalChatView() {
         ) : null}
 
         {!hasConversation ? (
-          /* Clean Modern Customer Service Welcome + Quick Topics + FAQ */
-          <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center px-4 py-8 sm:px-6 sm:py-12">
+          /* Clean Modern Customer Service Welcome: Header -> Topics -> FAQ -> Composer */
+          <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center px-4 py-8 sm:px-6 sm:py-10">
             {/* Mascot & Refined Plus Jakarta Sans Heading */}
             <div className="mb-6 flex flex-col items-center text-center">
-              <div className="relative mb-3.5">
-                <div className="h-16 w-16 overflow-hidden rounded-full border-2 border-white bg-[#faf9f7] shadow-[0_10px_24px_-10px_rgba(143,24,27,0.34)] ring-2 ring-[#c79645]/40">
-                  <Image
-                    src="/ai-mascot-avatar.png"
-                    alt="Maskot Customer Service Catering Si Kembar"
-                    width={64}
-                    height={64}
-                    priority
-                    className="h-full w-full object-cover"
-                  />
-                </div>
-                <span
-                  className="absolute right-0 bottom-0 h-3.5 w-3.5 rounded-full border-2 border-white bg-[#22c55e]"
-                  title="Customer Service aktif"
+              <div className="mb-3.5 h-16 w-16 overflow-hidden rounded-full border-2 border-white bg-[#faf9f7] shadow-[0_10px_24px_-10px_rgba(143,24,27,0.34)] ring-2 ring-[#c79645]/40">
+                <Image
+                  src="/ai-mascot-avatar.png"
+                  alt="Maskot Customer Service Catering Si Kembar"
+                  width={64}
+                  height={64}
+                  priority
+                  className="h-full w-full object-cover"
                 />
               </div>
 
               <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8f181b]">
                 Customer Service · Catering Si Kembar Jogja
               </p>
-              <h2 className="max-w-2xl text-balance text-[26px] font-semibold leading-[1.22] tracking-[-0.025em] text-[#1c1917] sm:text-[36px]">
+              <h2 className="max-w-2xl text-balance text-[26px] font-semibold leading-[1.22] tracking-[-0.025em] text-[#1c1917] sm:text-[34px]">
                 Halo! Ada yang bisa kami bantu hari ini?
               </h2>
-              <p className="mt-2.5 max-w-xl text-pretty text-sm font-normal leading-relaxed text-[#635a4f] sm:text-[15px]">
+              <p className="mt-2 max-w-xl text-pretty text-sm font-normal leading-relaxed text-[#635a4f] sm:text-[15px]">
                 Tanya katalog menu &amp; harga 2026, simulasi biaya porsi, aturan DP, hingga pantau
                 atau laporkan kendala pesanan.
               </p>
             </div>
 
-            {/* Clean Elevated Composer */}
-            {renderComposerForm(true)}
-
-            {/* 6 Help-Center Topic Category Cards with Gemini Custom Icons */}
-            <section aria-label="Pilih topik bantuan" className="mt-8 w-full max-w-3xl">
-              <div className="mb-3 flex items-center justify-between gap-2 px-0.5">
+            {/* 6 Help-Center Topic Category Cards (Above Composer) */}
+            <section aria-label="Pilih topik bantuan" className="w-full max-w-3xl">
+              <div className="mb-2.5 flex items-center justify-between gap-2 px-0.5">
                 <h3 className="text-[13px] font-semibold text-[#302b25]">
                   Pilih topik sesuai kebutuhan Anda
                 </h3>
@@ -898,7 +900,7 @@ export function ExternalChatView() {
                         setSelectedTopicId((curr) => (curr === topic.id ? null : topic.id))
                       }
                       className={cn(
-                        'group flex flex-col items-start gap-2 rounded-2xl border bg-white p-3 text-left transition-[border-color,background-color,box-shadow,transform] duration-150 hover:-translate-y-0.5 hover:border-[#8f181b]/35 hover:shadow-[0_10px_22px_-14px_rgba(143,24,27,0.28)] sm:flex-row sm:items-center sm:gap-3 sm:p-3.5',
+                        'group flex flex-col items-start gap-2 rounded-2xl border bg-white/95 p-3 text-left backdrop-blur-[2px] transition-[border-color,background-color,box-shadow,transform] duration-150 hover:-translate-y-0.5 hover:border-[#8f181b]/35 hover:shadow-[0_10px_22px_-14px_rgba(143,24,27,0.28)] sm:flex-row sm:items-center sm:gap-3 sm:p-3.5',
                         isActive
                           ? 'border-[#8f181b]/55 bg-[#fdf8f7] shadow-[0_8px_20px_-14px_rgba(143,24,27,0.3)] ring-1 ring-[#8f181b]/15'
                           : 'border-[#e7e2da] shadow-[0_2px_6px_-3px_rgba(28,25,23,0.06)]',
@@ -936,9 +938,12 @@ export function ExternalChatView() {
               </div>
             </section>
 
-            {/* Pertanyaan Sering Ditanyakan (FAQ / Quick Prompts) */}
-            <section aria-label="Pertanyaan sering ditanyakan" className="mt-6 w-full max-w-3xl">
-              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 px-0.5">
+            {/* Pertanyaan Sering Ditanyakan / Suggestion Prompts (Directly Above Composer) */}
+            <section
+              aria-label="Pertanyaan sering ditanyakan"
+              className="mt-5 mb-4 w-full max-w-3xl"
+            >
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-0.5">
                 <div className="flex items-center gap-1.5">
                   <HelpCircle className="h-3.5 w-3.5 text-[#8f181b]" aria-hidden="true" />
                   <h3 className="text-[13px] font-semibold text-[#302b25]">
@@ -969,7 +974,7 @@ export function ExternalChatView() {
                     type="button"
                     disabled={isSending || !isOnline}
                     onClick={() => void sendQuestion(question)}
-                    className="inline-flex min-h-[38px] items-center gap-2 rounded-full border border-[#e5e0d8] bg-white px-3.5 py-1.5 text-left text-xs font-medium text-[#302b25] shadow-[0_1px_4px_-2px_rgba(28,25,23,0.06)] transition-[border-color,background-color,color,transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:border-[#8f181b]/35 hover:bg-[#fdfaf9] hover:text-[#8f181b] hover:shadow-[0_8px_16px_-10px_rgba(143,24,27,0.24)] disabled:opacity-50 sm:text-[12.5px]"
+                    className="inline-flex min-h-[38px] items-center gap-2 rounded-full border border-[#e5e0d8] bg-white/95 px-3.5 py-1.5 text-left text-xs font-medium text-[#302b25] shadow-[0_1px_4px_-2px_rgba(28,25,23,0.06)] transition-[border-color,background-color,color,transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:border-[#8f181b]/35 hover:bg-[#fdfaf9] hover:text-[#8f181b] hover:shadow-[0_8px_16px_-10px_rgba(143,24,27,0.24)] disabled:opacity-50 sm:text-[12.5px]"
                   >
                     <span
                       className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#c79645]"
@@ -980,6 +985,9 @@ export function ExternalChatView() {
                 ))}
               </div>
             </section>
+
+            {/* Clean Elevated Composer */}
+            {renderComposerForm(true)}
           </div>
         ) : (
           /* Full-Height Active Conversation Thread */
