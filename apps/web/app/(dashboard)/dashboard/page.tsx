@@ -111,9 +111,13 @@ export default function DashboardPage() {
   const [chartMetric, setChartMetric] = React.useState<'revenue' | 'portions'>('revenue');
   const [reloadTick, setReloadTick] = React.useState(0);
 
+  const hasManualSyntheticChoiceRef = React.useRef(false);
+  const hasManualPeriodChoiceRef = React.useRef(false);
+
   // Schedule state (ADMIN + STAFF)
   const [scheduleOrders, setScheduleOrders] = React.useState<readonly OrderScheduleItemDto[]>([]);
   const [scheduleTotal, setScheduleTotal] = React.useState(0);
+  const [scheduleIsFallback, setScheduleIsFallback] = React.useState(false);
   const [isLoadingSchedule, setIsLoadingSchedule] = React.useState(true);
   const [scheduleError, setScheduleError] = React.useState<string | null>(null);
 
@@ -140,7 +144,8 @@ export default function DashboardPage() {
     setReloadTick((prev) => prev + 1);
   }, [isAdmin]);
 
-  // Load 7-day upcoming schedule (ADMIN & STAFF)
+  // Load 7-day upcoming schedule (ADMIN & STAFF), with automatic fallback to active orders
+  // so staging/demo dashboards never look empty when no events fall inside the next 7 days.
   React.useEffect(() => {
     let cancelled = false;
     async function loadSchedule() {
@@ -153,8 +158,22 @@ export default function DashboardPage() {
           dateTo: addDaysToDateOnly(todayWib, 6),
         });
         if (cancelled) return;
-        setScheduleOrders(result.items);
-        setScheduleTotal(result.pagination.total);
+        if (result.items.length > 0) {
+          setScheduleOrders(result.items);
+          setScheduleTotal(result.pagination.total);
+          setScheduleIsFallback(false);
+          setScheduleError(null);
+          return;
+        }
+        const fallback = await getOrderSchedule({
+          page: 1,
+          limit: 20,
+          includeCancelled: false,
+        });
+        if (cancelled) return;
+        setScheduleOrders(fallback.items);
+        setScheduleTotal(fallback.pagination.total);
+        setScheduleIsFallback(fallback.items.length > 0);
         setScheduleError(null);
       } catch (error) {
         if (cancelled) return;
@@ -170,7 +189,8 @@ export default function DashboardPage() {
     };
   }, [reloadTick, todayWib]);
 
-  // Load KPI & trend overview (ADMIN only)
+  // Load KPI & trend overview (ADMIN only) with smart auto-fallback to seeded data
+  // when real non-synthetic orders are empty on initial load.
   React.useEffect(() => {
     if (!isAdmin) {
       return;
@@ -185,6 +205,29 @@ export default function DashboardPage() {
           ...(includeSynthetic ? { includeSynthetic: true } : {}),
         });
         if (cancelled) return;
+
+        if (data.kpis.totalOrders === 0) {
+          if (
+            !includeSynthetic &&
+            !hasManualSyntheticChoiceRef.current &&
+            data.dataNotice.syntheticOrdersInPeriod > 0
+          ) {
+            setIsLoadingOverview(true);
+            setInsight(null);
+            setIncludeSynthetic(true);
+            return;
+          }
+          if (period !== 'all' && !hasManualPeriodChoiceRef.current) {
+            setIsLoadingOverview(true);
+            setInsight(null);
+            if (!includeSynthetic && !hasManualSyntheticChoiceRef.current) {
+              setIncludeSynthetic(true);
+            }
+            setPeriod('all');
+            return;
+          }
+        }
+
         setOverview(data);
         setOverviewError(null);
       } catch (error) {
@@ -312,6 +355,7 @@ export default function DashboardPage() {
                   type="button"
                   onClick={() => {
                     if (period === opt.key) return;
+                    hasManualPeriodChoiceRef.current = true;
                     setIsLoadingOverview(true);
                     setOverviewError(null);
                     setInsight(null);
@@ -328,6 +372,35 @@ export default function DashboardPage() {
                 </button>
               ))}
             </div>
+          ) : null}
+
+          {isAdmin &&
+          (includeSynthetic || (overview?.dataNotice.syntheticOrdersInPeriod ?? 0) > 0) ? (
+            <button
+              type="button"
+              onClick={() => {
+                hasManualSyntheticChoiceRef.current = true;
+                setIsLoadingOverview(true);
+                setInsight(null);
+                setIncludeSynthetic((prev) => !prev);
+              }}
+              aria-pressed={includeSynthetic}
+              className={cn(
+                'inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors duration-150 sm:min-h-[38px]',
+                includeSynthetic
+                  ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                  : 'border-[#dfdcd5] bg-white text-[#57534e] hover:border-[#991b1b]/35 hover:text-[#1c1917]',
+              )}
+            >
+              <span
+                className={cn(
+                  'h-2 w-2 rounded-full',
+                  includeSynthetic ? 'bg-amber-500' : 'bg-[#a8a29e]',
+                )}
+                aria-hidden="true"
+              />
+              <span>{includeSynthetic ? 'Data Simulasi: Aktif' : 'Sertakan Simulasi'}</span>
+            </button>
           ) : null}
 
           <Link
@@ -520,7 +593,9 @@ export default function DashboardPage() {
           <Card>
             <CardContent className="p-4">
               <div className="flex items-center justify-between gap-2 text-xs font-medium text-[#57534e]">
-                <span>Jadwal 7 Hari Ke Depan</span>
+                <span>
+                  {scheduleIsFallback ? 'Jadwal Produksi Aktif' : 'Jadwal 7 Hari Ke Depan'}
+                </span>
                 <Calendar className="h-4 w-4 text-[#991b1b]" aria-hidden="true" />
               </div>
               <p className="mt-2 text-2xl font-bold tracking-tight tabular-nums text-[#1c1917]">
@@ -539,13 +614,17 @@ export default function DashboardPage() {
           <Card>
             <CardContent className="p-4">
               <div className="flex items-center justify-between text-xs font-medium text-[#57534e]">
-                <span>Jadwal 7 Hari Ke Depan</span>
+                <span>
+                  {scheduleIsFallback ? 'Jadwal Produksi Aktif' : 'Jadwal 7 Hari Ke Depan'}
+                </span>
                 <Calendar className="h-4 w-4 text-[#991b1b]" aria-hidden="true" />
               </div>
               <p className="mt-2 text-2xl font-bold tabular-nums text-[#1c1917]">
                 {isLoadingSchedule ? 'Memuat...' : `${scheduleTotal} pesanan`}
               </p>
-              <p className="mt-1 text-xs text-[#57534e]">Agenda aktif pekan ini</p>
+              <p className="mt-1 text-xs text-[#57534e]">
+                {scheduleIsFallback ? 'Pesanan aktif tercatat' : 'Agenda aktif pekan ini'}
+              </p>
             </CardContent>
           </Card>
           <Card>
@@ -662,6 +741,7 @@ export default function DashboardPage() {
                       size="sm"
                       className="mt-3 min-h-[44px] text-xs sm:min-h-[32px]"
                       onClick={() => {
+                        hasManualSyntheticChoiceRef.current = true;
                         setIsLoadingOverview(true);
                         setInsight(null);
                         setIncludeSynthetic(true);
@@ -703,13 +783,24 @@ export default function DashboardPage() {
           {/* AI Business Insight Card (5 cols) */}
           <Card className="flex flex-col lg:col-span-5">
             <CardHeader className="flex flex-row items-start justify-between gap-2 pb-3">
-              <div className="min-w-0">
-                <CardTitle className="text-base font-bold text-[#1c1917]">
-                  Analisis Insight AI
-                </CardTitle>
-                <CardDescription className="text-xs text-[#57534e]">
-                  Ringkasan eksekutif &amp; saran dapur dari data periode ini.
-                </CardDescription>
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="h-10 w-10 shrink-0 overflow-hidden rounded-full border border-[#dfdcd5] bg-[#faf9f7] shadow-[0_1px_2px_rgba(28,25,23,0.06)]">
+                  <Image
+                    src="/ai-mascot-avatar.png"
+                    alt="Maskot Asisten AI Catering Si Kembar"
+                    width={40}
+                    height={40}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <CardTitle className="text-base font-bold text-[#1c1917]">
+                    Analisis Insight AI
+                  </CardTitle>
+                  <CardDescription className="text-xs text-[#57534e]">
+                    Ringkasan eksekutif &amp; saran dapur dari data periode ini.
+                  </CardDescription>
+                </div>
               </div>
               <Button
                 type="button"
@@ -802,7 +893,9 @@ export default function DashboardPage() {
                 Jadwal Produksi Terdekat
               </CardTitle>
               <CardDescription className="text-xs text-[#57534e]">
-                Menampilkan hingga 5 agenda teratas dalam 7 hari ke depan.
+                {scheduleIsFallback
+                  ? 'Menampilkan hingga 5 pesanan aktif terdekat (belum ada acara dalam 7 hari ke depan).'
+                  : 'Menampilkan hingga 5 agenda teratas dalam 7 hari ke depan.'}
               </CardDescription>
             </div>
             <Link

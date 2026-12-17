@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
+import { ArrowRight } from 'lucide-react';
 import { SERVICE_CATEGORIES } from '@/lib/catalog-data';
 import { OrderTriggerButton } from '@/components/landing/order-modal-context';
 import { CategoryNavBar } from '@/components/landing/package-components';
@@ -96,7 +97,7 @@ export default function PaketOverviewPage() {
                     </div>
                     <span className="overview-cta">
                       <span>Detail &amp; Harga</span>
-                      <span aria-hidden="true">→</span>
+                      <ArrowRight size={15} strokeWidth={2.2} aria-hidden="true" />
                     </span>
                   </div>
                 </Link>
@@ -122,7 +123,7 @@ export default function PaketOverviewPage() {
                     Konsultasi &amp; Pesan via WA →
                   </OrderTriggerButton>
                   <Link href="/tanya" className="btn btn-hero-ghost" style={{ width: '100%' }}>
-                    Tanya Asisten AI (/tanya)
+                    Customer Service (/tanya)
                   </Link>
                 </div>
               </div>

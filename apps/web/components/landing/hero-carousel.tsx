@@ -3,6 +3,7 @@
 import * as React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
 import { HERO_SLIDES, buildWhatsAppUrl } from '@/lib/catalog-data';
 import { OrderTriggerButton } from '@/components/landing/order-modal-context';
 
@@ -79,10 +80,11 @@ export function HeroAndInquiry() {
             </p>
             <div className="hero-cta-row csk-hero-enter-delay-3">
               <OrderTriggerButton className="btn btn-gold btn-lg">
-                Pesan Sekarang →
+                <span>Pesan Sekarang</span>
+                <ArrowRight size={16} strokeWidth={2.2} aria-hidden="true" />
               </OrderTriggerButton>
               <Link href="/paket" className="btn btn-hero-ghost btn-lg">
-                Lihat Paket &amp; Harga
+                <span>Lihat Paket &amp; Harga</span>
               </Link>
             </div>
           </div>
@@ -111,7 +113,11 @@ export function HeroAndInquiry() {
               }
               onClick={() => setHeroPaused((prev) => !prev)}
             >
-              <span aria-hidden="true">{heroPaused ? '▶' : '❚❚'}</span>
+              {heroPaused ? (
+                <Play size={14} strokeWidth={2.2} aria-hidden="true" />
+              ) : (
+                <Pause size={14} strokeWidth={2.2} aria-hidden="true" />
+              )}
             </button>
             <button
               type="button"
@@ -120,7 +126,7 @@ export function HeroAndInquiry() {
               aria-label="Foto sebelumnya"
               onClick={() => goSlide(heroIdx - 1)}
             >
-              ‹
+              <ChevronLeft size={16} strokeWidth={2.2} aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -129,7 +135,7 @@ export function HeroAndInquiry() {
               aria-label="Foto berikutnya"
               onClick={() => goSlide(heroIdx + 1)}
             >
-              ›
+              <ChevronRight size={16} strokeWidth={2.2} aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -201,7 +207,8 @@ export function HeroAndInquiry() {
               />
             </div>
             <button type="submit" className="btn btn-primary inquiry-submit">
-              Tanya via WA →
+              <span>Tanya via WA</span>
+              <ArrowRight size={15} strokeWidth={2.2} aria-hidden="true" />
             </button>
           </form>
         </div>

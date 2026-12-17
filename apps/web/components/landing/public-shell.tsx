@@ -4,6 +4,7 @@ import * as React from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { ArrowRight, ChevronDown, MapPin, Menu, MessageCircle, X } from 'lucide-react';
 import {
   FROZEN_IG_URL,
   INSTAGRAM_URL,
@@ -70,20 +71,7 @@ export function PublicShell({ children }: { readonly children: React.ReactNode }
               aria-label="Alamat Dapur: Panjen, Tajem, Maguwoharjo, Sleman"
               data-tip="Panjen, Tajem, Maguwoharjo, Sleman"
             >
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
-                <circle cx="12" cy="10" r="3" />
-              </svg>
+              <MapPin size={14} strokeWidth={2} aria-hidden="true" />
             </a>
             <a
               className="top-icon-link"
@@ -95,19 +83,7 @@ export function PublicShell({ children }: { readonly children: React.ReactNode }
               aria-label={`WhatsApp Admin: ${WA_DISPLAY}`}
               data-tip={`WhatsApp: ${WA_DISPLAY}`}
             >
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-              </svg>
+              <MessageCircle size={14} strokeWidth={2} aria-hidden="true" />
             </a>
             <a
               className="top-icon-link"
@@ -196,17 +172,7 @@ export function PublicShell({ children }: { readonly children: React.ReactNode }
                 aria-haspopup="true"
               >
                 Paket &amp; Harga
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  aria-hidden="true"
-                >
-                  <path d="m6 9 6 6 6-6" />
-                </svg>
+                <ChevronDown size={14} strokeWidth={2} aria-hidden="true" />
               </Link>
               <div className="nav-dropdown-menu" role="menu">
                 <Link
@@ -261,32 +227,9 @@ export function PublicShell({ children }: { readonly children: React.ReactNode }
               onClick={() => setMobileMenuOpen((prev) => !prev)}
             >
               {mobileMenuOpen ? (
-                <svg
-                  width="19"
-                  height="19"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  aria-hidden="true"
-                >
-                  <path d="M18 6 6 18" />
-                  <path d="m6 6 12 12" />
-                </svg>
+                <X size={19} strokeWidth={2} aria-hidden="true" />
               ) : (
-                <svg
-                  width="19"
-                  height="19"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  aria-hidden="true"
-                >
-                  <path d="M4 6h16" />
-                  <path d="M4 12h16" />
-                  <path d="M4 18h16" />
-                </svg>
+                <Menu size={19} strokeWidth={2} aria-hidden="true" />
               )}
             </button>
           </div>
@@ -385,7 +328,7 @@ export function PublicShell({ children }: { readonly children: React.ReactNode }
           <div className="prefooter-actions">
             <OrderTriggerButton className="btn btn-gold btn-lg">Pesan Sekarang</OrderTriggerButton>
             <Link href="/tanya" className="btn btn-hero-ghost btn-lg">
-              Tanya Asisten AI
+              Customer Service
             </Link>
           </div>
         </div>
@@ -518,7 +461,7 @@ export function PublicShell({ children }: { readonly children: React.ReactNode }
                   <Link href={homeAnchor('#galeri')}>Galeri Sajian</Link>
                 </li>
                 <li>
-                  <Link href="/tanya">Tanya Asisten AI (/tanya)</Link>
+                  <Link href="/tanya">Customer Service (/tanya)</Link>
                 </li>
                 <li>
                   <Link href="/login">Portal Staf (/login)</Link>
@@ -570,57 +513,67 @@ export function PublicShell({ children }: { readonly children: React.ReactNode }
         </div>
       </footer>
 
-      {/* Floating Tanya Asisten Popover */}
+      {/* Floating Customer Service Popover */}
       <div className="cs-float">
         <div
           id="cs-popover"
           className={`cs-popover surface-overlay${csOpen ? ' is-open' : ''}`}
           role="dialog"
-          aria-label="Asisten Catering Si Kembar"
+          aria-label="Customer Service Catering Si Kembar"
           aria-hidden={!csOpen}
         >
           <div className="cs-pop-head">
-            <div>
-              <p style={{ margin: 0, fontSize: '0.88rem', fontWeight: 700 }}>
-                Asisten Catering Si Kembar
-              </p>
-              <p
-                style={{
-                  margin: '2px 0 0',
-                  fontSize: '0.74rem',
-                  color: 'rgb(255 247 240 / 0.78)',
-                }}
-              >
-                Tanya menu, paket, atau jadwal kirim kapan saja
-              </p>
+            <div className="cs-pop-head-id">
+              <span className="cs-avatar-wrap">
+                <Image
+                  src="/ai-mascot-avatar.png"
+                  alt=""
+                  width={36}
+                  height={36}
+                  className="cs-avatar-img"
+                />
+                <span className="cs-avatar-dot" aria-hidden="true" />
+              </span>
+              <div>
+                <p style={{ margin: 0, fontSize: '0.88rem', fontWeight: 700 }}>Customer Service</p>
+                <p
+                  style={{
+                    margin: '2px 0 0',
+                    fontSize: '0.74rem',
+                    color: 'rgb(255 247 240 / 0.78)',
+                  }}
+                >
+                  Tanya menu, paket, atau jadwal kirim kapan saja
+                </p>
+              </div>
             </div>
             <button
               type="button"
               id="cs-close"
               className="hero-ctrl-btn"
               style={{ width: 32, height: 32 }}
-              aria-label="Tutup panel asisten"
+              aria-label="Tutup panel Customer Service"
               onClick={() => {
                 setCsOpen(false);
                 csLauncherRef.current?.focus();
               }}
             >
-              ✕
+              <X size={15} strokeWidth={2.2} aria-hidden="true" />
             </button>
           </div>
           <div className="cs-pop-body">
             <div className="cs-chip-list">
               <Link className="cs-chip" href="/paket/nasi-snack" onClick={() => setCsOpen(false)}>
                 <span>Daftar harga Nasi Boks &amp; Snack</span>
-                <span>→</span>
+                <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
               </Link>
               <Link className="cs-chip" href="/paket/prasmanan" onClick={() => setCsOpen(false)}>
                 <span>Paket Prasmanan &amp; Wedding All-In</span>
-                <span>→</span>
+                <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
               </Link>
               <Link className="cs-chip" href="/paket/aqiqah" onClick={() => setCsOpen(false)}>
                 <span>Rincian Kambing &amp; Boks Aqiqah</span>
-                <span>→</span>
+                <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
               </Link>
             </div>
             <Link
@@ -629,7 +582,7 @@ export function PublicShell({ children }: { readonly children: React.ReactNode }
               style={{ width: '100%' }}
               onClick={() => setCsOpen(false)}
             >
-              Chat Asisten AI (/tanya)
+              Chat Customer Service AI
             </Link>
             <a
               href={buildWhatsAppUrl(
@@ -640,7 +593,8 @@ export function PublicShell({ children }: { readonly children: React.ReactNode }
               className="btn btn-secondary"
               style={{ width: '100%' }}
             >
-              Chat WhatsApp Admin
+              <MessageCircle size={15} strokeWidth={2} aria-hidden="true" />
+              <span>Chat WhatsApp Admin</span>
             </a>
           </div>
         </div>
@@ -652,21 +606,20 @@ export function PublicShell({ children }: { readonly children: React.ReactNode }
           className="cs-launcher"
           aria-expanded={csOpen}
           aria-controls="cs-popover"
-          aria-label="Buka Asisten Catering Si Kembar"
+          aria-label="Buka Customer Service Catering Si Kembar"
           onClick={() => setCsOpen((prev) => !prev)}
         >
-          <svg
-            width="19"
-            height="19"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            aria-hidden="true"
-          >
-            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-          </svg>
-          <span className="cs-launcher-label">Tanya Asisten</span>
+          <span className="cs-launcher-avatar" aria-hidden="true">
+            <Image
+              src="/ai-mascot-avatar.png"
+              alt=""
+              width={32}
+              height={32}
+              className="cs-avatar-img"
+            />
+            <span className="cs-avatar-dot" />
+          </span>
+          <span className="cs-launcher-label">Customer Service</span>
         </button>
       </div>
     </>

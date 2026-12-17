@@ -2,6 +2,14 @@ import PDFDocument from 'pdfkit';
 import { resolveBusinessLogoPath } from '../../lib/pdf-logo.js';
 import type { FinanceConfig, InvoiceDetailDto, PaymentStatus, PaymentType } from './types.js';
 
+const COLOR_MAROON = '#8F181B';
+const COLOR_GOLD = '#C79645';
+const COLOR_INK = '#1C1917';
+const COLOR_INK_SECONDARY = '#44403C';
+const COLOR_MUTED = '#57534E';
+const COLOR_BORDER = '#E5E0D8';
+const COLOR_SURFACE = '#FAF9F7';
+
 export function formatRupiah(amount: number): string {
   const absolute = Math.abs(Math.trunc(amount));
   const formatted = absolute.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -30,6 +38,21 @@ function formatPaymentStatusLabel(status: PaymentStatus): string {
       return 'DP TERCATAT (PARTIALLY PAID)';
     case 'UNPAID':
       return 'BELUM BAYAR (UNPAID)';
+  }
+}
+
+function getPaymentStatusColors(status: PaymentStatus): {
+  bg: string;
+  border: string;
+  text: string;
+} {
+  switch (status) {
+    case 'PAID':
+      return { bg: '#F0FDF4', border: '#BBF7D0', text: '#166534' };
+    case 'PARTIALLY_PAID':
+      return { bg: '#FFFBEB', border: '#FDE68A', text: '#92400E' };
+    case 'UNPAID':
+      return { bg: '#FEF2F2', border: '#FECACA', text: '#991B1B' };
   }
 }
 
@@ -64,7 +87,7 @@ export function renderInvoicePdfBuffer(
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: 'A4',
-      margin: 48,
+      margin: 46,
       info: {
         Title: `Invoice ${invoice.invoiceNumber}`,
         Author: config.businessName,
@@ -83,201 +106,341 @@ export function renderInvoicePdfBuffer(
       reject(error);
     });
 
-    const pageWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+    const fullWidth = doc.page.width;
     const leftX = doc.page.margins.left;
+    const pageWidth = fullWidth - doc.page.margins.left - doc.page.margins.right;
     const rightX = leftX + pageWidth;
+    const pageBottomLimit = doc.page.height - 76;
+
+    const ensureSpace = (neededHeight: number, currentY: number): number => {
+      if (currentY + neededHeight <= pageBottomLimit) {
+        return currentY;
+      }
+      doc.addPage();
+      doc.rect(0, 0, fullWidth, 5).fill(COLOR_MAROON);
+      return 36;
+    };
+
+    // Top brand accent strip (maroon + subtle gold rule)
+    doc.rect(0, 0, fullWidth, 7).fill(COLOR_MAROON);
+    doc.rect(0, 7, fullWidth, 2).fill(COLOR_GOLD);
 
     // Header: Business Identity & Invoice Title
+    const headerTopY = 34;
     const logoPath = resolveBusinessLogoPath();
-    const textX = logoPath ? leftX + 58 : leftX;
+    const textX = logoPath ? leftX + 60 : leftX;
     if (logoPath) {
-      doc.image(logoPath, leftX, 46, { width: 48, height: 48 });
+      doc.image(logoPath, leftX, headerTopY + 2, { width: 48, height: 48 });
     }
-    doc
-      .font('Helvetica-Bold')
-      .fontSize(18)
-      .fillColor('#111827')
-      .text(config.businessName, textX, 48, { width: 260 });
-    doc
-      .font('Helvetica')
-      .fontSize(9.5)
-      .fillColor('#4B5563')
-      .text(config.businessAddress, textX, 70, { width: 260 })
-      .text(`Telp / WA: ${config.businessPhone}`, textX, 84, { width: 260 });
 
     doc
       .font('Helvetica-Bold')
-      .fontSize(20)
-      .fillColor('#111827')
-      .text('INVOICE', leftX, 48, { width: pageWidth, align: 'right' });
+      .fontSize(17.5)
+      .fillColor(COLOR_INK)
+      .text(config.businessName, textX, headerTopY + 2, { width: 255 });
     doc
       .font('Helvetica')
-      .fontSize(9.5)
-      .fillColor('#374151')
-      .text(`No. Invoice: ${invoice.invoiceNumber}`, leftX, 72, {
-        width: pageWidth,
+      .fontSize(9)
+      .fillColor(COLOR_MUTED)
+      .text(config.businessAddress, textX, headerTopY + 24, { width: 255 })
+      .text(`Telp / WA: ${config.businessPhone}`, textX, headerTopY + 38, { width: 255 });
+
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(21)
+      .fillColor(COLOR_MAROON)
+      .text('INVOICE', leftX, headerTopY, { width: pageWidth, align: 'right' });
+
+    const metaLabelX = rightX - 182;
+    const metaValueX = rightX - 102;
+    const metaValueW = 102;
+    const metaRows: readonly [string, string][] = [
+      ['No. Invoice', invoice.invoiceNumber],
+      ['Tanggal Terbit', formatDateId(invoice.issuedAt)],
+      ['Jatuh Tempo', formatDateId(invoice.dueDate)],
+    ];
+    let metaY = headerTopY + 26;
+    for (const [label, value] of metaRows) {
+      doc
+        .font('Helvetica')
+        .fontSize(8.5)
+        .fillColor(COLOR_MUTED)
+        .text(label, metaLabelX, metaY, { width: 76, align: 'right' });
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(8.5)
+        .fillColor(COLOR_INK)
+        .text(value, metaValueX, metaY, { width: metaValueW, align: 'right' });
+      metaY += 13;
+    }
+
+    // Divider below header
+    let cursorY = Math.max(headerTopY + 66, metaY + 8);
+    doc
+      .moveTo(leftX, cursorY)
+      .lineTo(rightX, cursorY)
+      .lineWidth(0.75)
+      .strokeColor(COLOR_BORDER)
+      .stroke();
+
+    // Status Summary Bar
+    cursorY += 12;
+    const statusColors = getPaymentStatusColors(invoice.paymentStatus);
+    const statusLabel = formatPaymentStatusLabel(invoice.paymentStatus);
+
+    doc.roundedRect(leftX, cursorY, pageWidth, 30, 5).fillAndStroke(COLOR_SURFACE, COLOR_BORDER);
+
+    doc
+      .font('Helvetica')
+      .fontSize(8.5)
+      .fillColor(COLOR_MUTED)
+      .text('Status Pembayaran', leftX + 12, cursorY + 10.5);
+
+    doc.font('Helvetica-Bold').fontSize(8.5);
+    const badgeTextWidth = doc.widthOfString(statusLabel);
+    const badgeW = badgeTextWidth + 16;
+    const badgeX = leftX + 98;
+    const badgeY = cursorY + 6.5;
+
+    doc
+      .roundedRect(badgeX, badgeY, badgeW, 17, 8)
+      .fillAndStroke(statusColors.bg, statusColors.border);
+    doc.fillColor(statusColors.text).text(statusLabel, badgeX + 8, badgeY + 4.5, {
+      lineBreak: false,
+    });
+
+    doc.font('Helvetica-Bold').fontSize(8.5);
+    const orderStatusWidth = doc.widthOfString(invoice.orderStatus);
+    doc
+      .font('Helvetica')
+      .fontSize(8.5)
+      .fillColor(COLOR_MUTED)
+      .text('Status Pesanan:', leftX, cursorY + 10.5, {
+        width: pageWidth - 16 - orderStatusWidth,
         align: 'right',
-      })
-      .text(`Tanggal Terbit: ${formatDateId(invoice.issuedAt)}`, leftX, 86, {
-        width: pageWidth,
+        lineBreak: false,
+      });
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(8.5)
+      .fillColor(COLOR_INK)
+      .text(invoice.orderStatus, leftX, cursorY + 10.5, {
+        width: pageWidth - 12,
         align: 'right',
-      })
-      .text(`Jatuh Tempo: ${formatDateId(invoice.dueDate)}`, leftX, 100, {
-        width: pageWidth,
-        align: 'right',
+        lineBreak: false,
       });
 
-    // Status Banner
-    let cursorY = 122;
-    doc.moveTo(leftX, cursorY).lineTo(rightX, cursorY).lineWidth(1).strokeColor('#D1D5DB').stroke();
+    // Customer & Event Details Card
+    cursorY += 44;
+    const infoLeftW = 104;
+    const infoValueX = leftX + 12 + infoLeftW;
+    const infoValueW = pageWidth - 24 - infoLeftW;
+    const addressHeight = doc
+      .font('Helvetica')
+      .fontSize(9)
+      .heightOfString(invoice.deliveryAddress || '-', { width: infoValueW });
+    const infoCardHeight = 24 + 4 * 15 + Math.max(15, addressHeight) + 12;
 
-    cursorY += 12;
+    doc
+      .roundedRect(leftX, cursorY, pageWidth, infoCardHeight, 6)
+      .fillAndStroke('#FFFFFF', COLOR_BORDER);
+    doc.rect(leftX + 0.5, cursorY + 0.5, pageWidth - 1, 22).fill(COLOR_SURFACE);
+    doc
+      .moveTo(leftX, cursorY + 22.5)
+      .lineTo(rightX, cursorY + 22.5)
+      .lineWidth(0.5)
+      .strokeColor(COLOR_BORDER)
+      .stroke();
+
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(9.5)
+      .fillColor(COLOR_MAROON)
+      .text('Informasi Pemesan & Acara', leftX + 12, cursorY + 6.5);
+
+    const customerRows: readonly [string, string, boolean][] = [
+      ['No. Pesanan', invoice.orderNumber, true],
+      ['Nama Pemesan', invoice.customerName, true],
+      ['Kontak', invoice.customerPhone ?? '-', false],
+      ['Tanggal Acara', `${formatDateId(invoice.eventDate)} (${invoice.eventTime})`, false],
+      ['Alamat Antar', invoice.deliveryAddress || '-', false],
+    ];
+
+    let infoY = cursorY + 30;
+    for (const [label, value, isBold] of customerRows) {
+      doc
+        .font('Helvetica')
+        .fontSize(9)
+        .fillColor(COLOR_MUTED)
+        .text(label, leftX + 12, infoY, { width: infoLeftW - 8 });
+      doc
+        .font('Helvetica')
+        .fontSize(9)
+        .fillColor(COLOR_MUTED)
+        .text(':', leftX + 12 + infoLeftW - 8, infoY);
+      doc
+        .font(isBold ? 'Helvetica-Bold' : 'Helvetica')
+        .fontSize(9)
+        .fillColor(COLOR_INK)
+        .text(value, infoValueX, infoY, { width: infoValueW });
+      infoY = Math.max(doc.y + 3, infoY + 15);
+    }
+
+    cursorY += infoCardHeight + 18;
+
+    // Order Items Table
+    cursorY = ensureSpace(72, cursorY);
     doc
       .font('Helvetica-Bold')
       .fontSize(10)
-      .fillColor('#111827')
-      .text(
-        `Status Pembayaran: ${formatPaymentStatusLabel(invoice.paymentStatus)}`,
-        leftX,
-        cursorY,
-      );
-    doc
-      .font('Helvetica')
-      .fontSize(9.5)
-      .fillColor('#374151')
-      .text(`Status Pesanan: ${invoice.orderStatus}`, leftX, cursorY, {
-        width: pageWidth,
-        align: 'right',
-      });
-
-    // Customer & Event Details
-    cursorY += 24;
-    doc
-      .font('Helvetica-Bold')
-      .fontSize(10.5)
-      .fillColor('#111827')
-      .text('Informasi Pemesan & Acara', leftX, cursorY);
-    cursorY += 16;
-
-    doc
-      .font('Helvetica')
-      .fontSize(9.5)
-      .fillColor('#374151')
-      .text(`No. Pesanan   : ${invoice.orderNumber}`, leftX, cursorY)
-      .text(`Nama Pemesan  : ${invoice.customerName}`, leftX, cursorY + 14)
-      .text(`Kontak        : ${invoice.customerPhone ?? '-'}`, leftX, cursorY + 28)
-      .text(
-        `Tanggal Acara : ${formatDateId(invoice.eventDate)} (${invoice.eventTime})`,
-        leftX,
-        cursorY + 42,
-      )
-      .text(`Alamat Antar  : ${invoice.deliveryAddress}`, leftX, cursorY + 56, {
-        width: pageWidth,
-      });
-
-    cursorY = Math.max(doc.y + 14, cursorY + 78);
-
-    // Order Items Table
-    doc
-      .font('Helvetica-Bold')
-      .fontSize(10.5)
-      .fillColor('#111827')
+      .fillColor(COLOR_INK)
       .text('Rincian Pesanan', leftX, cursorY);
-    cursorY += 16;
+    cursorY += 15;
 
     const colMenu = leftX;
-    const colPortion = leftX + 250;
-    const colUnitPrice = leftX + 315;
-    const colSubtotal = leftX + 410;
+    const colMenuW = 246;
+    const colPortion = leftX + 256;
+    const colPortionW = 54;
+    const colUnitPrice = leftX + 318;
+    const colUnitPriceW = 90;
+    const colSubtotal = leftX + 414;
+    const colSubtotalW = rightX - colSubtotal - 8;
 
-    doc.rect(leftX, cursorY, pageWidth, 20).fill('#F3F4F6');
-    doc
-      .font('Helvetica-Bold')
-      .fontSize(9)
-      .fillColor('#111827')
-      .text('Menu', colMenu + 6, cursorY + 6, { width: 238 })
-      .text('Porsi', colPortion, cursorY + 6, { width: 55, align: 'right' })
-      .text('Harga Satuan', colUnitPrice, cursorY + 6, { width: 88, align: 'right' })
-      .text('Subtotal', colSubtotal, cursorY + 6, { width: 82, align: 'right' });
+    const drawTableHeader = (y: number): number => {
+      doc.roundedRect(leftX, y, pageWidth, 23, 4).fill(COLOR_MAROON);
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(8.5)
+        .fillColor('#FFFFFF')
+        .text('Menu', colMenu + 10, y + 7.5, { width: colMenuW - 10 })
+        .text('Porsi', colPortion, y + 7.5, { width: colPortionW, align: 'right' })
+        .text('Harga Satuan', colUnitPrice, y + 7.5, { width: colUnitPriceW, align: 'right' })
+        .text('Subtotal', colSubtotal, y + 7.5, { width: colSubtotalW, align: 'right' });
+      return y + 23;
+    };
 
-    cursorY += 24;
+    cursorY = drawTableHeader(cursorY);
 
     if (invoice.items.length === 0) {
+      doc.rect(leftX, cursorY, pageWidth, 24).fill(COLOR_SURFACE);
       doc
         .font('Helvetica-Oblique')
         .fontSize(9)
-        .fillColor('#6B7280')
-        .text('Tidak ada rincian item menu pada pesanan ini.', colMenu + 6, cursorY);
-      cursorY += 18;
+        .fillColor(COLOR_MUTED)
+        .text('Tidak ada rincian item menu pada pesanan ini.', colMenu + 10, cursorY + 7);
+      cursorY += 24;
+      doc
+        .moveTo(leftX, cursorY)
+        .lineTo(rightX, cursorY)
+        .lineWidth(0.5)
+        .strokeColor(COLOR_BORDER)
+        .stroke();
     } else {
-      for (const item of invoice.items) {
+      invoice.items.forEach((item, index) => {
+        const nameHeight = doc
+          .font('Helvetica')
+          .fontSize(9)
+          .heightOfString(item.menuName, { width: colMenuW - 10 });
+        const rowHeight = Math.max(24, nameHeight + 12);
+
+        if (cursorY + rowHeight > pageBottomLimit) {
+          cursorY = ensureSpace(rowHeight + 28, cursorY);
+          cursorY = drawTableHeader(cursorY);
+        }
+
+        if (index % 2 === 1) {
+          doc.rect(leftX, cursorY, pageWidth, rowHeight).fill(COLOR_SURFACE);
+        }
+
+        const textTopY = cursorY + 7;
         doc
           .font('Helvetica')
           .fontSize(9)
-          .fillColor('#1F2937')
-          .text(item.menuName, colMenu + 6, cursorY, { width: 238 })
-          .text(String(item.portion), colPortion, cursorY, { width: 55, align: 'right' })
-          .text(formatRupiah(item.unitPrice), colUnitPrice, cursorY, {
-            width: 88,
+          .fillColor(COLOR_INK)
+          .text(item.menuName, colMenu + 10, textTopY, { width: colMenuW - 10 })
+          .text(String(item.portion), colPortion, textTopY, {
+            width: colPortionW,
             align: 'right',
           })
-          .text(formatRupiah(item.subtotal), colSubtotal, cursorY, { width: 82, align: 'right' });
+          .text(formatRupiah(item.unitPrice), colUnitPrice, textTopY, {
+            width: colUnitPriceW,
+            align: 'right',
+          })
+          .font('Helvetica-Bold')
+          .text(formatRupiah(item.subtotal), colSubtotal, textTopY, {
+            width: colSubtotalW,
+            align: 'right',
+          });
 
-        cursorY = Math.max(doc.y + 4, cursorY + 18);
+        cursorY += rowHeight;
         doc
           .moveTo(leftX, cursorY)
           .lineTo(rightX, cursorY)
           .lineWidth(0.5)
-          .strokeColor('#E5E7EB')
+          .strokeColor(COLOR_BORDER)
           .stroke();
-        cursorY += 6;
-      }
+      });
     }
 
-    // Totals Summary
-    cursorY += 8;
-    const summaryLabelX = leftX + 270;
-    const summaryValueX = leftX + 390;
-    const summaryValueWidth = rightX - summaryValueX;
+    // Totals Summary Card (Right-aligned)
+    cursorY = ensureSpace(112, cursorY + 14);
+    const summaryBoxW = 248;
+    const summaryBoxX = rightX - summaryBoxW;
+    const summaryLabelX = summaryBoxX + 12;
+    const summaryValueX = summaryBoxX + 124;
+    const summaryValueW = summaryBoxW - 136;
     const dpPercentText = `${Math.round(invoice.minDpPercentage * 100)}%`;
 
     doc
+      .roundedRect(summaryBoxX, cursorY, summaryBoxW, 92, 6)
+      .fillAndStroke('#FFFFFF', COLOR_BORDER);
+
+    let sumY = cursorY + 10;
+    doc
       .font('Helvetica-Bold')
-      .fontSize(10)
-      .fillColor('#111827')
-      .text('Total Tagihan', summaryLabelX, cursorY)
-      .text(formatRupiah(invoice.totalAmount), summaryValueX, cursorY, {
-        width: summaryValueWidth,
+      .fontSize(9.5)
+      .fillColor(COLOR_INK)
+      .text('Total Tagihan', summaryLabelX, sumY)
+      .text(formatRupiah(invoice.totalAmount), summaryValueX, sumY, {
+        width: summaryValueW,
         align: 'right',
       });
 
-    cursorY += 16;
+    sumY += 17;
     doc
       .font('Helvetica')
-      .fontSize(9.5)
-      .fillColor('#374151')
-      .text(`Minimum DP (${dpPercentText})`, summaryLabelX, cursorY)
-      .text(formatRupiah(invoice.minDpAmount), summaryValueX, cursorY, {
-        width: summaryValueWidth,
+      .fontSize(9)
+      .fillColor(COLOR_INK_SECONDARY)
+      .text(`Minimum DP (${dpPercentText})`, summaryLabelX, sumY)
+      .text(formatRupiah(invoice.minDpAmount), summaryValueX, sumY, {
+        width: summaryValueW,
         align: 'right',
       });
 
-    cursorY += 16;
+    sumY += 16;
     doc
-      .text('Total Terbayar', summaryLabelX, cursorY)
-      .text(formatRupiah(invoice.paidAmount), summaryValueX, cursorY, {
-        width: summaryValueWidth,
+      .text('Total Terbayar', summaryLabelX, sumY)
+      .text(formatRupiah(invoice.paidAmount), summaryValueX, sumY, {
+        width: summaryValueW,
         align: 'right',
       });
 
-    cursorY += 16;
+    sumY += 18;
+    const isPaidOff = invoice.remainingBalance <= 0;
+    const highlightBg = isPaidOff ? '#F0FDF4' : '#FDF2F2';
+    const highlightBorder = isPaidOff ? '#BBF7D0' : '#F3D0D1';
+    const highlightText = isPaidOff ? '#166534' : COLOR_MAROON;
+
+    doc
+      .roundedRect(summaryBoxX + 6, sumY - 3, summaryBoxW - 12, 24, 4)
+      .fillAndStroke(highlightBg, highlightBorder);
     doc
       .font('Helvetica-Bold')
-      .fontSize(10.5)
-      .fillColor('#111827')
-      .text('Sisa Tagihan', summaryLabelX, cursorY)
-      .text(formatRupiah(invoice.remainingBalance), summaryValueX, cursorY, {
-        width: summaryValueWidth,
+      .fontSize(10)
+      .fillColor(highlightText)
+      .text('Sisa Tagihan', summaryLabelX, sumY + 3.5)
+      .text(formatRupiah(invoice.remainingBalance), summaryValueX, sumY + 3.5, {
+        width: summaryValueW,
         align: 'right',
       });
 
@@ -285,75 +448,140 @@ export function renderInvoicePdfBuffer(
       const uniqueMethods = Array.from(
         new Set(invoice.payments.map((p) => formatPaymentMethodLabel(p.method))),
       );
-      cursorY += 16;
       doc
         .font('Helvetica')
-        .fontSize(9)
-        .fillColor('#4B5563')
-        .text(`Dibayar melalui: ${uniqueMethods.join(', ')}`, leftX, cursorY, {
-          width: pageWidth,
-        });
+        .fontSize(8.5)
+        .fillColor(COLOR_MUTED)
+        .text(`Metode Pembayaran:`, leftX, cursorY + 12, { width: 220 })
+        .font('Helvetica-Bold')
+        .fillColor(COLOR_INK)
+        .text(uniqueMethods.join(', '), leftX, cursorY + 25, { width: 220 });
     }
 
+    cursorY += 108;
+
     // Payment History
-    cursorY += 28;
+    cursorY = ensureSpace(68, cursorY);
     doc
       .font('Helvetica-Bold')
-      .fontSize(10.5)
-      .fillColor('#111827')
+      .fontSize(10)
+      .fillColor(COLOR_INK)
       .text('Riwayat Pembayaran', leftX, cursorY);
-    cursorY += 16;
+    cursorY += 15;
 
     if (invoice.payments.length === 0) {
+      doc.roundedRect(leftX, cursorY, pageWidth, 26, 4).fillAndStroke(COLOR_SURFACE, COLOR_BORDER);
       doc
         .font('Helvetica-Oblique')
-        .fontSize(9)
-        .fillColor('#6B7280')
-        .text('Belum ada pembayaran yang tercatat.', leftX, cursorY);
-      cursorY += 18;
+        .fontSize(8.5)
+        .fillColor(COLOR_MUTED)
+        .text('Belum ada pembayaran yang tercatat.', leftX + 10, cursorY + 8.5);
+      cursorY += 36;
     } else {
+      doc.roundedRect(leftX, cursorY, pageWidth, 20, 4).fill(COLOR_SURFACE);
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(8)
+        .fillColor(COLOR_MUTED)
+        .text('Tanggal', leftX + 10, cursorY + 6, { width: 78 })
+        .text('Jenis', leftX + 92, cursorY + 6, { width: 112 })
+        .text('Metode', leftX + 208, cursorY + 6, { width: 164 })
+        .text('Jumlah', leftX + 378, cursorY + 6, { width: pageWidth - 388, align: 'right' });
+      cursorY += 22;
+
       for (const payment of invoice.payments) {
-        const line = `${formatDateId(payment.paidAt)} | ${formatPaymentTypeLabel(payment.paymentType)} | ${formatPaymentMethodLabel(payment.method)} | ${formatRupiah(payment.amount)}`;
-        doc.font('Helvetica').fontSize(9).fillColor('#1F2937').text(line, leftX, cursorY);
-        cursorY = Math.max(doc.y + 2, cursorY + 14);
+        cursorY = ensureSpace(28, cursorY);
+        doc
+          .font('Helvetica')
+          .fontSize(8.5)
+          .fillColor(COLOR_INK)
+          .text(formatDateId(payment.paidAt), leftX + 10, cursorY + 4, { width: 78 })
+          .text(formatPaymentTypeLabel(payment.paymentType), leftX + 92, cursorY + 4, {
+            width: 112,
+          })
+          .text(formatPaymentMethodLabel(payment.method), leftX + 208, cursorY + 4, {
+            width: 164,
+          })
+          .font('Helvetica-Bold')
+          .text(formatRupiah(payment.amount), leftX + 378, cursorY + 4, {
+            width: pageWidth - 388,
+            align: 'right',
+          });
+
+        cursorY += 17;
         if (payment.notes) {
           doc
             .font('Helvetica-Oblique')
-            .fontSize(8.5)
-            .fillColor('#4B5563')
-            .text(`Catatan: ${payment.notes}`, leftX + 12, cursorY, { width: pageWidth - 12 });
-          cursorY = Math.max(doc.y + 4, cursorY + 12);
+            .fontSize(8)
+            .fillColor(COLOR_MUTED)
+            .text(`Catatan: ${payment.notes}`, leftX + 10, cursorY, { width: pageWidth - 20 });
+          cursorY = Math.max(doc.y + 4, cursorY + 11);
         }
+        doc
+          .moveTo(leftX, cursorY)
+          .lineTo(rightX, cursorY)
+          .lineWidth(0.5)
+          .strokeColor(COLOR_BORDER)
+          .stroke();
+        cursorY += 4;
       }
+      cursorY += 8;
     }
 
-    // Payment Instructions & Terms
-    cursorY += 14;
+    // Payment Instructions & Terms Box
+    const bankHeight = doc
+      .font('Helvetica')
+      .fontSize(8.5)
+      .heightOfString(config.bankAccountInfo, { width: pageWidth - 28 });
+    const termsHeight = doc
+      .font('Helvetica')
+      .fontSize(8)
+      .heightOfString(config.paymentTerms, { width: pageWidth - 28 });
+    const termsBoxH = 26 + bankHeight + termsHeight + 16;
+
+    cursorY = ensureSpace(termsBoxH + 34, cursorY + 4);
     doc
-      .moveTo(leftX, cursorY)
-      .lineTo(rightX, cursorY)
-      .lineWidth(0.75)
-      .strokeColor('#D1D5DB')
-      .stroke();
-    cursorY += 10;
+      .roundedRect(leftX, cursorY, pageWidth, termsBoxH, 5)
+      .fillAndStroke(COLOR_SURFACE, COLOR_BORDER);
+    doc.rect(leftX, cursorY, 3.5, termsBoxH).fill(COLOR_MAROON);
 
     doc
       .font('Helvetica-Bold')
-      .fontSize(9.5)
-      .fillColor('#111827')
-      .text('Informasi Pembayaran', leftX, cursorY);
-    cursorY += 14;
-    doc
-      .font('Helvetica')
       .fontSize(9)
-      .fillColor('#374151')
-      .text(config.bankAccountInfo, leftX, cursorY, { width: pageWidth });
-    cursorY = doc.y + 6;
+      .fillColor(COLOR_INK)
+      .text('Informasi Pembayaran', leftX + 14, cursorY + 9);
     doc
       .font('Helvetica')
       .fontSize(8.5)
-      .fillColor('#6B7280')
-      .text(config.paymentTerms, leftX, cursorY, { width: pageWidth });
+      .fillColor(COLOR_INK_SECONDARY)
+      .text(config.bankAccountInfo, leftX + 14, cursorY + 23, { width: pageWidth - 28 });
+    doc
+      .font('Helvetica')
+      .fontSize(8)
+      .fillColor(COLOR_MUTED)
+      .text(config.paymentTerms, leftX + 14, doc.y + 5, { width: pageWidth - 28 });
+
+    // Grounded Footer Line (stays safely inside bottom margin so single-page invoices stay 1 page)
+    const maxFooterY = doc.page.height - doc.page.margins.bottom - 22;
+    const footerY = Math.min(Math.max(cursorY + termsBoxH + 18, maxFooterY), maxFooterY);
+    if (cursorY + termsBoxH + 10 <= maxFooterY) {
+      doc
+        .moveTo(leftX, footerY - 6)
+        .lineTo(rightX, footerY - 6)
+        .lineWidth(0.5)
+        .strokeColor(COLOR_BORDER)
+        .stroke();
+      doc
+        .font('Helvetica')
+        .fontSize(7.8)
+        .fillColor(COLOR_MUTED)
+        .text(
+          `Terima kasih atas kepercayaan Anda kepada ${config.businessName}. Dokumen ini diterbitkan secara elektronik dan sah tanpa tanda tangan basah.`,
+          leftX,
+          footerY,
+          { width: pageWidth, align: 'center', lineBreak: false },
+        );
+    }
 
     doc.end();
   });
