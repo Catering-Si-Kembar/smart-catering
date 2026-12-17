@@ -98,6 +98,12 @@ class InMemoryAuthRepository implements AuthRepository {
     if (query.isActive !== undefined) {
       items = items.filter((u) => u.isActive === query.isActive);
     }
+    if (query.hasWhatsapp !== undefined) {
+      items = items.filter((u) => {
+        const hasWa = typeof u.whatsappNumber === 'string' && u.whatsappNumber.trim().length > 0;
+        return query.hasWhatsapp ? hasWa : !hasWa;
+      });
+    }
     if (query.search !== undefined && query.search.trim().length > 0) {
       const term = query.search.trim().toLowerCase();
       items = items.filter(
@@ -109,6 +115,50 @@ class InMemoryAuthRepository implements AuthRepository {
       items: items.slice(query.offset, query.offset + query.limit),
       total: items.length,
     });
+  }
+
+  public async findByWhatsappVariants(
+    variants: readonly string[],
+    excludeUserId?: string,
+  ): Promise<UserRecord | null> {
+    for (const user of this.users.values()) {
+      if (excludeUserId && user.id === excludeUserId) continue;
+      if (user.whatsappNumber && variants.includes(user.whatsappNumber)) {
+        return user;
+      }
+    }
+    return null;
+  }
+
+  public async countActiveAdmins(): Promise<number> {
+    let count = 0;
+    for (const user of this.users.values()) {
+      if (user.role === 'ADMIN' && user.isActive) count++;
+    }
+    return count;
+  }
+
+  public async updateUser(
+    id: string,
+    input: {
+      name?: string | undefined;
+      role?: 'ADMIN' | 'STAFF' | undefined;
+      whatsappNumber?: string | null | undefined;
+      isActive?: boolean | undefined;
+    },
+  ): Promise<UserRecord | null> {
+    const existing = this.users.get(id);
+    if (!existing) return null;
+    const updated: UserRecord = Object.freeze({
+      ...existing,
+      ...(input.name !== undefined ? { name: input.name } : {}),
+      ...(input.role !== undefined ? { role: input.role } : {}),
+      ...(input.whatsappNumber !== undefined ? { whatsappNumber: input.whatsappNumber } : {}),
+      ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+      updatedAt: new Date(),
+    });
+    this.users.set(id, updated);
+    return updated;
   }
 }
 
@@ -638,7 +688,7 @@ describe('/api/v1/auth/* HTTP routes and RBAC enforcement', () => {
     const createdJson = JSON.parse(createText) as { data: PublicUser };
     expect(createdJson.data.username).toBe('staf_logistik');
     expect(createdJson.data.role).toBe('STAFF');
-    expect(createdJson.data.whatsappNumber).toBe('+6281300011122');
+    expect(createdJson.data.whatsappNumber).toBe('6281300011122');
     expect(createRes.headers.get('location')).toBe(`/api/v1/auth/users/${createdJson.data.id}`);
 
     // Newly created user can log in immediately
@@ -818,8 +868,149 @@ describe('/api/v1/auth/* HTTP routes and RBAC enforcement', () => {
     expect(doc.paths['/api/v1/auth/me']?.['get']).toBeDefined();
     expect(doc.paths['/api/v1/auth/users']?.['post']).toBeDefined();
     expect(doc.paths['/api/v1/auth/users']?.['get']).toBeDefined();
+    expect(doc.paths['/api/v1/auth/users/{id}']?.['patch']).toBeDefined();
+    const listParams = (
+      doc.paths['/api/v1/auth/users']?.['get'] as {
+        parameters?: Array<{ name: string }>;
+      }
+    )?.parameters;
+    expect(listParams?.some((param) => param.name === 'hasWhatsapp')).toBe(true);
     expect(doc.components.securitySchemes['BearerAuth']).toBeDefined();
     expect(doc.components.securitySchemes['InternalTokenAuth']).toBeDefined();
     expect(doc.components.responses['ConflictProblem']).toBeDefined();
+  });
+
+  it('updates users via PATCH /api/v1/auth/users/:id with WA normalization, duplicate 409, self-lockout guard, and hasWhatsapp filter (FS-18)', async () => {
+    const { origin } = await startAuthApi();
+    const adminLogin = await fetch(`${origin}/api/v1/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'admin_catering', password: TEST_ADMIN_PASS }),
+    });
+    const adminToken = ((await adminLogin.json()) as { data: { token: string } }).data.token;
+
+    const staffLogin = await fetch(`${origin}/api/v1/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'staf_dapur', password: TEST_STAFF_PASS }),
+    });
+    const staffToken = ((await staffLogin.json()) as { data: { token: string } }).data.token;
+
+    // 401 without valid token
+    const unauthPatch = await fetch(`${origin}/api/v1/auth/users/usr_staff_01`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Anon' }),
+    });
+    expect(unauthPatch.status).toBe(401);
+
+    // 403 for STAFF
+    const staffPatch = await fetch(`${origin}/api/v1/auth/users/usr_staff_01`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${staffToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Hack' }),
+    });
+    expect(staffPatch.status).toBe(403);
+
+    // 409 self-lockout & self-demotion
+    const selfDeactivate = await fetch(`${origin}/api/v1/auth/users/usr_admin_01`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isActive: false }),
+    });
+    expect(selfDeactivate.status).toBe(409);
+
+    const selfDemote = await fetch(`${origin}/api/v1/auth/users/usr_admin_01`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ role: 'STAFF' }),
+    });
+    expect(selfDemote.status).toBe(409);
+
+    // 409 guard for last active ADMIN (direct service call simulating another actor demoting the sole active admin)
+    const soleAdminRepo = createSeededRepo();
+    const soleAdminService = new AuthService({
+      repository: soleAdminRepo,
+      tokenManager: new AuthTokenManager({
+        envOverride: { NODE_ENV: 'test', AUTH_TOKEN_SECRET: TEST_TOKEN_SECRET },
+      }),
+    });
+    await expect(
+      soleAdminService.updateUser('usr_other_actor', 'usr_admin_01', { isActive: false }),
+    ).rejects.toMatchObject({ status: 409 });
+    await expect(
+      soleAdminService.updateUser('usr_other_actor', 'usr_admin_01', { role: 'STAFF' }),
+    ).rejects.toMatchObject({ status: 409 });
+
+    // 409 duplicate WA across format variants
+    const dupWa = await fetch(`${origin}/api/v1/auth/users/usr_staff_01`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ whatsappNumber: '081234567890' }),
+    });
+    expect(dupWa.status).toBe(409);
+
+    // 200 normalize WA + unlink WA
+    const okWa = await fetch(`${origin}/api/v1/auth/users/usr_staff_01`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ whatsappNumber: '081299998888' }),
+    });
+    expect(okWa.status).toBe(200);
+    const okBody = (await okWa.json()) as { data: { whatsappNumber: string | null } };
+    expect(okBody.data.whatsappNumber).toBe('6281299998888');
+
+    const unlinkWa = await fetch(`${origin}/api/v1/auth/users/usr_staff_01`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ whatsappNumber: null }),
+    });
+    expect(unlinkWa.status).toBe(200);
+    const unlinkBody = (await unlinkWa.json()) as { data: { whatsappNumber: string | null } };
+    expect(unlinkBody.data.whatsappNumber).toBeNull();
+
+    // GET /api/v1/auth/users?hasWhatsapp=true & hasWhatsapp=false
+    const withWaRes = await fetch(`${origin}/api/v1/auth/users?hasWhatsapp=true`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(withWaRes.status).toBe(200);
+    const withWaJson = (await withWaRes.json()) as { data: PublicUser[] };
+    expect(withWaJson.data.map((u) => u.id)).toEqual(['usr_admin_01']);
+
+    const withoutWaRes = await fetch(`${origin}/api/v1/auth/users?hasWhatsapp=false`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(withoutWaRes.status).toBe(200);
+    const withoutWaJson = (await withoutWaRes.json()) as { data: PublicUser[] };
+    expect(withoutWaJson.data.map((u) => u.id).sort()).toEqual(['usr_inactive_01', 'usr_staff_01']);
+
+    // 404 & 422 (empty body, unknown field, invalid WA format)
+    const notFound = await fetch(`${origin}/api/v1/auth/users/usr_missing`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Test' }),
+    });
+    expect(notFound.status).toBe(404);
+
+    const emptyBody = await fetch(`${origin}/api/v1/auth/users/usr_staff_01`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    expect(emptyBody.status).toBe(422);
+
+    const unknownField = await fetch(`${origin}/api/v1/auth/users/usr_staff_01`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Valid Name', unexpectedField: true }),
+    });
+    expect(unknownField.status).toBe(422);
+
+    const invalidWa = await fetch(`${origin}/api/v1/auth/users/usr_staff_01`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ whatsappNumber: 'invalid-phone' }),
+    });
+    expect(invalidWa.status).toBe(422);
   });
 });
