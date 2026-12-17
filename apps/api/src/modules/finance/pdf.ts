@@ -1,4 +1,5 @@
 import PDFDocument from 'pdfkit';
+import { PDF_COLORS, drawPageBrandChrome, formatDateLongId } from '../../lib/pdf-brand.js';
 import { resolveBusinessLogoPath } from '../../lib/pdf-logo.js';
 import type {
   FinanceConfig,
@@ -8,52 +9,21 @@ import type {
   PaymentType,
 } from './types.js';
 
-const COLOR_MAROON = '#8F181B';
-const COLOR_MAROON_DEEP = '#5E1215';
-const COLOR_MAROON_INK = '#2B1416';
-const COLOR_GOLD = '#C79645';
-const COLOR_GOLD_LIGHT = '#EBD094';
-const COLOR_INK = '#1C1917';
-const COLOR_INK_SECONDARY = '#44403C';
-const COLOR_MUTED = '#57534E';
-const COLOR_BORDER = '#E5E0D8';
-const COLOR_BORDER_SOFT = '#EFEAE2';
-const COLOR_SURFACE = '#FAF8F5';
-const COLOR_SUCCESS = '#166534';
-
-const ID_MONTHS = [
-  'Januari',
-  'Februari',
-  'Maret',
-  'April',
-  'Mei',
-  'Juni',
-  'Juli',
-  'Agustus',
-  'September',
-  'Oktober',
-  'November',
-  'Desember',
-] as const;
+const COLOR_MAROON = PDF_COLORS.maroon;
+const COLOR_MAROON_INK = PDF_COLORS.maroonInk;
+const COLOR_GOLD = PDF_COLORS.gold;
+const COLOR_INK = PDF_COLORS.ink;
+const COLOR_INK_SECONDARY = PDF_COLORS.inkSecondary;
+const COLOR_MUTED = PDF_COLORS.muted;
+const COLOR_BORDER = PDF_COLORS.border;
+const COLOR_BORDER_SOFT = PDF_COLORS.borderSoft;
+const COLOR_SURFACE = PDF_COLORS.surface;
+const COLOR_SUCCESS = PDF_COLORS.success;
 
 export function formatRupiah(amount: number): string {
   const absolute = Math.abs(Math.trunc(amount));
   const formatted = absolute.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   return amount < 0 ? `-Rp ${formatted}` : `Rp ${formatted}`;
-}
-
-function formatDateLongId(isoString: string | null): string {
-  if (!isoString) {
-    return '-';
-  }
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) {
-    return isoString;
-  }
-  const day = date.getUTCDate();
-  const month = ID_MONTHS[date.getUTCMonth()] ?? String(date.getUTCMonth() + 1);
-  const year = date.getUTCFullYear();
-  return `${day} ${month} ${year}`;
 }
 
 function formatDateShortId(isoString: string | null): string {
@@ -105,11 +75,23 @@ function getPaymentStatusColors(status: PaymentStatus): {
 } {
   switch (status) {
     case 'PAID':
-      return { bg: '#ECFDF5', border: '#A7F3D0', text: COLOR_SUCCESS };
+      return {
+        bg: PDF_COLORS.successBg,
+        border: PDF_COLORS.successBorder,
+        text: COLOR_SUCCESS,
+      };
     case 'PARTIALLY_PAID':
-      return { bg: '#FFFBEB', border: '#FDE68A', text: '#92400E' };
+      return {
+        bg: PDF_COLORS.warningBg,
+        border: PDF_COLORS.warningBorder,
+        text: PDF_COLORS.warningText,
+      };
     case 'UNPAID':
-      return { bg: '#FEF2F2', border: '#FECACA', text: '#991B1B' };
+      return {
+        bg: PDF_COLORS.dangerBg,
+        border: PDF_COLORS.dangerBorder,
+        text: PDF_COLORS.dangerText,
+      };
   }
 }
 
@@ -135,164 +117,6 @@ export function formatPaymentMethodLabel(method: string): string {
     EWALLET: 'E-Wallet',
   };
   return map[normalized] ?? method;
-}
-
-/**
- * Draws a single upward semicircular arch using exact cubic Bezier control points
- * matching the signature culinary arch motif on the Catering Si Kembar landing page.
- */
-function traceUpwardArch(doc: PDFKit.PDFDocument, cx: number, cy: number, radius: number): void {
-  const k = 0.55228475 * radius;
-  doc
-    .moveTo(cx - radius, cy)
-    .bezierCurveTo(cx - radius, cy - k, cx - k, cy - radius, cx, cy - radius)
-    .bezierCurveTo(cx + k, cy - radius, cx + radius, cy - k, cx + radius, cy);
-}
-
-/**
- * Draws a small 4-point culinary diamond accent matching the landing arch pattern SVG.
- */
-function fillDiamond(doc: PDFKit.PDFDocument, cx: number, cy: number, halfSize: number): void {
-  doc
-    .moveTo(cx, cy - halfSize)
-    .lineTo(cx + halfSize, cy)
-    .lineTo(cx, cy + halfSize)
-    .lineTo(cx - halfSize, cy)
-    .closePath()
-    .fill();
-}
-
-/**
- * Renders the Catering Si Kembar signature landing arch + gold diamond tile pattern
- * within an active clip region.
- */
-function drawLandingArchPattern(
-  doc: PDFKit.PDFDocument,
-  options: {
-    readonly x: number;
-    readonly y: number;
-    readonly width: number;
-    readonly height: number;
-    readonly tileW: number;
-    readonly tileH: number;
-    readonly strokeColor: string;
-    readonly strokeOpacity: number;
-    readonly diamondColor: string;
-    readonly diamondOpacity: number;
-  },
-): void {
-  const {
-    x,
-    y,
-    width,
-    height,
-    tileW,
-    tileH,
-    strokeColor,
-    strokeOpacity,
-    diamondColor,
-    diamondOpacity,
-  } = options;
-  const radius = tileW / 2;
-  const diamondHalf = Math.max(1.8, tileW * 0.038);
-
-  doc.save();
-  doc.lineWidth(0.75).strokeColor(strokeColor).strokeOpacity(strokeOpacity);
-  for (let ty = y - tileH; ty <= y + height + tileH; ty += tileH) {
-    for (let tx = x - tileW; tx <= x + width + tileW; tx += tileW) {
-      traceUpwardArch(doc, tx + radius, ty + tileH, radius);
-      traceUpwardArch(doc, tx, ty + tileH / 2, radius);
-      traceUpwardArch(doc, tx + tileW, ty + tileH / 2, radius);
-    }
-  }
-  doc.stroke();
-
-  doc.fillColor(diamondColor).fillOpacity(diamondOpacity);
-  for (let ty = y - tileH; ty <= y + height + tileH; ty += tileH) {
-    for (let tx = x - tileW; tx <= x + width + tileW; tx += tileW) {
-      fillDiamond(doc, tx + radius, ty + tileH * 0.23, diamondHalf);
-      fillDiamond(doc, tx, ty + tileH * 0.73, diamondHalf);
-    }
-  }
-  doc.restore();
-}
-
-/**
- * Draws the subtle top landing-arch header wash and bottom sculptural double-wave
- * footer inspired by the corporate reference layout and Catering Si Kembar brand motif.
- */
-function drawPageBrandChrome(doc: PDFKit.PDFDocument, isFirstPage: boolean): void {
-  const w = doc.page.width;
-  const h = doc.page.height;
-
-  // 1. Subtle top landing arch band (refined & airy so header typography stays ultra-crisp)
-  const topBandH = isFirstPage ? 86 : 26;
-  doc.save();
-  doc.rect(0, 0, w, topBandH).clip();
-  doc.rect(0, 0, w, topBandH).fill(COLOR_SURFACE);
-  drawLandingArchPattern(doc, {
-    x: 0,
-    y: 0,
-    width: w,
-    height: topBandH,
-    tileW: 56,
-    tileH: 34,
-    strokeColor: COLOR_MAROON,
-    strokeOpacity: 0.065,
-    diamondColor: COLOR_GOLD,
-    diamondOpacity: 0.2,
-  });
-  doc.restore();
-
-  // Crisp top brand hairline
-  doc.rect(0, 0, w, 4).fill(COLOR_MAROON);
-  doc.rect(0, 4, w, 1.5).fill(COLOR_GOLD);
-
-  // 2. Sculptural bottom double-wave ribbon with embedded landing arch pattern
-  const waveBaseY = h - 54;
-
-  // Gold ribbon sweeping behind the main maroon wave on the right half
-  doc.save();
-  doc
-    .moveTo(w * 0.34, h - 18)
-    .bezierCurveTo(w * 0.56, h - 46, w * 0.78, h - 56, w, h - 42)
-    .lineTo(w, h)
-    .lineTo(w * 0.34, h)
-    .closePath()
-    .fill(COLOR_GOLD);
-
-  // Crisp warm maroon highlight ribbon tucked between gold and deep wave
-  doc
-    .moveTo(w * 0.42, h - 12)
-    .bezierCurveTo(w * 0.64, h - 38, w * 0.82, h - 44, w, h - 31)
-    .lineTo(w, h)
-    .lineTo(w * 0.42, h)
-    .closePath()
-    .fill(COLOR_MAROON);
-
-  // Main deep maroon wave sweeping cleanly from left to right with landing arch pattern inside
-  doc
-    .moveTo(0, waveBaseY)
-    .bezierCurveTo(w * 0.22, h - 14, w * 0.56, h - 48, w, h - 18)
-    .lineTo(w, h)
-    .lineTo(0, h)
-    .closePath()
-    .clip();
-
-  doc.rect(0, h - 62, w, 62).fill(COLOR_MAROON_DEEP);
-  drawLandingArchPattern(doc, {
-    x: 0,
-    y: h - 62,
-    width: w,
-    height: 62,
-    tileW: 48,
-    tileH: 29,
-    strokeColor: '#FFFFFF',
-    strokeOpacity: 0.12,
-    diamondColor: COLOR_GOLD_LIGHT,
-    diamondOpacity: 0.28,
-  });
-  doc.restore();
 }
 
 export function renderInvoicePdfBuffer(
