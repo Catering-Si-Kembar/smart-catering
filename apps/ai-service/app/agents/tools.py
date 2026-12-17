@@ -59,6 +59,25 @@ _INVOICE_DESCRIPTION: Final[str] = (
 )
 
 
+def _iter_string_values(value: Any, *, max_depth: int = 6) -> list[str]:
+    """Recursively collect string leaf values from nested tool args for guardrail checks."""
+    if max_depth <= 0:
+        return []
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, Mapping):
+        collected: list[str] = []
+        for nested in value.values():
+            collected.extend(_iter_string_values(nested, max_depth=max_depth - 1))
+        return collected
+    if isinstance(value, (list, tuple)):
+        collected = []
+        for item in value:
+            collected.extend(_iter_string_values(item, max_depth=max_depth - 1))
+        return collected
+    return []
+
+
 def is_outstanding_invoice_request(tool_name: str, raw_arguments: Mapping[str, Any]) -> bool:
     """Return True when the invoice tool is asked for every invoice that is not fully paid."""
     status = raw_arguments.get("payment_status")
@@ -375,7 +394,21 @@ class ScopedToolExecutor:
         request_id: str,
     ) -> ToolExecutionOutcome:
         """Execute a tool only when authorized by route allowlist, visibility, and ownership."""
-        audit_role: RagUserRole = "ADMIN" if actor.role == "ADMIN" else "STAFF"
+        audit_role = actor.role
+
+        if raw_arguments.get("__malformed_tool_args__") is True:
+            return ToolExecutionOutcome(
+                tool_name=tool_name,
+                content_for_llm=wrap_tool_output(
+                    "validation_error",
+                    {
+                        "status": "invalid",
+                        "timestamp": _utc_now_iso(),
+                        "message": "Argumen JSON tool tidak valid.",
+                    },
+                ),
+                status="invalid",
+            )
 
         if tool_name not in frozenset(allowed_tools) or tool_name not in self.registered_tools:
             log_security_event(
@@ -400,31 +433,30 @@ class ScopedToolExecutor:
                 forbidden=True,
             )
 
-        for value in raw_arguments.values():
-            if isinstance(value, str):
-                verdict = detect_input_guardrail(value)
-                if verdict.blocked:
-                    log_security_event(
-                        category=verdict.category,
-                        user_role=audit_role,
-                        conversation_id=conversation_id,
-                        request_id=request_id,
-                        tool_name=tool_name,
-                        detail="Blocked unsafe V2 tool argument.",
-                    )
-                    return ToolExecutionOutcome(
-                        tool_name=tool_name,
-                        content_for_llm=wrap_tool_output(
-                            "security_policy",
-                            {
-                                "status": "forbidden",
-                                "timestamp": _utc_now_iso(),
-                                "message": "Argumen tool tidak aman.",
-                            },
-                        ),
-                        status="forbidden",
-                        forbidden=True,
-                    )
+        for text_value in _iter_string_values(raw_arguments):
+            verdict = detect_input_guardrail(text_value)
+            if verdict.blocked:
+                log_security_event(
+                    category=verdict.category,
+                    user_role=audit_role,
+                    conversation_id=conversation_id,
+                    request_id=request_id,
+                    tool_name=tool_name,
+                    detail="Blocked unsafe V2 tool argument.",
+                )
+                return ToolExecutionOutcome(
+                    tool_name=tool_name,
+                    content_for_llm=wrap_tool_output(
+                        "security_policy",
+                        {
+                            "status": "forbidden",
+                            "timestamp": _utc_now_iso(),
+                            "message": "Argumen tool tidak aman.",
+                        },
+                    ),
+                    status="forbidden",
+                    forbidden=True,
+                )
 
         if tool_name == "search_catering_knowledge":
             return await self._exec_scoped_knowledge_search(

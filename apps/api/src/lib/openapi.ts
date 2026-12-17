@@ -2329,7 +2329,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
                     customerPhone: { type: 'string', maxLength: 32 },
                     channel: {
                       type: 'string',
-                      enum: ['WEB', 'WHATSAPP', 'INTERNAL'],
+                      enum: ['WEB', 'WHATSAPP'],
                       default: 'WEB',
                     },
                     category: {
@@ -3146,6 +3146,13 @@ export function generateOpenApiDocument(): OpenAPIObject {
           name: 'X-WAHA-Token',
           description:
             'Shared secret header verifying inbound webhook calls from the internal WAHA container.',
+        },
+        BackendApiKeyAuth: {
+          type: 'apiKey',
+          in: 'header',
+          name: 'X-API-Key',
+          description:
+            'Server-to-server API key sent by the Next.js BFF to Express /api/v1/* endpoints when BACKEND_API_KEY is configured.',
         },
       },
       headers: {
@@ -4851,6 +4858,30 @@ export function generateOpenApiDocument(): OpenAPIObject {
             isFallback: { type: 'boolean' },
             latencyMs: { type: ['integer', 'null'] },
             createdAt: { type: 'string', format: 'date-time' },
+            intent: {
+              type: ['string', 'null'],
+              enum: [
+                'product_inquiry',
+                'transaction',
+                'complaint',
+                'business_operations',
+                'other',
+                'out_of_domain',
+                null,
+              ],
+            },
+            confidence: { type: ['number', 'null'] },
+            agentId: {
+              type: ['string', 'null'],
+              enum: [
+                'knowledge_agent',
+                'transaction_agent',
+                'complaint_agent',
+                'operations_agent',
+                null,
+              ],
+            },
+            skillsUsed: { type: 'array', items: { type: 'string' } },
           },
           required: [
             'id',

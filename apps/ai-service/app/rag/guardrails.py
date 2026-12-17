@@ -8,7 +8,6 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Final
 
-from app.contracts import RagUserRole
 from app.ml.relevance.inference import (
     ModelArtifactMissingError,
     RelevanceClassifierService,
@@ -392,7 +391,7 @@ def wrap_tool_output(source: str, payload: object) -> str:
 def log_security_event(
     *,
     category: GuardrailCategory | str,
-    user_role: RagUserRole,
+    user_role: str,
     conversation_id: str,
     request_id: str,
     detail: str,

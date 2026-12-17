@@ -216,6 +216,7 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
   router.use(
     '/integrations/whatsapp',
     createWhatsappIntegrationRouter({
+      authService,
       ...(options.envOverride ? { env: options.envOverride } : {}),
       ...(resolvedWahaAgentClient ? { agentClient: resolvedWahaAgentClient } : {}),
       ...options.whatsapp,

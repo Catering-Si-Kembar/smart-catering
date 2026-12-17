@@ -263,12 +263,16 @@ describe('client api utilities', () => {
       ).toContain('masa lalu');
     });
 
-    it('redirects to /login on 401 except on login requests or /login route', () => {
+    it('redirects to /login on 401 except on login requests, /login, /tanya, or external chat', () => {
       const redirectSpy = vi.fn();
 
       expect(handleUnauthorizedRedirect(403, '/v1/auth/users', '/akun', redirectSpy)).toBe(false);
       expect(handleUnauthorizedRedirect(401, '/v1/auth/login', '/login', redirectSpy)).toBe(false);
       expect(handleUnauthorizedRedirect(401, '/v1/auth/me', '/login', redirectSpy)).toBe(false);
+      expect(
+        handleUnauthorizedRedirect(401, '/v1/chat/external/messages', '/tanya', redirectSpy),
+      ).toBe(false);
+      expect(handleUnauthorizedRedirect(401, '/v1/any', '/tanya', redirectSpy)).toBe(false);
       expect(redirectSpy).not.toHaveBeenCalled();
 
       expect(handleUnauthorizedRedirect(401, '/v1/auth/users', '/akun', redirectSpy)).toBe(true);

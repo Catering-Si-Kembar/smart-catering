@@ -2,7 +2,14 @@ import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentChatData, AgentChatRequest } from '@smart-catering/types';
+import { hashPassword } from '@smart-catering/db';
 import { createApiApp } from '../../app.js';
+import {
+  AuthService,
+  AuthTokenManager,
+  type AuthRepository,
+  type UserRecord,
+} from '../../modules/auth/index.js';
 import {
   AI_QUOTA_FALLBACK_REPLY,
   AI_TIMEOUT_FALLBACK_REPLY,
@@ -2821,6 +2828,118 @@ describe('WAHA WhatsApp integration & AI-07 resilience', () => {
       expect(sentTexts[1]).toContain('EXTERNAL (GUEST) · AI V2');
       expect(sentTexts[1]).toContain('menus.md');
       expect(sentTexts[1]).not.toContain('sop.md');
+    });
+
+    it('P1-3 & P1-9: requires dedicated WAHA_WEBHOOK_SECRET in production and supports JWT ADMIN BearerAuth on /status', async () => {
+      const now = new Date('2026-12-17T04:00:00.000Z');
+      const users: UserRecord[] = [
+        {
+          id: 'usr_waha_admin',
+          username: 'waha_admin',
+          passwordHash: await hashPassword('AdminPass123!'),
+          name: 'Owner WAHA',
+          role: 'ADMIN',
+          whatsappNumber: '6281200000001',
+          isActive: true,
+          createdAt: now,
+          updatedAt: now,
+        },
+        {
+          id: 'usr_waha_staff',
+          username: 'waha_staff',
+          passwordHash: await hashPassword('StaffPass123!'),
+          name: 'Staff WAHA',
+          role: 'STAFF',
+          whatsappNumber: '6281200000002',
+          isActive: true,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ];
+      const authRepository: AuthRepository = {
+        findByUsername: async (username) => users.find((u) => u.username === username) ?? null,
+        findById: async (id) => users.find((u) => u.id === id) ?? null,
+        createUser: async () => {
+          throw new Error('Not used');
+        },
+        listUsers: async () => ({ items: users, total: users.length }),
+      };
+      const authService = new AuthService({
+        repository: authRepository,
+        tokenManager: new AuthTokenManager({
+          envOverride: { AUTH_TOKEN_SECRET: 'waha-p1-jwt-test-secret-0123456789' },
+        }),
+      });
+      const adminLogin = await authService.login({
+        username: 'waha_admin',
+        password: 'AdminPass123!',
+      });
+      const staffLogin = await authService.login({
+        username: 'waha_staff',
+        password: 'StaffPass123!',
+      });
+
+      const wahaClient: WahaOutboundPort = {
+        sendTextMessage: vi.fn(),
+        getSessionStatus: vi.fn(async () => ({
+          connected: true,
+          state: 'WORKING' as const,
+          session: 'default',
+        })),
+      };
+
+      const origin = await startServer(
+        {
+          NODE_ENV: 'production',
+          BACKEND_API_KEY: 'waha-p1-prod-api-key-0123456789',
+          WAHA_API_KEY: 'only-api-key-not-webhook-secret',
+          WAHA_WEBHOOK_SECRET: '',
+          AUTH_TOKEN_SECRET: 'waha-p1-jwt-test-secret-0123456789',
+        },
+        {
+          authService,
+          whatsapp: {
+            wahaClient,
+            userDirectory: new InMemoryWahaUserDirectory([]),
+            chatLogStore: new InMemoryWahaChatLogStore(),
+            ragClient: { chat: vi.fn() },
+            logger: createSilentLogger(),
+          },
+        },
+      );
+
+      // P1-3: In production, webhook must reject with 503 when WAHA_WEBHOOK_SECRET is unset
+      // (never silently fall back to WAHA_API_KEY).
+      const webhookRes = await fetch(`${origin}/api/v1/integrations/whatsapp/webhook`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-WAHA-Token': 'only-api-key-not-webhook-secret',
+        },
+        body: JSON.stringify({
+          event: 'message',
+          session: 'default',
+          payload: { id: 'prod_no_secret_1', from: '6281200000001@c.us', body: 'Halo' },
+        }),
+      });
+      expect(webhookRes.status).toBe(503);
+
+      // P1-9: JWT BearerAuth works for ADMIN (200) and blocks STAFF (403) on /status.
+      const adminRes = await fetch(`${origin}/api/v1/integrations/whatsapp/status`, {
+        headers: {
+          'X-API-Key': 'waha-p1-prod-api-key-0123456789',
+          Authorization: `Bearer ${adminLogin.token}`,
+        },
+      });
+      expect(adminRes.status).toBe(200);
+
+      const staffRes = await fetch(`${origin}/api/v1/integrations/whatsapp/status`, {
+        headers: {
+          'X-API-Key': 'waha-p1-prod-api-key-0123456789',
+          Authorization: `Bearer ${staffLogin.token}`,
+        },
+      });
+      expect(staffRes.status).toBe(403);
     });
   });
 });

@@ -266,6 +266,7 @@ async function startTestServer(options: {
       NODE_ENV: 'test',
       AUTH_TOKEN_SECRET: AUTH_SECRET,
       INTERNAL_SERVICE_SECRET: INTERNAL_SECRET,
+      AI_V2_COMPLAINT_WRITES_ENABLED: 'true',
       ...(options.envOverrides ?? {}),
     },
     {
@@ -709,5 +710,26 @@ describe('M5 Express Agent Tools: /complaints & /kpi', () => {
     expect(replayBody.data.isDuplicate).toBe(true);
     expect(replayBody.data.partialSuccess).toBe(true);
     expect(replayBody.data.notificationStatus).toBe('failed');
+  });
+
+  it('P1-2: defaults AI_V2_COMPLAINT_WRITES_ENABLED to fail-closed (503) when unset', async () => {
+    const { origin } = await startTestServer({
+      envOverrides: { AI_V2_COMPLAINT_WRITES_ENABLED: '' },
+    });
+    const res = await fetch(`${origin}/api/v1/internal/agent-tools/complaints`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Internal-Token': INTERNAL_SECRET,
+        'X-Actor-Role': 'GUEST',
+        'X-Actor-Audience': 'EXTERNAL',
+      },
+      body: JSON.stringify({
+        idempotencyKey: 'cmp_p1_2_fail_closed',
+        customerName: 'Guest',
+        summary: 'Harus ditolak saat flag belum diaktifkan secara eksplisit.',
+      }),
+    });
+    expect(res.status).toBe(503);
   });
 });

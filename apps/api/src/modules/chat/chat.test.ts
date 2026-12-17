@@ -1272,6 +1272,51 @@ describe('PrismaChatRepository unit tests', () => {
     expect(blocked.isCustomerVerified).toBe(false);
     expect(blocked.verificationNote).toContain('terlalu sering');
   });
+
+  it('expires external customer verification back to GUEST after 24h TTL (P1-7)', async () => {
+    const chatRepo = new InMemoryChatRepository([
+      {
+        orderNumber: 'ORD-20261215-777',
+        customerId: 'cust_ttl',
+        customerName: 'Bu Rina',
+        normalizedPhone: '6281234567890',
+      },
+    ]);
+    let nowMs = Date.UTC(2026, 11, 15, 10, 0, 0);
+    const seenRoles: string[] = [];
+    const service = new ChatService({
+      repository: chatRepo,
+      aiV2Enabled: true,
+      now: () => nowMs,
+      aiClient: {
+        ragChat: async () => {
+          throw new Error('V1 must not be called');
+        },
+        agentChat: async (payload): Promise<AgentChatData> => {
+          seenRoles.push(payload.actor.role);
+          return buildAgentChatData();
+        },
+      },
+    });
+
+    const verified = await service.sendExternalMessage({
+      message: 'cek status pesanan',
+      clientKey: 'ttl-client-1',
+      verification: { orderNumber: 'ORD-20261215-777', phone: '081234567890' },
+    });
+    expect(verified.isCustomerVerified).toBe(true);
+    expect(seenRoles[0]).toBe('CUSTOMER');
+
+    // Advance clock past 24 hours; session verification must expire back to GUEST.
+    nowMs += 25 * 60 * 60_000;
+    const afterExpiry = await service.sendExternalMessage({
+      sessionId: verified.sessionId,
+      message: 'cek status lagi',
+      clientKey: 'ttl-client-1',
+    });
+    expect(afterExpiry.isCustomerVerified).toBe(false);
+    expect(seenRoles[1]).toBe('GUEST');
+  });
 });
 
 function buildAgentChatData(): AgentChatData {

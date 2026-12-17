@@ -78,6 +78,10 @@ NEW_SHA="$(git rev-parse --short HEAD)"
 echo "  OK: Deploying commit ${NEW_SHA} (previous: ${PREV_SHA})."
 
 COMPOSE_CMD=(docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}")
+if docker ps --filter "name=smart-catering-vps-caddy-1" --filter "status=running" -q | grep -q .; then
+  COMPOSE_CMD+=(--profile proxy)
+  echo "  INFO: Detected active Caddy container; preserving --profile proxy."
+fi
 if docker ps --filter "name=smart-catering-vps-waha-1" --filter "status=running" -q | grep -q .; then
   COMPOSE_CMD+=(--profile waha)
   echo "  INFO: Detected active WAHA container; preserving --profile waha."
@@ -178,6 +182,26 @@ if [[ -n "${BACKEND_API_KEY_VAL}" ]]; then
 else
   unset BACKEND_API_KEY_VAL
   echo "  WARN: BACKEND_API_KEY is empty in ${ENV_FILE}; skipping /api/v1/health X-API-Key probe."
+fi
+
+AI_PORT="$(read_env_value AI_PORT)"
+AI_PORT="${AI_PORT:-8001}"
+INTERNAL_SECRET_VAL="$(read_env_value INTERNAL_SERVICE_SECRET)"
+if [[ -n "${INTERNAL_SECRET_VAL}" ]]; then
+  ai_readiness_json="$(curl --fail --silent --show-error -H "X-Internal-Token: ${INTERNAL_SECRET_VAL}" "http://127.0.0.1:${AI_PORT}/api/v1/readiness" || true)"
+  unset INTERNAL_SECRET_VAL
+  if [[ -n "${ai_readiness_json}" ]]; then
+    if echo "${ai_readiness_json}" | grep -q '"status":"ready"'; then
+      echo "  OK: AI Service /api/v1/readiness reported status=ready."
+    else
+      echo "  WARN: AI Service /api/v1/readiness is not ready yet (check ChromaDB ingest / LLM / intent model)."
+    fi
+  else
+    echo "  WARN: AI Service /api/v1/readiness probe returned empty response."
+  fi
+else
+  unset INTERNAL_SECRET_VAL
+  echo "  WARN: INTERNAL_SERVICE_SECRET is empty in ${ENV_FILE}; skipping AI /api/v1/readiness probe."
 fi
 
 if docker ps --filter "name=smart-catering-vps-waha-1" --filter "status=running" -q | grep -q .; then

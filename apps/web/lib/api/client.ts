@@ -10,6 +10,16 @@ export const apiClient: AxiosInstance = axios.create({
   },
 });
 
+/** Public BFF client for unauthenticated pages (e.g. /tanya) without 401 -> /login redirects. */
+export const publicApiClient: AxiosInstance = axios.create({
+  baseURL: '/api',
+  timeout: 10_000,
+  withCredentials: false,
+  headers: {
+    Accept: 'application/json',
+  },
+});
+
 export function handleUnauthorizedRedirect(
   status: number | undefined,
   requestUrl: string | undefined,
@@ -19,10 +29,10 @@ export function handleUnauthorizedRedirect(
   if (status !== 401) {
     return false;
   }
-  if (requestUrl && requestUrl.includes('/auth/login')) {
+  if (requestUrl && (requestUrl.includes('/auth/login') || requestUrl.includes('/chat/external'))) {
     return false;
   }
-  if (currentPathname === '/login') {
+  if (currentPathname === '/login' || currentPathname === '/tanya') {
     return false;
   }
 

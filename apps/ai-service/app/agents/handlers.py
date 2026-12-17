@@ -25,6 +25,12 @@ _INTENT_CLARIFICATION_HINTS: Final[dict[IntentLabel, str]] = {
     "out_of_domain": "pertanyaan seputar layanan Catering Si Kembar",
 }
 
+OUT_OF_DOMAIN_EXTERNAL_REPLY: Final[str] = (
+    "Maaf, saya adalah asisten layanan pelanggan Catering Si Kembar dan hanya dapat membantu "
+    "pertanyaan seputar katalog menu, paket katering, estimasi pesanan, status pesanan/pembayaran, "
+    "atau penyampaian keluhan layanan."
+)
+
 ACCESS_DENIED_EXTERNAL_REPLY: Final[str] = (
     "Maaf, informasi operasional internal seperti omzet, KPI bisnis, jadwal produksi dapur, "
     "maupun SOP internal tidak tersedia untuk akses pelanggan/umum. "
@@ -97,10 +103,16 @@ def build_general_reply(actor: AgentTrustedActor, message: str) -> str:
     )
 
 
-def build_rejection_reply(*, security_blocked: bool) -> str:
+def build_rejection_reply(
+    *,
+    security_blocked: bool,
+    actor: AgentTrustedActor | None = None,
+) -> str:
     """Deterministic polite rejection for security guardrail blocks or out-of-domain prompts."""
     if security_blocked:
         return SECURITY_REJECTION_REPLY
+    if actor is not None and actor.audience == "external":
+        return OUT_OF_DOMAIN_EXTERNAL_REPLY
     return OUT_OF_DOMAIN_REPLY
 
 

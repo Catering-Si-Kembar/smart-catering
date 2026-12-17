@@ -99,6 +99,7 @@ model User {
 
   chatSessions ChatSession[]
 
+  @@index([whatsappNumber])
   @@map("users")
 }
 
@@ -116,6 +117,7 @@ model Customer {
   complaints   ComplaintTicket[]
   chatSessions ChatSession[]
 
+  @@index([phone])
   @@index([isSynthetic])
   @@map("customers")
 }
@@ -199,6 +201,8 @@ model Order {
   feedbacks  Feedback[]
   complaints ComplaintTicket[]
 
+  @@index([customerId])
+  @@index([customerPhone])
   @@index([eventDate])
   @@index([status])
   @@index([isSynthetic])
@@ -320,6 +324,7 @@ model ChatLog {
   session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@index([sessionId])
+  @@index([sessionId, createdAt])
   @@index([userId])
   @@map("chat_logs")
 }
@@ -342,6 +347,7 @@ model NotificationLog {
 
   @@index([status])
   @@index([type])
+  @@index([status, type, createdAt])
   @@index([channel, recipient])
   @@map("notification_logs")
 }
@@ -390,6 +396,7 @@ model ComplaintTicket {
   @@index([status])
   @@index([orderId])
   @@index([customerId])
+  @@index([customerPhone])
   @@index([isSynthetic])
   @@map("complaint_tickets")
 }

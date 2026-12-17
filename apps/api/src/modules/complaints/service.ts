@@ -33,9 +33,9 @@ function resolveActorAudience(actor: AgentActorContext): AgentActorAudience {
 function isComplaintWritesEnabled(env: RuntimeEnvironment): boolean {
   const raw = env['AI_V2_COMPLAINT_WRITES_ENABLED']?.trim().toLowerCase();
   if (!raw) {
-    return true;
+    return false;
   }
-  return raw !== 'false' && raw !== '0' && raw !== 'no';
+  return raw === 'true' || raw === '1' || raw === 'yes';
 }
 
 function mapNotificationStatus(

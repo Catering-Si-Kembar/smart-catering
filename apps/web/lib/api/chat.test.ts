@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AxiosError, AxiosHeaders } from 'axios';
 import type { ChatHistoryEntry, ChatSessionSummary } from '@smart-catering/types';
-import { apiClient } from './client';
+import { apiClient, publicApiClient } from './client';
 import {
   CHAT_MESSAGE_TIMEOUT_MS,
   buildSourceMetadataDisplay,
@@ -324,6 +324,16 @@ describe('chat API service & helpers', () => {
       expect(unavailable.retryable).toBe(true);
       expect(unavailable.detail).toContain('Jadwal');
 
+      const externalUnavailable = formatChatErrorFeedback(
+        createAxiosStatusError(503),
+        '/api/v1/chat/external/messages',
+        { audience: 'external' },
+      );
+      expect(externalUnavailable.status).toBe(503);
+      expect(externalUnavailable.detail).not.toContain('Jadwal');
+      expect(externalUnavailable.detail).not.toContain('Tagihan');
+      expect(CHAT_MESSAGE_TIMEOUT_MS).toBe(45_000);
+
       const timeout = formatChatErrorFeedback(createAxiosStatusError(504));
       expect(timeout.status).toBe(504);
       expect(timeout.retryable).toBe(true);
@@ -426,7 +436,8 @@ describe('chat API service & helpers', () => {
       );
       expect(intRes.agentId).toBe('operations_agent');
 
-      postSpy.mockResolvedValueOnce({
+      const publicPostSpy = vi.spyOn(publicApiClient, 'post');
+      publicPostSpy.mockResolvedValueOnce({
         data: {
           data: {
             sessionId: 'ext_abcdef1234567890',
@@ -446,7 +457,7 @@ describe('chat API service & helpers', () => {
         message: '  Cek pesanan saya  ',
         verification: { orderNumber: ' ORD-20261215-001 ', phone: ' 081234567890 ' },
       });
-      expect(postSpy).toHaveBeenCalledWith(
+      expect(publicPostSpy).toHaveBeenCalledWith(
         '/v1/chat/external/messages',
         {
           message: 'Cek pesanan saya',

@@ -124,6 +124,8 @@ _OPERATIONS_REQUIRED_ANY_PERMISSIONS: Final[frozenset[str]] = frozenset(
         "invoices:read",
         "finance:read",
         "kpi:read",
+        "insight:read",
+        "forecast:read",
         "knowledge:read_internal",
     }
 )

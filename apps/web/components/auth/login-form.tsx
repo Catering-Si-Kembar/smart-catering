@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { ApiSuccess, BffAuthSession } from '@smart-catering/types';
 import { Eye, EyeOff } from 'lucide-react';
@@ -134,9 +135,20 @@ export function LoginForm({ nextPath }: LoginFormProps) {
           </form>
         </div>
 
-        <p className="text-center text-sm text-muted-foreground">
-          Belum punya akun? Hubungi <strong className="text-foreground">Pengelola</strong>.
-        </p>
+        <div className="space-y-2 text-center text-sm text-muted-foreground">
+          <p>
+            Belum punya akun staf? Hubungi <strong className="text-foreground">Pengelola</strong>.
+          </p>
+          <p>
+            Pelanggan ingin cek menu atau estimasi pesanan?{' '}
+            <Link
+              href="/tanya"
+              className="inline-flex min-h-[44px] items-center font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+            >
+              Tanya Catering Si Kembar
+            </Link>
+          </p>
+        </div>
       </div>
     </main>
   );
