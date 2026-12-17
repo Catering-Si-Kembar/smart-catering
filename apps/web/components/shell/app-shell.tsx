@@ -115,7 +115,7 @@ export function AppShell({ appName, children }: AppShellProps) {
       <header className="sticky top-0 z-30 flex h-[72px] items-center justify-between border-b border-border border-t-4 border-t-[#f59e0b] bg-white px-4 lg:px-8">
         <div className="flex min-w-0 flex-1 items-center gap-3 pr-2">
           <Link
-            href="/"
+            href="/dashboard"
             className="flex min-h-[48px] min-w-0 items-center gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:gap-3.5"
           >
             <Image
