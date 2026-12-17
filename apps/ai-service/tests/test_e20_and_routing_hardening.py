@@ -5,9 +5,18 @@ import json
 from typing import Any
 
 from app.agents.intent_signals import asks_total_for_quantity, has_catering_estimate_signal
-from app.agents.router import DeterministicRoleAwareRouter, has_complaint_safety_signal
+from app.agents.router import (
+    DeterministicRoleAwareRouter,
+    classify_workflow_reply,
+    has_complaint_safety_signal,
+)
 from app.agents.tools import ScopedToolExecutor
-from app.contracts import AgentTrustedActor, IntentCandidate, IntentPredictData
+from app.contracts import (
+    ActiveWorkflowState,
+    AgentTrustedActor,
+    IntentCandidate,
+    IntentPredictData,
+)
 from app.ml.forecasting.inference import DemandForecastingService
 from app.rag.schemas import OperationalToolResult
 from app.rag.tools import ToolRegistry
@@ -275,3 +284,35 @@ def test_d08_event_catering_estimate_rescued_while_non_catering_event_stays_reje
         available_tools=[],
     )
     assert non_catering_decision.route == "rejection_handler"
+
+
+def test_pending_complaint_topic_switch_delivery_policy_and_natural_cancellation() -> None:
+    """Delivery-area question switches off pending complaint; 9-token cancel clears draft."""
+    router = DeterministicRoleAwareRouter()
+    guest = _guest_actor()
+    pending_wf = ActiveWorkflowState(
+        workflow_type="complaint_escalation",
+        agent_id="complaint_agent",
+        step="awaiting_confirmation",
+        pending_confirmation=True,
+        verified_entities={
+            "idempotency_key": "cmp_test_key_01",
+            "expires_at": "2099-12-31T23:59:59Z",
+        },
+    )
+
+    # 1. Delivery-area question while complaint draft is pending switches to knowledge_agent
+    switch_decision = router.decide(
+        message="Oh iya sekalian tanya, area pengantaran sampai Sleman dan Bantul bisa kan?",
+        actor=guest,
+        prediction=_prediction("other", 0.33, needs_clarification=True),
+        active_workflow=pending_wf,
+        available_tools=["search_catering_knowledge", "get_menu_catalog"],
+    )
+    assert switch_decision.route == "knowledge_agent"
+    assert switch_decision.override_reason == "explicit_topic_switch"
+
+    # 2. Natural 9-token Indonesian cancellation works both unpaused and paused (after topic switch)
+    cancel_msg = "Nggak jadi buat laporan deh kak, batalin aja tiketnya"
+    assert classify_workflow_reply(cancel_msg, paused=False) == "cancel"
+    assert classify_workflow_reply(cancel_msg, paused=True) == "cancel"

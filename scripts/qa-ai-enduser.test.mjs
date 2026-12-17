@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildQaPersonas,
+  clampHistoryContent,
   evaluateNaturalness,
   evaluateQaTurn,
   formatQaMarkdownReport,
@@ -153,5 +154,34 @@ describe('AI V2 End-User Conversational QA Runner (scripts/qa-ai-enduser.mjs)', 
     expect(md).toContain('# AI V2 End-User Conversational QA Report');
     expect(md).toContain('PASS (PRODUCTION READY)');
     expect(md).toContain('## Detail Percakapan & Audit Teknis (Transcript)');
+  });
+
+  it('clamps oversized history replies to prevent 422 and enforces cleared pendingConfirmation on cancel', () => {
+    const longReply = 'A'.repeat(2500);
+    const clamped = clampHistoryContent(longReply);
+    expect(clamped.length).toBeLessThanOrEqual(1800);
+    expect(clamped.endsWith('…')).toBe(true);
+
+    const p2Cancel = buildQaPersonas({ allowWrites: false })[1].turns[2];
+    const stillPending = evaluateQaTurn(
+      p2Cancel,
+      {
+        reply: 'Silakan balas Batal untuk membatalkan.',
+        isFallback: false,
+        pendingConfirmation: { idempotency_key: 'abc' },
+        sources: [],
+        leakedExternalKeys: [],
+        hasTelemetry: true,
+        intent: 'complaint',
+        confidence: 0.34,
+        route: 'complaint_agent',
+        agentId: 'complaint_agent',
+        toolsCalled: [],
+        skillsUsed: [],
+      },
+      { audience: 'external' },
+    );
+    expect(stillPending.passed).toBe(false);
+    expect(stillPending.failures.some((f) => f.includes('pendingConfirmation'))).toBe(true);
   });
 });
