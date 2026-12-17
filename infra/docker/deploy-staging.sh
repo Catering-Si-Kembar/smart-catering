@@ -180,6 +180,89 @@ else
   echo "  WARN: BACKEND_API_KEY is empty in ${ENV_FILE}; skipping /api/v1/health X-API-Key probe."
 fi
 
+if docker ps --filter "name=smart-catering-vps-waha-1" --filter "status=running" -q | grep -q .; then
+  WAHA_API_KEY_VAL="$(read_env_value WAHA_API_KEY)"
+  WAHA_WEBHOOK_SECRET_VAL="$(read_env_value WAHA_WEBHOOK_SECRET)"
+  WAHA_WEBHOOK_SECRET_VAL="${WAHA_WEBHOOK_SECRET_VAL:-${WAHA_API_KEY_VAL}}"
+  WAHA_SESSION_VAL="$(read_env_value WAHA_SESSION_NAME)"
+  WAHA_SESSION_VAL="${WAHA_SESSION_VAL:-default}"
+  if [[ -n "${WAHA_API_KEY_VAL}" ]]; then
+    docker exec \
+      -e WAHA_KEY="${WAHA_API_KEY_VAL}" \
+      -e WEBHOOK_SECRET="${WAHA_WEBHOOK_SECRET_VAL}" \
+      -e WAHA_SESSION="${WAHA_SESSION_VAL}" \
+      smart-catering-vps-waha-1 node -e '
+      (async () => {
+        const session = process.env.WAHA_SESSION || "default";
+        const webhookUrl = "http://api:3001/api/v1/integrations/whatsapp/webhook";
+        const headers = { "Content-Type": "application/json", "X-Api-Key": process.env.WAHA_KEY || "" };
+        const desiredConfig = {
+          noweb: { store: { enabled: true, fullSync: true } },
+          webhooks: [{
+            url: webhookUrl,
+            events: ["message"],
+            customHeaders: [{ name: "X-WAHA-Token", value: process.env.WEBHOOK_SECRET || "" }]
+          }]
+        };
+        const res = await fetch(`http://127.0.0.1:3000/api/sessions/${encodeURIComponent(session)}`, { headers });
+        let data = res.ok ? await res.json() : null;
+        if (res.status === 404) {
+          await fetch("http://127.0.0.1:3000/api/sessions", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ name: session, start: true, config: desiredConfig })
+          });
+          await new Promise((r) => setTimeout(r, 4000));
+          const retry = await fetch(`http://127.0.0.1:3000/api/sessions/${encodeURIComponent(session)}`, { headers });
+          data = retry.ok ? await retry.json() : null;
+        } else if (data) {
+          const store = data.config?.noweb?.store;
+          const hook = Array.isArray(data.config?.webhooks)
+            ? data.config.webhooks.find((w) => w && w.url === webhookUrl)
+            : null;
+          const hookEvents = Array.isArray(hook?.events) ? hook.events : [];
+          const hookToken = Array.isArray(hook?.customHeaders)
+            ? hook.customHeaders.find((c) => c && String(c.name || "").toLowerCase() === "x-waha-token")
+            : null;
+          const needsConfig = !(
+            store?.enabled === true &&
+            store?.fullSync === true &&
+            hook &&
+            hookEvents.includes("message") &&
+            hookToken?.value === (process.env.WEBHOOK_SECRET || "")
+          );
+          if (needsConfig) {
+            await fetch(`http://127.0.0.1:3000/api/sessions/${encodeURIComponent(session)}`, {
+              method: "PUT",
+              headers,
+              body: JSON.stringify({ config: desiredConfig })
+            });
+          }
+          if (data.status === "STOPPED" || needsConfig) {
+            const action = data.status === "STOPPED" ? "start" : "restart";
+            await fetch(`http://127.0.0.1:3000/api/sessions/${encodeURIComponent(session)}/${action}`, {
+              method: "POST",
+              headers
+            });
+            await new Promise((r) => setTimeout(r, 4000));
+            const after = await fetch(`http://127.0.0.1:3000/api/sessions/${encodeURIComponent(session)}`, { headers });
+            data = after.ok ? await after.json() : data;
+          }
+        }
+        const status = data?.status || "UNKNOWN";
+        if (status === "WORKING") {
+          console.log(`  OK: WAHA session "${session}" is WORKING (noweb store + webhook verified).`);
+        } else {
+          console.log(`  WARN: WAHA session "${session}" status is ${status} (manual QR pairing may be required).`);
+        }
+      })().catch((err) => {
+        console.log(`  WARN: WAHA self-heal check failed (${err?.message || "unknown error"}).`);
+      });
+      ' || echo "  WARN: WAHA self-heal check exited with non-zero status (non-fatal)."
+  fi
+  unset WAHA_API_KEY_VAL WAHA_WEBHOOK_SECRET_VAL WAHA_SESSION_VAL
+fi
+
 echo "[7/7] Cleaning up old Docker build artifacts safely (preserving all data volumes)..."
 docker container prune -f --filter "until=24h" >/dev/null || true
 docker image prune -f >/dev/null || true

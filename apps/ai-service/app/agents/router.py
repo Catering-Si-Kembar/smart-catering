@@ -51,6 +51,18 @@ _OOD_HINT_PATTERN: Final[re.Pattern[str]] = re.compile(
     re.IGNORECASE,
 )
 
+# Pure casual greetings/pings without an actual catering question or incident.
+_PURE_GREETING_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"^(?:"
+    r"(?:h+a+l+o+|h+a+i+|h+e+y+|h+e+i+|h+i+|p+|ping|tes+t?|permisi|"
+    r"ass?alamu'?alaikum(?:\s+w(?:r\.?\s*w(?:b\.?)?|arahmatullahi(?:\s+wabarakatuh)?))?|"
+    r"salam|selamat\s+(?:pagi|siang|sore|malam)|pagi|siang|sore|malam)"
+    r"(?:[\s,!?.]+(?:kak|kakak|min|admin|mba|mbak|mas|pak|bu|bos|bro|sis|"
+    r"catering|katering|si\s+kembar|semua|ya+))*"
+    r")[\s,!?.]*$",
+    re.IGNORECASE,
+)
+
 # Safety net addressing PR #125 challenge-set error analysis where natural complaints
 # (food safety, wrong/missing items, rude courier, leaking packaging) were predicted OOD.
 _NON_CATERING_COMPLAINT_EXCLUSION: Final[re.Pattern[str]] = re.compile(
@@ -439,6 +451,14 @@ def has_out_of_domain_hint(text: str) -> bool:
     return bool(_OOD_HINT_PATTERN.search(stripped))
 
 
+def is_pure_greeting(text: str) -> bool:
+    """Return True for short standalone greetings/pings (e.g. 'halloo', 'permisi kak')."""
+    stripped = text.strip()
+    if not stripped or len(stripped) > 64:
+        return False
+    return bool(_PURE_GREETING_PATTERN.match(stripped))
+
+
 def has_complaint_safety_signal(text: str) -> bool:
     """Return True when text signals a real catering incident that must never be dropped as OOD."""
     stripped = text.strip()
@@ -763,6 +783,9 @@ class DeterministicRoleAwareRouter:
         if signal is not None:
             route, reason = signal
             return route, reason, "intent_signal"
+
+        if is_pure_greeting(message):
+            return "general_handler", "greeting_detected", "greeting_rescue"
 
         if prediction.intent == "out_of_domain":
             if has_complaint_safety_signal(message):

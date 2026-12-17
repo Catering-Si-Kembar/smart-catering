@@ -1,4 +1,4 @@
-import type { WahaActorRole, WahaRagSourceItem } from './types.js';
+import type { WahaAudience, WahaRagSourceItem, WahaResolvedActorRole } from './types.js';
 
 const TABLE_SEPARATOR_CELL_PATTERN = /^:?-{1,}:?$/;
 const HEADING_PATTERN = /^#{1,6}\s+(.+?)\s*#*$/;
@@ -301,7 +301,14 @@ export function formatMarkdownForWhatsapp(rawReply: string): string {
 }
 
 export interface WahaDebugFooterInput {
-  readonly userRole: WahaActorRole;
+  readonly userRole: WahaResolvedActorRole;
+  readonly audience?: WahaAudience;
+  readonly aiVersion?: 'v1' | 'v2';
+  readonly aiStatus?: string;
+  readonly agentId?: string | null;
+  readonly intent?: string | null;
+  readonly confidence?: number | null;
+  readonly skillsUsed?: readonly string[];
   readonly isRelevant: boolean;
   readonly isFallback: boolean;
   readonly toolsCalled: readonly string[];
@@ -312,6 +319,47 @@ export interface WahaDebugFooterInput {
 }
 
 const MAX_DEBUG_SOURCES_SHOWN = 4;
+
+const AGENT_DISPLAY_NAMES: Readonly<Record<string, string>> = {
+  knowledge_agent: 'Knowledge Agent',
+  transaction_agent: 'Transaction Agent',
+  complaint_agent: 'Complaint Agent',
+  operations_agent: 'Operations Agent',
+};
+
+function formatAgentLabelForDebug(input: WahaDebugFooterInput): string {
+  const normalizedAgent = input.agentId?.trim() ?? '';
+  let baseLabel: string;
+  if (normalizedAgent.length > 0) {
+    baseLabel = AGENT_DISPLAY_NAMES[normalizedAgent] ?? normalizedAgent;
+  } else if (input.aiStatus === 'access_denied') {
+    baseLabel = 'RBAC Guard';
+  } else if (input.aiStatus === 'rejected' || !input.isRelevant) {
+    baseLabel = 'OOD Guard';
+  } else if (input.aiStatus === 'clarification') {
+    baseLabel = 'Clarification Handler';
+  } else if (input.isFallback) {
+    baseLabel = 'Fallback Handler';
+  } else {
+    baseLabel = 'General Handler';
+  }
+
+  const details: string[] = [];
+  const normalizedIntent = input.intent?.trim() ?? '';
+  if (normalizedIntent.length > 0) {
+    details.push(normalizedIntent);
+  }
+  if (
+    typeof input.confidence === 'number' &&
+    Number.isFinite(input.confidence) &&
+    input.confidence >= 0 &&
+    input.confidence <= 1
+  ) {
+    details.push(`${Math.round(input.confidence * 100)}%`);
+  }
+
+  return details.length > 0 ? `${baseLabel} (${details.join(' · ')})` : baseLabel;
+}
 
 function formatLatencyForWhatsapp(latencyMs: number | undefined): string | null {
   if (typeof latencyMs !== 'number' || !Number.isFinite(latencyMs) || latencyMs < 0) {
@@ -367,6 +415,8 @@ export function formatWahaDebugFooter(input: WahaDebugFooterInput): string {
   let toolLine: string;
   if (!input.isRelevant && uniqueTools.length === 0) {
     toolLine = '• Tool: - (disaring AI-02, 0 panggilan LLM)';
+  } else if (input.aiStatus === 'access_denied' && uniqueTools.length === 0) {
+    toolLine = '• Tool: - (ditolak RBAC, 0 panggilan tool)';
   } else if (uniqueTools.length > 0) {
     toolLine = `• Tool: ${uniqueTools.join(', ')}`;
   } else {
@@ -391,16 +441,23 @@ export function formatWahaDebugFooter(input: WahaDebugFooterInput): string {
       remaining > 0 ? `${visible.join(', ')} (+${remaining} lainnya)` : visible.join(', ');
   }
 
+  const isV2 = input.aiVersion === 'v2';
+
   let modeLabel: string;
-  if (!input.isRelevant) {
+  if (input.aiStatus === 'access_denied') {
+    modeLabel = 'Access Denied';
+  } else if (input.aiStatus === 'clarification') {
+    modeLabel = 'Clarification';
+  } else if (!input.isRelevant) {
     modeLabel = 'OOD Rejected';
   } else if (input.isFallback) {
     modeLabel = input.fallbackErrorCode ? `Fallback (${input.fallbackErrorCode})` : 'Fallback';
   } else {
-    modeLabel = 'RAG Live';
+    modeLabel = isV2 ? 'AI V2' : 'RAG Live';
   }
 
-  const infoParts: string[] = [input.userRole, modeLabel];
+  const actorPart = input.audience ? `${input.audience} (${input.userRole})` : input.userRole;
+  const infoParts: string[] = [actorPart, modeLabel];
   const latencyLabel = formatLatencyForWhatsapp(input.latencyMs);
   if (latencyLabel) {
     infoParts.push(latencyLabel);
@@ -408,6 +465,28 @@ export function formatWahaDebugFooter(input: WahaDebugFooterInput): string {
   const compactReqId = (input.requestId ?? '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 8);
   if (compactReqId.length > 0) {
     infoParts.push(`#${compactReqId}`);
+  }
+
+  if (isV2) {
+    const uniqueSkills: string[] = [];
+    const seenSkills = new Set<string>();
+    for (const rawSkill of input.skillsUsed ?? []) {
+      const skill = rawSkill.trim();
+      if (skill.length > 0 && !seenSkills.has(skill)) {
+        seenSkills.add(skill);
+        uniqueSkills.push(skill);
+      }
+    }
+
+    return [
+      '──────────',
+      '_🛠️ Debug AI V2_',
+      `• Agent: ${formatAgentLabelForDebug(input)}`,
+      `• Skill: ${uniqueSkills.length > 0 ? uniqueSkills.join(', ') : '-'}`,
+      toolLine,
+      `• Sumber: ${sourceSummary}`,
+      `• Info: ${infoParts.join(' · ')}`,
+    ].join('\n');
   }
 
   return [

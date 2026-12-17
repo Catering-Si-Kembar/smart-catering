@@ -2654,4 +2654,173 @@ describe('WAHA WhatsApp integration & AI-07 resilience', () => {
       expect(lookupCalls.filter((l) => l === '275054067748924@lid')).toHaveLength(2);
     });
   });
+
+  describe('AI V2 Debug Footer (Agent, Intent, Skill, Tool, Sumber)', () => {
+    it('formats AI V2 debug footer with agent display name, intent+confidence, skills, tools, sources, and audience', () => {
+      const footer = formatWahaDebugFooter({
+        aiVersion: 'v2',
+        audience: 'INTERNAL',
+        userRole: 'ADMIN',
+        aiStatus: 'completed',
+        agentId: 'transaction_agent',
+        intent: 'transaction',
+        confidence: 0.944,
+        skillsUsed: ['price-estimation@1.0.0', 'order-consultation@1.0.0'],
+        isRelevant: true,
+        isFallback: false,
+        toolsCalled: ['get_menu_catalog', 'calculate_order_estimate'],
+        sources: [{ source: 'menus.md', version: '1.0', validationStatus: 'validated' }],
+        latencyMs: 1420,
+        requestId: 'a432f651-fa09',
+      });
+
+      expect(footer).toContain('_🛠️ Debug AI V2_');
+      expect(footer).toContain('• Agent: Transaction Agent (transaction · 94%)');
+      expect(footer).toContain('• Skill: price-estimation@1.0.0, order-consultation@1.0.0');
+      expect(footer).toContain('• Tool: get_menu_catalog, calculate_order_estimate');
+      expect(footer).toContain('• Sumber: menus.md (v1.0, validated)');
+      expect(footer).toContain('• Info: INTERNAL (ADMIN) · AI V2 · 1,4 dtk · #a432f651');
+
+      const rbacFooter = formatWahaDebugFooter({
+        aiVersion: 'v2',
+        audience: 'EXTERNAL',
+        userRole: 'GUEST',
+        aiStatus: 'access_denied',
+        agentId: null,
+        intent: 'business_operations',
+        confidence: 0.91,
+        skillsUsed: [],
+        isRelevant: true,
+        isFallback: false,
+        toolsCalled: [],
+        sources: [],
+        latencyMs: 22,
+        requestId: 'deny-1234',
+      });
+      expect(rbacFooter).toContain('• Agent: RBAC Guard (business_operations · 91%)');
+      expect(rbacFooter).toContain('• Tool: - (ditolak RBAC, 0 panggilan tool)');
+      expect(rbacFooter).toContain('• Info: EXTERNAL (GUEST) · Access Denied · 22 ms · #deny1234');
+    });
+
+    it('appends AI V2 debug footer for INTERNAL by default and only for EXTERNAL when debugIncludeExternal is enabled with sanitized sources', async () => {
+      const sentTexts: string[] = [];
+      const agentClient: WahaAgentClientPort = {
+        agentChat: vi.fn(async (payload) => ({
+          reply: 'Estimasi **100 box** Ayam Lengkuas adalah Rp2.500.000.',
+          conversation_id: payload.conversation_id,
+          route: 'transaction_agent' as const,
+          status: 'completed' as const,
+          agent_id: 'transaction_agent' as const,
+          intent_prediction: {
+            intent: 'transaction' as const,
+            confidence: 0.96,
+            top_candidates: [{ intent: 'transaction' as const, confidence: 0.96 }],
+            needs_clarification: false,
+            model_version: 'intent_v2.1.0',
+          },
+          override_reason: null,
+          selected_skills: ['price-estimation@1.0.0'],
+          tools_called: ['calculate_order_estimate'],
+          sources: [
+            {
+              source: 'menus.md',
+              category: 'menu',
+              version: '1.0',
+              validated_at: '2026-12-01',
+              validation_status: 'validated',
+            },
+            {
+              source: 'sop.md',
+              category: 'sop',
+              version: '1.0',
+              validated_at: '2026-12-01',
+              validation_status: 'validated',
+            },
+          ],
+          is_fallback: false,
+          tokens_used: 150,
+          pending_confirmation: null,
+          workflow: null,
+          trace_id: 'trace-v2-debug',
+        })),
+      };
+
+      const wahaClient: WahaOutboundPort = {
+        sendTextMessage: vi.fn(async (input) => {
+          sentTexts.push(input.text);
+          return {
+            status: 'SENT' as const,
+            normalizedPhone: input.normalizedPhone ?? '6281200000001',
+            attempts: 1,
+            messageId: `msg_${sentTexts.length}`,
+          };
+        }),
+        getSessionStatus: vi.fn(async () => ({
+          connected: true,
+          state: 'WORKING' as const,
+          session: 'default',
+        })),
+      };
+
+      const userDirectory = new InMemoryWahaUserDirectory([
+        { userId: 'usr_admin_01', role: 'ADMIN', whatsappNumber: '6281200000001' },
+      ]);
+
+      // 1. INTERNAL with debugFooterEnabled=true -> receives _🛠️ Debug AI V2_
+      const svcDefault = new WahaIntegrationService({
+        wahaClient,
+        userDirectory,
+        chatLogStore: new InMemoryWahaChatLogStore(),
+        ragClient: { chat: vi.fn() },
+        agentClient,
+        aiV2Enabled: true,
+        externalChatEnabled: true,
+        debugFooterEnabled: true,
+        logger: createSilentLogger(),
+      });
+
+      await svcDefault.handleInboundWebhook(
+        {
+          event: 'message',
+          session: 'default',
+          payload: { id: 'v2_dbg_int_1', from: '6281200000001@c.us', body: '100 box berapa?' },
+        },
+        'req-v2-int',
+      );
+      expect(sentTexts[0]).toContain('Estimasi *100 box* Ayam Lengkuas adalah Rp2.500.000.');
+      expect(sentTexts[0]).toContain('_🛠️ Debug AI V2_');
+      expect(sentTexts[0]).toContain('• Agent: Transaction Agent (transaction · 96%)');
+      expect(sentTexts[0]).toContain('• Skill: price-estimation@1.0.0');
+      expect(sentTexts[0]).toContain('• Tool: calculate_order_estimate');
+      expect(sentTexts[0]).toContain('INTERNAL (ADMIN) · AI V2');
+
+      // 2. EXTERNAL with debugIncludeExternal=true -> shows AI V2 debug footer with sanitized sources (no sop.md)
+      const svcExtQa = new WahaIntegrationService({
+        wahaClient,
+        userDirectory,
+        chatLogStore: new InMemoryWahaChatLogStore(),
+        ragClient: { chat: vi.fn() },
+        agentClient,
+        aiV2Enabled: true,
+        externalChatEnabled: true,
+        debugFooterEnabled: true,
+        debugIncludeExternal: true,
+        logger: createSilentLogger(),
+      });
+
+      await svcExtQa.handleInboundWebhook(
+        {
+          event: 'message',
+          session: 'default',
+          payload: { id: 'v2_dbg_ext_1', from: '6281999888777@c.us', body: '100 box berapa?' },
+        },
+        'req-v2-ext',
+      );
+      expect(sentTexts[1]).toContain('_🛠️ Debug AI V2_');
+      expect(sentTexts[1]).toContain('• Agent: Transaction Agent (transaction · 96%)');
+      expect(sentTexts[1]).toContain('EXTERNAL (GUEST) · AI V2');
+      expect(sentTexts[1]).toContain('menus.md');
+      expect(sentTexts[1]).not.toContain('sop.md');
+    });
+  });
 });

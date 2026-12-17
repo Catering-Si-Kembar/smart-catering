@@ -11,6 +11,11 @@ _THANKS_PATTERN: Final[re.Pattern[str]] = re.compile(
     re.IGNORECASE,
 )
 
+_SALAM_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\bass?alamu'?alaikum\b",
+    re.IGNORECASE,
+)
+
 _INTENT_CLARIFICATION_HINTS: Final[dict[IntentLabel, str]] = {
     "product_inquiry": "informasi menu, paket, atau ketentuan umum katering",
     "transaction": "konsultasi pesanan, estimasi harga, atau status pembayaran",
@@ -43,13 +48,26 @@ def build_general_reply(actor: AgentTrustedActor, message: str) -> str:
     """Deterministic handler for intent='other' (greetings, thanks, general capabilities)."""
     if _THANKS_PATTERN.search(message):
         return (
-            "Sama-sama! Senang bisa membantu. Jika ada pertanyaan lain seputar layanan "
-            "Catering Si Kembar, silakan langsung sampaikan."
+            "Sama-sama! Senang bisa membantu. Kalau ada pertanyaan lain seputar layanan "
+            "Catering Si Kembar, langsung kirim saja ya."
         )
 
+    opener = "Waalaikumsalam! " if _SALAM_PATTERN.search(message) else "Halo! "
+
     if actor.audience == "external":
+        if actor.channel == "whatsapp":
+            return (
+                f"{opener}Saya **Asisten AI Catering Si Kembar**.\n\n"
+                "Langsung ketik saja kebutuhannya ya, Kak. Saya bisa bantu:\n"
+                "- **Menu & paket**: pilihan nasi box, prasmanan, tumpeng, minimal order, "
+                "dan aturan DP\n"
+                "- **Estimasi & pesanan**: hitung kebutuhan porsi atau cek status pesanan "
+                "dan pembayaran\n"
+                "- **Kendala pesanan**: catat dan teruskan laporan keluhan ke tim kami\n\n"
+                "Lagi cari menu atau butuh bantuan apa hari ini?"
+            )
         return (
-            "Halo! Saya **Asisten AI Catering Si Kembar**. Saya siap membantu Anda dengan:\n"
+            f"{opener}Saya **Asisten AI Catering Si Kembar**. Saya siap membantu Anda dengan:\n"
             "- **Menu & FAQ**: pilihan paket nasi box, prasmanan, tumpeng, minimal order, "
             "dan aturan DP\n"
             "- **Konsultasi pesanan**: estimasi kebutuhan porsi dan informasi pembayaran\n"
@@ -60,22 +78,22 @@ def build_general_reply(actor: AgentTrustedActor, message: str) -> str:
 
     if actor.role == "ADMIN":
         return (
-            "Halo! Saya **Asisten Operasional Catering Si Kembar**. Untuk peran ADMIN, saya dapat "
-            "membantu:\n"
+            f"{opener}Saya **Asisten Operasional Catering Si Kembar**. Untuk peran ADMIN, "
+            "saya dapat membantu:\n"
             "- **Jadwal produksi & bahan baku**: jadwal dapur harian/mingguan dan hitung resep\n"
             "- **Pesanan & tagihan**: detail pesanan, status invoice, DP, dan pelunasan\n"
             "- **Menu, FAQ, & SOP**: informasi katalog dan standar operasional internal\n\n"
-            "Silakan sampaikan kebutuhan operasional yang ingin dicek."
+            "Mau mulai cek yang mana dulu?"
         )
 
     return (
-        "Halo! Saya **Asisten Operasional Catering Si Kembar**. Untuk peran STAFF, saya dapat "
+        f"{opener}Saya **Asisten Operasional Catering Si Kembar**. Untuk peran STAFF, saya dapat "
         "membantu:\n"
         "- **Jadwal produksi & bahan baku**: jadwal dapur harian/mingguan dan hitung takaran "
         "resep\n"
         "- **Pesanan**: pengecekan detail pesanan dan status pengerjaan\n"
         "- **Menu, FAQ, & SOP**: informasi katalog dan panduan operasional dapur\n\n"
-        "Silakan sampaikan hal yang ingin Anda cek."
+        "Mau mulai cek yang mana dulu?"
     )
 
 
@@ -123,20 +141,26 @@ def build_clarification_reply(
 
     if len(candidate_options) == 2:
         return (
-            "Maaf, saya ingin memastikan maksud Anda agar tidak salah membantu. "
-            f"Apakah yang Anda maksud terkait **{candidate_options[0]}** atau "
-            f"**{candidate_options[1]}**? Silakan tambahkan sedikit detail ya."
+            "Biar tidak salah bantu, saya ingin memastikan apakah maksud Anda terkait "
+            f"**{candidate_options[0]}** atau **{candidate_options[1]}**? "
+            "Boleh tambah sedikit detail ya."
         )
 
     if actor.audience == "internal":
         return (
-            "Maaf, pesan Anda masih kurang spesifik. Mohon jelaskan apakah Anda ingin mengecek "
+            "Biar tidak salah cek, saya ingin memastikan apakah Anda ingin melihat "
             "**menu/SOP**, **detail pesanan**, **jadwal produksi/bahan baku**, atau "
             "**keluhan pelanggan**?"
         )
 
+    if actor.channel == "whatsapp":
+        return (
+            "Halo Kak, biar tidak salah bantu, saya ingin memastikan apakah yang dicari "
+            "seputar **menu & harga**, **estimasi/status pesanan**, atau **kendala pesanan**?"
+        )
+
     return (
-        "Maaf, pesan Anda masih kurang spesifik. Mohon jelaskan apakah Anda ingin menanyakan "
+        "Biar tidak salah membantu, saya ingin memastikan apakah Anda ingin menanyakan "
         "**menu & harga**, **konsultasi pesanan/pembayaran**, atau menyampaikan "
         "**keluhan pesanan**?"
     )
