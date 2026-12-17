@@ -463,6 +463,7 @@ export default function DashboardPage() {
               </label>
               <input
                 id="dashboard-ai-shortcut"
+                data-inner-input="true"
                 type="text"
                 value={quickPrompt}
                 onChange={(event) => setQuickPrompt(event.target.value)}
