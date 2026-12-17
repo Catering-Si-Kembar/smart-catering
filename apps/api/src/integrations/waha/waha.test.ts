@@ -2941,5 +2941,113 @@ describe('WAHA WhatsApp integration & AI-07 resilience', () => {
       });
       expect(staffRes.status).toBe(403);
     });
+
+    it('sends sendSeen, startTyping, and stopTyping around AI processing and never fails reply if presence fails', async () => {
+      const order: string[] = [];
+      const presenceUrls: string[] = [];
+
+      const client = new WahaHttpClient({
+        baseUrl: 'http://waha:3000',
+        apiKey: 'secret-key',
+        logger: createSilentLogger(),
+        fetchImpl: async (input) => {
+          presenceUrls.push(String(input));
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        },
+      });
+      await client.sendSeen({ to: '275054067748924@lid', session: 'default' });
+      await client.startTyping({ to: '275054067748924@lid', session: 'default' });
+      await client.stopTyping({ to: '275054067748924@lid', session: 'default' });
+      expect(presenceUrls).toEqual([
+        'http://waha:3000/api/sendSeen',
+        'http://waha:3000/api/startTyping',
+        'http://waha:3000/api/stopTyping',
+      ]);
+
+      const wahaClient: WahaOutboundPort = {
+        sendSeen: vi.fn(async () => {
+          order.push('sendSeen');
+        }),
+        startTyping: vi.fn(async () => {
+          order.push('startTyping');
+        }),
+        stopTyping: vi.fn(async () => {
+          order.push('stopTyping');
+          throw new Error('transient typing error');
+        }),
+        sendTextMessage: vi.fn(async (input) => {
+          order.push('sendTextMessage');
+          return {
+            status: 'SENT' as const,
+            normalizedPhone: input.normalizedPhone ?? '6281999888777',
+            attempts: 1,
+            messageId: 'typing_msg_1',
+          };
+        }),
+        getSessionStatus: vi.fn(async () => ({
+          connected: true,
+          state: 'WORKING' as const,
+          session: 'default',
+        })),
+      };
+
+      const agentClient: WahaAgentClientPort = {
+        agentChat: vi.fn(async (payload) => {
+          order.push('agentChat');
+          return {
+            reply: 'Halo Kak, siap dibantu!',
+            conversation_id: payload.conversation_id,
+            route: 'knowledge_agent' as const,
+            status: 'completed' as const,
+            agent_id: 'knowledge_agent' as const,
+            intent_prediction: {
+              intent: 'product_inquiry' as const,
+              confidence: 0.92,
+              top_candidates: [{ intent: 'product_inquiry' as const, confidence: 0.92 }],
+              needs_clarification: false,
+              model_version: 'intent_v2.1.0',
+            },
+            override_reason: null,
+            selected_skills: [],
+            tools_called: [],
+            sources: [],
+            is_fallback: false,
+            tokens_used: 40,
+            pending_confirmation: null,
+            workflow: null,
+            trace_id: 'trace-typing',
+          };
+        }),
+      };
+
+      const svc = new WahaIntegrationService({
+        wahaClient,
+        userDirectory: new InMemoryWahaUserDirectory([]),
+        chatLogStore: new InMemoryWahaChatLogStore(),
+        ragClient: { chat: vi.fn() },
+        agentClient,
+        aiV2Enabled: true,
+        externalChatEnabled: true,
+        typingRefreshMs: 0,
+        logger: createSilentLogger(),
+      });
+
+      const res = await svc.handleInboundWebhook(
+        {
+          event: 'message',
+          session: 'default',
+          payload: { id: 'typing_1', from: '6281999888777@c.us', body: 'Ada menu nasi box?' },
+        },
+        'req-typing-1',
+      );
+      expect(res.action).toBe('replied');
+      expect(order).toEqual([
+        'sendSeen',
+        'startTyping',
+        'agentChat',
+        'stopTyping',
+        'sendTextMessage',
+      ]);
+    });
   });
 });

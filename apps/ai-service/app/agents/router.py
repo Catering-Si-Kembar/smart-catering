@@ -790,6 +790,17 @@ class DeterministicRoleAwareRouter:
         if is_pure_greeting(message):
             return "general_handler", "greeting_detected", "greeting_rescue"
 
+        if (
+            prediction.intent != "complaint"
+            and (
+                prediction.intent != "business_operations"
+                or actor.audience != "internal"
+                or prediction.needs_clarification
+            )
+            and has_complaint_safety_signal(message)
+        ):
+            return "complaint_agent", "complaint_safety_net", "complaint_safety_net"
+
         if prediction.intent == "out_of_domain":
             if has_complaint_safety_signal(message):
                 return "complaint_agent", "complaint_safety_net", "complaint_safety_net"

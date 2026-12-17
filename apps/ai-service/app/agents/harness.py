@@ -11,6 +11,7 @@ from typing import Any, Final
 
 from app.agents.configs import get_agent_config
 from app.agents.handlers import (
+    EXTERNAL_TOOL_FORBIDDEN_REPLY,
     build_access_denied_reply,
     build_clarification_reply,
     build_general_reply,
@@ -493,7 +494,13 @@ class SharedAgentHarness:
         route = state.get("route", "clarification")
         actor = state["actor"]
         if route == "general_handler":
-            return {"final_reply": build_general_reply(actor, state["message"])}
+            return {
+                "final_reply": build_general_reply(
+                    actor,
+                    state["message"],
+                    history=state.get("history", []),
+                )
+            }
         if route == "rejection_handler":
             return {
                 "final_reply": build_rejection_reply(
@@ -956,9 +963,14 @@ class SharedAgentHarness:
             return self._preserve_pending_complaint_on_topic_switch(state, existing)
 
         if state.get("any_forbidden", False) and not state.get("any_found", False):
+            forbidden_reply = (
+                EXTERNAL_TOOL_FORBIDDEN_REPLY
+                if state["actor"].audience == "external"
+                else FORBIDDEN_DATA_REPLY
+            )
             return {
-                "final_reply": FORBIDDEN_DATA_REPLY,
-                **self._preserve_pending_complaint_on_topic_switch(state, FORBIDDEN_DATA_REPLY),
+                "final_reply": forbidden_reply,
+                **self._preserve_pending_complaint_on_topic_switch(state, forbidden_reply),
             }
 
         reply = (state.get("final_reply") or "").strip()

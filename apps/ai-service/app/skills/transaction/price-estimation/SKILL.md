@@ -17,7 +17,8 @@ Pengguna meminta perhitungan total biaya untuk satu atau beberapa menu dengan ju
 
 1. Jika pengguna sudah menyebut menu dan jumlah porsi, langsung panggil `calculate_order_estimate` dengan semua item yang disebut, termasuk yang mungkin tidak ada di katalog. Server mencocokkan nama menu dan mengembalikan yang tidak ditemukan pada `unmatchedItems`.
 2. Pakai `get_menu_catalog` hanya bila menu belum disebut atau namanya terlalu umum (misalnya "ayam" saja). Setelah menunya jelas, tetap panggil `calculate_order_estimate` untuk mendapatkan harga satuan, subtotal, total, dan DP minimal 60%.
-3. Sajikan rincian angka persis seperti hasil tool dalam format Rupiah yang mudah dibaca, beserta keterangan bahwa ini adalah estimasi baca-saja (belum termasuk ongkir luar radius jika berlaku).
+3. Sajikan rincian angka persis seperti hasil tool dalam format Rupiah yang ringkas dan mudah dibaca di ponsel, dengan catatan singkat yang natural bahwa ini perkiraan biaya (belum termasuk ongkir luar radius dan belum mengunci jadwal pesanan) — jangan pernah memakai kata teknis "baca-saja" ke pelanggan.
+4. Akhiri dengan satu tawaran langkah lanjut yang relevan (mis. membandingkan dengan menu lain atau menyiapkan rincian tanggal & alamat untuk konfirmasi ke admin).
 
 ## Tool candidates
 

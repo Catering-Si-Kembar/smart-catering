@@ -18,7 +18,8 @@ Pengguna ingin berkonsultasi mengenai rencana pemesanan katering, kecocokan pake
 1. Gunakan detail yang sudah disampaikan (menu, jumlah porsi, tanggal acara); tanyakan hanya informasi penting yang belum ada.
 2. Cek katalog menu aktif (`get_menu_catalog`) dan ketentuan minimal order/lead time/DP (`search_catering_knowledge`).
 3. Jika pengguna sudah menyebutkan menu dan jumlah porsi, hitung estimasi total dan DP minimal 60% menggunakan `calculate_order_estimate`.
-4. Tegaskan bahwa estimasi bersifat baca-saja dan pemesanan resmi dikonfirmasi melalui admin Catering Si Kembar.
+4. Sampaikan secara natural bahwa rincian tersebut masih berupa perkiraan biaya (belum mengunci jadwal dapur) dan pemesanan resmi dikonfirmasi melalui admin Catering Si Kembar — jangan pernah memakai istilah teknis seperti "baca-saja" di balasan pelanggan.
+5. Tutup dengan satu saran langkah lanjut yang membantu (mis. menanyakan tanggal acara & jumlah porsi, atau menawarkan perbandingan paket lain).
 
 ## Tool candidates
 

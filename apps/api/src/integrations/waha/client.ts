@@ -12,6 +12,7 @@ import type {
   WahaOutboundMessageInput,
   WahaOutboundPort,
   WahaOutboundSendResult,
+  WahaPresenceInput,
   WahaResolveLidInput,
   WahaSessionSnapshot,
   WahaSessionState,
@@ -19,6 +20,7 @@ import type {
 
 export const DEFAULT_WAHA_SESSION = 'default';
 export const DEFAULT_WAHA_TIMEOUT_MS = 8_000;
+export const DEFAULT_WAHA_PRESENCE_TIMEOUT_MS = 3_000;
 export const DEFAULT_WAHA_MAX_ATTEMPTS = 2;
 export const DEFAULT_WAHA_RETRY_DELAY_MS = 150;
 export const DEFAULT_MAX_IDEMPOTENCY_KEYS = 2_000;
@@ -350,6 +352,49 @@ export class WahaHttpClient implements WahaOutboundPort, WahaLidLookupPort {
       lid: canonicalLid,
       errorCode: lastErrorCode,
     };
+  }
+
+  private async postPresence(
+    endpointPath: '/api/sendSeen' | '/api/startTyping' | '/api/stopTyping',
+    input: WahaPresenceInput,
+  ): Promise<void> {
+    const chatId = toWahaChatId(input.to);
+    if (!chatId || !this.baseUrl || !this.apiKey) {
+      return;
+    }
+
+    const session = input.session?.trim() || this.defaultSession;
+    if (!isValidWahaSession(session)) {
+      return;
+    }
+
+    try {
+      await this.fetchImpl(`${this.baseUrl}${endpointPath}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'X-Api-Key': this.apiKey,
+          ...(input.requestId ? { 'X-Request-Id': input.requestId } : {}),
+        },
+        body: JSON.stringify({ session, chatId }),
+        signal: AbortSignal.timeout(Math.min(this.timeoutMs, DEFAULT_WAHA_PRESENCE_TIMEOUT_MS)),
+      });
+    } catch {
+      // Presence indicators (seen/typing) are best-effort UX and must never block message delivery.
+    }
+  }
+
+  public async sendSeen(input: WahaPresenceInput): Promise<void> {
+    await this.postPresence('/api/sendSeen', input);
+  }
+
+  public async startTyping(input: WahaPresenceInput): Promise<void> {
+    await this.postPresence('/api/startTyping', input);
+  }
+
+  public async stopTyping(input: WahaPresenceInput): Promise<void> {
+    await this.postPresence('/api/stopTyping', input);
   }
 
   public async getSessionStatus(sessionOverride?: string): Promise<WahaSessionSnapshot> {

@@ -20,6 +20,7 @@ from app.prompts import (
 )
 from app.prompts.base import neutralize_untrusted_text
 from app.prompts.composer import MAX_HISTORY_TURNS, IntentLabel
+from app.prompts.personas import render_persona
 
 _WIB_TZ: Final[timezone] = timezone(timedelta(hours=7))
 
@@ -46,10 +47,12 @@ _AGENT_INSTRUCTIONS: Final[Mapping[SpecializedAgentId, str]] = {
         "konfirmasi ke pengelola."
     ),
     "transaction_agent": (
-        "PERAN: Transaction Agent Catering Si Kembar (BACA-SAJA).\n"
-        "- Bantu konsultasi pesanan, estimasi porsi/harga, ketentuan DP/pelunasan, dan pengecekan "
-        "status pesanan/invoice sesuai tool yang diizinkan untuk peran pemanggil.\n"
-        "- Dilarang membuat, mengubah, atau mengonfirmasi pembayaran/pesanan secara otomatis.\n"
+        "PERAN: Transaction Agent Catering Si Kembar.\n"
+        "- Bantu konsultasi rencana pesanan, estimasi porsi/harga, ketentuan DP/pelunasan, dan "
+        "pengecekan status pesanan/invoice sesuai tool yang diizinkan untuk peran pemanggil.\n"
+        "- Dilarang membuat, mengubah, atau mengonfirmasi pembayaran/pesanan secara otomatis "
+        "(jelaskan secara natural ke pelanggan bahwa pemesanan resmi dikonfirmasi melalui admin, "
+        "tanpa memakai istilah teknis seperti 'baca-saja').\n"
         "- Jika tool lookup pesanan/tagihan tidak tersedia bagi peran pemanggil, jelaskan dengan "
         "sopan jalur verifikasi resmi tanpa menebak data."
     ),
@@ -139,15 +142,7 @@ def build_specialized_agent_messages(
 ) -> list[dict[str, Any]]:
     """Construct layered messages for a specialized V2 agent on the shared harness."""
     resolved_date_wib = current_date_wib or datetime.now(_WIB_TZ).strftime("%Y-%m-%d")
-    persona_line = (
-        "GAYA KOMUNIKASI: Ramah, jelas, ringkas, cocok untuk pelanggan/prospek "
-        f"(kanal: {actor.channel})."
-        if actor.audience == "external"
-        else (
-            "GAYA KOMUNIKASI: Profesional, terstruktur, berbasis data untuk tim internal "
-            f"(peran: {actor.role}, kanal: {actor.channel})."
-        )
-    )
+    persona_line = render_persona(actor.audience, actor.channel)
 
     sections: list[str] = [
         _BASE_SECURITY_POLICY,

@@ -1,9 +1,16 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from typing import Final
 
-from app.contracts import AgentRoute, AgentTrustedActor, IntentLabel, IntentPredictData
+from app.contracts import (
+    AgentRoute,
+    AgentTrustedActor,
+    IntentLabel,
+    IntentPredictData,
+    RagChatHistoryItem,
+)
 from app.rag.prompts import OUT_OF_DOMAIN_REPLY, SECURITY_REJECTION_REPLY
 
 _THANKS_PATTERN: Final[re.Pattern[str]] = re.compile(
@@ -13,6 +20,11 @@ _THANKS_PATTERN: Final[re.Pattern[str]] = re.compile(
 
 _SALAM_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"\bass?alamu'?alaikum\b",
+    re.IGNORECASE,
+)
+
+_TIME_GREETING_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(pagi|siang|sore|malam)\b",
     re.IGNORECASE,
 )
 
@@ -26,15 +38,24 @@ _INTENT_CLARIFICATION_HINTS: Final[dict[IntentLabel, str]] = {
 }
 
 OUT_OF_DOMAIN_EXTERNAL_REPLY: Final[str] = (
-    "Maaf, saya adalah asisten layanan pelanggan Catering Si Kembar dan hanya dapat membantu "
-    "pertanyaan seputar katalog menu, paket katering, estimasi pesanan, status pesanan/pembayaran, "
-    "atau penyampaian keluhan layanan."
+    "Maaf ya Kak, saya asisten khusus layanan Catering Si Kembar jadi belum bisa bantu untuk "
+    "topik di luar katering. Kalau Kakak mau tanya **daftar menu & harga**, **cara pesan / "
+    "estimasi porsi**, **status pesanan**, atau menyampaikan **kendala pesanan**, langsung "
+    "kabari saja ya."
+)
+
+EXTERNAL_TOOL_FORBIDDEN_REPLY: Final[str] = (
+    "Maaf ya Kak, untuk detail data tersebut saya belum bisa mengeceknya langsung di sini. "
+    "Kalau Kakak mau lihat **daftar menu**, **hitung estimasi porsi**, atau menyampaikan "
+    "**kendala pesanan** untuk diteruskan ke admin Catering Si Kembar, silakan langsung "
+    "tuliskan detailnya ya."
 )
 
 ACCESS_DENIED_EXTERNAL_REPLY: Final[str] = (
-    "Maaf, informasi operasional internal seperti omzet, KPI bisnis, jadwal produksi dapur, "
-    "maupun SOP internal tidak tersedia untuk akses pelanggan/umum. "
-    "Saya dapat membantu informasi katalog menu, ketentuan pemesanan, atau menyampaikan keluhan."
+    "Maaf ya Kak, informasi operasional internal (seperti omzet, jadwal dapur, atau SOP "
+    "internal) tidak tersedia untuk akses pelanggan/umum. Saya bisa bantu info **katalog "
+    "menu**, **estimasi & cara pesan**, atau **catat keluhan pesanan** — mau lanjut ke yang "
+    "mana?"
 )
 
 ACCESS_DENIED_INTERNAL_REPLY: Final[str] = (
@@ -50,41 +71,79 @@ CLASSIFIER_UNAVAILABLE_REPLY: Final[str] = (
 )
 
 
-def build_general_reply(actor: AgentTrustedActor, message: str) -> str:
+def _build_greeting_opener(message: str, *, use_kak: bool) -> str:
+    """Return a warm Indonesian opener matching salam or time-of-day cues."""
+    salutation = ", Kak" if use_kak else ""
+    if _SALAM_PATTERN.search(message):
+        return f"Waalaikumsalam{salutation}!"
+    time_match = _TIME_GREETING_PATTERN.search(message)
+    if time_match is not None:
+        period = time_match.group(1).lower()
+        return f"Halo, selamat {period}{salutation}!"
+    return f"Halo{salutation}!"
+
+
+def build_general_reply(
+    actor: AgentTrustedActor,
+    message: str,
+    *,
+    history: Sequence[RagChatHistoryItem] = (),
+) -> str:
     """Deterministic handler for intent='other' (greetings, thanks, general capabilities)."""
+    use_kak = actor.audience == "external" and actor.channel == "whatsapp"
     if _THANKS_PATTERN.search(message):
+        if use_kak:
+            return (
+                "Sama-sama, Kak! Senang bisa bantu. Kalau nanti mau tanya menu lagi, hitung "
+                "estimasi porsi, atau ada kendala pesanan, langsung chat saja ya."
+            )
         return (
             "Sama-sama! Senang bisa membantu. Kalau ada pertanyaan lain seputar layanan "
             "Catering Si Kembar, langsung kirim saja ya."
         )
 
-    opener = "Waalaikumsalam! " if _SALAM_PATTERN.search(message) else "Halo! "
+    opener = _build_greeting_opener(message, use_kak=use_kak)
+    has_prior_context = len(history) > 0
 
     if actor.audience == "external":
         if actor.channel == "whatsapp":
+            if has_prior_context:
+                return (
+                    f"{opener} Ada yang mau dilanjutkan dari obrolan tadi, atau mau dibantu "
+                    "cek **menu & harga**, **hitung estimasi porsi**, atau **kendala pesanan**?"
+                )
             return (
-                f"{opener}Saya **Asisten AI Catering Si Kembar**.\n\n"
-                "Langsung ketik saja kebutuhannya ya, Kak. Saya bisa bantu:\n"
-                "- **Menu & paket**: pilihan nasi box, prasmanan, tumpeng, minimal order, "
-                "dan aturan DP\n"
-                "- **Estimasi & pesanan**: hitung kebutuhan porsi atau cek status pesanan "
-                "dan pembayaran\n"
-                "- **Kendala pesanan**: catat dan teruskan laporan keluhan ke tim kami\n\n"
-                "Lagi cari menu atau butuh bantuan apa hari ini?"
+                f"{opener} Selamat datang di **Catering Si Kembar**. Saya asisten virtual "
+                "yang siap bantu Kakak.\n\n"
+                "Mau dibantu apa dulu hari ini?\n"
+                "- **Menu & harga**: pilihan paket nasi box, prasmanan, dan tumpeng\n"
+                "- **Estimasi & cara pesan**: hitung perkiraan biaya sesuai jumlah porsi\n"
+                "- **Kendala pesanan**: catat laporan kendala agar segera diteruskan ke tim\n\n"
+                "Langsung ketik saja kebutuhannya ya, Kak."
+            )
+        if has_prior_context:
+            return (
+                f"{opener} Ada yang ingin dilanjutkan dari percakapan sebelumnya, atau ingin "
+                "mengecek **menu & harga**, **estimasi pesanan**, atau **kendala pesanan**?"
             )
         return (
-            f"{opener}Saya **Asisten AI Catering Si Kembar**. Saya siap membantu Anda dengan:\n"
+            f"{opener} Saya **Asisten AI Catering Si Kembar**. Saya siap membantu Anda dengan:\n"
             "- **Menu & FAQ**: pilihan paket nasi box, prasmanan, tumpeng, minimal order, "
             "dan aturan DP\n"
             "- **Konsultasi pesanan**: estimasi kebutuhan porsi dan informasi pembayaran\n"
             "- **Kendala & keluhan**: mencatat laporan kendala pesanan atau pengiriman untuk "
             "tim kami\n\n"
-            "Ada yang bisa saya bantu hari ini?"
+            "Mau mulai dari yang mana dulu hari ini?"
         )
 
     if actor.role == "ADMIN":
+        if has_prior_context:
+            return (
+                f"{opener} Ada data operasional lain yang ingin dicek — **jadwal produksi**, "
+                "**pesanan/tagihan**, **bahan baku**, atau **ringkasan penjualan**?"
+            )
         return (
-            f"{opener}Saya **Asisten Operasional Catering Si Kembar**. Untuk peran ADMIN, "
+            f"{opener} Saya **Asisten Operasional Catering Si Kembar**. Untuk peran ADMIN, "
             "saya dapat membantu:\n"
             "- **Jadwal produksi & bahan baku**: jadwal dapur harian/mingguan dan hitung resep\n"
             "- **Pesanan & tagihan**: detail pesanan, status invoice, DP, dan pelunasan\n"
@@ -92,8 +151,13 @@ def build_general_reply(actor: AgentTrustedActor, message: str) -> str:
             "Mau mulai cek yang mana dulu?"
         )
 
+    if has_prior_context:
+        return (
+            f"{opener} Ada data lain yang ingin dicek — **jadwal produksi**, **takaran bahan**, "
+            "atau **detail pesanan**?"
+        )
     return (
-        f"{opener}Saya **Asisten Operasional Catering Si Kembar**. Untuk peran STAFF, saya dapat "
+        f"{opener} Saya **Asisten Operasional Catering Si Kembar**. Untuk peran STAFF, saya dapat "
         "membantu:\n"
         "- **Jadwal produksi & bahan baku**: jadwal dapur harian/mingguan dan hitung takaran "
         "resep\n"
