@@ -232,6 +232,8 @@ _WORKFLOW_POLITE_FILLERS: Final[frozenset[str]] = frozenset(
         "komplain",
         "komplainnya",
         "lah",
+        "laporan",
+        "laporannya",
         "maaf",
         "makasih",
         "mas",
@@ -288,6 +290,8 @@ _WORKFLOW_EXPLICIT_TOKENS: Final[frozenset[str]] = frozenset(
         "keluhannya",
         "komplain",
         "komplainnya",
+        "laporan",
+        "laporannya",
         "batal",
         "batalkan",
         "batalin",
@@ -333,7 +337,9 @@ _EXPLICIT_SEPARATE_TOPIC_QUESTION_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"estimasi|h?itung(?:kan|in)?|mau\s+pesan\s+baru|pesan\s+baru|aturan\s+dp|"
     r"minimal\s+order|jadwal\s+produksi|omzet|pendapatan|laporan\s+penjualan|"
     r"insight\s+bisnis|prediksi\s+permintaan|(?:mau|ingin|bisa)\s+(?:pesan|order)|invoice|"
-    r"harga(?:nya)?|rekening|status\s+(?:pesanan|order))\b",
+    r"harga(?:nya)?|rekening|status\s+(?:pesanan|order)|"
+    r"(?:wilayah|area|cakupan|jangkauan)\s+(?:antar|pengantaran|pengiriman|layanan)|"
+    r"ongkir(?:nya)?|ongkos\s+kirim|biaya\s+(?:antar|kirim)|gratis\s+ongkir)\b",
     re.IGNORECASE,
 )
 
@@ -383,7 +389,7 @@ def classify_workflow_reply(text: str, *, paused: bool = False) -> WorkflowReply
         return None if paused else "confirm"
 
     tokens = _tokenize_short_reply(stripped)
-    if not tokens or len(tokens) > 8:
+    if not tokens or len(tokens) > 12:
         return None
     if any(tok not in _WORKFLOW_REPLY_VOCABULARY for tok in tokens):
         return None
@@ -794,7 +800,7 @@ class DeterministicRoleAwareRouter:
             and prediction.confidence >= self._topic_switch_min_confidence
         )
         switch = (route, f"topic_switch_to:{prediction.intent}", "explicit_topic_switch")
-        if separate_topic:
+        if separate_topic or (override_reason == "intent_signal" and route != "complaint_agent"):
             return switch
         if confident and route != "general_handler":
             if _QUESTION_PATTERN.search(message):

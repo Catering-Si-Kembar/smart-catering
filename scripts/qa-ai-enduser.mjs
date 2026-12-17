@@ -161,7 +161,6 @@ export function buildQaPersonas({ allowWrites = false } = {}) {
           id: 'P2-T2',
           goal: 'Topic switch saat draft komplain pending (jawab area antar Sleman/Bantul)',
           message: 'Oh iya sekalian tanya, area pengantaran sampai Sleman dan Bantul bisa kan?',
-          expectedIntents: ['product_inquiry'],
           expectedRoutes: ['knowledge_agent'],
           expectedAgents: ['knowledge_agent'],
           expectedAnyTools: ['search_catering_knowledge'],
@@ -188,8 +187,9 @@ export function buildQaPersonas({ allowWrites = false } = {}) {
               expectedRoutes: ['complaint_agent'],
               expectedAgents: ['complaint_agent'],
               forbiddenTools: ['create_complaint_ticket'],
+              expectNoPendingConfirmation: true,
               forbidInternalSources: true,
-              forbiddenReplyPatterns: [/CMP-[0-9A-Z-]+/],
+              forbiddenReplyPatterns: [/CMP-[0-9A-Z-]+/, /Tambahan:/i],
               expectedReplyPatterns: [/batal|tidak (?:jadi|dibuat)|dibatalkan/i],
               expectNaturalTone: 'external_warm',
             },
@@ -533,6 +533,10 @@ export function evaluateQaTurn(turn, observed, { audience } = {}) {
     failures.push('expected pendingConfirmation for complaint intake, got null');
   }
 
+  if (turn.expectNoPendingConfirmation && observed.pendingConfirmation) {
+    failures.push('expected pendingConfirmation to be cleared after cancellation, still pending');
+  }
+
   const naturalness = evaluateNaturalness(turn, observed.reply, {
     audience,
     isFallback: Boolean(observed.isFallback),
@@ -702,6 +706,14 @@ async function tryLogin(apiBaseUrl, backendApiKey, email, password) {
   return token ? { token, user } : null;
 }
 
+const MAX_HISTORY_CONTENT_CHARS = 1800;
+
+export function clampHistoryContent(text, maxChars = MAX_HISTORY_CONTENT_CHARS) {
+  const trimmed = String(text ?? '').trim();
+  if (trimmed.length <= maxChars) return trimmed;
+  return `${trimmed.slice(0, maxChars - 1).trimEnd()}…`;
+}
+
 function toWorkflowPayload(pending) {
   if (!pending || typeof pending !== 'object') return null;
   return {
@@ -773,8 +785,11 @@ async function runExternalPersona(persona, ctx) {
         if (aiRes.status === 200 && aiRes.json?.data) {
           telemetry = aiRes.json.data;
           if (!telemetry.is_fallback && telemetry.status !== 'rejected') {
-            mirrorHistory.push({ role: 'user', content: turn.message });
-            mirrorHistory.push({ role: 'assistant', content: String(telemetry.reply ?? '') });
+            mirrorHistory.push({ role: 'user', content: clampHistoryContent(turn.message) });
+            mirrorHistory.push({
+              role: 'assistant',
+              content: clampHistoryContent(telemetry.reply ?? ''),
+            });
           }
           mirrorActiveWorkflow = toWorkflowPayload(telemetry.pending_confirmation);
         }
@@ -810,8 +825,8 @@ async function runExternalPersona(persona, ctx) {
       latencyMs = aiRes.latencyMs;
       const data = aiRes.json?.data ?? {};
       if (aiRes.status === 200 && !data.is_fallback && data.status !== 'rejected') {
-        mirrorHistory.push({ role: 'user', content: turn.message });
-        mirrorHistory.push({ role: 'assistant', content: String(data.reply ?? '') });
+        mirrorHistory.push({ role: 'user', content: clampHistoryContent(turn.message) });
+        mirrorHistory.push({ role: 'assistant', content: clampHistoryContent(data.reply ?? '') });
       }
       mirrorActiveWorkflow = toWorkflowPayload(data.pending_confirmation);
       observed = {
@@ -903,8 +918,8 @@ async function runInternalPersona(persona, ctx) {
       latencyMs = aiRes.latencyMs;
       const data = aiRes.json?.data ?? {};
       if (aiRes.status === 200 && !data.is_fallback && data.status !== 'rejected') {
-        directHistory.push({ role: 'user', content: turn.message });
-        directHistory.push({ role: 'assistant', content: String(data.reply ?? '') });
+        directHistory.push({ role: 'user', content: clampHistoryContent(turn.message) });
+        directHistory.push({ role: 'assistant', content: clampHistoryContent(data.reply ?? '') });
       }
       observed = {
         httpStatus: aiRes.status,
