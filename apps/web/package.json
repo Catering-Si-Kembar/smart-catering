@@ -8,7 +8,12 @@
     "build": "node ../../scripts/run-service.mjs web build",
     "start": "node ../../scripts/run-service.mjs web start",
     "lint": "eslint .",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "e2e:install": "playwright install chromium",
+    "e2e:live": "playwright test",
+    "e2e:live:headed": "playwright test --headed",
+    "e2e:ui": "playwright test --ui",
+    "e2e:report": "playwright show-report"
   },
   "dependencies": {
     "@smart-catering/types": "0.0.0",
@@ -22,6 +27,7 @@
     "tailwind-merge": "3.7.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.0",
     "@tailwindcss/postcss": "4.3.5",
     "postcss": "8.5.33",
     "tailwindcss": "4.3.5"
