@@ -820,7 +820,7 @@ function BillingPageContent() {
         {/* Right Panel: Selected Invoice Detail, Payment History & PDF Controls */}
         <Card
           id="invoice-detail-panel"
-          className="h-fit border-[#dad9d6] bg-white shadow-xs lg:col-span-2 lg:sticky lg:top-[88px] lg:max-h-[calc(100dvh-104px)] lg:overflow-y-auto"
+          className="h-fit scroll-mt-[88px] border-[#dad9d6] bg-white shadow-xs lg:col-span-2 lg:sticky lg:top-[88px] lg:max-h-[calc(100dvh-104px)] lg:overflow-y-auto"
         >
           <CardHeader>
             <CardTitle className="text-lg sm:text-xl">Rincian Invoice Digital</CardTitle>
