@@ -33,7 +33,7 @@ export function RestrictedNotice({ featureName }: RestrictedNoticeProps) {
         <CardContent className="space-y-5">
           <div className="flex flex-col gap-3 sm:flex-row">
             <Link
-              href="/"
+              href="/dashboard"
               className={cn(buttonVariants({ variant: 'default', size: 'lg' }), 'flex-1')}
             >
               <ArrowLeft className="h-5 w-5" aria-hidden="true" />

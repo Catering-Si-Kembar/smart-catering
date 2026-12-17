@@ -32,7 +32,10 @@ export default async function DashboardLayout({ children }: { readonly children:
             detail={session.detail}
           />
           <div className="flex flex-wrap gap-3">
-            <Link href="/" className={cn(buttonVariants({ variant: 'default' }), 'min-h-[44px]')}>
+            <Link
+              href="/dashboard"
+              className={cn(buttonVariants({ variant: 'default' }), 'min-h-[44px]')}
+            >
               Coba Muat Ulang
             </Link>
             <Link

@@ -17,7 +17,7 @@ type LoginPageProps = Readonly<{
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const resolvedParams = await searchParams;
   const rawNext = Array.isArray(resolvedParams.next) ? resolvedParams.next[0] : resolvedParams.next;
-  const nextPath = sanitizeNextPath(rawNext, '/');
+  const nextPath = sanitizeNextPath(rawNext, '/dashboard');
 
   const session = await getServerSession();
   if (session.status === 'authenticated') {

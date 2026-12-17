@@ -24,7 +24,7 @@ export interface NavItem {
 
 export const NAV_ITEMS: readonly NavItem[] = [
   {
-    href: '/',
+    href: '/dashboard',
     label: 'Dashboard',
     shortLabel: 'Beranda',
     description:
@@ -131,10 +131,8 @@ export function getMobileBarItemsForRole(role: UserRole): readonly NavItem[] {
 }
 
 export function canAccessRoute(role: UserRole, pathname: string): boolean {
-  const matched = NAV_ITEMS.find((item) =>
-    item.href === '/'
-      ? pathname === '/'
-      : pathname === item.href || pathname.startsWith(`${item.href}/`),
+  const matched = NAV_ITEMS.find(
+    (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
   );
   if (!matched) {
     return true;
@@ -143,10 +141,8 @@ export function canAccessRoute(role: UserRole, pathname: string): boolean {
 }
 
 export function getPageMeta(pathname: string): { title: string; description: string } {
-  const matched = NAV_ITEMS.find((item) =>
-    item.href === '/'
-      ? pathname === '/'
-      : pathname === item.href || pathname.startsWith(`${item.href}/`),
+  const matched = NAV_ITEMS.find(
+    (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
   );
   if (matched) {
     return { title: matched.label, description: matched.description };
