@@ -38,6 +38,7 @@ import {
   type AnalyticsOverviewDto,
   type AnalyticsRepository,
 } from './index.js';
+import { renderAnalyticsReportPdf } from './pdf.js';
 
 const DEFAULT_FILTER: AnalyticsFilter = { includeSynthetic: false };
 const d = (iso: string) => new Date(iso);
@@ -669,6 +670,40 @@ describe('/api/v1/analytics routes', () => {
     expect(noInsight.status).toBe(200);
     expect(noInsight.headers.get('content-disposition')).toContain('laporan-analitik.pdf');
     expect(aiClient.calls).toHaveLength(1);
+  });
+
+  it('renders a 6-page executive analytics PDF with cover, intro, dedicated TOC, charts, and empty-state safety', async () => {
+    const overview = computeOverview(makeOrders(), makeFeedbacks(), DEFAULT_FILTER);
+    const richBuffer = await renderAnalyticsReportPdf({
+      overview,
+      period: '2026-12-01 s.d. 2027-01-31',
+      generatedAt: d('2026-12-17T08:00:00.000Z'),
+      insight: {
+        period: '2026-12-01 s.d. 2027-01-31',
+        executive_summary: 'Ringkasan 4 pesanan valid dengan rasio pengumpulan kas 77,06%.',
+        key_highlights: ['Nasi Box Ayam memimpin dengan 230 box.'],
+        operational_recommendations: ['Pantau pelunasan piutang Rp 1.950.000 menjelang H-1.'],
+        model_used: 'stub-model',
+        latency_ms: 15,
+        is_fallback: false,
+      },
+      insightNotice: null,
+    });
+    const richLatin1 = richBuffer.toString('latin1');
+    expect(richLatin1.startsWith('%PDF-')).toBe(true);
+    expect(richLatin1.match(/\/Type \/Page\b/g)?.length).toBe(6);
+
+    const emptyOverview = computeOverview([], [], DEFAULT_FILTER);
+    const emptyBuffer = await renderAnalyticsReportPdf({
+      overview: emptyOverview,
+      period: 'Semua Periode',
+      generatedAt: d('2026-12-17T08:00:00.000Z'),
+      insight: null,
+      insightNotice: 'Narasi AI Business Insight dilewati.',
+    });
+    const emptyLatin1 = emptyBuffer.toString('latin1');
+    expect(emptyLatin1.startsWith('%PDF-')).toBe(true);
+    expect(emptyLatin1.match(/\/Type \/Page\b/g)?.length).toBe(6);
   });
 
   it('computes forecast-ingredients from DS-05 weekly demand forecast and standard recipes', async () => {

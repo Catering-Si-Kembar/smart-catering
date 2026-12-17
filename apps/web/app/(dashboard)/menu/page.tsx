@@ -417,7 +417,17 @@ function MenuCatalogAndCalculatorContent() {
     }
   };
 
+  const recipeLoadSeqRef = React.useRef(0);
+
+  const closeRecipeModal = () => {
+    recipeLoadSeqRef.current += 1;
+    setRecipeModalMenu(null);
+    setIsLoadingRecipe(false);
+  };
+
   const openRecipeModal = async (menu: MenuDto) => {
+    const requestSeq = recipeLoadSeqRef.current + 1;
+    recipeLoadSeqRef.current = requestSeq;
     setRecipeModalMenu(menu);
     setIsLoadingRecipe(true);
     setRecipeLoadError(null);
@@ -426,6 +436,9 @@ function MenuCatalogAndCalculatorContent() {
 
     try {
       const detail = await getMenuById(menu.id);
+      if (recipeLoadSeqRef.current !== requestSeq) {
+        return;
+      }
       setRecipeModalMenu(detail);
       if (detail.recipeItems.length > 0) {
         setRecipeRows(
@@ -445,11 +458,16 @@ function MenuCatalogAndCalculatorContent() {
         setRecipeRows(isAdmin ? [createEmptyRecipeRow(0)] : []);
       }
     } catch (error) {
+      if (recipeLoadSeqRef.current !== requestSeq) {
+        return;
+      }
       const problem = normalizeApiError(error, `/api/v1/menus/${menu.id}`);
       setRecipeLoadError(formatProblemMessageId(problem));
       setRecipeRows([]);
     } finally {
-      setIsLoadingRecipe(false);
+      if (recipeLoadSeqRef.current === requestSeq) {
+        setIsLoadingRecipe(false);
+      }
     }
   };
 
@@ -1321,7 +1339,7 @@ function MenuCatalogAndCalculatorContent() {
               <button
                 type="button"
                 disabled={isSavingRecipe}
-                onClick={() => setRecipeModalMenu(null)}
+                onClick={closeRecipeModal}
                 className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[#63635e] hover:bg-[#f1f0ef]"
                 aria-label="Tutup modal resep"
               >

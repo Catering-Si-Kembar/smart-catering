@@ -11,7 +11,6 @@ import {
   MAPS_PLACE_URL,
   SERVICE_CATEGORIES,
   TIKTOK_URL,
-  WA_ALT_DISPLAY,
   WA_DISPLAY,
   buildWhatsAppUrl,
 } from '@/lib/catalog-data';
@@ -486,10 +485,10 @@ export function PublicShell({ children }: { readonly children: React.ReactNode }
                   Panjen, Tajem, Maguwoharjo, Depok, Sleman, DIY 55282 (Utara Kampus 2 UNRIYO)
                 </li>
                 <li className="tabular">
-                  WA Utama:{' '}
+                  WhatsApp Admin:{' '}
                   <a
                     href={buildWhatsAppUrl(
-                      'Halo Catering Si Kembar Jogja, saya ingin tanya paket katering.',
+                      'Halo Admin Catering Si Kembar Jogja, saya ingin konsultasi paket katering.',
                     )}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -498,7 +497,6 @@ export function PublicShell({ children }: { readonly children: React.ReactNode }
                     {WA_DISPLAY}
                   </a>
                 </li>
-                <li className="tabular">WA Alternatif: {WA_ALT_DISPLAY}</li>
                 <li>Buka Setiap Hari · 08.00-19.00 WIB</li>
                 <li>
                   <a

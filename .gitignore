@@ -53,3 +53,8 @@ data/raw/*
 
 # Direktori penyimpanan lokal ChromaDB native (tanpa Docker)
 .chroma_local/
+
+# Artefak hasil Playwright E2E (report, traces, auth cookies)
+playwright-report/
+test-results/
+apps/web/e2e/.auth/

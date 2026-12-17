@@ -22,11 +22,14 @@ import {
   FolderInput,
   FolderOpen,
   FolderPlus,
-  History,
   Loader2,
   Menu,
   MessageSquarePlus,
+  MoreHorizontal,
   Pencil,
+  Pin,
+  PinOff,
+  Plus,
   RefreshCw,
   Send,
   ShieldAlert,
@@ -96,6 +99,76 @@ const SESSION_PAGE_LIMIT = 25;
 const MESSAGE_PAGE_LIMIT = 50;
 const CHAT_FOLDERS_STORAGE_PREFIX = 'sc_internal_chat_folders_v1:';
 
+const WIB_DAY_KEY_FORMATTER = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Jakarta',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+const WIB_TIME_ONLY_FORMATTER = new Intl.DateTimeFormat('id-ID', {
+  timeZone: 'Asia/Jakarta',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
+const WIB_SHORT_DATE_FORMATTER = new Intl.DateTimeFormat('id-ID', {
+  timeZone: 'Asia/Jakarta',
+  day: 'numeric',
+  month: 'short',
+});
+
+const WIB_SHORT_DATE_YEAR_FORMATTER = new Intl.DateTimeFormat('id-ID', {
+  timeZone: 'Asia/Jakarta',
+  day: 'numeric',
+  month: 'short',
+  year: '2-digit',
+});
+
+function formatCompactChatTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  const now = new Date();
+  const dateKey = WIB_DAY_KEY_FORMATTER.format(date);
+  const todayKey = WIB_DAY_KEY_FORMATTER.format(now);
+  if (dateKey === todayKey) {
+    return WIB_TIME_ONLY_FORMATTER.format(date);
+  }
+  if (dateKey.slice(0, 4) === todayKey.slice(0, 4)) {
+    return WIB_SHORT_DATE_FORMATTER.format(date);
+  }
+  return WIB_SHORT_DATE_YEAR_FORMATTER.format(date);
+}
+
+function formatCompactChatMeta(messageCount: number, updatedAt: string): string {
+  const countLabel = `${messageCount} pesan`;
+  const timeLabel = formatCompactChatTime(updatedAt);
+  return timeLabel ? `${countLabel} · ${timeLabel}` : countLabel;
+}
+
+function SessionOptionsIcon({ className }: { readonly className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <circle cx="6.25" cy="7" r="1.85" />
+      <path d="M10.5 7H15.5" />
+      <circle cx="6.25" cy="13" r="1.85" />
+      <path d="M10.5 13H15.5" />
+    </svg>
+  );
+}
+
 interface ChatFolder {
   readonly id: string;
   readonly name: string;
@@ -104,11 +177,15 @@ interface ChatFolder {
 interface ChatFolderStore {
   readonly folders: readonly ChatFolder[];
   readonly assignments: Readonly<Record<string, string>>;
+  readonly pinnedIds: readonly string[];
+  readonly titleOverrides: Readonly<Record<string, string>>;
 }
 
 const EMPTY_FOLDER_STORE: ChatFolderStore = {
   folders: [],
   assignments: {},
+  pinnedIds: [],
+  titleOverrides: {},
 };
 
 const folderStoreListeners = new Set<() => void>();
@@ -171,7 +248,24 @@ function parseFolderStore(raw: string | null): ChatFolderStore {
         }
       }
     }
-    return { folders, assignments };
+    const pinnedIds: string[] = Array.isArray(parsed.pinnedIds)
+      ? Array.from(
+          new Set(
+            parsed.pinnedIds.filter(
+              (id): id is string => typeof id === 'string' && id.trim().length > 0,
+            ),
+          ),
+        )
+      : [];
+    const titleOverrides: Record<string, string> = {};
+    if (parsed.titleOverrides && typeof parsed.titleOverrides === 'object') {
+      for (const [sessionId, title] of Object.entries(parsed.titleOverrides)) {
+        if (typeof title === 'string' && title.trim().length > 0) {
+          titleOverrides[sessionId] = title.trim().slice(0, 80);
+        }
+      }
+    }
+    return { folders, assignments, pinnedIds, titleOverrides };
   } catch {
     return EMPTY_FOLDER_STORE;
   }
@@ -234,7 +328,21 @@ export default function ChatPage() {
   const [newFolderName, setNewFolderName] = useState('');
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
   const [renamingFolderName, setRenamingFolderName] = useState('');
-  const [folderPickerSessionId, setFolderPickerSessionId] = useState<string | null>(null);
+  const [openFolderMenuId, setOpenFolderMenuId] = useState<string | null>(null);
+
+  const [openSessionMenuId, setOpenSessionMenuId] = useState<string | null>(null);
+  const [showMoveSubmenuForId, setShowMoveSubmenuForId] = useState<string | null>(null);
+  const [quickFolderForSessionId, setQuickFolderForSessionId] = useState<string | null>(null);
+  const [quickFolderName, setQuickFolderName] = useState('');
+  const [renamingSessionId, setRenamingSessionId] = useState<string | null>(null);
+  const [renamingSessionTitle, setRenamingSessionTitle] = useState('');
+
+  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
+  const [headerMoveSubmenuOpen, setHeaderMoveSubmenuOpen] = useState(false);
+  const [headerQuickFolderOpen, setHeaderQuickFolderOpen] = useState(false);
+  const [headerQuickFolderName, setHeaderQuickFolderName] = useState('');
+  const [isRenamingHeaderSession, setIsRenamingHeaderSession] = useState(false);
+  const [headerRenameTitle, setHeaderRenameTitle] = useState('');
 
   const historyRequestSeqRef = useRef(0);
   const hasAutoSelectedRef = useRef(false);
@@ -244,34 +352,99 @@ export default function ChatPage() {
   const timelineEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
+  useEffect(() => {
+    if (!openSessionMenuId && !openFolderMenuId && !headerMenuOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpenSessionMenuId(null);
+        setShowMoveSubmenuForId(null);
+        setQuickFolderForSessionId(null);
+        setOpenFolderMenuId(null);
+        setHeaderMenuOpen(false);
+        setHeaderMoveSubmenuOpen(false);
+        setHeaderQuickFolderOpen(false);
+      }
+    };
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest('[data-chat-sidebar-menu="true"]')) {
+        setOpenSessionMenuId(null);
+        setShowMoveSubmenuForId(null);
+        setQuickFolderForSessionId(null);
+        setOpenFolderMenuId(null);
+      }
+      if (!target?.closest('[data-chat-header-menu="true"]')) {
+        setHeaderMenuOpen(false);
+        setHeaderMoveSubmenuOpen(false);
+        setHeaderQuickFolderOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('mousedown', handlePointerDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('mousedown', handlePointerDown);
+    };
+  }, [headerMenuOpen, openFolderMenuId, openSessionMenuId]);
+
   const activeSession = sessions.find((item) => item.id === activeSessionId) ?? null;
   const firstName = user.name.trim().split(/\s+/)[0] || user.username;
 
+  const getSessionDisplayTitle = (session: ChatSessionSummary): string => {
+    const custom = folderStore.titleOverrides[session.id]?.trim();
+    if (custom) return custom;
+    return session.title?.trim() || 'Percakapan Tanpa Judul';
+  };
+
   const validFolderIds = new Set(folderStore.folders.map((folder) => folder.id));
+  const pinnedIdSet = new Set(folderStore.pinnedIds);
   const sessionsByFolder = new Map<string, ChatSessionSummary[]>();
   for (const folder of folderStore.folders) {
     sessionsByFolder.set(folder.id, []);
   }
+  const pinnedSessions: ChatSessionSummary[] = [];
   const unfolderedSessions: ChatSessionSummary[] = [];
   for (const session of sessions) {
     const assignedFolderId = folderStore.assignments[session.id];
-    if (assignedFolderId && validFolderIds.has(assignedFolderId)) {
+    if (pinnedIdSet.has(session.id)) {
+      pinnedSessions.push(session);
+      if (assignedFolderId && validFolderIds.has(assignedFolderId)) {
+        sessionsByFolder.get(assignedFolderId)?.push(session);
+      }
+    } else if (assignedFolderId && validFolderIds.has(assignedFolderId)) {
       sessionsByFolder.get(assignedFolderId)?.push(session);
     } else {
       unfolderedSessions.push(session);
     }
   }
 
-  const handleCreateFolder = () => {
-    const cleaned = newFolderName.trim().slice(0, 48);
+  const handleCreateFolder = (assignToSessionId?: string, customName?: string) => {
+    const rawName =
+      customName !== undefined ? customName : assignToSessionId ? quickFolderName : newFolderName;
+    const cleaned = rawName.trim().slice(0, 48);
     if (!cleaned) return;
     const id = `fld_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
     updateFolderStore((prev) => ({
       ...prev,
       folders: [...prev.folders, { id, name: cleaned }],
+      ...(assignToSessionId
+        ? { assignments: { ...prev.assignments, [assignToSessionId]: id } }
+        : {}),
     }));
-    setNewFolderName('');
-    setIsCreatingFolder(false);
+    if (customName !== undefined) {
+      setHeaderQuickFolderName('');
+      setHeaderQuickFolderOpen(false);
+      setHeaderMoveSubmenuOpen(false);
+      setHeaderMenuOpen(false);
+    } else if (assignToSessionId) {
+      setQuickFolderName('');
+      setQuickFolderForSessionId(null);
+      setOpenSessionMenuId(null);
+      setShowMoveSubmenuForId(null);
+    } else {
+      setNewFolderName('');
+      setIsCreatingFolder(false);
+    }
   };
 
   const handleRenameFolder = (folderId: string) => {
@@ -300,6 +473,7 @@ export default function ChatPage() {
         }
       }
       return {
+        ...prev,
         folders: prev.folders.filter((folder) => folder.id !== folderId),
         assignments: nextAssignments,
       };
@@ -308,6 +482,7 @@ export default function ChatPage() {
       setRenamingFolderId(null);
       setRenamingFolderName('');
     }
+    setOpenFolderMenuId(null);
   };
 
   const handleAssignSessionFolder = (sessionId: string, folderId: string | null) => {
@@ -323,7 +498,49 @@ export default function ChatPage() {
         assignments: nextAssignments,
       };
     });
-    setFolderPickerSessionId(null);
+    setOpenSessionMenuId(null);
+    setShowMoveSubmenuForId(null);
+    setQuickFolderForSessionId(null);
+    setHeaderMenuOpen(false);
+    setHeaderMoveSubmenuOpen(false);
+    setHeaderQuickFolderOpen(false);
+  };
+
+  const handleTogglePinSession = (sessionId: string) => {
+    updateFolderStore((prev) => {
+      const exists = prev.pinnedIds.includes(sessionId);
+      return {
+        ...prev,
+        pinnedIds: exists
+          ? prev.pinnedIds.filter((id) => id !== sessionId)
+          : [sessionId, ...prev.pinnedIds],
+      };
+    });
+    setOpenSessionMenuId(null);
+    setShowMoveSubmenuForId(null);
+    setHeaderMenuOpen(false);
+    setHeaderMoveSubmenuOpen(false);
+  };
+
+  const handleRenameSession = (sessionId: string, customTitle?: string) => {
+    const rawTitle = customTitle !== undefined ? customTitle : renamingSessionTitle;
+    const cleaned = rawTitle.trim().slice(0, 80);
+    updateFolderStore((prev) => {
+      const nextOverrides = { ...prev.titleOverrides };
+      if (!cleaned) {
+        delete nextOverrides[sessionId];
+      } else {
+        nextOverrides[sessionId] = cleaned;
+      }
+      return {
+        ...prev,
+        titleOverrides: nextOverrides,
+      };
+    });
+    setRenamingSessionId(null);
+    setRenamingSessionTitle('');
+    setIsRenamingHeaderSession(false);
+    setHeaderRenameTitle('');
   };
 
   const scrollTimelineToLatest = useCallback(() => {
@@ -380,11 +597,18 @@ export default function ChatPage() {
         await deleteChatSession(sessionId);
         setSessions((prev) => prev.filter((item) => item.id !== sessionId));
         updateFolderStore((prev) => {
-          if (!(sessionId in prev.assignments)) return prev;
           const nextAssignments = { ...prev.assignments };
           delete nextAssignments[sessionId];
-          return { ...prev, assignments: nextAssignments };
+          const nextOverrides = { ...prev.titleOverrides };
+          delete nextOverrides[sessionId];
+          return {
+            ...prev,
+            assignments: nextAssignments,
+            pinnedIds: prev.pinnedIds.filter((id) => id !== sessionId),
+            titleOverrides: nextOverrides,
+          };
         });
+        setOpenSessionMenuId((curr) => (curr === sessionId ? null : curr));
         if (activeSessionId === sessionId) {
           historyRequestSeqRef.current += 1;
           setActiveSessionId(null);
@@ -411,8 +635,15 @@ export default function ChatPage() {
       await clearChatSessions();
       historyRequestSeqRef.current += 1;
       setSessions([]);
-      updateFolderStore((prev) => ({ ...prev, assignments: {} }));
-      setFolderPickerSessionId(null);
+      updateFolderStore((prev) => ({
+        ...prev,
+        assignments: {},
+        pinnedIds: [],
+        titleOverrides: {},
+      }));
+      setOpenSessionMenuId(null);
+      setShowMoveSubmenuForId(null);
+      setQuickFolderForSessionId(null);
       setActiveSessionId(null);
       setMessages([]);
       setStreamingMessageId(null);
@@ -533,11 +764,19 @@ export default function ChatPage() {
     setShowFallbackNotice(false);
     setIsLoadingHistory(false);
     setMobileSessionsOpen(false);
+    setHeaderMenuOpen(false);
+    setHeaderMoveSubmenuOpen(false);
+    setHeaderQuickFolderOpen(false);
+    setIsRenamingHeaderSession(false);
     timelineContainerRef.current?.scrollTo({ top: 0 });
   };
 
   const handleSelectSession = (sessionId: string) => {
     setMobileSessionsOpen(false);
+    setHeaderMenuOpen(false);
+    setHeaderMoveSubmenuOpen(false);
+    setHeaderQuickFolderOpen(false);
+    setIsRenamingHeaderSession(false);
     if (sessionId === activeSessionId && !historyError) {
       return;
     }
@@ -646,234 +885,353 @@ export default function ChatPage() {
     void sendQuestion(draft);
   };
 
-  const renderSessionRow = (session: ChatSessionSummary) => {
+  const renderSessionRow = (
+    session: ChatSessionSummary,
+    options?: { readonly scopeKey?: string; readonly compact?: boolean },
+  ) => {
+    const rowKey = options?.scopeKey ? `${options.scopeKey}:${session.id}` : session.id;
     const isSelected = session.id === activeSessionId;
     const isDeleting = deletingSessionId === session.id;
     const currentFolderId = folderStore.assignments[session.id] ?? null;
-    const pickerOpen = folderPickerSessionId === session.id;
+    const isPinned = pinnedIdSet.has(session.id);
+    const displayTitle = getSessionDisplayTitle(session);
+    const menuOpen = openSessionMenuId === rowKey;
+    const moveOpen = showMoveSubmenuForId === rowKey;
+    const quickFolderOpen = quickFolderForSessionId === rowKey;
+    const isRenamingThis = renamingSessionId === session.id;
 
-    return (
-      <div key={session.id} className="space-y-1">
-        <div
-          className={cn(
-            'group flex items-stretch gap-0.5 rounded-xl border transition-colors duration-150',
-            isSelected
-              ? 'border-[#991b1b]/30 bg-white text-[#1c1917] shadow-[0_1px_2px_rgba(28,25,23,0.06)]'
-              : 'border-transparent bg-transparent text-[#1c1917] hover:border-[#dfdcd5] hover:bg-white/80',
-          )}
-        >
-          <button
-            type="button"
-            onClick={() => handleSelectSession(session.id)}
-            aria-current={isSelected ? 'true' : undefined}
-            className="min-h-[44px] min-w-0 flex-1 rounded-l-xl px-2.5 py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#991b1b]"
-          >
-            <p className="truncate text-[13px] font-semibold text-[#1c1917]">
-              {session.title?.trim() || 'Percakapan Tanpa Judul'}
-            </p>
-            <div className="mt-0.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-[#57534e]">
-              <span>{session.messageCount} tanya-jawab</span>
-              <span>{formatTanggalWaktuIndonesia(session.updatedAt)}</span>
-            </div>
-          </button>
-
-          {folderStore.folders.length > 0 ? (
-            <button
-              type="button"
-              onClick={() =>
-                setFolderPickerSessionId((prev) => (prev === session.id ? null : session.id))
-              }
-              aria-label={`Pindahkan sesi ${session.title?.trim() || 'Percakapan'} ke folder`}
-              aria-expanded={pickerOpen}
-              title={
-                currentFolderId ? 'Pindahkan atau keluarkan dari folder' : 'Masukkan ke folder'
-              }
-              className={cn(
-                'flex min-h-[44px] w-8 shrink-0 items-center justify-center text-[#57534e] transition-colors duration-150 hover:bg-[#f3f1ed] hover:text-[#991b1b] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#991b1b]',
-                pickerOpen && 'bg-[#fef2f2] text-[#991b1b]',
-              )}
-            >
-              <FolderInput className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          ) : null}
-
-          <button
-            type="button"
-            onClick={() => handleDeleteSession(session.id)}
-            disabled={isDeleting || isClearingAll}
-            aria-label={`Hapus sesi ${session.title?.trim() || 'Percakapan Tanpa Judul'}`}
-            className="flex min-h-[44px] w-8 shrink-0 items-center justify-center rounded-r-xl text-[#57534e] transition-colors duration-150 hover:bg-red-50 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#991b1b] disabled:opacity-50"
-          >
-            {isDeleting ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-            ) : (
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-          </button>
-        </div>
-
-        {pickerOpen ? (
-          <div className="ml-2 rounded-lg border border-[#dfdcd5] bg-white p-1.5 shadow-xs">
-            <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#57534e]">
-              Pindahkan ke folder
-            </p>
-            <div className="space-y-0.5">
-              {folderStore.folders.map((folder) => {
-                const isCurrent = currentFolderId === folder.id;
-                return (
-                  <button
-                    key={folder.id}
-                    type="button"
-                    onClick={() => handleAssignSessionFolder(session.id, folder.id)}
-                    className={cn(
-                      'flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors',
-                      isCurrent
-                        ? 'bg-[#fef2f2] font-semibold text-[#991b1b]'
-                        : 'text-[#1c1917] hover:bg-[#faf9f7]',
-                    )}
-                  >
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <Folder className="h-3 w-3 shrink-0 text-[#991b1b]" aria-hidden="true" />
-                      <span className="truncate">{folder.name}</span>
-                    </span>
-                    {isCurrent ? <Check className="h-3 w-3 shrink-0" aria-hidden="true" /> : null}
-                  </button>
-                );
-              })}
-              {currentFolderId ? (
-                <button
-                  type="button"
-                  onClick={() => handleAssignSessionFolder(session.id, null)}
-                  className="flex w-full items-center gap-1.5 rounded-md border-t border-[#ece7df] px-2 py-1.5 text-left text-xs font-medium text-[#57534e] hover:bg-[#faf9f7] hover:text-[#1c1917]"
-                >
-                  <X className="h-3 w-3 shrink-0" aria-hidden="true" />
-                  <span>Keluarkan dari folder</span>
-                </button>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
-      </div>
-    );
-  };
-
-  const renderSessionList = () => (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between gap-1">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <History className="h-4 w-4 shrink-0 text-[#991b1b]" aria-hidden="true" />
-          <h2 className="whitespace-nowrap text-sm font-bold text-[#1c1917]">
-            Riwayat ({sessions.length})
-          </h2>
-        </div>
-        <div className="flex shrink-0 items-center gap-0.5">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setIsCreatingFolder((prev) => !prev);
-              setNewFolderName('');
-            }}
-            aria-label="Buat folder percakapan baru"
-            title="Buat folder baru"
-            className="min-h-[44px] shrink-0 gap-1 px-2 text-xs font-semibold text-[#991b1b] hover:bg-[#fef2f2] sm:min-h-[32px]"
-          >
-            <FolderPlus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Folder</span>
-          </Button>
-          {sessions.length > 0 ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setConfirmClearAll((prev) => !prev)}
-              disabled={isLoadingSessions || isClearingAll}
-              aria-label="Bersihkan seluruh riwayat percakapan"
-              className="min-h-[44px] shrink-0 px-2 text-xs text-red-700 hover:bg-red-50 hover:text-red-800 sm:min-h-[32px]"
-            >
-              Bersihkan
-            </Button>
-          ) : null}
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={triggerReloadSessions}
-            disabled={isLoadingSessions}
-            aria-label="Muat ulang daftar sesi percakapan"
-            className="min-h-[44px] w-9 shrink-0 px-0 text-xs text-[#57534e] hover:text-[#1c1917] sm:min-h-[32px] sm:w-8"
-          >
-            <RefreshCw
-              className={cn('h-3.5 w-3.5', isLoadingSessions && 'animate-spin')}
-              aria-hidden="true"
-            />
-          </Button>
-        </div>
-      </div>
-
-      {/* Inline New Folder Creator */}
-      {isCreatingFolder ? (
+    if (isRenamingThis) {
+      return (
         <form
+          key={rowKey}
           onSubmit={(event) => {
             event.preventDefault();
-            handleCreateFolder();
+            handleRenameSession(session.id);
           }}
-          className="flex items-center gap-1 rounded-xl border border-[#991b1b]/30 bg-white p-1.5 shadow-xs"
+          className="flex items-center gap-1 rounded-xl border border-[#991b1b]/40 bg-white p-1.5 shadow-xs"
         >
           <input
             type="text"
-            value={newFolderName}
-            onChange={(event) => setNewFolderName(event.target.value)}
+            data-inner-input="true"
+            value={renamingSessionTitle}
+            onChange={(event) => setRenamingSessionTitle(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Escape') {
-                setIsCreatingFolder(false);
-                setNewFolderName('');
+                setRenamingSessionId(null);
+                setRenamingSessionTitle('');
               }
             }}
-            placeholder="Nama folder baru..."
-            maxLength={48}
+            maxLength={80}
             autoFocus
-            className="min-w-0 flex-1 bg-transparent px-2 py-1 text-xs font-medium text-[#1c1917] placeholder:text-[#78716c] focus:outline-none"
+            aria-label="Ubah judul percakapan"
+            className="min-w-0 flex-1 bg-transparent px-2 py-1 text-xs font-medium text-[#1c1917] focus:outline-none"
           />
           <button
             type="submit"
-            disabled={newFolderName.trim().length === 0}
-            aria-label="Simpan folder baru"
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#991b1b] text-white hover:bg-[#751215] disabled:opacity-40"
+            aria-label="Simpan judul percakapan"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#991b1b] text-white hover:bg-[#751215]"
           >
             <Check className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={() => {
-              setIsCreatingFolder(false);
-              setNewFolderName('');
+              setRenamingSessionId(null);
+              setRenamingSessionTitle('');
             }}
-            aria-label="Batal buat folder"
+            aria-label="Batal ubah judul percakapan"
             className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#57534e] hover:bg-[#f3f1ed]"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </form>
-      ) : null}
+      );
+    }
 
+    return (
+      <div key={rowKey} className="relative" data-chat-sidebar-menu="true">
+        <div
+          className={cn(
+            'group flex items-center gap-0.5 rounded-xl border transition-colors duration-150',
+            isSelected
+              ? 'border-[#991b1b]/25 bg-white text-[#1c1917] shadow-[0_1px_3px_rgba(28,25,23,0.06)]'
+              : 'border-transparent bg-transparent text-[#1c1917] hover:bg-[#f1ede6]',
+          )}
+        >
+          <button
+            type="button"
+            onClick={() => handleSelectSession(session.id)}
+            aria-current={isSelected ? 'true' : undefined}
+            className={cn(
+              'min-w-0 flex-1 rounded-l-xl px-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#991b1b]',
+              options?.compact ? 'min-h-[36px] py-1.5' : 'min-h-[40px] py-2',
+            )}
+          >
+            <div className="flex items-center gap-1.5">
+              {isPinned && options?.scopeKey === 'pinned' ? (
+                <Pin className="h-3 w-3 shrink-0 text-[#991b1b]" aria-hidden="true" />
+              ) : null}
+              <p
+                className={cn(
+                  'truncate text-[13px] leading-snug text-[#1c1917]',
+                  isSelected ? 'font-semibold' : 'font-medium',
+                )}
+              >
+                {displayTitle}
+              </p>
+            </div>
+            {!options?.compact ? (
+              <p className="mt-0.5 truncate text-[11px] font-normal text-[#78716c]">
+                {formatCompactChatMeta(session.messageCount, session.updatedAt)}
+              </p>
+            ) : null}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setOpenFolderMenuId(null);
+              setOpenSessionMenuId((curr) => (curr === rowKey ? null : rowKey));
+              setShowMoveSubmenuForId(null);
+              setQuickFolderForSessionId(null);
+            }}
+            aria-label={`Opsi untuk ${displayTitle}`}
+            aria-expanded={menuOpen}
+            className={cn(
+              'mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#78716c] transition-opacity duration-150 hover:bg-white hover:text-[#1c1917] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#991b1b]',
+              menuOpen || isSelected
+                ? 'opacity-100'
+                : 'opacity-80 lg:opacity-0 lg:group-hover:opacity-100',
+            )}
+          >
+            {isDeleting ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+        </div>
+
+        {/* ChatGPT-style Clean Context Menu */}
+        {menuOpen ? (
+          <div
+            role="menu"
+            className="mt-1 rounded-xl border border-[#e5e0d8] bg-white p-1.5 shadow-[0_12px_28px_-10px_rgba(28,25,23,0.18)]"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => handleTogglePinSession(session.id)}
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#1c1917] transition-colors hover:bg-[#faf9f7]"
+            >
+              {isPinned ? (
+                <PinOff className="h-3.5 w-3.5 shrink-0 text-[#57534e]" aria-hidden="true" />
+              ) : (
+                <Pin className="h-3.5 w-3.5 shrink-0 text-[#57534e]" aria-hidden="true" />
+              )}
+              <span>{isPinned ? 'Lepas sematan' : 'Sematkan'}</span>
+            </button>
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setRenamingSessionId(session.id);
+                setRenamingSessionTitle(displayTitle);
+                setOpenSessionMenuId(null);
+              }}
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#1c1917] transition-colors hover:bg-[#faf9f7]"
+            >
+              <Pencil className="h-3.5 w-3.5 shrink-0 text-[#57534e]" aria-hidden="true" />
+              <span>Ganti nama</span>
+            </button>
+
+            <div className="my-1 border-t border-[#f0ede7]" />
+
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => setShowMoveSubmenuForId((curr) => (curr === rowKey ? null : rowKey))}
+              aria-expanded={moveOpen}
+              className={cn(
+                'flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[#1c1917] transition-colors hover:bg-[#faf9f7]',
+                moveOpen && 'bg-[#faf9f7] text-[#991b1b]',
+              )}
+            >
+              <span className="flex items-center gap-2.5">
+                <FolderInput className="h-3.5 w-3.5 shrink-0 text-[#991b1b]" aria-hidden="true" />
+                <span>Pindahkan ke folder</span>
+              </span>
+              {moveOpen ? (
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#78716c]" aria-hidden="true" />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#78716c]" aria-hidden="true" />
+              )}
+            </button>
+
+            {moveOpen ? (
+              <div className="mt-1 space-y-0.5 rounded-lg border border-[#ece7df] bg-[#faf9f7] p-1">
+                {folderStore.folders.map((folder) => {
+                  const isCurrent = currentFolderId === folder.id;
+                  return (
+                    <button
+                      key={folder.id}
+                      type="button"
+                      onClick={() => handleAssignSessionFolder(session.id, folder.id)}
+                      className={cn(
+                        'flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors',
+                        isCurrent
+                          ? 'bg-[#fef2f2] font-semibold text-[#991b1b]'
+                          : 'font-medium text-[#1c1917] hover:bg-white',
+                      )}
+                    >
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <Folder className="h-3 w-3 shrink-0 text-[#991b1b]" aria-hidden="true" />
+                        <span className="truncate">{folder.name}</span>
+                      </span>
+                      {isCurrent ? <Check className="h-3 w-3 shrink-0" aria-hidden="true" /> : null}
+                    </button>
+                  );
+                })}
+
+                {currentFolderId ? (
+                  <button
+                    type="button"
+                    onClick={() => handleAssignSessionFolder(session.id, null)}
+                    className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs font-medium text-[#57534e] hover:bg-white hover:text-[#1c1917]"
+                  >
+                    <X className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>Keluarkan dari folder</span>
+                  </button>
+                ) : null}
+
+                {quickFolderOpen ? (
+                  <form
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      handleCreateFolder(session.id);
+                    }}
+                    className="flex items-center gap-1 rounded-md border border-[#991b1b]/35 bg-white p-1"
+                  >
+                    <input
+                      type="text"
+                      data-inner-input="true"
+                      value={quickFolderName}
+                      onChange={(event) => setQuickFolderName(event.target.value)}
+                      placeholder="Nama folder baru..."
+                      maxLength={48}
+                      autoFocus
+                      className="min-w-0 flex-1 bg-transparent px-1.5 py-0.5 text-xs text-[#1c1917] placeholder:text-[#78716c] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={quickFolderName.trim().length === 0}
+                      aria-label="Buat dan pindahkan ke folder"
+                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded bg-[#991b1b] text-white disabled:opacity-40"
+                    >
+                      <Check className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  </form>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuickFolderForSessionId(rowKey);
+                      setQuickFolderName('');
+                    }}
+                    className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs font-medium text-[#991b1b] hover:bg-white"
+                  >
+                    <Plus className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>Buat folder baru</span>
+                  </button>
+                )}
+              </div>
+            ) : null}
+
+            <div className="my-1 border-t border-[#f0ede7]" />
+
+            <button
+              type="button"
+              role="menuitem"
+              disabled={isDeleting || isClearingAll}
+              onClick={() => {
+                setOpenSessionMenuId(null);
+                void handleDeleteSession(session.id);
+              }}
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50"
+            >
+              <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Hapus</span>
+            </button>
+          </div>
+        ) : null}
+      </div>
+    );
+  };
+
+  const renderSidebarHeaderActions = (onAfterAction?: () => void) => (
+    <div className="shrink-0 space-y-2 border-b border-[#e5e0d8] p-3">
+      <Button
+        type="button"
+        onClick={() => {
+          handleStartNewSession();
+          onAfterAction?.();
+        }}
+        disabled={isSending}
+        className="min-h-[42px] w-full justify-center gap-2 rounded-xl text-[13px] font-semibold"
+      >
+        <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
+        <span>Percakapan Baru</span>
+      </Button>
+
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => {
+            setIsCreatingFolder(true);
+            setNewFolderName('');
+          }}
+          className="inline-flex min-h-[36px] flex-1 items-center gap-2 rounded-xl border border-[#e5e0d8] bg-white px-3 text-xs font-medium text-[#302b25] transition-colors duration-150 hover:border-[#991b1b]/35 hover:text-[#991b1b]"
+        >
+          <FolderPlus className="h-3.5 w-3.5 shrink-0 text-[#991b1b]" aria-hidden="true" />
+          <span>Folder Baru</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={triggerReloadSessions}
+          disabled={isLoadingSessions}
+          aria-label="Muat ulang daftar sesi percakapan"
+          title="Muat ulang riwayat"
+          className="inline-flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-xl border border-[#e5e0d8] bg-white text-[#57534e] transition-colors duration-150 hover:border-[#991b1b]/35 hover:text-[#1c1917] disabled:opacity-50"
+        >
+          <RefreshCw
+            className={cn('h-3.5 w-3.5', isLoadingSessions && 'animate-spin')}
+            aria-hidden="true"
+          />
+        </button>
+      </div>
+    </div>
+  );
+
+  const renderSessionList = () => (
+    <div className="space-y-4">
       {confirmClearAll ? (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-900">
+        <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-900">
           <p className="font-semibold">Hapus semua {sessions.length} riwayat sesi?</p>
           <p className="mt-0.5 text-[11px] text-red-700">
             Tindakan ini permanen dan tidak dapat dibatalkan.
           </p>
-          <div className="mt-2 flex items-center gap-2">
+          <div className="mt-2.5 flex items-center gap-2">
             <Button
               type="button"
               size="sm"
               variant="destructive"
               onClick={handleClearAllSessions}
               disabled={isClearingAll}
-              className="min-h-[44px] px-3 text-xs"
+              className="min-h-[36px] flex-1 px-2.5 text-xs"
             >
-              {isClearingAll ? 'Menghapus...' : 'Ya, Hapus Semua'}
+              {isClearingAll ? 'Menghapus...' : 'Ya, Hapus'}
             </Button>
             <Button
               type="button"
@@ -881,7 +1239,7 @@ export default function ChatPage() {
               variant="outline"
               onClick={() => setConfirmClearAll(false)}
               disabled={isClearingAll}
-              className="min-h-[44px] bg-white px-3 text-xs"
+              className="min-h-[36px] bg-white px-3 text-xs"
             >
               Batal
             </Button>
@@ -903,176 +1261,301 @@ export default function ChatPage() {
         <div
           role="status"
           aria-live="polite"
-          className="flex items-center gap-2 rounded-lg border border-[#dfdcd5] bg-[#faf9f7] px-3 py-4 text-xs font-medium text-[#57534e]"
+          className="flex items-center gap-2 rounded-xl border border-[#e5e0d8] bg-white px-3 py-3.5 text-xs font-medium text-[#57534e]"
         >
           <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#991b1b]" aria-hidden="true" />
           <span>Memuat riwayat sesi...</span>
         </div>
       ) : null}
 
-      {!isLoadingSessions &&
-      !sessionsError &&
-      sessions.length === 0 &&
-      folderStore.folders.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-[#dfdcd5] bg-[#faf9f7] p-3 text-xs leading-relaxed text-[#57534e]">
-          Belum ada riwayat percakapan. Kirim pertanyaan pertama Anda untuk membuat sesi baru.
-        </p>
+      {/* Section 1: Disematkan (Pinned Chats) */}
+      {pinnedSessions.length > 0 ? (
+        <section aria-label="Percakapan disematkan" className="space-y-1">
+          <p className="px-2 text-[11px] font-semibold text-[#78716c]">Disematkan</p>
+          <div className="space-y-0.5">
+            {pinnedSessions.map((session) =>
+              renderSessionRow(session, { scopeKey: 'pinned', compact: true }),
+            )}
+          </div>
+        </section>
       ) : null}
 
-      {/* Custom User Folders */}
-      {folderStore.folders.length > 0 ? (
-        <div className="space-y-1.5">
-          <p className="px-1 text-[10px] font-bold uppercase tracking-wider text-[#78716c]">
-            Folder Saya
-          </p>
-          {folderStore.folders.map((folder) => {
-            const folderItems = sessionsByFolder.get(folder.id) ?? [];
-            const isCollapsed = collapsedFolders[folder.id] === true;
-            const isRenaming = renamingFolderId === folder.id;
+      {/* Section 2: Folder / Proyek (Always clean & discoverable) */}
+      <section aria-label="Folder percakapan" className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2 px-2">
+          <p className="text-[11px] font-semibold text-[#78716c]">Folder</p>
+          <button
+            type="button"
+            onClick={() => {
+              setIsCreatingFolder((prev) => !prev);
+              setNewFolderName('');
+            }}
+            aria-label="Buat folder baru"
+            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-[#991b1b] transition-colors hover:bg-[#fef2f2]"
+          >
+            <Plus className="h-3 w-3" aria-hidden="true" />
+            <span>Baru</span>
+          </button>
+        </div>
 
-            return (
-              <div key={folder.id} className="space-y-1">
-                {isRenaming ? (
-                  <form
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      handleRenameFolder(folder.id);
-                    }}
-                    className="flex items-center gap-1 rounded-lg border border-[#991b1b]/35 bg-white p-1"
-                  >
-                    <input
-                      type="text"
-                      value={renamingFolderName}
-                      onChange={(event) => setRenamingFolderName(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Escape') {
+        {/* Inline New Folder Creator */}
+        {isCreatingFolder ? (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              handleCreateFolder();
+            }}
+            className="flex items-center gap-1 rounded-xl border border-[#991b1b]/35 bg-white p-1.5 shadow-xs"
+          >
+            <input
+              type="text"
+              data-inner-input="true"
+              value={newFolderName}
+              onChange={(event) => setNewFolderName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  setIsCreatingFolder(false);
+                  setNewFolderName('');
+                }
+              }}
+              placeholder="Nama folder baru..."
+              maxLength={48}
+              autoFocus
+              className="min-w-0 flex-1 bg-transparent px-2 py-1 text-xs font-medium text-[#1c1917] placeholder:text-[#78716c] focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={newFolderName.trim().length === 0}
+              aria-label="Simpan folder baru"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#991b1b] text-white hover:bg-[#751215] disabled:opacity-40"
+            >
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setIsCreatingFolder(false);
+                setNewFolderName('');
+              }}
+              aria-label="Batal buat folder"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#57534e] hover:bg-[#f3f1ed]"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </form>
+        ) : null}
+
+        {folderStore.folders.length === 0 && !isCreatingFolder ? (
+          <button
+            type="button"
+            onClick={() => {
+              setIsCreatingFolder(true);
+              setNewFolderName('');
+            }}
+            className="flex w-full items-center gap-2 rounded-xl border border-dashed border-[#dfd8cc] bg-white/60 px-2.5 py-2 text-left text-xs font-medium text-[#635a4f] transition-colors hover:border-[#991b1b]/40 hover:bg-white hover:text-[#991b1b]"
+          >
+            <FolderPlus className="h-3.5 w-3.5 shrink-0 text-[#991b1b]/80" aria-hidden="true" />
+            <span>Buat folder untuk kelompokkan chat</span>
+          </button>
+        ) : null}
+
+        {folderStore.folders.length > 0 ? (
+          <div className="space-y-1">
+            {folderStore.folders.map((folder) => {
+              const folderItems = sessionsByFolder.get(folder.id) ?? [];
+              const isCollapsed = collapsedFolders[folder.id] === true;
+              const isRenaming = renamingFolderId === folder.id;
+              const folderMenuOpen = openFolderMenuId === folder.id;
+
+              return (
+                <div key={folder.id} className="space-y-0.5" data-chat-sidebar-menu="true">
+                  {isRenaming ? (
+                    <form
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        handleRenameFolder(folder.id);
+                      }}
+                      className="flex items-center gap-1 rounded-xl border border-[#991b1b]/35 bg-white p-1"
+                    >
+                      <input
+                        type="text"
+                        data-inner-input="true"
+                        value={renamingFolderName}
+                        onChange={(event) => setRenamingFolderName(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Escape') {
+                            setRenamingFolderId(null);
+                            setRenamingFolderName('');
+                          }
+                        }}
+                        maxLength={48}
+                        autoFocus
+                        aria-label="Ubah nama folder"
+                        className="min-w-0 flex-1 bg-transparent px-2 py-1 text-xs font-medium text-[#1c1917] focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        aria-label="Simpan nama folder"
+                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#991b1b] text-white"
+                      >
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
                           setRenamingFolderId(null);
                           setRenamingFolderName('');
+                        }}
+                        aria-label="Batal ubah nama folder"
+                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#57534e] hover:bg-[#f3f1ed]"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </form>
+                  ) : (
+                    <div className="group flex items-center gap-0.5 rounded-xl hover:bg-[#f1ede6]">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCollapsedFolders((prev) => ({
+                            ...prev,
+                            [folder.id]: !prev[folder.id],
+                          }))
                         }
-                      }}
-                      maxLength={48}
-                      autoFocus
-                      aria-label="Ubah nama folder"
-                      className="min-w-0 flex-1 bg-transparent px-1.5 py-0.5 text-xs font-semibold text-[#1c1917] focus:outline-none"
-                    />
-                    <button
-                      type="submit"
-                      aria-label="Simpan nama folder"
-                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#991b1b] text-white"
+                        aria-expanded={!isCollapsed}
+                        className="flex min-h-[36px] min-w-0 flex-1 items-center gap-2 rounded-l-xl px-2.5 py-1.5 text-left text-[13px] font-medium text-[#1c1917]"
+                      >
+                        {isCollapsed ? (
+                          <Folder
+                            className="h-4 w-4 shrink-0 text-[#991b1b]/85"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <FolderOpen
+                            className="h-4 w-4 shrink-0 text-[#991b1b]"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className="truncate">{folder.name}</span>
+                        {folderItems.length > 0 ? (
+                          <span className="ml-auto text-[11px] font-normal text-[#78716c]">
+                            {folderItems.length}
+                          </span>
+                        ) : null}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenSessionMenuId(null);
+                          setOpenFolderMenuId((curr) => (curr === folder.id ? null : folder.id));
+                        }}
+                        aria-label={`Opsi folder ${folder.name}`}
+                        aria-expanded={folderMenuOpen}
+                        className={cn(
+                          'mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#78716c] transition-opacity hover:bg-white hover:text-[#1c1917]',
+                          folderMenuOpen
+                            ? 'opacity-100'
+                            : 'opacity-80 lg:opacity-0 lg:group-hover:opacity-100',
+                        )}
+                      >
+                        <MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
+
+                  {folderMenuOpen ? (
+                    <div
+                      role="menu"
+                      className="rounded-xl border border-[#e5e0d8] bg-white p-1 shadow-[0_10px_24px_-10px_rgba(28,25,23,0.16)]"
                     >
-                      <Check className="h-3 w-3" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRenamingFolderId(null);
-                        setRenamingFolderName('');
-                      }}
-                      aria-label="Batal ubah nama folder"
-                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[#57534e] hover:bg-[#f3f1ed]"
-                    >
-                      <X className="h-3 w-3" aria-hidden="true" />
-                    </button>
-                  </form>
-                ) : (
-                  <div className="group flex items-center gap-0.5 rounded-lg hover:bg-white/80">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCollapsedFolders((prev) => ({
-                          ...prev,
-                          [folder.id]: !prev[folder.id],
-                        }))
-                      }
-                      aria-expanded={!isCollapsed}
-                      className="flex min-h-[36px] min-w-0 flex-1 items-center gap-1.5 rounded-l-lg px-2 py-1 text-left text-xs font-semibold text-[#4c443b] transition-colors hover:text-[#1c1917]"
-                    >
-                      {isCollapsed ? (
-                        <ChevronRight
-                          className="h-3.5 w-3.5 shrink-0 opacity-70"
-                          aria-hidden="true"
-                        />
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setRenamingFolderId(folder.id);
+                          setRenamingFolderName(folder.name);
+                          setOpenFolderMenuId(null);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-[#1c1917] hover:bg-[#faf9f7]"
+                      >
+                        <Pencil className="h-3.5 w-3.5 text-[#57534e]" aria-hidden="true" />
+                        <span>Ganti nama folder</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => handleDeleteFolder(folder.id)}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-red-700 hover:bg-red-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Hapus folder</span>
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {!isCollapsed ? (
+                    <div className="ml-4 space-y-0.5 border-l border-[#e5e0d8] pl-2">
+                      {folderItems.length > 0 ? (
+                        folderItems.map((session) =>
+                          renderSessionRow(session, {
+                            scopeKey: `folder-${folder.id}`,
+                            compact: true,
+                          }),
+                        )
                       ) : (
-                        <ChevronDown
-                          className="h-3.5 w-3.5 shrink-0 opacity-70"
-                          aria-hidden="true"
-                        />
+                        <p className="px-2 py-1 text-[11px] text-[#8c8379]">
+                          Kosong · pilih &quot;...&quot; pada chat untuk memindahkan ke sini.
+                        </p>
                       )}
-                      {isCollapsed ? (
-                        <Folder
-                          className="h-3.5 w-3.5 shrink-0 text-[#991b1b]/80"
-                          aria-hidden="true"
-                        />
-                      ) : (
-                        <FolderOpen
-                          className="h-3.5 w-3.5 shrink-0 text-[#991b1b]"
-                          aria-hidden="true"
-                        />
-                      )}
-                      <span className="truncate">{folder.name}</span>
-                      <span className="text-[11px] font-medium text-[#78716c]">
-                        ({folderItems.length})
-                      </span>
-                    </button>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
+      </section>
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRenamingFolderId(folder.id);
-                        setRenamingFolderName(folder.name);
-                      }}
-                      aria-label={`Ubah nama folder ${folder.name}`}
-                      title="Ubah nama folder"
-                      className="flex h-8 w-7 shrink-0 items-center justify-center rounded-md text-[#78716c] transition-colors hover:bg-[#f3f1ed] hover:text-[#1c1917]"
-                    >
-                      <Pencil className="h-3 w-3" aria-hidden="true" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteFolder(folder.id)}
-                      aria-label={`Hapus folder ${folder.name}`}
-                      title="Hapus folder (percakapan tetap aman)"
-                      className="flex h-8 w-7 shrink-0 items-center justify-center rounded-md text-[#78716c] transition-colors hover:bg-red-50 hover:text-red-700"
-                    >
-                      <Trash2 className="h-3 w-3" aria-hidden="true" />
-                    </button>
-                  </div>
-                )}
-
-                {!isCollapsed ? (
-                  <div className="ml-3 space-y-1 border-l border-[#dfdcd5] pl-2">
-                    {folderItems.length > 0 ? (
-                      folderItems.map((session) => renderSessionRow(session))
-                    ) : (
-                      <p className="px-2 py-1.5 text-[11px] italic text-[#78716c]">
-                        Folder masih kosong. Klik ikon folder pada chat untuk memindahkan ke sini.
-                      </p>
-                    )}
-                  </div>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-      ) : null}
-
-      {/* Unfoldered Chats (Default place for every new conversation outside a folder) */}
-      {unfolderedSessions.length > 0 ? (
-        <nav aria-label="Daftar sesi percakapan" className="space-y-1 pr-0.5">
-          {folderStore.folders.length > 0 ? (
-            <p className="px-1 pt-1 text-[10px] font-bold uppercase tracking-wider text-[#78716c]">
-              Percakapan
-            </p>
+      {/* Section 3: Terbaru (Unfoldered Chats — automatic default for new chats) */}
+      <section aria-label="Percakapan terbaru" className="space-y-1">
+        <div className="flex items-center justify-between gap-2 px-2">
+          <p className="text-[11px] font-semibold text-[#78716c]">
+            Terbaru{sessions.length > 0 ? ` (${sessions.length})` : ''}
+          </p>
+          {sessions.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setConfirmClearAll((prev) => !prev)}
+              disabled={isLoadingSessions || isClearingAll}
+              className="rounded-md px-1.5 py-0.5 text-[11px] font-medium text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50"
+            >
+              Bersihkan
+            </button>
           ) : null}
-          {unfolderedSessions.map((session) => renderSessionRow(session))}
-        </nav>
-      ) : null}
+        </div>
+
+        {!isLoadingSessions && !sessionsError && sessions.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-[#dfd8cc] bg-white/60 p-3 text-xs leading-relaxed text-[#635a4f]">
+            Belum ada riwayat percakapan. Kirim pertanyaan pertama Anda untuk memulai.
+          </p>
+        ) : null}
+
+        {unfolderedSessions.length > 0 ? (
+          <nav aria-label="Daftar sesi percakapan" className="space-y-0.5">
+            {unfolderedSessions.map((session) => renderSessionRow(session, { scopeKey: 'recent' }))}
+          </nav>
+        ) : sessions.length > 0 ? (
+          <p className="px-2 py-1 text-[11px] text-[#8c8379]">
+            Semua percakapan tersusun rapi di dalam folder atau sematan.
+          </p>
+        ) : null}
+      </section>
     </div>
   );
 
   return (
-    <div className="flex h-full w-full min-w-0 flex-col overflow-hidden bg-white lg:grid lg:grid-cols-[276px_minmax(0,1fr)]">
+    <div className="flex h-full w-full min-w-0 flex-col overflow-hidden bg-white lg:grid lg:grid-cols-[288px_minmax(0,1fr)]">
       <h1 className="sr-only">Asisten AI Catering Si Kembar</h1>
 
       {/* Mobile Compact Toolbar */}
@@ -1125,18 +1608,8 @@ export default function ChatPage() {
                 Tutup
               </Button>
             </div>
-            <div className="border-b border-[#dfdcd5]/70 p-3">
-              <Button
-                type="button"
-                onClick={handleStartNewSession}
-                disabled={isSending}
-                className="min-h-[44px] w-full justify-center gap-2"
-              >
-                <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
-                <span>Percakapan Baru</span>
-              </Button>
-            </div>
-            <div className="flex-1 overflow-y-auto p-3.5">{renderSessionList()}</div>
+            {renderSidebarHeaderActions(() => setMobileSessionsOpen(false))}
+            <div className="flex-1 overflow-y-auto p-3">{renderSessionList()}</div>
           </aside>
         </div>
       ) : null}
@@ -1146,53 +1619,305 @@ export default function ChatPage() {
         aria-label="Riwayat percakapan asisten"
         className="hidden h-full flex-col overflow-hidden border-r border-[#dfdcd5] bg-[#faf9f7] lg:flex"
       >
-        <div className="shrink-0 border-b border-[#dfdcd5]/80 p-3.5">
-          <Button
-            type="button"
-            onClick={handleStartNewSession}
-            disabled={isSending}
-            className="min-h-[44px] w-full justify-center gap-2 rounded-xl text-sm font-semibold"
-          >
-            <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
-            <span>Percakapan Baru</span>
-          </Button>
-        </div>
-        <div className="flex-1 overflow-y-auto p-3.5">{renderSessionList()}</div>
+        {renderSidebarHeaderActions()}
+        <div className="flex-1 overflow-y-auto p-3">{renderSessionList()}</div>
       </aside>
 
       {/* Full-Bleed Conversation Workspace */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-white">
         {/* Compact Session Top Bar (only when an active session is loaded) */}
         {activeSession || messages.length > 0 || isLoadingHistory ? (
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#dfdcd5]/75 bg-white px-4 py-2 sm:px-6">
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold text-[#1c1917]">
-                {activeSession
-                  ? activeSession.title?.trim() || 'Sesi Percakapan'
-                  : 'Percakapan Baru'}
-              </p>
-              <p className="text-[11px] text-[#57534e]">
-                {activeSession
-                  ? `Diperbarui ${formatTanggalWaktuIndonesia(activeSession.updatedAt)}`
-                  : 'Sesi tersimpan otomatis saat pertanyaan dikirim.'}
-              </p>
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#dfdcd5]/75 bg-white px-4 py-2.5 sm:px-6">
+            <div className="min-w-0 flex-1">
+              {isRenamingHeaderSession && activeSession ? (
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    handleRenameSession(activeSession.id, headerRenameTitle);
+                  }}
+                  className="flex max-w-md items-center gap-1.5 rounded-xl border border-[#991b1b]/40 bg-white px-2 py-1 shadow-xs"
+                >
+                  <input
+                    type="text"
+                    data-inner-input="true"
+                    value={headerRenameTitle}
+                    onChange={(event) => setHeaderRenameTitle(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape') {
+                        setIsRenamingHeaderSession(false);
+                        setHeaderRenameTitle('');
+                      }
+                    }}
+                    maxLength={80}
+                    autoFocus
+                    aria-label="Ubah judul percakapan aktif"
+                    className="min-w-0 flex-1 bg-transparent px-1 py-0.5 text-sm font-semibold text-[#1c1917] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    aria-label="Simpan judul percakapan"
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#991b1b] text-white hover:bg-[#751215]"
+                  >
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsRenamingHeaderSession(false);
+                      setHeaderRenameTitle('');
+                    }}
+                    aria-label="Batal ubah judul percakapan"
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#57534e] hover:bg-[#f3f1ed]"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </form>
+              ) : (
+                <>
+                  <div className="flex items-center gap-1.5">
+                    {activeSession && pinnedIdSet.has(activeSession.id) ? (
+                      <Pin className="h-3.5 w-3.5 shrink-0 text-[#991b1b]" aria-hidden="true" />
+                    ) : null}
+                    <p className="truncate text-sm font-semibold text-[#1c1917]">
+                      {activeSession ? getSessionDisplayTitle(activeSession) : 'Percakapan Baru'}
+                    </p>
+                  </div>
+                  <p className="truncate text-[11px] text-[#78716c]">
+                    {activeSession
+                      ? (() => {
+                          const assignedFolderId = folderStore.assignments[activeSession.id];
+                          const assignedFolderName = assignedFolderId
+                            ? folderStore.folders.find((f) => f.id === assignedFolderId)?.name
+                            : null;
+                          const baseMeta = formatCompactChatMeta(
+                            activeSession.messageCount,
+                            activeSession.updatedAt,
+                          );
+                          return assignedFolderName
+                            ? `${baseMeta} · ${assignedFolderName}`
+                            : baseMeta;
+                        })()
+                      : 'Tersimpan otomatis'}
+                  </p>
+                </>
+              )}
             </div>
 
-            {activeSessionId ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={isLoadingHistory || isSending}
-                onClick={() => void loadSessionHistory(activeSessionId)}
-                className="min-h-[44px] shrink-0 gap-1.5 border-[#dfdcd5] bg-white text-xs sm:min-h-[34px]"
-              >
-                <RefreshCw
-                  className={cn('h-3.5 w-3.5', isLoadingHistory && 'animate-spin')}
-                  aria-hidden="true"
-                />
-                <span className="hidden sm:inline">Muat Ulang</span>
-              </Button>
+            {activeSession ? (
+              <div className="relative shrink-0" data-chat-header-menu="true">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenSessionMenuId(null);
+                    setOpenFolderMenuId(null);
+                    setHeaderMenuOpen((prev) => !prev);
+                    setHeaderMoveSubmenuOpen(false);
+                    setHeaderQuickFolderOpen(false);
+                  }}
+                  aria-label="Opsi percakapan"
+                  aria-haspopup="menu"
+                  aria-expanded={headerMenuOpen}
+                  title="Opsi percakapan"
+                  className={cn(
+                    'inline-flex h-11 w-11 items-center justify-center rounded-full border transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#991b1b] sm:h-9 sm:w-9',
+                    headerMenuOpen
+                      ? 'border-[#991b1b]/45 bg-[#fef2f2] text-[#991b1b] ring-2 ring-[#991b1b]/15'
+                      : 'border-[#dfdcd5] bg-white text-[#302b25] hover:border-[#991b1b]/35 hover:bg-[#faf9f7] hover:text-[#1c1917]',
+                  )}
+                >
+                  <SessionOptionsIcon className="h-[18px] w-[18px]" />
+                </button>
+
+                {headerMenuOpen ? (
+                  <div
+                    role="menu"
+                    aria-label="Menu opsi percakapan aktif"
+                    className="absolute right-0 top-full z-40 mt-2 w-60 rounded-2xl border border-[#e5e0d8] bg-white p-1.5 shadow-[0_14px_34px_-12px_rgba(28,25,23,0.22)]"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleTogglePinSession(activeSession.id)}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-[#1c1917] transition-colors hover:bg-[#faf9f7]"
+                    >
+                      {pinnedIdSet.has(activeSession.id) ? (
+                        <PinOff className="h-4 w-4 shrink-0 text-[#57534e]" aria-hidden="true" />
+                      ) : (
+                        <Pin className="h-4 w-4 shrink-0 text-[#57534e]" aria-hidden="true" />
+                      )}
+                      <span>
+                        {pinnedIdSet.has(activeSession.id) ? 'Lepas sematan' : 'Sematkan'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setIsRenamingHeaderSession(true);
+                        setHeaderRenameTitle(getSessionDisplayTitle(activeSession));
+                        setHeaderMenuOpen(false);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-[#1c1917] transition-colors hover:bg-[#faf9f7]"
+                    >
+                      <Pencil className="h-4 w-4 shrink-0 text-[#57534e]" aria-hidden="true" />
+                      <span>Ganti nama</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={isLoadingHistory || isSending}
+                      onClick={() => {
+                        setHeaderMenuOpen(false);
+                        void loadSessionHistory(activeSession.id);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-[#1c1917] transition-colors hover:bg-[#faf9f7] disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        className={cn(
+                          'h-4 w-4 shrink-0 text-[#57534e]',
+                          isLoadingHistory && 'animate-spin',
+                        )}
+                        aria-hidden="true"
+                      />
+                      <span>Muat ulang</span>
+                    </button>
+
+                    <div className="my-1 border-t border-[#f0ede7]" />
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      aria-expanded={headerMoveSubmenuOpen}
+                      onClick={() => setHeaderMoveSubmenuOpen((prev) => !prev)}
+                      className={cn(
+                        'flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-[#1c1917] transition-colors hover:bg-[#faf9f7]',
+                        headerMoveSubmenuOpen && 'bg-[#faf9f7] text-[#991b1b]',
+                      )}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <FolderInput
+                          className="h-4 w-4 shrink-0 text-[#991b1b]"
+                          aria-hidden="true"
+                        />
+                        <span>Pindahkan ke folder</span>
+                      </span>
+                      {headerMoveSubmenuOpen ? (
+                        <ChevronDown
+                          className="h-4 w-4 shrink-0 text-[#78716c]"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <ChevronRight
+                          className="h-4 w-4 shrink-0 text-[#78716c]"
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+
+                    {headerMoveSubmenuOpen ? (
+                      <div className="mt-1 space-y-0.5 rounded-xl border border-[#ece7df] bg-[#faf9f7] p-1">
+                        {folderStore.folders.map((folder) => {
+                          const isCurrent = folderStore.assignments[activeSession.id] === folder.id;
+                          return (
+                            <button
+                              key={folder.id}
+                              type="button"
+                              onClick={() => handleAssignSessionFolder(activeSession.id, folder.id)}
+                              className={cn(
+                                'flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors',
+                                isCurrent
+                                  ? 'bg-[#fef2f2] font-semibold text-[#991b1b]'
+                                  : 'font-medium text-[#1c1917] hover:bg-white',
+                              )}
+                            >
+                              <span className="flex min-w-0 items-center gap-1.5">
+                                <Folder
+                                  className="h-3.5 w-3.5 shrink-0 text-[#991b1b]"
+                                  aria-hidden="true"
+                                />
+                                <span className="truncate">{folder.name}</span>
+                              </span>
+                              {isCurrent ? (
+                                <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              ) : null}
+                            </button>
+                          );
+                        })}
+
+                        {folderStore.assignments[activeSession.id] ? (
+                          <button
+                            type="button"
+                            onClick={() => handleAssignSessionFolder(activeSession.id, null)}
+                            className="flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-[#57534e] hover:bg-white hover:text-[#1c1917]"
+                          >
+                            <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span>Keluarkan dari folder</span>
+                          </button>
+                        ) : null}
+
+                        {headerQuickFolderOpen ? (
+                          <form
+                            onSubmit={(event) => {
+                              event.preventDefault();
+                              handleCreateFolder(activeSession.id, headerQuickFolderName);
+                            }}
+                            className="flex items-center gap-1 rounded-lg border border-[#991b1b]/35 bg-white p-1"
+                          >
+                            <input
+                              type="text"
+                              data-inner-input="true"
+                              value={headerQuickFolderName}
+                              onChange={(event) => setHeaderQuickFolderName(event.target.value)}
+                              placeholder="Nama folder baru..."
+                              maxLength={48}
+                              autoFocus
+                              className="min-w-0 flex-1 bg-transparent px-1.5 py-0.5 text-xs text-[#1c1917] placeholder:text-[#78716c] focus:outline-none"
+                            />
+                            <button
+                              type="submit"
+                              disabled={headerQuickFolderName.trim().length === 0}
+                              aria-label="Buat dan pindahkan ke folder"
+                              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded bg-[#991b1b] text-white disabled:opacity-40"
+                            >
+                              <Check className="h-3 w-3" aria-hidden="true" />
+                            </button>
+                          </form>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setHeaderQuickFolderOpen(true);
+                              setHeaderQuickFolderName('');
+                            }}
+                            className="flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-[#991b1b] hover:bg-white"
+                          >
+                            <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span>Buat folder baru</span>
+                          </button>
+                        )}
+                      </div>
+                    ) : null}
+
+                    <div className="my-1 border-t border-[#f0ede7]" />
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      disabled={deletingSessionId === activeSession.id || isClearingAll}
+                      onClick={() => {
+                        setHeaderMenuOpen(false);
+                        void handleDeleteSession(activeSession.id);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50"
+                    >
+                      <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>Hapus</span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
             ) : null}
           </div>
         ) : null}

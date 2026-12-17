@@ -36,6 +36,13 @@ import { formatDateOnlyWib, formatRupiah } from '@/lib/formatters';
 import { useSession } from '@/components/shell/session-context';
 import { RestrictedNotice } from '@/components/shell/restricted-notice';
 import { AnalyticsUploadCard } from '@/components/analytics/analytics-upload-card';
+import { AnalyticsDonutChart, MonthlyTrendChart } from '@/components/analytics/analytics-charts';
+import {
+  buildMenuShareSegments,
+  buildPaymentStatusSegments,
+  buildSentimentSegments,
+  type MenuShareMetric,
+} from '@/lib/analytics-charts';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -52,12 +59,6 @@ const PAYMENT_FILTER_OPTIONS: readonly {
   { value: 'UNPAID', label: 'Belum bayar' },
 ];
 
-const MONTH_FORMATTER = new Intl.DateTimeFormat('id-ID', {
-  month: 'long',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
-
 function formatNumber(value: number, decimals = 0): string {
   return value.toLocaleString('id-ID', {
     minimumFractionDigits: decimals,
@@ -67,12 +68,6 @@ function formatNumber(value: number, decimals = 0): string {
 
 function formatPercent(value: number | null, decimals = 1): string {
   return value === null ? '-' : `${formatNumber(value, decimals)}%`;
-}
-
-function formatMonth(period: string): string {
-  const [year, month] = period.split('-').map(Number);
-  if (!year || !month) return period;
-  return MONTH_FORMATTER.format(new Date(Date.UTC(year, month - 1, 1)));
 }
 
 function formatDateLabel(dateOnly: string): string {
@@ -119,26 +114,47 @@ function TopMenuList(props: {
   if (props.menus.length === 0) {
     return <p className="text-base text-muted-foreground">Belum ada pesanan pada periode ini.</p>;
   }
+  const maxMetric = Math.max(
+    1,
+    ...props.menus.map((menu) => (props.by === 'portions' ? menu.portions : menu.orderCount)),
+  );
   return (
     <ol className="space-y-2.5">
-      {props.menus.map((menu, index) => (
-        <li
-          key={menu.menuId}
-          className="flex items-start justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3"
-        >
-          <div className="min-w-0">
-            <p className="text-base font-semibold text-foreground">
-              {index + 1}. {menu.menuName}
-            </p>
-            <p className="text-sm text-muted-foreground">{formatRupiah(menu.revenue)}</p>
-          </div>
-          <p className="shrink-0 text-right text-base font-bold tabular-nums text-foreground">
-            {props.by === 'portions'
-              ? `${formatNumber(menu.portions)} box`
-              : `${formatNumber(menu.orderCount)} pesanan`}
-          </p>
-        </li>
-      ))}
+      {props.menus.map((menu, index) => {
+        const value = props.by === 'portions' ? menu.portions : menu.orderCount;
+        const pct = Math.max(4, (value / maxMetric) * 100);
+        return (
+          <li
+            key={menu.menuId}
+            className="space-y-2 rounded-xl border border-border bg-card px-4 py-3"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-foreground sm:text-base">
+                  {index + 1}. {menu.menuName}
+                </p>
+                <p className="text-xs text-muted-foreground sm:text-sm">
+                  {formatRupiah(menu.revenue)}
+                </p>
+              </div>
+              <p className="shrink-0 text-right text-sm font-bold tabular-nums text-foreground sm:text-base">
+                {props.by === 'portions'
+                  ? `${formatNumber(menu.portions)} box`
+                  : `${formatNumber(menu.orderCount)} pesanan`}
+              </p>
+            </div>
+            <div
+              className="h-1.5 w-full overflow-hidden rounded-full bg-[#f1ede6]"
+              aria-hidden="true"
+            >
+              <div
+                className="h-full rounded-full bg-[#991b1b]/85 transition-all duration-200"
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -156,19 +172,21 @@ function SentimentSummary(props: {
       </p>
     );
   }
+  const segments = buildSentimentSegments(group);
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {useSynthetic ? <Badge variant="secondary">Data Simulasi</Badge> : null}
-      <p className="text-3xl font-extrabold tabular-nums text-foreground">
-        {formatPercent(group.positiveRate)}
-        <span className="ml-1.5 text-lg font-semibold text-muted-foreground">positif</span>
-      </p>
-      <div className="flex h-3 w-full overflow-hidden rounded-full bg-[#fee2e2]" aria-hidden="true">
-        <div className="h-full bg-[#15803d]" style={{ width: `${group.positiveRate ?? 0}%` }} />
-      </div>
-      <p className="text-sm text-muted-foreground">
-        {formatNumber(group.positive)} positif · {formatNumber(group.negative)} negatif (dari{' '}
-        {formatNumber(group.total)} ulasan)
+      <AnalyticsDonutChart
+        segments={segments}
+        centerValue={formatPercent(group.positiveRate)}
+        centerLabel="Positif"
+        ariaLabel="Grafik pie proporsi sentimen ulasan pelanggan"
+        emptyMessage="Belum ada ulasan pelanggan pada periode ini."
+        size="sm"
+      />
+      <p className="text-xs text-muted-foreground">
+        Total {formatNumber(group.total)} ulasan teranalisis ({formatNumber(group.positive)}{' '}
+        positif, {formatNumber(group.negative)} negatif).
       </p>
     </div>
   );
@@ -303,6 +321,11 @@ export default function AnalyticsPage() {
   const [showAdvancedFilters, setShowAdvancedFilters] = React.useState(false);
   const [showUploadCard, setShowUploadCard] = React.useState(false);
   const [activeSection, setActiveSection] = React.useState<'ai' | 'menu' | 'payment'>('ai');
+  const [overviewPieView, setOverviewPieView] = React.useState<'payment' | 'menu'>('payment');
+  const [menuPieMetric, setMenuPieMetric] = React.useState<MenuShareMetric>('portions');
+
+  const hasManualPeriodChoiceRef = React.useRef(false);
+  const hasManualSyntheticChoiceRef = React.useRef(false);
 
   const [overview, setOverview] = React.useState<AnalyticsOverviewDto | null>(null);
   const [isLoading, setIsLoading] = React.useState(true);
@@ -358,7 +381,27 @@ export default function AnalyticsPage() {
       setForecastError(null);
       try {
         const data = await fetchAnalyticsOverview(query);
-        if (!cancelled) setOverview(data);
+        if (cancelled) return;
+
+        if (data.kpis.totalOrders === 0 && !paymentStatus) {
+          if (
+            !includeSynthetic &&
+            !hasManualSyntheticChoiceRef.current &&
+            data.dataNotice.syntheticOrdersInPeriod > 0
+          ) {
+            setIncludeSynthetic(true);
+            return;
+          }
+          if (preset !== 'all' && !hasManualPeriodChoiceRef.current) {
+            if (!includeSynthetic && !hasManualSyntheticChoiceRef.current) {
+              setIncludeSynthetic(true);
+            }
+            setPreset('all');
+            return;
+          }
+        }
+
+        setOverview(data);
       } catch (error) {
         if (!cancelled) {
           setLoadError(
@@ -374,7 +417,27 @@ export default function AnalyticsPage() {
     return () => {
       cancelled = true;
     };
-  }, [query, reloadTick, role]);
+  }, [includeSynthetic, paymentStatus, preset, query, reloadTick, role]);
+
+  const kpis = overview?.kpis;
+  const paymentPieSegments = React.useMemo(
+    () => (kpis ? buildPaymentStatusSegments(kpis.payment) : []),
+    [kpis],
+  );
+  const menuPieSegments = React.useMemo(
+    () =>
+      kpis
+        ? buildMenuShareSegments(
+            kpis.topMenus.byPortionVolume,
+            {
+              totalPortions: kpis.totalPortions,
+              totalRevenue: kpis.revenue.orderBased,
+            },
+            menuPieMetric,
+          )
+        : [],
+    [kpis, menuPieMetric],
+  );
 
   if (role !== 'ADMIN') {
     return <RestrictedNotice featureName="Laporan & Analitik Bisnis" />;
@@ -390,6 +453,7 @@ export default function AnalyticsPage() {
       return;
     }
     setCustomError(null);
+    hasManualPeriodChoiceRef.current = true;
     setAppliedCustom({ dateFrom: customFrom, dateTo: customTo });
     setPreset('custom');
   };
@@ -459,9 +523,6 @@ export default function AnalyticsPage() {
     }
   };
 
-  const kpis = overview?.kpis;
-  const maxTrendRevenue = Math.max(1, ...(overview?.trend.map((point) => point.revenue) ?? [1]));
-
   return (
     <div className="space-y-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -501,7 +562,10 @@ export default function AnalyticsPage() {
             <select
               aria-label="Pilih periode"
               value={preset}
-              onChange={(event) => setPreset(event.target.value as AnalyticsPeriodPreset)}
+              onChange={(event) => {
+                hasManualPeriodChoiceRef.current = true;
+                setPreset(event.target.value as AnalyticsPeriodPreset);
+              }}
               className="min-h-[44px] w-full rounded-lg border border-input bg-card px-3 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary sm:hidden"
             >
               {ANALYTICS_PERIOD_PRESETS.map((option) => (
@@ -523,7 +587,10 @@ export default function AnalyticsPage() {
                   size="sm"
                   variant={preset === option.key ? 'default' : 'outline'}
                   aria-pressed={preset === option.key}
-                  onClick={() => setPreset(option.key)}
+                  onClick={() => {
+                    hasManualPeriodChoiceRef.current = true;
+                    setPreset(option.key);
+                  }}
                   className="min-h-[44px]"
                 >
                   {option.label}
@@ -551,7 +618,10 @@ export default function AnalyticsPage() {
                 <input
                   type="checkbox"
                   checked={includeSynthetic}
-                  onChange={(event) => setIncludeSynthetic(event.target.checked)}
+                  onChange={(event) => {
+                    hasManualSyntheticChoiceRef.current = true;
+                    setIncludeSynthetic(event.target.checked);
+                  }}
                   className="h-4 w-4 accent-[#9e1b32]"
                 />
                 <span>Data simulasi</span>
@@ -669,6 +739,109 @@ export default function AnalyticsPage() {
               hint={`${formatNumber(kpis.payment.partiallyPaidOrders + kpis.payment.unpaidOrders)} pesanan belum lunas`}
               icon={<Wallet className="h-5 w-5" aria-hidden="true" />}
             />
+          </div>
+
+          {/* Executive Charts Row: Monthly Trend Graph + Interactive Pie/Donut Distribution */}
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+            <Card className="xl:col-span-7">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-lg sm:text-xl">
+                  Tren Omzet &amp; Volume Bulanan
+                </CardTitle>
+                <CardDescription>
+                  Perbandingan performa bulanan berdasarkan tanggal acara ({periodLabel}).
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <MonthlyTrendChart
+                  trend={overview?.trend ?? []}
+                  periodLabel={periodLabel}
+                  {...(!includeSynthetic
+                    ? {
+                        onEnableSyntheticFallback: () => {
+                          hasManualPeriodChoiceRef.current = true;
+                          hasManualSyntheticChoiceRef.current = true;
+                          setPreset('all');
+                          setIncludeSynthetic(true);
+                        },
+                      }
+                    : {})}
+                />
+              </CardContent>
+            </Card>
+
+            <Card className="xl:col-span-5">
+              <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="space-y-0.5">
+                  <CardTitle className="text-lg sm:text-xl">
+                    {overviewPieView === 'payment'
+                      ? 'Distribusi Status Bayar'
+                      : 'Proporsi Menu Terlaris'}
+                  </CardTitle>
+                  <CardDescription>
+                    {overviewPieView === 'payment'
+                      ? 'Komposisi pesanan lunas, DP masuk, dan belum bayar.'
+                      : 'Kontribusi porsi box per menu terhadap total penjualan.'}
+                  </CardDescription>
+                </div>
+
+                <div
+                  role="group"
+                  aria-label="Pilih tampilan pie chart"
+                  className="inline-flex w-fit shrink-0 items-center gap-1 rounded-xl border border-[#e5e0d8] bg-[#faf9f7] p-1"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={overviewPieView === 'payment'}
+                    onClick={() => setOverviewPieView('payment')}
+                    className={cn(
+                      'min-h-[34px] cursor-pointer rounded-lg px-2.5 text-xs font-semibold transition-colors',
+                      overviewPieView === 'payment'
+                        ? 'bg-[#991b1b] text-white shadow-xs'
+                        : 'text-[#57534e] hover:bg-white hover:text-[#1c1917]',
+                    )}
+                  >
+                    Pembayaran
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={overviewPieView === 'menu'}
+                    onClick={() => setOverviewPieView('menu')}
+                    className={cn(
+                      'min-h-[34px] cursor-pointer rounded-lg px-2.5 text-xs font-semibold transition-colors',
+                      overviewPieView === 'menu'
+                        ? 'bg-[#991b1b] text-white shadow-xs'
+                        : 'text-[#57534e] hover:bg-white hover:text-[#1c1917]',
+                    )}
+                  >
+                    Menu
+                  </button>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {overviewPieView === 'payment' ? (
+                  <AnalyticsDonutChart
+                    segments={paymentPieSegments}
+                    centerValue={formatNumber(kpis.totalOrders)}
+                    centerLabel="Total Pesanan"
+                    ariaLabel="Pie chart distribusi status pembayaran pesanan"
+                    emptyMessage="Belum ada pesanan pada periode ini untuk menampilkan distribusi pembayaran."
+                  />
+                ) : (
+                  <AnalyticsDonutChart
+                    segments={menuPieSegments}
+                    centerValue={
+                      menuPieMetric === 'revenue'
+                        ? formatRupiah(kpis.revenue.orderBased)
+                        : `${formatNumber(kpis.totalPortions)}`
+                    }
+                    centerLabel={menuPieMetric === 'revenue' ? 'Total Omzet' : 'Total Box'}
+                    ariaLabel="Pie chart kontribusi menu terlaris"
+                    emptyMessage="Belum ada penjualan menu pada periode ini."
+                  />
+                )}
+              </CardContent>
+            </Card>
           </div>
 
           {/* Segmented Section Tabs */}
@@ -986,43 +1159,61 @@ export default function AnalyticsPage() {
               ) : (
                 <>
                   <Card>
-                    <CardHeader>
-                      <CardTitle className="text-xl">Tren Bulanan</CardTitle>
-                      <CardDescription>Omzet per bulan berdasarkan tanggal acara.</CardDescription>
+                    <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="space-y-0.5">
+                        <CardTitle className="text-xl">
+                          Porsi &amp; Omzet per Menu (Pie Chart)
+                        </CardTitle>
+                        <CardDescription>
+                          Proporsi 5 menu teratas dibandingkan keseluruhan penjualan pada{' '}
+                          {periodLabel}.
+                        </CardDescription>
+                      </div>
+                      <div
+                        role="group"
+                        aria-label="Pilih metrik proporsi menu"
+                        className="inline-flex w-fit items-center gap-1 rounded-xl border border-[#e5e0d8] bg-[#faf9f7] p-1"
+                      >
+                        <button
+                          type="button"
+                          aria-pressed={menuPieMetric === 'portions'}
+                          onClick={() => setMenuPieMetric('portions')}
+                          className={cn(
+                            'min-h-[34px] cursor-pointer rounded-lg px-3 text-xs font-semibold transition-colors',
+                            menuPieMetric === 'portions'
+                              ? 'bg-[#991b1b] text-white shadow-xs'
+                              : 'text-[#57534e] hover:bg-white hover:text-[#1c1917]',
+                          )}
+                        >
+                          Porsi (Box)
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={menuPieMetric === 'revenue'}
+                          onClick={() => setMenuPieMetric('revenue')}
+                          className={cn(
+                            'min-h-[34px] cursor-pointer rounded-lg px-3 text-xs font-semibold transition-colors',
+                            menuPieMetric === 'revenue'
+                              ? 'bg-[#991b1b] text-white shadow-xs'
+                              : 'text-[#57534e] hover:bg-white hover:text-[#1c1917]',
+                          )}
+                        >
+                          Omzet (Rp)
+                        </button>
+                      </div>
                     </CardHeader>
                     <CardContent>
-                      {overview && overview.trend.length > 0 ? (
-                        <ul className="space-y-4">
-                          {overview.trend.map((point) => (
-                            <li key={point.period} className="space-y-1.5">
-                              <div className="flex items-baseline justify-between gap-3">
-                                <span className="text-base font-semibold text-foreground">
-                                  {formatMonth(point.period)}
-                                </span>
-                                <span className="text-base font-bold tabular-nums text-foreground">
-                                  {formatRupiah(point.revenue)}
-                                </span>
-                              </div>
-                              <div className="h-3 w-full rounded-full bg-muted" aria-hidden="true">
-                                <div
-                                  className="h-full rounded-full bg-primary"
-                                  style={{
-                                    width: `${Math.max(2, (point.revenue / maxTrendRevenue) * 100)}%`,
-                                  }}
-                                />
-                              </div>
-                              <p className="text-sm text-muted-foreground">
-                                {formatNumber(point.orders)} pesanan ·{' '}
-                                {formatNumber(point.portions)} box
-                              </p>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <p className="text-base text-muted-foreground">
-                          Belum ada pesanan pada periode ini.
-                        </p>
-                      )}
+                      <AnalyticsDonutChart
+                        segments={menuPieSegments}
+                        centerValue={
+                          menuPieMetric === 'revenue'
+                            ? formatRupiah(kpis.revenue.orderBased)
+                            : `${formatNumber(kpis.totalPortions)}`
+                        }
+                        centerLabel={menuPieMetric === 'revenue' ? 'Total Omzet' : 'Total Box'}
+                        ariaLabel="Pie chart proporsi menu terlaris"
+                        emptyMessage="Belum ada pesanan pada periode ini."
+                      />
                     </CardContent>
                   </Card>
 
@@ -1063,27 +1254,38 @@ export default function AnalyticsPage() {
                   <CardTitle className="text-xl">Pembayaran</CardTitle>
                   <CardDescription>Kepatuhan pembayaran pesanan pada periode ini.</CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-3 text-base">
-                  {[
-                    [
-                      'Pesanan lunas',
-                      `${formatNumber(kpis.payment.paidOrders)} (${formatPercent(kpis.payment.paidOrderRate)})`,
-                    ],
-                    ['DP masuk, belum lunas', formatNumber(kpis.payment.partiallyPaidOrders)],
-                    ['Belum bayar', formatNumber(kpis.payment.unpaidOrders)],
-                    ['Kas terkumpul dari tagihan', formatPercent(kpis.payment.collectionRate)],
-                    [
-                      'Pelunasan tepat waktu (H-1)',
-                      kpis.payment.onTimeFinalPayment.rate === null
-                        ? 'Belum ada data'
-                        : `${formatPercent(kpis.payment.onTimeFinalPayment.rate)} (${kpis.payment.onTimeFinalPayment.onTime}/${kpis.payment.onTimeFinalPayment.withDueDate})`,
-                    ],
-                  ].map(([label, value]) => (
-                    <div key={label} className="flex items-center justify-between gap-3">
-                      <span className="text-muted-foreground">{label}</span>
-                      <span className="font-bold tabular-nums text-foreground">{value}</span>
-                    </div>
-                  ))}
+                <CardContent className="space-y-5 text-base">
+                  <AnalyticsDonutChart
+                    segments={paymentPieSegments}
+                    centerValue={formatPercent(kpis.payment.collectionRate)}
+                    centerLabel="Kas Masuk"
+                    ariaLabel="Pie chart kepatuhan pembayaran"
+                    emptyMessage="Belum ada data pembayaran pada periode ini."
+                    size="sm"
+                  />
+
+                  <div className="space-y-2.5 border-t border-border pt-4 text-sm sm:text-base">
+                    {[
+                      [
+                        'Pesanan lunas',
+                        `${formatNumber(kpis.payment.paidOrders)} (${formatPercent(kpis.payment.paidOrderRate)})`,
+                      ],
+                      ['DP masuk, belum lunas', formatNumber(kpis.payment.partiallyPaidOrders)],
+                      ['Belum bayar', formatNumber(kpis.payment.unpaidOrders)],
+                      ['Kas terkumpul dari tagihan', formatPercent(kpis.payment.collectionRate)],
+                      [
+                        'Pelunasan tepat waktu (H-1)',
+                        kpis.payment.onTimeFinalPayment.rate === null
+                          ? 'Belum ada data'
+                          : `${formatPercent(kpis.payment.onTimeFinalPayment.rate)} (${kpis.payment.onTimeFinalPayment.onTime}/${kpis.payment.onTimeFinalPayment.withDueDate})`,
+                      ],
+                    ].map(([label, value]) => (
+                      <div key={label} className="flex items-center justify-between gap-3">
+                        <span className="text-muted-foreground">{label}</span>
+                        <span className="font-bold tabular-nums text-foreground">{value}</span>
+                      </div>
+                    ))}
+                  </div>
                   {kpis.cancelledWithPayment.orders > 0 ? (
                     <p className="pt-1 text-sm text-muted-foreground">
                       {formatNumber(kpis.cancelledWithPayment.orders)} pesanan batal dengan DP{' '}

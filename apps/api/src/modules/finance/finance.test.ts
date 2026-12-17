@@ -476,6 +476,26 @@ describe('finance config & helpers', () => {
     const pdfBuffer = await renderInvoicePdfBuffer(detail, config);
     expect(pdfBuffer.subarray(0, 5).toString('ascii')).toBe('%PDF-');
     expect(pdfBuffer.length).toBeGreaterThan(20_000);
+
+    // Also verify PAID (lunas) and UNPAID (no payment history) variants render cleanly
+    const paidPdf = await renderInvoicePdfBuffer(
+      { ...detail, paidAmount: detail.totalAmount, remainingBalance: 0, paymentStatus: 'PAID' },
+      config,
+    );
+    expect(paidPdf.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+
+    const unpaidPdf = await renderInvoicePdfBuffer(
+      {
+        ...detail,
+        paidAmount: 0,
+        totalDpPaid: 0,
+        remainingBalance: detail.totalAmount,
+        paymentStatus: 'UNPAID',
+        payments: [],
+      },
+      config,
+    );
+    expect(unpaidPdf.subarray(0, 5).toString('ascii')).toBe('%PDF-');
   });
 });
 

@@ -3,10 +3,25 @@ import nextTs from 'eslint-config-next/typescript';
 
 const eslintConfig = [
   {
-    ignores: ['**/node_modules/**', '**/.next/**', '**/dist/**', '**/coverage/**', 'next-env.d.ts'],
+    ignores: [
+      '**/node_modules/**',
+      '**/.next/**',
+      '**/dist/**',
+      '**/coverage/**',
+      '**/playwright-report/**',
+      '**/test-results/**',
+      'e2e/.auth/**',
+      'next-env.d.ts',
+    ],
   },
   ...nextVitals,
   ...nextTs,
+  {
+    files: ['e2e/**/*.ts', 'playwright.config.ts'],
+    rules: {
+      'react-hooks/rules-of-hooks': 'off',
+    },
+  },
   {
     files: [
       'app/**/*.ts',

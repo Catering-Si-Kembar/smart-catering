@@ -1,7 +1,11 @@
 'use client';
 
 import * as React from 'react';
-import { ORDER_SELECT_OPTIONS, buildWhatsAppUrl } from '@/lib/catalog-data';
+import {
+  ORDER_SELECT_OPTIONS,
+  buildOrderFormWhatsAppMessage,
+  buildWhatsAppUrl,
+} from '@/lib/catalog-data';
 
 interface OrderModalContextValue {
   readonly openOrderModal: (defaultPaket?: string) => void;
@@ -105,15 +109,15 @@ export function OrderModalProvider({ children }: { readonly children: React.Reac
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const text =
-      'Halo Catering Si Kembar Jogja, saya ingin konsultasi/memesan katering:\n\n' +
-      `• Nama: ${nama.trim()}\n` +
-      `• No. WA: ${wa.trim()}\n` +
-      `• Jenis Paket: ${paket}\n` +
-      `• Tanggal Acara: ${tanggal}\n` +
-      `• Perkiraan Porsi: ${porsi || '-'}\n` +
-      `• Alamat/Kecamatan: ${alamat.trim() || '-'}\n` +
-      `• Catatan: ${catatan.trim() || '-'}`;
+    const text = buildOrderFormWhatsAppMessage({
+      nama,
+      wa,
+      paket,
+      tanggal,
+      porsi,
+      alamat,
+      catatan,
+    });
     window.open(buildWhatsAppUrl(text), '_blank', 'noopener,noreferrer');
     closeOrderModal();
   };
