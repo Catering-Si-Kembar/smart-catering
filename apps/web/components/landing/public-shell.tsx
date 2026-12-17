@@ -339,11 +339,7 @@ export function PublicShell({ children }: { readonly children: React.ReactNode }
           className="pointer-events-none absolute -top-12 right-0 left-0 z-10 w-full leading-none sm:-top-16"
           aria-hidden="true"
         >
-          <img
-            src="/shapes/footer-wave.svg"
-            alt=""
-            className="block h-12 w-full sm:h-16"
-          />
+          <img src="/shapes/footer-wave.svg" alt="" className="block h-12 w-full sm:h-16" />
         </div>
         <div className="container relative z-10 pt-10 sm:pt-12 lg:pr-64 xl:pr-72">
           <div className="footer-grid">
