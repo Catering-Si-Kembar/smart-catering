@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { hashPassword } from '@smart-catering/db';
 import type {
   ApiSuccess,
+  ForecastDemandData,
+  ForecastDemandRequest,
   InsightGenerateData,
   InsightGenerateRequest,
   ProblemDetails,
@@ -29,7 +31,9 @@ import {
   type AnalyticsAiClient,
   type AnalyticsFeedbackRecord,
   type AnalyticsFilter,
+  type AnalyticsForecastIngredientsDto,
   type AnalyticsInsightResultDto,
+  type AnalyticsMenuRecipeRecord,
   type AnalyticsOrderRecord,
   type AnalyticsOverviewDto,
   type AnalyticsRepository,
@@ -189,6 +193,54 @@ class InMemoryAnalyticsRepository implements AnalyticsRepository {
   public constructor(
     private readonly orders: readonly AnalyticsOrderRecord[] = makeOrders(),
     private readonly feedbacks: readonly AnalyticsFeedbackRecord[] = makeFeedbacks(),
+    private readonly menuRecipes: readonly AnalyticsMenuRecipeRecord[] = [
+      {
+        id: 'm-ayam',
+        name: 'Nasi Box Ayam',
+        isActive: true,
+        recipeItems: [
+          {
+            ingredientId: 'ing-ayam',
+            ingredientName: 'Ayam Potong',
+            quantityPerPortion: 125,
+            baseUnit: 'gram',
+            shoppingUnit: 'kg',
+            conversionFactor: 1000,
+          },
+          {
+            ingredientId: 'ing-beras',
+            ingredientName: 'Beras Putih',
+            quantityPerPortion: 120,
+            baseUnit: 'gram',
+            shoppingUnit: 'kg',
+            conversionFactor: 1000,
+          },
+        ],
+      },
+      {
+        id: 'm-rendang',
+        name: 'Nasi Box Rendang',
+        isActive: true,
+        recipeItems: [
+          {
+            ingredientId: 'ing-beras',
+            ingredientName: 'Beras Putih',
+            quantityPerPortion: 120,
+            baseUnit: 'gram',
+            shoppingUnit: 'kg',
+            conversionFactor: 1000,
+          },
+          {
+            ingredientId: 'ing-daging',
+            ingredientName: 'Daging Sapi',
+            quantityPerPortion: 100,
+            baseUnit: 'gram',
+            shoppingUnit: 'kg',
+            conversionFactor: 1000,
+          },
+        ],
+      },
+    ],
   ) {}
 
   public async findOrdersForPeriod(filter: AnalyticsFilter) {
@@ -202,11 +254,18 @@ class InMemoryAnalyticsRepository implements AnalyticsRepository {
   public async findFeedbacks() {
     return this.feedbacks;
   }
+
+  public async findMenuRecipes() {
+    return this.menuRecipes;
+  }
 }
 
 class StubAiClient implements AnalyticsAiClient {
   public readonly calls: Array<{ payload: InsightGenerateRequest; call?: AiCallContext }> = [];
+  public readonly forecastCalls: Array<{ payload: ForecastDemandRequest; call?: AiCallContext }> =
+    [];
   public failWith: Error | null = null;
+  public forecastResult: ForecastDemandData | null = null;
 
   public async generateBusinessInsight(
     payload: InsightGenerateRequest,
@@ -223,6 +282,51 @@ class StubAiClient implements AnalyticsAiClient {
       latency_ms: 12,
       is_fallback: false,
     };
+  }
+
+  public async forecastMenuDemand(
+    payload: ForecastDemandRequest,
+    call?: AiCallContext,
+  ): Promise<ForecastDemandData> {
+    this.forecastCalls.push({ payload, ...(call ? { call } : {}) });
+    if (this.failWith) throw this.failWith;
+    return (
+      this.forecastResult ?? {
+        modelName: 'MA-4 (direct)',
+        modelVersion: '1.0.0',
+        granularity: 'weekly',
+        strategy: 'direct_weekly',
+        horizonDays: payload.horizonDays,
+        horizonWeeks: Math.max(1, Math.min(4, Math.ceil(payload.horizonDays / 7))),
+        isSyntheticTrained: true,
+        dataDisclaimer: 'Estimasi mingguan berbasis data historis.',
+        menuTotals: [
+          { menuId: 'm-ayam', totalPredictedPortions: 100 },
+          { menuId: 'm-rendang', totalPredictedPortions: 50 },
+          { menuId: 'm-kuning', totalPredictedPortions: 25 },
+        ],
+        weeklyForecast: [
+          {
+            weekStart: '2027-01-11',
+            weekEnd: '2027-01-17',
+            menuId: 'm-ayam',
+            predictedPortions: 100,
+          },
+          {
+            weekStart: '2027-01-11',
+            weekEnd: '2027-01-17',
+            menuId: 'm-rendang',
+            predictedPortions: 50,
+          },
+          {
+            weekStart: '2027-01-11',
+            weekEnd: '2027-01-17',
+            menuId: 'm-kuning',
+            predictedPortions: 25,
+          },
+        ],
+      }
+    );
   }
 }
 
@@ -567,13 +671,65 @@ describe('/api/v1/analytics routes', () => {
     expect(aiClient.calls).toHaveLength(1);
   });
 
-  it('answers forecast-ingredients with 503 until DS-05 and FS-04 are available', async () => {
-    const { origin, adminToken } = await startAnalyticsApp();
+  it('computes forecast-ingredients from DS-05 weekly demand forecast and standard recipes', async () => {
+    const { origin, adminToken, staffToken, aiClient } = await startAnalyticsApp();
+
+    // STAFF is forbidden (403)
+    const staffRes = await fetch(`${origin}/api/v1/analytics/forecast-ingredients`, {
+      headers: { Authorization: `Bearer ${staffToken}` },
+    });
+    expect(staffRes.status).toBe(403);
+
+    // Invalid horizonDays -> 422
+    const badHorizon = await fetch(
+      `${origin}/api/v1/analytics/forecast-ingredients?horizonDays=99`,
+      {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      },
+    );
+    expect(badHorizon.status).toBe(422);
+
+    // Fixture has 4 unique valid weeks (2026-12-02, 2026-12-10, 2026-12-20, 2027-01-05) -> 200 OK
+    const res = await fetch(`${origin}/api/v1/analytics/forecast-ingredients?horizonDays=14`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as ApiSuccess<AnalyticsForecastIngredientsDto>;
+    expect(body.data.horizonDays).toBe(14);
+    expect(body.data.horizonWeeks).toBe(2);
+    expect(body.data.uniqueWeeksUsed).toBe(4);
+    expect(body.data.totalPredictedPortions).toBe(175);
+    expect(body.data.unmappedMenus).toEqual(['Nasi Kuning']);
+    expect(aiClient.forecastCalls).toHaveLength(1);
+    expect(aiClient.forecastCalls[0]?.payload.horizonDays).toBe(14);
+
+    // Verify aggregated ingredient conversions:
+    // Ayam Potong: 100 * 125g = 12,500g = 12.5 kg
+    // Beras Putih: (100 + 50) * 120g = 18,000g = 18 kg
+    // Daging Sapi: 50 * 100g = 5,000g = 5 kg
+    const byId = new Map(body.data.ingredients.map((item) => [item.ingredientId, item]));
+    expect(byId.get('ing-ayam')?.shoppingQuantity).toBe(12.5);
+    expect(byId.get('ing-beras')?.shoppingQuantity).toBe(18);
+    expect(byId.get('ing-daging')?.shoppingQuantity).toBe(5);
+    expect(body.data.weeklyBreakdown).toEqual([
+      { weekStart: '2027-01-11', weekEnd: '2027-01-17', totalPredictedPortions: 175 },
+    ]);
+  });
+
+  it('rejects forecast-ingredients with 422 when fewer than 4 unique weeks of history exist and 503 when AI is unreachable', async () => {
+    const shortRepo = new InMemoryAnalyticsRepository(makeOrders().slice(0, 2), []);
+    const service = new AnalyticsService({ repository: shortRepo, aiClient: new StubAiClient() });
+    await expect(service.getForecastIngredients({ horizonDays: 7 })).rejects.toMatchObject({
+      status: 422,
+    });
+
+    const failingAi = new StubAiClient();
+    failingAi.failWith = createServiceUnavailableError('AI service unreachable');
+    const { origin, adminToken } = await startAnalyticsApp(failingAi);
     const res = await fetch(`${origin}/api/v1/analytics/forecast-ingredients`, {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
     expect(res.status).toBe(503);
-    expect(((await res.json()) as ProblemDetails).detail).toContain('DS-05');
   });
 
   it('documents the four analytics endpoints in OpenAPI', () => {

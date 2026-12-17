@@ -58,10 +58,67 @@ export interface AnalyticsFeedbackRecord {
   readonly isSynthetic: boolean;
 }
 
+export interface AnalyticsMenuRecipeItemRecord {
+  readonly ingredientId: string;
+  readonly ingredientName: string;
+  readonly quantityPerPortion: number;
+  readonly baseUnit: string;
+  readonly shoppingUnit: string | null;
+  readonly conversionFactor: number | null;
+}
+
+export interface AnalyticsMenuRecipeRecord {
+  readonly id: string;
+  readonly name: string;
+  readonly isActive: boolean;
+  readonly recipeItems: readonly AnalyticsMenuRecipeItemRecord[];
+}
+
 export interface AnalyticsRepository {
   /** Orders whose eventDate falls in the filter range, any status, synthetic or not. */
   findOrdersForPeriod(filter: AnalyticsFilter): Promise<readonly AnalyticsOrderRecord[]>;
   findFeedbacks(): Promise<readonly AnalyticsFeedbackRecord[]>;
+  findMenuRecipes?(): Promise<readonly AnalyticsMenuRecipeRecord[]>;
+}
+
+export interface ForecastMenuDemandSummaryDto {
+  readonly menuId: string;
+  readonly menuName: string;
+  readonly predictedPortions: number;
+  readonly hasRecipe: boolean;
+}
+
+export interface ForecastIngredientEstimateDto {
+  readonly ingredientId: string;
+  readonly ingredientName: string;
+  readonly totalBaseQuantity: number;
+  readonly baseUnit: string;
+  readonly shoppingQuantity: number | null;
+  readonly shoppingUnit: string | null;
+  readonly formattedEstimate: string;
+}
+
+export interface ForecastWeeklySummaryDto {
+  readonly weekStart: string;
+  readonly weekEnd: string;
+  readonly totalPredictedPortions: number;
+}
+
+export interface AnalyticsForecastIngredientsDto {
+  readonly horizonDays: number;
+  readonly horizonWeeks: number;
+  readonly includeSynthetic: boolean;
+  readonly historicalOrdersUsed: number;
+  readonly uniqueWeeksUsed: number;
+  readonly modelName: string;
+  readonly modelVersion: string;
+  readonly isSyntheticTrained: boolean;
+  readonly dataDisclaimer: string;
+  readonly totalPredictedPortions: number;
+  readonly menuForecasts: readonly ForecastMenuDemandSummaryDto[];
+  readonly ingredients: readonly ForecastIngredientEstimateDto[];
+  readonly unmappedMenus: readonly string[];
+  readonly weeklyBreakdown: readonly ForecastWeeklySummaryDto[];
 }
 
 export interface TopMenuDto {

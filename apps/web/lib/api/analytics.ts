@@ -262,6 +262,66 @@ export interface AnalyticsInsightResultDto {
   readonly insight: AnalyticsInsightDto;
 }
 
+export interface ForecastMenuDemandSummaryDto {
+  readonly menuId: string;
+  readonly menuName: string;
+  readonly predictedPortions: number;
+  readonly hasRecipe: boolean;
+}
+
+export interface ForecastIngredientEstimateDto {
+  readonly ingredientId: string;
+  readonly ingredientName: string;
+  readonly totalBaseQuantity: number;
+  readonly baseUnit: string;
+  readonly shoppingQuantity: number | null;
+  readonly shoppingUnit: string | null;
+  readonly formattedEstimate: string;
+}
+
+export interface ForecastWeeklySummaryDto {
+  readonly weekStart: string;
+  readonly weekEnd: string;
+  readonly totalPredictedPortions: number;
+}
+
+export interface AnalyticsForecastIngredientsDto {
+  readonly horizonDays: number;
+  readonly horizonWeeks: number;
+  readonly includeSynthetic: boolean;
+  readonly historicalOrdersUsed: number;
+  readonly uniqueWeeksUsed: number;
+  readonly modelName: string;
+  readonly modelVersion: string;
+  readonly isSyntheticTrained: boolean;
+  readonly dataDisclaimer: string;
+  readonly totalPredictedPortions: number;
+  readonly menuForecasts: readonly ForecastMenuDemandSummaryDto[];
+  readonly ingredients: readonly ForecastIngredientEstimateDto[];
+  readonly unmappedMenus: readonly string[];
+  readonly weeklyBreakdown: readonly ForecastWeeklySummaryDto[];
+}
+
+export async function fetchAnalyticsForecastIngredients(
+  options: {
+    readonly horizonDays?: number | undefined;
+    readonly includeSynthetic?: boolean | undefined;
+  } = {},
+): Promise<AnalyticsForecastIngredientsDto> {
+  const params: Record<string, string> = {};
+  if (options.horizonDays !== undefined) {
+    params.horizonDays = String(options.horizonDays);
+  }
+  if (options.includeSynthetic) {
+    params.includeSynthetic = 'true';
+  }
+  const response = await apiClient.get<ApiSuccess<AnalyticsForecastIngredientsDto>>(
+    '/v1/analytics/forecast-ingredients',
+    { params },
+  );
+  return response.data.data;
+}
+
 export async function fetchAnalyticsOverview(
   query: AnalyticsQuery = {},
 ): Promise<AnalyticsOverviewDto> {

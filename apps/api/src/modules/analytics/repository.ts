@@ -2,6 +2,7 @@ import { getDb, type Prisma } from '@smart-catering/db';
 import type {
   AnalyticsFeedbackRecord,
   AnalyticsFilter,
+  AnalyticsMenuRecipeRecord,
   AnalyticsOrderRecord,
   AnalyticsRepository,
   AnalyticsUploadInsertCounts,
@@ -59,6 +60,45 @@ export class PrismaAnalyticsRepository implements AnalyticsRepository, Analytics
       where: { sentiment: { not: null } },
       select: { sentiment: true, isSynthetic: true },
     });
+  }
+
+  public async findMenuRecipes(): Promise<readonly AnalyticsMenuRecipeRecord[]> {
+    const db = getDb();
+    const menus = await db.menu.findMany({
+      orderBy: { name: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        isActive: true,
+        recipeItems: {
+          select: {
+            quantityPerPortion: true,
+            ingredient: {
+              select: {
+                id: true,
+                name: true,
+                baseUnit: true,
+                shoppingUnit: true,
+                conversionFactor: true,
+              },
+            },
+          },
+        },
+      },
+    });
+    return menus.map((menu) => ({
+      id: menu.id,
+      name: menu.name,
+      isActive: menu.isActive,
+      recipeItems: menu.recipeItems.map((item) => ({
+        ingredientId: item.ingredient.id,
+        ingredientName: item.ingredient.name,
+        quantityPerPortion: Number(item.quantityPerPortion),
+        baseUnit: item.ingredient.baseUnit,
+        shoppingUnit: item.ingredient.shoppingUnit,
+        conversionFactor: item.ingredient.conversionFactor,
+      })),
+    }));
   }
 
   public async findMenusForUpload(): Promise<readonly AnalyticsUploadMenuRecord[]> {
