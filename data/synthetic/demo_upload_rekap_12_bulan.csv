@@ -321,24 +321,21 @@ SIM26-W50-251,2026-12-18,12:00,Bapak Hendra Kusuma (Simulasi),"Jl. Gejayan No. 1
 SIM26-W50-251,2026-12-18,12:00,Bapak Hendra Kusuma (Simulasi),"Jl. Gejayan No. 14, Yogyakarta",Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),100,10000,SELESAI,2050000,2026-12-18,TRANSFER_MANDIRI
 SIM26-W50-252,2026-12-18,17:00,CV Karya Bantul Mandiri (Simulasi),"Jl. Parangtritis KM 5, Bantul",Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),145,10000,SELESAI,2890000,2026-12-18,TRANSFER_BCA
 SIM26-W50-252,2026-12-18,17:00,CV Karya Bantul Mandiri (Simulasi),"Jl. Parangtritis KM 5, Bantul",Paket Nasi Boks B - Nasi Uduk Ayam Crispy (Rp. 16.000),90,16000,SELESAI,2890000,2026-12-18,TRANSFER_BCA
-SIM26-W50-253,2026-12-19,12:00,Ibu Rina Wijaya (Simulasi),"Jl. Kaliurang KM 6, Sleman",Paket Nasi Boks D - Ayam Crispy/Semur & Sayur (Rp. 16.000),70,16000,SELESAI,2160000,2026-12-19,TRANSFER_MANDIRI
-SIM26-W50-253,2026-12-19,12:00,Ibu Rina Wijaya (Simulasi),"Jl. Kaliurang KM 6, Sleman",Paket Nasi Boks C - Nasi Kuning Ayam Bacem (Rp. 16.000),65,16000,SELESAI,2160000,2026-12-19,TRANSFER_MANDIRI
-SIM26-W50-254,2026-12-19,17:00,Ibu Dewi Santoso (Simulasi),"Jl. Monjali No. 22, Sleman",Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),90,10000,SELESAI,1940000,2026-12-19,TRANSFER_BCA
-SIM26-W50-254,2026-12-19,17:00,Ibu Dewi Santoso (Simulasi),"Jl. Monjali No. 22, Sleman",Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),80,13000,SELESAI,1940000,2026-12-19,TRANSFER_BCA
-SIM26-W51-255,2026-12-23,11:00,Komunitas Alumni UGM (Simulasi),"Jl. Kaliurang KM 5, Sleman",Paket Nasi Boks B - Telur Semur & Tempe Kering (Rp. 13.000),65,13000,SELESAI,2205000,2026-12-23,TRANSFER_BCA
-SIM26-W51-255,2026-12-23,11:00,Komunitas Alumni UGM (Simulasi),"Jl. Kaliurang KM 5, Sleman",Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),85,16000,SELESAI,2205000,2026-12-23,TRANSFER_BCA
-SIM26-W51-256,2026-12-23,12:00,Ibu Rina Wijaya (Simulasi),"Jl. Kaliurang KM 6, Sleman",Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),70,16000,DIKONFIRMASI,672000,2026-12-21,QRIS
-SIM26-W51-257,2026-12-24,12:00,Pengajian Al-Ikhlas (Simulasi),"Jl. Palagan KM 8, Sleman",Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),115,10000,DIKONFIRMASI,1470000,2026-12-22,QRIS
-SIM26-W51-257,2026-12-24,12:00,Pengajian Al-Ikhlas (Simulasi),"Jl. Palagan KM 8, Sleman",Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),100,13000,DIKONFIRMASI,1470000,2026-12-22,QRIS
-SIM26-W51-258,2026-12-25,18:30,Ibu Dewi Santoso (Simulasi),"Jl. Monjali No. 22, Sleman",Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),95,13000,SELESAI,1235000,2026-12-25,TRANSFER_BCA
-SIM26-W51-259,2026-12-26,12:00,Pengajian Al-Ikhlas (Simulasi),"Jl. Palagan KM 8, Sleman",Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),105,16000,SELESAI,1680000,2026-12-26,QRIS
-SIM26-W51-260,2026-12-26,17:00,SMK Harapan Bangsa (Simulasi),"Jl. Kusumanegara, Yogyakarta",Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),145,10000,SELESAI,1450000,2026-12-26,TRANSFER_MANDIRI
-SIM26-W52-261,2026-12-29,09:30,Ibu Dewi Santoso (Simulasi),"Jl. Monjali No. 22, Sleman",Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),100,13000,SELESAI,1300000,2026-12-29,TUNAI
-SIM26-W52-262,2026-12-30,11:00,PT Nusantara Sejahtera (Simulasi),"Jl. Sudirman No. 40, Yogyakarta",Paket Nasi Boks C - Telur Balado & Orak-arik Tempe (Rp. 13.000),65,13000,SELESAI,845000,2026-12-30,TRANSFER_MANDIRI
-SIM26-W52-263,2026-12-31,11:00,Bapak Agung Nugroho (Simulasi),"Jl. Godean KM 5, Sleman",Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),90,13000,SELESAI,1170000,2026-12-31,TUNAI
-SIM26-W52-264,2026-12-31,17:00,Bapak Hendra Kusuma (Simulasi),"Jl. Gejayan No. 14, Yogyakarta",Paket Nasi Boks E - Ayam Rendang & Krecek (Rp. 16.000),65,16000,DIKONFIRMASI,624000,2026-12-29,TRANSFER_BCA
-SIM26-W52-265,2027-01-01,12:00,PT Sinar Merapi Sejahtera (Simulasi),"Jl. Malioboro No. 12, Yogyakarta",Paket Nasi Boks C - Ayam Rendang (Rp. 10.000),75,10000,DIKONFIRMASI,1314000,2026-12-30,QRIS
-SIM26-W52-265,2027-01-01,12:00,PT Sinar Merapi Sejahtera (Simulasi),"Jl. Malioboro No. 12, Yogyakarta",Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),90,16000,DIKONFIRMASI,1314000,2026-12-30,QRIS
-SIM26-W52-266,2027-01-01,09:30,PT Sinar Merapi Sejahtera (Simulasi),"Jl. Malioboro No. 12, Yogyakarta",Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),95,13000,SELESAI,1235000,2027-01-01,TUNAI
-SIM26-W52-267,2027-01-01,12:00,Bapak Agung Nugroho (Simulasi),"Jl. Godean KM 5, Sleman",Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),70,13000,SELESAI,2110000,2027-01-01,QRIS
-SIM26-W52-267,2027-01-01,12:00,Bapak Agung Nugroho (Simulasi),"Jl. Godean KM 5, Sleman",Paket Nasi Boks B - Nasi Uduk Ayam Crispy (Rp. 16.000),75,16000,SELESAI,2110000,2027-01-01,QRIS
+SIM26-W50-253,2026-12-19,12:00,Ibu Rina Wijaya (Simulasi),"Jl. Kaliurang KM 6, Sleman",Paket Nasi Boks D - Ayam Crispy/Semur & Sayur (Rp. 16.000),70,16000,DIKONFIRMASI,1296000,2026-12-17,TRANSFER_MANDIRI
+SIM26-W50-253,2026-12-19,12:00,Ibu Rina Wijaya (Simulasi),"Jl. Kaliurang KM 6, Sleman",Paket Nasi Boks C - Nasi Kuning Ayam Bacem (Rp. 16.000),65,16000,DIKONFIRMASI,1296000,2026-12-17,TRANSFER_MANDIRI
+SIM26-W50-254,2026-12-19,17:00,Ibu Dewi Santoso (Simulasi),"Jl. Monjali No. 22, Sleman",Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),90,10000,DIKONFIRMASI,1164000,2026-12-17,TRANSFER_BCA
+SIM26-W50-254,2026-12-19,17:00,Ibu Dewi Santoso (Simulasi),"Jl. Monjali No. 22, Sleman",Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),80,13000,DIKONFIRMASI,1164000,2026-12-17,TRANSFER_BCA
+SIM26-W51-255,2026-12-23,11:00,Komunitas Alumni UGM (Simulasi),"Jl. Kaliurang KM 5, Sleman",Paket Nasi Boks B - Telur Semur & Tempe Kering (Rp. 13.000),65,13000,DIKONFIRMASI,1323000,2026-12-18,TRANSFER_BCA
+SIM26-W51-255,2026-12-23,11:00,Komunitas Alumni UGM (Simulasi),"Jl. Kaliurang KM 5, Sleman",Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),85,16000,DIKONFIRMASI,1323000,2026-12-18,TRANSFER_BCA
+SIM26-W51-256,2026-12-23,12:00,Bapak Agung Nugroho (Simulasi),"Jl. Godean KM 5, Sleman",Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),115,10000,DIKONFIRMASI,690000,2026-12-18,TUNAI
+SIM26-W51-257,2026-12-24,09:30,Bapak Agung Nugroho (Simulasi),"Jl. Godean KM 5, Sleman",Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),100,13000,DIKONFIRMASI,1404000,2026-12-18,TRANSFER_MANDIRI
+SIM26-W51-257,2026-12-24,09:30,Bapak Agung Nugroho (Simulasi),"Jl. Godean KM 5, Sleman",Paket Nasi Boks D - Ayam Crispy/Semur & Sayur (Rp. 16.000),65,16000,DIKONFIRMASI,1404000,2026-12-18,TRANSFER_MANDIRI
+SIM26-W51-258,2026-12-25,11:30,Bapak Hendra Kusuma (Simulasi),"Jl. Gejayan No. 14, Yogyakarta",Paket Nasi Boks C - Ayam Rendang (Rp. 10.000),85,10000,DIKONFIRMASI,510000,2026-12-18,QRIS
+SIM26-W51-259,2026-12-26,11:00,Komunitas Alumni UGM (Simulasi),"Jl. Kaliurang KM 5, Sleman",Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),95,13000,DIKONFIRMASI,741000,2026-12-18,TRANSFER_BCA
+SIM26-W51-260,2026-12-26,12:00,Pengajian Al-Ikhlas (Simulasi),"Jl. Palagan KM 8, Sleman",Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000),95,16000,DIKONFIRMASI,912000,2026-12-18,QRIS
+SIM26-W52-261,2026-12-30,12:00,SMK Harapan Bangsa (Simulasi),"Jl. Kusumanegara, Yogyakarta",Paket Nasi Boks B - Telur Semur & Tempe Kering (Rp. 13.000),70,13000,DIKONFIRMASI,936000,2026-12-18,TUNAI
+SIM26-W52-261,2026-12-30,12:00,SMK Harapan Bangsa (Simulasi),"Jl. Kusumanegara, Yogyakarta",Paket Nasi Boks C - Telur Balado & Orak-arik Tempe (Rp. 13.000),50,13000,DIKONFIRMASI,936000,2026-12-18,TUNAI
+SIM26-W52-262,2026-12-31,09:30,Ibu Dewi Santoso (Simulasi),"Jl. Monjali No. 22, Sleman",Paket Nasi Boks A - Ayam Crispy & Oseng Tempe (Rp. 13.000),100,13000,DIKONFIRMASI,780000,2026-12-18,TUNAI
+SIM26-W52-263,2026-12-31,17:00,PT Nusantara Sejahtera (Simulasi),"Jl. Sudirman No. 40, Yogyakarta",Paket Nasi Boks A - Ayam Crispy (Rp. 10.000),125,10000,DIKONFIRMASI,750000,2026-12-18,TRANSFER_MANDIRI
+SIM26-W52-264,2026-12-31,17:00,SMK Harapan Bangsa (Simulasi),"Jl. Kusumanegara, Yogyakarta",Paket Nasi Boks B - Ayam Tongseng (Rp. 10.000),100,10000,DIKONFIRMASI,600000,2026-12-18,TUNAI
+SIM26-W52-265,2026-12-31,12:00,PT Nusantara Sejahtera (Simulasi),"Jl. Sudirman No. 40, Yogyakarta",Paket Nasi Boks D - Ayam Tongseng/Rendang & Mie (Rp. 13.000),85,13000,DIKONFIRMASI,663000,2026-12-18,TRANSFER_BCA

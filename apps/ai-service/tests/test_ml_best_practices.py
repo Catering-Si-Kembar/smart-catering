@@ -89,6 +89,13 @@ def test_demo_52w_synthetic_dataset_integrity_and_catalog_alignment() -> None:
         assert row["menu_name"] in catalog_menus
         assert int(row["portions"]) >= 20
         assert int(row["unit_price"]) > 0
+        assert "2026-01-01" <= row["event_date"] <= "2026-12-31"
+
+    for row in upload_rows:
+        assert "2026-01-01" <= row["tanggal_acara"] <= "2026-12-31"
+        assert "2026-01-01" <= row["tanggal_bayar"] <= "2026-12-31"
+        if row["tanggal_acara"] > "2026-12-18":
+            assert row["status_pesanan"] != "SELESAI"
 
 
 def test_wa_slang_challenge_dataset_is_balanced_and_tagged() -> None:

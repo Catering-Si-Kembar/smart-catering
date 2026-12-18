@@ -125,6 +125,8 @@ def generate_52w_datasets(
     seed: int = RANDOM_SEED,
     start_monday: date = date(2026, 1, 5),
     num_weeks: int = 52,
+    max_event_date: date = date(2026, 12, 31),
+    completed_cutoff_date: date = date(2026, 12, 18),
 ) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
     rng = random.Random(seed)
     menus = load_menu_specs()
@@ -143,15 +145,22 @@ def generate_52w_datasets(
 
         # Order days bias toward Tue-Thu (corporate) and Fri-Sun (events)
         day_offsets = sorted(
-            rng.choices([0, 1, 2, 3, 4, 5, 6], weights=[0.08, 0.14, 0.15, 0.14, 0.17, 0.18, 0.14], k=orders_this_week)
+            rng.choices(
+                [0, 1, 2, 3, 4, 5, 6],
+                weights=[0.08, 0.14, 0.15, 0.14, 0.17, 0.18, 0.14],
+                k=orders_this_week,
+            )
         )
 
         for offset in day_offsets:
-            event_day = wk_start + timedelta(days=offset)
+            # Clamp event dates strictly within calendar year 2026 (prevent week-52 spillover into Jan 2027).
+            event_day = min(wk_start + timedelta(days=offset), max_event_date)
             order_number = f"SIM26-W{week_idx + 1:02d}-{order_seq:03d}"
             order_seq += 1
             customer_name, address = rng.choice(CUSTOMERS)
-            event_time = rng.choice(["09:30", "11:00", "11:30", "12:00", "17:00", "18:30"])
+            event_time = rng.choice(
+                ["09:30", "11:00", "11:30", "12:00", "17:00", "18:30"]
+            )
             method = rng.choice(PAYMENT_METHODS)
 
             # 70% single-menu orders, 30% dual-menu orders
@@ -174,12 +183,17 @@ def generate_52w_datasets(
                 total_amount += portions * menu.unit_price
                 order_items_buffer.append((menu, portions))
 
-            # Realistic status distribution (mostly DELIVERED, some CONFIRMED at end of year)
-            if week_idx >= num_weeks - 2 and rng.random() < 0.35:
+            # Realistic status distribution: events after completed_cutoff_date are upcoming CONFIRMED
+            # orders with 60% DP already paid (never future DELIVERED/SELESAI transactions).
+            if event_day > completed_cutoff_date or (
+                week_idx >= num_weeks - 2 and rng.random() < 0.35
+            ):
                 status_label = "DIKONFIRMASI"
                 status_code = "CONFIRMED"
                 paid_amount = int(math.ceil(total_amount * 0.60 / 1000.0) * 1000)
-                paid_date = (event_day - timedelta(days=2)).isoformat()
+                paid_date = min(
+                    event_day - timedelta(days=2), completed_cutoff_date
+                ).isoformat()
             else:
                 status_label = "SELESAI"
                 status_code = "DELIVERED"
