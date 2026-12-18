@@ -1,34 +1,38 @@
 # Dokumentasi Smart Catering
 
-**Diperbarui:** 2026-12-16
+**Diperbarui:** 2026-12-18 (branch utama `ai-v2`)
 
 Fondasi Fase 0 menggunakan **Hybrid Minimal Monorepo**: empat aplikasi dan dua shared packages sebagai enam workspace npm. Dependency Node dikunci dalam satu `package-lock.json` root; dependency Python dikunci dalam `apps/ai-service/uv.lock`. Frontend ditujukan ke Vercel; API Express, AI service, worker, dan infrastruktur internal ditujukan ke VPS.
 
 ## Urutan baca
 
-| Dokumen                                                                       | Kegunaan                                                                                                                  |
-| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| [README root](../README.md)                                                   | Quick start, command utama, kontrak API, dan CI                                                                           |
-| [PRD Utama (v3.0)](PRD.md)                                                    | Konteks lengkap proyek, cakupan MVP/Side Quest, arsitektur, M1–M4, & uji                                                  |
-| [PRD Fase 0 v2.2 (Historis)](PRD_FASE_0.md)                                   | Scope dan acceptance criteria fondasi awal Fase 0                                                                         |
-| [Spesifikasi Teknis & 27 Issue](spec/README.md)                               | Indeks spesifikasi teknis dan rincian 27 issue untuk 4 area tim                                                           |
-| [Struktur repository](repository-structure.md)                                | Pemilik source, entry point, dan artefak generated                                                                        |
-| [Development](development.md)                                                 | Install npm + uv, menjalankan aplikasi, dan troubleshooting                                                               |
-| [Panduan Pengujian Manual AI Service](manual-testing-ai-service.md)           | Alur & langkah uji lokal AI Service (`/docs`, PowerShell, cURL, & Pytest)                                                 |
-| [Panduan Pengguna](user-manual.md)                                            | Cara memakai aplikasi untuk staf dapur dan Pengelola (`FS-09`)                                                            |
-| [Pengukuran Waktu Proses & Uji E2E](pengukuran-waktu-proses.md)               | Uji E2E 100 nasi box, kecocokan hitung bahan, baseline vs waktu sistem (`FS-09`)                                          |
-| [Uji Pengingat Otomatis](uji-pengingat-otomatis.md)                           | Anti-duplikasi cron, retry kanal gagal, whitelist WhatsApp & RBAC pengingat (`FS-09`/`OPS-09`)                            |
-| [Environment](environment.md)                                                 | Dua sumber env (`.env` root + `apps/web/.env`), allowlist, dan gerbang docs                                               |
-| [Tata Kelola CI, Secrets & Kelayakan M1 (`OPS-01`)](feasibility-m1.md)        | Status CI/ruleset, `security:check`, uji kelayakan layanan M1, & keputusan                                                |
-| [Arsitektur](architecture.md)                                                 | Boundary aplikasi, dependency, dan kontrak wire REST                                                                      |
-| [Diagram arsitektur](architecture.md#diagram-arsitektur)                      | Infografik kondisi Fase 0; tersedia dalam PNG dan SVG                                                                     |
-| [AI V2](ai-v2/README.md)                                                      | Rancangan AI V2; ringkasan kodenya ada di [Arsitektur](architecture.md#ai-v2-branch-ai-v2)                                |
-| [Uji staging AI V2](ai-v2/e2e/evidence-template.md)                           | Skenario E01-E24, [checklist server](ai-v2/e2e/staging-ct104-checklist.md), dan [rollback](ai-v2/e2e/rollback-runbook.md) |
-| [Deployment Vercel](deployment-vercel.md)                                     | Deployment frontend saja                                                                                                  |
-| [Deployment VPS](deployment-vps.md)                                           | API, AI service, worker, PostgreSQL, Chroma, dan WAHA opsional                                                            |
-| [ADR](decisions/README.md)                                                    | Keputusan arsitektur dan alternatif yang ditolak                                                                          |
-| [Rencana implementasi](superpowers/plans/2026-11-04-fase-0-setup-monorepo.md) | Urutan implementasi dan verifikasi clean checkout                                                                         |
-| [Changelog](../CHANGELOG.md)                                                  | Riwayat perubahan fondasi                                                                                                 |
+| Dokumen                                                                                     | Kegunaan                                                                                                                  |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| [README root](../README.md)                                                                 | Status M4 live, peta rute, evaluasi AI/OOD, Data Science, dan hasil uji                                                   |
+| [Draf Project Brief Asah 2026 (A26-CS105)](project-brief/draft-project-brief-a26-cs105.md)  | Draf lengkap Bab 1 s.d. Bab 7 siap salin ke template Project Brief                                                        |
+| [Matriks Checklist Teknis (Bab 4)](project-brief/checklist-tech-stack-matrix.md)            | Pemetaan seluruh Main Quest & Side Quest (Full-Stack, Gen AI, DS) beserta tautan bukti                                    |
+| [Ringkasan Pengujian & Evaluasi (Bab 5)](project-brief/ringkasan-pengujian-dan-evaluasi.md) | Rekap CI Dev, Playwright 23/23, E2E 100 Box, AI V2 Staging CT 104, Evaluasi AI & DS                                       |
+| [Inventaris Data & Keterbatasan (Bab 6)](project-brief/inventaris-data-dan-keterbatasan.md) | Sumber dataset, label sintetis, audit 0 PII, dan keterbatasan                                                             |
+| [PRD Utama (v3.0)](PRD.md)                                                                  | Konteks lengkap proyek, cakupan MVP/Side Quest, arsitektur, M1–M4, & uji                                                  |
+| [PRD Fase 0 v2.2 (Historis)](PRD_FASE_0.md)                                                 | Scope dan acceptance criteria fondasi awal Fase 0                                                                         |
+| [Spesifikasi Teknis & 27 Issue](spec/README.md)                                             | Indeks spesifikasi teknis dan rincian 27 issue untuk 4 area tim                                                           |
+| [Struktur repository](repository-structure.md)                                              | Pemilik source, entry point, dan artefak generated                                                                        |
+| [Development](development.md)                                                               | Install npm + uv, menjalankan aplikasi, dan troubleshooting                                                               |
+| [Panduan Pengujian Manual AI Service](manual-testing-ai-service.md)                         | Alur & langkah uji lokal AI Service (`/docs`, PowerShell, cURL, & Pytest)                                                 |
+| [Panduan Pengguna](user-manual.md)                                                          | Cara memakai aplikasi untuk staf dapur dan Pengelola (`FS-09`)                                                            |
+| [Pengukuran Waktu Proses & Uji E2E](pengukuran-waktu-proses.md)                             | Uji E2E 100 nasi box, kecocokan hitung bahan, baseline vs waktu sistem (`FS-09`)                                          |
+| [Uji Pengingat Otomatis](uji-pengingat-otomatis.md)                                         | Anti-duplikasi cron, retry kanal gagal, whitelist WhatsApp & RBAC pengingat (`FS-09`/`OPS-09`)                            |
+| [Environment](environment.md)                                                               | Dua sumber env (`.env` root + `apps/web/.env`), allowlist, dan gerbang docs                                               |
+| [Tata Kelola CI, Secrets & Kelayakan M1 (`OPS-01`)](feasibility-m1.md)                      | Status CI/ruleset, `security:check`, uji kelayakan layanan M1, & keputusan                                                |
+| [Arsitektur](architecture.md)                                                               | Boundary aplikasi, dependency, dan kontrak wire REST                                                                      |
+| [Diagram arsitektur](architecture.md#diagram-arsitektur)                                    | Infografik kondisi Fase 0; tersedia dalam PNG dan SVG                                                                     |
+| [AI V2](ai-v2/README.md)                                                                    | Rancangan AI V2; ringkasan kodenya ada di [Arsitektur](architecture.md#ai-v2-branch-ai-v2)                                |
+| [Uji staging AI V2](ai-v2/e2e/evidence-template.md)                                         | Skenario E01-E24, [checklist server](ai-v2/e2e/staging-ct104-checklist.md), dan [rollback](ai-v2/e2e/rollback-runbook.md) |
+| [Deployment Vercel](deployment-vercel.md)                                                   | Deployment frontend saja                                                                                                  |
+| [Deployment VPS](deployment-vps.md)                                                         | API, AI service, worker, PostgreSQL, Chroma, dan WAHA opsional                                                            |
+| [ADR](decisions/README.md)                                                                  | Keputusan arsitektur dan alternatif yang ditolak                                                                          |
+| [Rencana implementasi](superpowers/plans/2026-11-04-fase-0-setup-monorepo.md)               | Urutan implementasi dan verifikasi clean checkout                                                                         |
+| [Changelog](../CHANGELOG.md)                                                                | Riwayat perubahan fondasi                                                                                                 |
 
 ## Kepemilikan dan struktur
 
@@ -43,7 +47,9 @@ README pada boundary modul menjelaskan tanggung jawabnya, bukan implementasi fit
 
 Audit awal hanya menemukan rencana implementasi, bukan source pnpm yang perlu dimigrasikan. [PRD v2.2](PRD_FASE_0.md) menormalisasi keputusan terbaru pengguna; bukan salinan verbatim PRD eksternal yang tidak tersedia sebagai source repository.
 
-## Status dan batas bukti
+> **Catatan historis:** Bagian "Status dan batas bukti" di bawah ini adalah catatan verifikasi fondasi **Fase 0**. Untuk status implementasi penuh M4 pada branch `ai-v2` (aplikasi live `cateringsikembar.web.id`, Playwright `23/23`, CI Dev `538` Vitest / `759` Pytest, AI V2.3 Staging CT 104, Jetson SLM, dan WAHA live), rujuk [README root](../README.md) dan [Ringkasan Pengujian & Evaluasi](project-brief/ringkasan-pengujian-dan-evaluasi.md).
+
+## Status dan batas bukti (Historis Fase 0)
 
 Validasi lokal dijalankan pada Windows x64, Node `24.15.0`, npm `12.1.0`, uv `0.13.7`, dan Python `3.12.13` terkelola uv. Image Python VPS dipin terpisah ke `3.12.16-slim-bookworm` beserta digest-nya.
 
