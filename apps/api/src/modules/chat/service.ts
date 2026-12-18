@@ -34,7 +34,9 @@ import { PrismaChatRepository } from './repository.js';
 import type { ExternalVerificationInput } from './schemas.js';
 import type { ChatLogRecord, ChatPage, ChatRepository, ChatSessionRecord } from './types.js';
 import {
+  extractPersistedVerifiedOrderNumber,
   hydrateActiveWorkflow,
+  mergePersistedSessionState,
   sanitizeExternalSources,
   serializeWorkflowState,
   toClientPendingConfirmation,
@@ -521,7 +523,9 @@ export class ChatService {
       this.now() - session.updatedAt.getTime() > EXTERNAL_VERIFICATION_TTL_MS;
     let verifiedPhone = verificationExpired ? null : (session.customerPhone ?? null);
     let verifiedCustomerId = verificationExpired ? null : (session.customerId ?? null);
-    let verifiedOrderNumber: string | null = null;
+    let verifiedOrderNumber: string | null = verificationExpired
+      ? null
+      : extractPersistedVerifiedOrderNumber(session.workflowStateJson);
     let verificationNote: string | null = null;
 
     if (command.verification !== undefined) {
@@ -607,6 +611,7 @@ export class ChatService {
             channel: 'web',
             principal_id: verifiedCustomerId,
             verified_phone: verifiedPhone,
+            ...(verifiedOrderNumber !== null ? { verified_order_number: verifiedOrderNumber } : {}),
             permissions: [],
           },
           history,
@@ -637,7 +642,10 @@ export class ChatService {
     const intent = aiData.intent_prediction?.intent ?? null;
     const confidence = aiData.intent_prediction?.confidence ?? null;
     const isRelevant = aiData.status !== 'rejected';
-    const nextWorkflowState = serializeWorkflowState(aiData);
+    const nextWorkflowState = mergePersistedSessionState(
+      serializeWorkflowState(aiData),
+      verifiedOrderNumber,
+    );
 
     await this.repository.createLog({
       sessionId: session.id,

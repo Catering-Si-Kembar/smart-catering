@@ -1107,6 +1107,7 @@ describe('PrismaChatRepository unit tests', () => {
         channel: 'web',
         principal_id: 'cust_bu_sari',
         verified_phone: '6281234567890',
+        verified_order_number: 'ORD-20261215-001',
         permissions: [],
       });
 
@@ -1182,6 +1183,71 @@ describe('PrismaChatRepository unit tests', () => {
       '6281234567890',
     );
     expect(ownerMatch?.customerId).toBe('cust_bu_sari');
+  });
+
+  it('persists verified_order_number across follow-up turns for verified CUSTOMER (Q-08)', async () => {
+    const chatRepo = new InMemoryChatRepository([
+      {
+        orderNumber: 'ORD-202612-8F9A',
+        customerId: 'cust_bu_sari',
+        customerName: 'Bu Sari',
+        normalizedPhone: '6281234567890',
+      },
+    ]);
+    const forwardedActors: AgentChatRequest['actor'][] = [];
+    const fixedNow = Date.UTC(2026, 11, 1, 8, 5, 0);
+    const service = new ChatService({
+      repository: chatRepo,
+      aiV2Enabled: true,
+      now: () => fixedNow,
+      aiClient: {
+        async ragChat() {
+          throw new Error('Unexpected ragChat');
+        },
+        async agentChat(payload) {
+          forwardedActors.push(payload.actor);
+          return {
+            reply: 'Status pesanan ORD-202612-8F9A sedang diproses.',
+            route: 'transaction_agent',
+            agent_id: 'transaction_agent',
+            status: 'completed',
+            intent_prediction: {
+              intent: 'transaction',
+              confidence: 0.96,
+              top_candidates: [{ intent: 'transaction', probability: 0.96 }],
+              needs_clarification: false,
+              model_version: 'intent_v2.3.0',
+            },
+            override_reason: null,
+            selected_skills: ['order-tracking@1.0.0'],
+            allowed_tools: ['get_order_details'],
+            tools_called: ['get_order_details'],
+            sources: [],
+            pending_confirmation: null,
+            tokens_used: 40,
+            is_fallback: false,
+            trace_id: 'trace-q08',
+          };
+        },
+      },
+    });
+
+    const first = await service.sendExternalMessage({
+      message: 'Saya mau verifikasi pesanan saya',
+      verification: { orderNumber: 'ORD-202612-8F9A', phone: '081234567890' },
+    });
+    expect(first.isCustomerVerified).toBe(true);
+    expect(first.verifiedOrderNumber).toBe('ORD-202612-8F9A');
+
+    const followUp = await service.sendExternalMessage({
+      sessionId: first.sessionId,
+      message: 'status pesanan saya?',
+    });
+    expect(followUp.isCustomerVerified).toBe(true);
+    expect(followUp.verifiedOrderNumber).toBe('ORD-202612-8F9A');
+    expect(forwardedActors).toHaveLength(2);
+    expect(forwardedActors[0]?.verified_order_number).toBe('ORD-202612-8F9A');
+    expect(forwardedActors[1]?.verified_order_number).toBe('ORD-202612-8F9A');
   });
 
   it('keeps answering general questions after the verification attempt limit is reached', async () => {

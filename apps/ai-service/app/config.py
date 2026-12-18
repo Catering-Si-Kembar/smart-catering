@@ -38,6 +38,8 @@ ALLOWED_SETTING_KEYS: Final[frozenset[str]] = frozenset(
         "AI_V2_ENABLED",
         "AI_V2_PROMPT_VERSION",
         "AI_V2_GENERATION_PROFILE",
+        "AI_HYBRID_LLM_ROUTER_ENABLED",
+        "AI_HYBRID_LLM_ROUTER_TIMEOUT_SECONDS",
     }
 )
 
@@ -72,6 +74,8 @@ class AppSettings:
     ai_v2_enabled: bool = False
     ai_v2_prompt_version: str = "1.0.0"
     ai_v2_generation_profile: str = "legacy_v1"
+    ai_hybrid_llm_router_enabled: bool = True
+    ai_hybrid_llm_router_timeout_seconds: float = 2.5
 
     def __repr__(self) -> str:
         return (
@@ -100,7 +104,9 @@ class AppSettings:
             f"modal_disable_thinking={self.modal_disable_thinking!r}, "
             f"ai_v2_enabled={self.ai_v2_enabled!r}, "
             f"ai_v2_prompt_version={self.ai_v2_prompt_version!r}, "
-            f"ai_v2_generation_profile={self.ai_v2_generation_profile!r})"
+            f"ai_v2_generation_profile={self.ai_v2_generation_profile!r}, "
+            f"ai_hybrid_llm_router_enabled={self.ai_hybrid_llm_router_enabled!r}, "
+            f"ai_hybrid_llm_router_timeout_seconds={self.ai_hybrid_llm_router_timeout_seconds!r})"
         )
 
     def __str__(self) -> str:
@@ -229,6 +235,21 @@ def load_settings(
     raw_ai_v2_enabled = (merged.get("AI_V2_ENABLED") or "").strip().lower()
     ai_v2_enabled = raw_ai_v2_enabled in {"true", "1", "yes"}
 
+    raw_hybrid_router = (merged.get("AI_HYBRID_LLM_ROUTER_ENABLED") or "").strip().lower()
+    ai_hybrid_llm_router_enabled = (
+        raw_hybrid_router not in {"false", "0", "no"} if raw_hybrid_router else True
+    )
+
+    raw_hybrid_timeout = (merged.get("AI_HYBRID_LLM_ROUTER_TIMEOUT_SECONDS") or "").strip()
+    ai_hybrid_llm_router_timeout_seconds = 2.5
+    if raw_hybrid_timeout:
+        try:
+            parsed_hybrid_timeout = float(raw_hybrid_timeout)
+            if 0.5 <= parsed_hybrid_timeout <= 8.0:
+                ai_hybrid_llm_router_timeout_seconds = parsed_hybrid_timeout
+        except ValueError:
+            ai_hybrid_llm_router_timeout_seconds = 2.5
+
     return AppSettings(
         app_env=app_env,
         backend_api_url=backend_api_url,
@@ -258,4 +279,6 @@ def load_settings(
         ai_v2_generation_profile=(
             (merged.get("AI_V2_GENERATION_PROFILE") or "").strip() or "legacy_v1"
         ),
+        ai_hybrid_llm_router_enabled=ai_hybrid_llm_router_enabled,
+        ai_hybrid_llm_router_timeout_seconds=ai_hybrid_llm_router_timeout_seconds,
     )

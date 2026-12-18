@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from typing import Any, Final
@@ -110,6 +111,12 @@ def build_layered_prompt(
         if older:
             blocks.append(UntrustedBlock("session_data", "conversation:older_turns", older))
 
+    verified_order: str | None = None
+    if actor.verified_order_number:
+        candidate_order = actor.verified_order_number.strip().upper()
+        if re.fullmatch(r"ORD-\d{6}-[0-9A-F]{4}", candidate_order):
+            verified_order = candidate_order
+
     return compose_prompt(
         agent_id=config.id,
         agent_role=_AGENT_INSTRUCTIONS[config.id],
@@ -118,6 +125,7 @@ def build_layered_prompt(
             role=actor.role,
             channel=actor.channel,
             identity_verified=bool(actor.principal_id or actor.verified_phone),
+            verified_order_number=verified_order,
             current_date_wib=today.isoformat(),
             active_intent=active_intent if use_state else None,
             portions=facts.portions,

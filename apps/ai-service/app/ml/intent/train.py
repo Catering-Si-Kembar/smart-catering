@@ -42,7 +42,7 @@ TARGET_SELECTIVE_ACCURACY: Final[float] = 0.95
 CONFIDENCE_GRID: Final[tuple[float, ...]] = tuple(round(0.30 + 0.05 * i, 2) for i in range(13))
 MARGIN_GRID: Final[tuple[float, ...]] = tuple(round(0.05 * i, 2) for i in range(9))
 WEIGHT_DECIMALS: Final[int] = 7
-MODEL_VERSION: Final[str] = "intent_v2.2.0"
+MODEL_VERSION: Final[str] = "intent_v2.3.0"
 # Rows that existed in dataset v2.0.0: metrics on this subset compare models fairly across
 # dataset versions: every v2.0 row keeps its split, and the v2.2 relabel only touched train labels.
 BASE_ROW_VERSION: Final[str] = "2.0.0"

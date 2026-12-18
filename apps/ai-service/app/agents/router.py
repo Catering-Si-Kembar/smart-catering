@@ -10,6 +10,7 @@ from app.agents.configs import AGENT_CONFIGS, INTENT_TO_ROUTE, SPECIALIZED_AGENT
 from app.agents.intent_signals import (
     has_catering_estimate_signal,
     has_reported_incident,
+    is_internal_operational_query,
     reports_late_catering_delivery,
     route_from_signals,
 )
@@ -357,6 +358,17 @@ _ANAPHORIC_FOLLOWUP_PATTERN: Final[re.Pattern[str]] = re.compile(
     re.IGNORECASE,
 )
 
+# Short conversational follow-ups ("loh kenapa gabisa", "kan saya adminnya", "maksudnya gimana")
+# inherit prior user turn context instead of being misclassified in isolation as out_of_domain.
+_CONVERSATIONAL_FOLLOWUP_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:(?:loh|lho|lah|kok)\s+)?(?:kenapa|knp|knpa|kenapah)\s+"
+    r"(?:ga\s*bisa|gak\s*bisa|nggak\s*bisa|tidak\s*bisa|gabisa|gbs|begitu|gitu|sih|ya)\b|"
+    r"\b(?:kan\s+(?:saya|aku|sy)\s+(?:admin(?:nya)?|staf|staff|owner|pemilik)|"
+    r"maksudnya\s+(?:gimana|bagaimana)|terus\s+(?:gimana|bagaimana)|"
+    r"coba\s+cek\s+lagi|ulang\s+dong)\b",
+    re.IGNORECASE,
+)
+
 # A short comparison after a sales question ("dibanding okt naik ga", "kalau bulan lalu?") only
 # has meaning together with that question.
 _PERIOD_COMPARISON_PATTERN: Final[re.Pattern[str]] = re.compile(
@@ -569,13 +581,20 @@ def resolve_context(
 
     stripped = message.strip()
     if (
-        len(stripped) <= 60
+        len(stripped) <= 80
         and not has_out_of_domain_hint(stripped)
         and not has_complaint_safety_signal(stripped)
     ):
         user_turns = [turn.content for turn in recent if turn.role == "user"]
         referenced = _find_compared_metric_turn(stripped, user_turns)
-        if referenced is None and user_turns and _ANAPHORIC_FOLLOWUP_PATTERN.search(stripped):
+        if (
+            referenced is None
+            and user_turns
+            and (
+                _ANAPHORIC_FOLLOWUP_PATTERN.search(stripped)
+                or _CONVERSATIONAL_FOLLOWUP_PATTERN.search(stripped)
+            )
+        ):
             referenced = user_turns[-1]
         if referenced is not None:
             prior = sanitize_untrusted_text(referenced, max_chars=120)
@@ -834,8 +853,10 @@ class DeterministicRoleAwareRouter:
         if is_pure_greeting(message):
             return "general_handler", "greeting_detected", "greeting_rescue"
 
+        internal_ops_query = actor.audience == "internal" and is_internal_operational_query(message)
         if (
-            prediction.intent != "complaint"
+            not internal_ops_query
+            and prediction.intent != "complaint"
             and (
                 prediction.intent != "business_operations"
                 or actor.audience != "internal"
@@ -846,7 +867,7 @@ class DeterministicRoleAwareRouter:
             return "complaint_agent", "complaint_safety_net", "complaint_safety_net"
 
         if prediction.intent == "out_of_domain":
-            if has_complaint_safety_signal(message):
+            if not internal_ops_query and has_complaint_safety_signal(message):
                 return "complaint_agent", "complaint_safety_net", "complaint_safety_net"
             if has_out_of_domain_hint(message):
                 return "rejection_handler", "ood_hint_detected", None
@@ -859,7 +880,7 @@ class DeterministicRoleAwareRouter:
             return "rejection_handler", "intent:out_of_domain", None
 
         if prediction.needs_clarification:
-            if has_complaint_safety_signal(message):
+            if not internal_ops_query and has_complaint_safety_signal(message):
                 return "complaint_agent", "complaint_safety_net", "complaint_safety_net"
             return "clarification", "low_confidence_or_margin", None
 

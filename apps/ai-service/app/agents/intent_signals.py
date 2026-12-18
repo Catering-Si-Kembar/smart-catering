@@ -122,9 +122,48 @@ _BEST_SELLER_PATTERN: Final[re.Pattern[str]] = re.compile(
     re.IGNORECASE,
 )
 
+_MENU_CONTENTS_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:isi(?:nya)?\s+(?:apa|dapat|dapet)|(?:dapat|dapet)\s+apa\s+(?:saja|aja)|"
+    r"lauk(?:nya)?\s+apa\s+(?:saja|aja))\b",
+    re.IGNORECASE,
+)
+
+_EXTERNAL_ESTIMATE_PATTERN: Final[re.Pattern[str]] = re.compile(
+    rf"\b(?:h?itung(?:kan|in)?|estimasi|total(?:nya)?)\b[^?]{{0,45}}\b{_QUANTITY}\b|"
+    rf"\b{_QUANTITY}\b[^?]{{0,45}}\b(?:dp|uang\s*muka|biaya|estimasi|total)\b",
+    re.IGNORECASE,
+)
+
 _BUSINESS_REPORT_PATTERN: Final[re.Pattern[str]] = re.compile(
-    r"\b(?:kpi|insight|omzet|omset|laporan\s+penjualan|ringkasan\s+penjualan|"
-    r"jadwal\s+(?:masak|produksi|dapur)|ada\s+(?:masakan|masak|produksi))\b",
+    r"\b(?:kpi|insight|omzet|omset|piutang(?:nya)?|sisa\s+tagihan|"
+    r"(?:tagihan|invoice)\s+(?:yang\s+)?(?:belum\s+(?:lunas|dibayar|bayar)|(?:me)?nunggak)|"
+    r"belum\s+(?:lunas|melunasi)|(?:me)?nunggak|"
+    r"laporan\s+penjualan|ringkasan\s+penjualan|"
+    r"jadwal\s+(?:masak|produksi|dapur)|ada\s+(?:masakan|masak|produksi)|"
+    r"forecast|prediksi\s+(?:kebutuhan|permintaan|porsi)|proyeksi\s+permintaan)\b",
+    re.IGNORECASE,
+)
+
+# Internal-only operational patterns (active ONLY when actor.audience == "internal").
+_INTERNAL_ORDER_OPS_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:pesanan|orderan|order)\s+(?:terbaru|aktif|masuk|hari\s+ini|minggu\s+ini|bulan\s+ini)\b|"
+    r"\b(?:cek|lihat|tampilkan|daftar|list|rekap)\s+(?:semua\s+)?(?:pesanan|orderan)\b|"
+    r"\b(?:pesanan|orderan)\b[^?]{0,55}\b(?:lewat\s+(?:tanggal|jadwal)|jatuh\s+tempo|"
+    r"terlewat\s+tanggal|belum\s+(?:dikirim|diantar|terkirim|selesai))\b",
+    re.IGNORECASE,
+)
+
+_INTERNAL_INGREDIENT_CALC_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:berapa|brp|brapa|hitung(?:kan|in)?|kalkulasi|daftar\s+belanja|"
+    r"kebutuhan|takaran|resep)\b[^?]{0,35}\b(?:bahan(?:\s+baku)?|bumbu|belanja)\b|"
+    r"\bbahan(?:\s+baku)?\s+(?:untuk|buat)\s+\d+\s*(?:box|boks|kotak|porsi|pax|orang)\b",
+    re.IGNORECASE,
+)
+
+_INTERNAL_COMPLAINT_AUDIT_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:cek|cekin|lihat|tampilkan|daftar|list|rekap|apakah\s+ada|ada)\b"
+    r"[^?]{0,35}\b(?:komplain|komflain|komplen|komplein|keluhan|tiket\s+keluhan|laporan\s+kendala)\b|"
+    r"\b(?:komplain|komflain|komplen|komplein|keluhan)\s+(?:dari\s+)?(?:customer|cust|pelanggan|pembeli)\b",
     re.IGNORECASE,
 )
 
@@ -175,22 +214,42 @@ def has_catering_estimate_signal(text: str) -> bool:
     return bool(_CATERING_CONSUMPTION_TERM_PATTERN.search(text) and asks_total_for_quantity(text))
 
 
+def is_internal_operational_query(text: str) -> bool:
+    """Return True for internal operational queries (orders, ingredients, AR, complaint audit)."""
+    if _ORDER_CODE_PATTERN.search(text):
+        return False
+    return bool(
+        _BUSINESS_REPORT_PATTERN.search(text)
+        or _INTERNAL_ORDER_OPS_PATTERN.search(text)
+        or _INTERNAL_INGREDIENT_CALC_PATTERN.search(text)
+        or _INTERNAL_COMPLAINT_AUDIT_PATTERN.search(text)
+    )
+
+
 def route_from_signals(
     *, message: str, actor: AgentTrustedActor, prediction: IntentPredictData
 ) -> tuple[AgentRoute, str] | None:
     """Return (route, reason) when an explicit wording outweighs the classifier, else None."""
     intent, unsure = prediction.intent, prediction.needs_clarification
+
+    # Audience-aware internal operational routing runs BEFORE complaint/product fallbacks so
+    # internal queries (overdue orders, ingredient math, receivables, complaint audits) reach
+    # operations_agent instead of knowledge_agent or customer complaint intake.
+    if actor.audience == "internal" and not _ORDER_CODE_PATTERN.search(message):
+        if _INTERNAL_COMPLAINT_AUDIT_PATTERN.search(message):
+            return "operations_agent", "signal:internal_complaint_audit"
+        if _INTERNAL_INGREDIENT_CALC_PATTERN.search(message):
+            return "operations_agent", "signal:internal_ingredient_calc"
+        if _INTERNAL_ORDER_OPS_PATTERN.search(message):
+            return "operations_agent", "signal:internal_order_ops"
+        if (
+            unsure or intent in {"transaction", "product_inquiry", "out_of_domain", "complaint"}
+        ) and _BUSINESS_REPORT_PATTERN.search(message):
+            return "operations_agent", "signal:business_report"
+
     if intent != "complaint" and (intent != "business_operations" or unsure):
         if has_reported_incident(message):
             return "complaint_agent", "signal:reported_incident"
-
-    if (
-        actor.audience == "internal"
-        and (unsure or intent in {"transaction", "product_inquiry", "out_of_domain"})
-        and _BUSINESS_REPORT_PATTERN.search(message)
-        and not _ORDER_CODE_PATTERN.search(message)
-    ):
-        return "operations_agent", "signal:business_report"
 
     if (
         actor.audience == "external"
@@ -199,6 +258,18 @@ def route_from_signals(
         and not _BUSINESS_REPORT_PATTERN.search(message)
     ):
         return "knowledge_agent", "signal:best_seller"
+
+    if (
+        actor.audience == "external"
+        and intent == "business_operations"
+        and not _BUSINESS_REPORT_PATTERN.search(message)
+        and (
+            _EXTERNAL_ESTIMATE_PATTERN.search(message)
+            or asks_total_for_quantity(message)
+            or _PAYMENT_OR_CANCEL_PATTERN.search(message)
+        )
+    ):
+        return "transaction_agent", "signal:external_price_estimate"
 
     if (
         intent == "product_inquiry"
@@ -214,6 +285,14 @@ def route_from_signals(
     about_payment = bool(
         _PAYMENT_OR_CANCEL_PATTERN.search(message) or _ORDER_CODE_PATTERN.search(message)
     )
+    if (
+        (unsure or intent == "transaction")
+        and not about_payment
+        and not asks_total_for_quantity(message)
+        and not _ORDER_STATEMENT_PATTERN.search(message)
+        and _MENU_CONTENTS_PATTERN.search(message)
+    ):
+        return "knowledge_agent", "signal:product_contents"
     if (
         (intent == "transaction" or (unsure and intent != "complaint"))
         and not about_payment

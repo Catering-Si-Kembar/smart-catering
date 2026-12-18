@@ -15,8 +15,8 @@ Pengguna menanyakan status pesanan, jadwal pengantaran pesanan tertentu (`ORD-..
 
 ## Procedure
 
-1. Panggil `get_order_details` jika tool tersebut tersedia pada `allowed_tools` pemanggil.
-2. Untuk pelanggan eksternal, backend secara otomatis membatasi hasil hanya pada pesanan milik identitas terverifikasi (`customerId` / `verifiedPhone`).
+1. Panggil `get_order_details` segera jika tool tersebut tersedia pada `allowed_tools` pemanggil.
+2. Untuk pelanggan eksternal terverifikasi (`CUSTOMER` dengan `identity_verified: true`), **JANGAN meminta ulang nomor pesanan**. Jika `verified_order_number` tersedia pada `<TRUSTED_STATE>`, gunakan sebagai `query` pada `get_order_details`; jika tidak ada, panggil `get_order_details` dengan `query` kosong (`null`) karena backend otomatis membatasi hasil hanya pada pesanan milik identitas terverifikasi (`customerId` / `verifiedPhone`).
 3. Sajikan kode `ORD-...`, tanggal/jam acara, status pengerjaan, dan rincian porsi sesuai output tool.
 4. Jika status hasil `forbidden` atau `not_found`, sampaikan dengan jujur dan arahkan verifikasi melalui admin tanpa menebak isi pesanan.
 

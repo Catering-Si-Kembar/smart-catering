@@ -409,12 +409,13 @@ def test_skill_registry_discovers_all_nineteen_v2_skills() -> None:
     manifests = registry.all_manifests()
     names = {m.name for m in manifests}
 
-    assert len(manifests) == 19
+    assert len(manifests) == 20
     assert {
         "complaint-intake",
         "delivery-complaint",
         "food-quality-complaint",
         "complaint-escalation",
+        "complaint-monitoring",
         "production-planning",
         "sales-analysis",
         "demand-forecasting",

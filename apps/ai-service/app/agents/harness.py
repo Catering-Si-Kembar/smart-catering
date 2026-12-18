@@ -17,6 +17,7 @@ from app.agents.handlers import (
     build_general_reply,
     build_rejection_reply,
 )
+from app.agents.llm_router import LLMIntentDisambiguator
 from app.agents.policy import PolicyEngine
 from app.agents.prompts import build_layered_prompt, build_specialized_agent_messages
 from app.agents.router import (
@@ -59,6 +60,13 @@ _WIB_TZ: Final[timezone] = timezone(timedelta(hours=7))
 _BASELINE_AGENT_TOOLS: Final[Mapping[str, tuple[str, ...]]] = {
     "knowledge_agent": ("search_catering_knowledge", "get_menu_catalog"),
     "transaction_agent": ("get_order_details", "get_menu_catalog", "calculate_order_estimate"),
+    "operations_agent": (
+        "get_order_details",
+        "get_production_schedule",
+        "calculate_menu_ingredients",
+        "get_complaint_status",
+        "search_catering_knowledge",
+    ),
 }
 
 _HONEST_ABSENCE_PATTERN: Final[re.Pattern[str]] = re.compile(
@@ -129,6 +137,7 @@ class SharedAgentHarness:
         skill_registry: SkillRegistry | None = None,
         policy_engine: PolicyEngine | None = None,
         complaint_workflow: ComplaintEscalationWorkflow | None = None,
+        llm_disambiguator: LLMIntentDisambiguator | None = None,
         timeout_seconds: float = 15.0,
         max_tool_iterations: int = 3,
         max_skill_budget_chars: int = 4800,
@@ -146,6 +155,7 @@ class SharedAgentHarness:
             if complaint_workflow is not None
             else ComplaintEscalationWorkflow(tool_executor=tool_executor, now_fn=now_fn)
         )
+        self._llm_disambiguator = llm_disambiguator
         self._timeout_seconds = timeout_seconds
         self._max_tool_iterations = max_tool_iterations
         self._max_skill_budget_chars = max_skill_budget_chars
@@ -465,18 +475,49 @@ class SharedAgentHarness:
     async def _node_authorize_and_route(self, state: AgentState) -> AgentState:
         prediction = state["intent_prediction"]
         assert prediction is not None
+        active_workflow = state.get("active_workflow")
         decision = self._router.decide(
             message=state["message"],
             actor=state["actor"],
             prediction=prediction,
-            active_workflow=state.get("active_workflow"),
+            active_workflow=active_workflow,
             available_tools=self._tool_executor.registered_tools,
             now=self._complaint_workflow.now(),
         )
+        final_prediction = prediction
+        final_override = decision.override_reason
+        if (
+            self._llm_disambiguator is not None
+            and decision.route == "clarification"
+            and active_workflow is None
+        ):
+            deadline = state.get("deadline")
+            remaining = (deadline - time.perf_counter()) if deadline is not None else None
+            upgraded, _llm_ms = await self._llm_disambiguator.disambiguate(
+                message=state["message"],
+                actor=state["actor"],
+                ml_prediction=prediction,
+                history=state.get("history", []),
+                request_id=state["request_id"],
+                remaining_budget_seconds=remaining,
+            )
+            if upgraded is not None:
+                final_prediction = upgraded
+                decision = self._router.decide(
+                    message=state["message"],
+                    actor=state["actor"],
+                    prediction=upgraded,
+                    active_workflow=active_workflow,
+                    available_tools=self._tool_executor.registered_tools,
+                    now=self._complaint_workflow.now(),
+                )
+                final_override = decision.override_reason or f"llm_disambiguated:{upgraded.intent}"
+
         update: AgentState = {
+            "intent_prediction": final_prediction,
             "route": decision.route,
             "route_reason": decision.reason,
-            "override_reason": decision.override_reason,
+            "override_reason": final_override,
             "agent_id": decision.agent_id,
             "selected_skills": list(decision.selected_skills),
             "allowed_tools": list(decision.allowed_tools),
@@ -576,7 +617,15 @@ class SharedAgentHarness:
 
         # Skill rules are keyword based, so an unusual phrasing must not remove the agent's core
         # read-only tools. PolicyEngine still intersects them with role and ownership rules.
-        if skill_tool_union:
+        # Keep ADMIN-only financial skills empty for STAFF so the defense-in-depth RBAC guard below
+        # still blocks non-ADMIN callers from sales-analysis / business-insight queries.
+        is_staff_on_admin_only_ops_skill = (
+            agent_id == "operations_agent"
+            and actor.role != "ADMIN"
+            and bool(selected_skill_names)
+            and set(selected_skill_names).issubset(_ADMIN_ONLY_OPERATIONS_SKILLS)
+        )
+        if skill_tool_union and not is_staff_on_admin_only_ops_skill:
             for tool_name in _BASELINE_AGENT_TOOLS.get(agent_id, ()):
                 if tool_name not in skill_tool_union:
                     skill_tool_union.append(tool_name)

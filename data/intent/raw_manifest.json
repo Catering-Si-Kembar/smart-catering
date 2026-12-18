@@ -1,6 +1,6 @@
 {
   "dataset": "smart-catering-intent",
-  "dataset_version": "2.2.0",
+  "dataset_version": "2.3.0",
   "split_seed": 42,
   "build_command": "python scripts/intent_data/build_and_validate.py build",
   "sources": [
@@ -78,12 +78,23 @@
         "human_reviewed": 229
       },
       "transform": "written after challenge v2 was frozen; categories from the intent_v2.0.0 validation errors and the guideline, never from challenge prompts; grouped and split after the v2.0 rows so their splits stay unchanged"
+    },
+    {
+      "name": "Supplement v2.3: internal operations, receivables, ingredient calc, and WA typos",
+      "status": "imported",
+      "path": "data/intent/sources/supplement_v2_3.csv",
+      "sha256": "893031a97039e8d6a45f95d1cdf0acd7af75f6ff421c3c310a10b313051fb4c1",
+      "license": "internal-synthetic",
+      "review_status": {
+        "human_reviewed": 86
+      },
+      "transform": "written from live QA & WhatsApp routing audit (never from frozen challenge); appended as a locked post-v2.2 stage so earlier v2.0/v2.1/v2.2 splits stay unchanged"
     }
   ],
   "outputs_sha256": {
-    "train.csv": "127abe9ce41f0130774d53cccacb65e858aadfd9c67c258c56b5e7d8b3ec5dff",
-    "validation.csv": "0cfb79d7e82ee5fc925302f1b25c5f983692f90846989d456ad0e36651f8b2e7",
-    "test.csv": "0a879a6b6f3a7a522d803b0344423cfbf4fb06e3f50e776ff43d3ba04db589c2",
+    "train.csv": "6c63f6f7a30a88677b2fc3bac2b40c90ac90a29bb10eb412725294c92362f0a0",
+    "validation.csv": "3f94e47fd1f4fe443b621f630b67f2418c86b139246e618a61428e82576d18c8",
+    "test.csv": "4bdb893cfadd3adab93baa67157ecfa7fd86b51c016f820c580c4d57a5d65e76",
     "challenge_test.csv": "cefdfa5a37de8385f12e947c16a9929937cb96b7f2865faf833eca869ea885ef",
     "archive/challenge_test_v1_seen.csv": "8b0d7859b21759e947d319a02824c7be75eec2bb0db26f22dd255b2d415a7fe2"
   },

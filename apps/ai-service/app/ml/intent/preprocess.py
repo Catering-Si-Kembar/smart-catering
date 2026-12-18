@@ -58,7 +58,22 @@ _CANONICAL: Final[dict[str, str]] = {
     "tf": "transfer",
     "pesen": "pesan",
     "pesenan": "pesanan",
+    "orderan": "pesanan",
     "dp": "dp",
+    "komflain": "komplain",
+    "komplen": "komplain",
+    "komplein": "komplain",
+    "kenapah": "kenapa",
+    "knp": "kenapa",
+    "knpa": "kenapa",
+    "gabisa": "tidak bisa",
+    "gbs": "tidak bisa",
+    "boks": "box",
+    "brapa": "berapa",
+    "cekin": "cek",
+    "cust": "customer",
+    "pelangan": "pelanggan",
+    "piutangnya": "piutang",
 }
 
 NEGATION_TOKENS: Final[frozenset[str]] = frozenset({"tidak", "belum", "bukan", "jangan", "tanpa"})

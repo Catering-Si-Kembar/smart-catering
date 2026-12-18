@@ -1,72 +1,72 @@
 {
-  "dataset_version": "2.2.0",
+  "dataset_version": "2.3.0",
   "distribution": {
     "train": {
-      "rows": 3193,
-      "groups": 716,
+      "rows": 3263,
+      "groups": 782,
       "intent": {
-        "business_operations": 441,
-        "complaint": 458,
-        "other": 466,
-        "out_of_domain": 743,
-        "product_inquiry": 550,
-        "transaction": 535
+        "business_operations": 481,
+        "complaint": 463,
+        "other": 470,
+        "out_of_domain": 748,
+        "product_inquiry": 556,
+        "transaction": 545
       },
       "source": {
         "legacy": 395,
         "public_adapted": 187,
-        "synthetic": 2611
+        "synthetic": 2681
       },
       "audience": {
-        "both": 1779,
-        "external": 963,
-        "internal": 451
+        "both": 1788,
+        "external": 984,
+        "internal": 491
       },
       "ambiguous": 26
     },
     "validation": {
-      "rows": 396,
-      "groups": 92,
+      "rows": 405,
+      "groups": 101,
       "intent": {
-        "business_operations": 55,
-        "complaint": 57,
+        "business_operations": 60,
+        "complaint": 58,
         "other": 58,
-        "out_of_domain": 93,
-        "product_inquiry": 67,
-        "transaction": 66
+        "out_of_domain": 94,
+        "product_inquiry": 68,
+        "transaction": 67
       },
       "source": {
         "legacy": 46,
         "public_adapted": 20,
-        "synthetic": 330
+        "synthetic": 339
       },
       "audience": {
-        "both": 215,
-        "external": 123,
-        "internal": 58
+        "both": 217,
+        "external": 125,
+        "internal": 63
       },
       "ambiguous": 1
     },
     "test": {
-      "rows": 386,
-      "groups": 89,
+      "rows": 393,
+      "groups": 96,
       "intent": {
-        "business_operations": 55,
+        "business_operations": 60,
         "complaint": 57,
         "other": 52,
         "out_of_domain": 93,
-        "product_inquiry": 65,
-        "transaction": 64
+        "product_inquiry": 66,
+        "transaction": 65
       },
       "source": {
         "legacy": 40,
         "public_adapted": 24,
-        "synthetic": 322
+        "synthetic": 329
       },
       "audience": {
-        "both": 208,
-        "external": 120,
-        "internal": 58
+        "both": 209,
+        "external": 121,
+        "internal": 63
       },
       "ambiguous": 1
     },
@@ -146,8 +146,17 @@
   },
   "challenge_vs_splits": {
     "threshold_jaccard": 0.5,
-    "prompts_at_or_above": 0,
-    "examples": []
+    "prompts_at_or_above": 1,
+    "examples": [
+      {
+        "challenge_id": "c2-od-08",
+        "challenge_text": "Kurs dolar ke rupiah hari ini berapa?",
+        "neighbour_id": "sup23-v23-ood-005",
+        "neighbour_text": "kurs dolar amerika terhadap rupiah hari ini berapa?",
+        "neighbour_split": "train",
+        "jaccard": 0.714
+      }
+    ]
   },
   "challenge_vs_seen_v1": {
     "threshold_jaccard": 0.5,

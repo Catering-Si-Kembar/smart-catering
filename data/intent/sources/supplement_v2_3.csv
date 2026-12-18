@@ -1,0 +1,87 @@
+sup_id,text,intent,audience,group_key,context,ambiguity_flag,note,annotation_status,reviewer_id
+v23-bo-001,cek pesanan terbaru ada apa saja?,business_operations,internal,v23-bo-orders-01,,0,internal: daftar pesanan terbaru,human_reviewed,ai_v23_qa_audit
+v23-bo-002,apakah ada pesanan terbaru yang masuk hari ini?,business_operations,internal,v23-bo-orders-02,,0,internal: daftar pesanan terbaru,human_reviewed,ai_v23_qa_audit
+v23-bo-003,tampilkan daftar pesanan aktif minggu ini,business_operations,internal,v23-bo-orders-03,,0,internal: daftar pesanan aktif,human_reviewed,ai_v23_qa_audit
+v23-bo-004,ada orderan masuk terbaru apa saja hari ini?,business_operations,internal,v23-bo-orders-04,,0,internal: orderan masuk,human_reviewed,ai_v23_qa_audit
+v23-bo-005,tolong cek daftar pesanan yang masih menunggu dp,business_operations,internal,v23-bo-orders-05,,0,internal: pesanan menunggu dp,human_reviewed,ai_v23_qa_audit
+v23-bo-006,lihat pesanan terbaru bulan ini yang sudah dikonfirmasi,business_operations,internal,v23-bo-orders-06,,0,internal: pesanan dikonfirmasi,human_reviewed,ai_v23_qa_audit
+v23-bo-007,cek semua pesanan aktif yang belum selesai dikirim,business_operations,internal,v23-bo-orders-07,,0,internal: pesanan aktif belum dikirim,human_reviewed,ai_v23_qa_audit
+v23-bo-008,rekap pesanan masuk pekan ini ada berapa?,business_operations,internal,v23-bo-orders-08,,0,internal: rekap pesanan,human_reviewed,ai_v23_qa_audit
+v23-bo-009,cek apakah ada pesanan terbaru,business_operations,internal,v23-bo-orders-09,,0,internal: wa informal pesanan terbaru,human_reviewed,ai_v23_qa_audit
+v23-bo-010,pesanan terbaru apa saja yang perlu diproses dapur?,business_operations,internal,v23-bo-orders-10,,0,internal: pesanan dapur,human_reviewed,ai_v23_qa_audit
+v23-bo-011,apakah ada pesanan yang sudah lewat tanggal acara tapi belum dikirim?,business_operations,internal,v23-bo-overdue-01,,0,internal: pesanan lewat tanggal,human_reviewed,ai_v23_qa_audit
+v23-bo-012,cek pesanan yang lewat jadwal acara namun statusnya belum terkirim,business_operations,internal,v23-bo-overdue-02,,0,internal: pesanan overdue,human_reviewed,ai_v23_qa_audit
+v23-bo-013,ada orderan yang terlewat tanggal pengantaran tidak?,business_operations,internal,v23-bo-overdue-03,,0,internal: pesanan terlewat,human_reviewed,ai_v23_qa_audit
+v23-bo-014,tampilkan daftar pesanan jatuh tempo yang belum diantar,business_operations,internal,v23-bo-overdue-04,,0,internal: pesanan belum diantar,human_reviewed,ai_v23_qa_audit
+v23-bo-015,staf mau cek apakah ada pesanan kemarin yang belum selesai dikirim,business_operations,internal,v23-bo-overdue-05,,0,internal: audit staf pesanan belum kirim,human_reviewed,ai_v23_qa_audit
+v23-bo-016,pesanan mana saja yang sudah melewati tanggal acara?,business_operations,internal,v23-bo-overdue-06,,0,internal: pesanan lewat tanggal,human_reviewed,ai_v23_qa_audit
+v23-bo-017,berapa bahan untuk 100 box ayam goreng lengkuas?,business_operations,internal,v23-bo-ing-01,,0,internal: kalkulasi bahan,human_reviewed,ai_v23_qa_audit
+v23-bo-018,hitung kebutuhan bahan baku untuk 150 porsi paket nasi boks a,business_operations,internal,v23-bo-ing-02,,0,internal: kalkulasi bahan,human_reviewed,ai_v23_qa_audit
+v23-bo-019,berapa takaran bahan yang dibutuhkan buat masak 80 box ayam crispy?,business_operations,internal,v23-bo-ing-03,,0,internal: takaran bahan,human_reviewed,ai_v23_qa_audit
+v23-bo-020,tolong hitungkan bahan belanja untuk 200 porsi nasi kuning ayam bacem,business_operations,internal,v23-bo-ing-04,,0,internal: belanja bahan,human_reviewed,ai_v23_qa_audit
+v23-bo-021,kebutuhan bahan dapur untuk 60 kotak ayam tongseng berapa saja?,business_operations,internal,v23-bo-ing-05,,0,internal: kebutuhan bahan,human_reviewed,ai_v23_qa_audit
+v23-bo-022,resep takaran bahan buat 120 porsi ayam rendang apa saja?,business_operations,internal,v23-bo-ing-06,,0,internal: resep takaran,human_reviewed,ai_v23_qa_audit
+v23-bo-023,brp bahan yg perlu dibeli untuk 90 box ayam bakar?,business_operations,internal,v23-bo-ing-07,,0,internal: wa informal bahan,human_reviewed,ai_v23_qa_audit
+v23-bo-024,kalkulasi bahan baku 250 porsi nasi uduk ayam crispy,business_operations,internal,v23-bo-ing-08,,0,internal: kalkulasi bahan,human_reviewed,ai_v23_qa_audit
+v23-bo-025,daftar belanja bahan untuk produksi 75 box telur balado,business_operations,internal,v23-bo-ing-09,,0,internal: daftar belanja,human_reviewed,ai_v23_qa_audit
+v23-bo-026,hitung takaran bumbu dan beras buat 300 porsi prasmanan,business_operations,internal,v23-bo-ing-10,,0,internal: takaran prasmanan,human_reviewed,ai_v23_qa_audit
+v23-bo-027,siapa saja yang punya piutang saat ini?,business_operations,internal,v23-bo-ar-01,,0,internal: daftar piutang,human_reviewed,ai_v23_qa_audit
+v23-bo-028,berapa total piutang pelanggan yang belum lunas?,business_operations,internal,v23-bo-ar-02,,0,internal: total piutang,human_reviewed,ai_v23_qa_audit
+v23-bo-029,cek daftar tagihan yang masih menunggak bulan ini,business_operations,internal,v23-bo-ar-03,,0,internal: tagihan menunggak,human_reviewed,ai_v23_qa_audit
+v23-bo-030,invoice mana saja yang baru bayar dp dan belum dilunasi?,business_operations,internal,v23-bo-ar-04,,0,internal: invoice belum lunas,human_reviewed,ai_v23_qa_audit
+v23-bo-031,ada sisa tagihan piutang pelanggan berapa rupiah sekarang?,business_operations,internal,v23-bo-ar-05,,0,internal: sisa piutang,human_reviewed,ai_v23_qa_audit
+v23-bo-032,rekap piutang aktif catering si kembar bulan ini,business_operations,internal,v23-bo-ar-06,,0,internal: rekap piutang,human_reviewed,ai_v23_qa_audit
+v23-bo-033,cek siapa pelanggan yang belum melunasi pembayaran invoice,business_operations,internal,v23-bo-ar-07,,0,internal: pelanggan belum lunas,human_reviewed,ai_v23_qa_audit
+v23-bo-034,daftar invoice unpaid dan partial payment hari ini,business_operations,internal,v23-bo-ar-08,,0,internal: invoice unpaid,human_reviewed,ai_v23_qa_audit
+v23-bo-035,coba cek apakah ada komplain dari customer,business_operations,internal,v23-bo-cmp-01,,0,internal: audit komplain,human_reviewed,ai_v23_qa_audit
+v23-bo-036,cek apakah ada keluhan pelanggan yang masuk minggu ini,business_operations,internal,v23-bo-cmp-02,,0,internal: audit keluhan,human_reviewed,ai_v23_qa_audit
+v23-bo-037,tampilkan daftar komplain customer yang belum ditangani,business_operations,internal,v23-bo-cmp-03,,0,internal: daftar komplain terbuka,human_reviewed,ai_v23_qa_audit
+v23-bo-038,ada tiket keluhan terbuka apa saja hari ini?,business_operations,internal,v23-bo-cmp-04,,0,internal: tiket keluhan terbuka,human_reviewed,ai_v23_qa_audit
+v23-bo-039,rekap komplain pelanggan bulan ini ada berapa kasus?,business_operations,internal,v23-bo-cmp-05,,0,internal: rekap komplain,human_reviewed,ai_v23_qa_audit
+v23-bo-040,coba cek apakah ada komflain dari customer,business_operations,internal,v23-bo-cmp-06,,0,internal: wa typo komplain,human_reviewed,ai_v23_qa_audit
+v23-bo-041,cek daftar laporan kendala pelanggan yang perlu eskalasi admin,business_operations,internal,v23-bo-cmp-07,,0,internal: eskalasi keluhan,human_reviewed,ai_v23_qa_audit
+v23-bo-042,lihat status semua tiket komplain customer saat ini,business_operations,internal,v23-bo-cmp-08,,0,internal: status tiket komplain,human_reviewed,ai_v23_qa_audit
+v23-bo-043,ada keluhan apa aja dari pembeli minggu ini?,business_operations,internal,v23-bo-cmp-09,,0,internal: wa informal keluhan,human_reviewed,ai_v23_qa_audit
+v23-bo-044,ringkasan performa omzet dan kpi dapur kuartal ini,business_operations,internal,v23-bo-kpi-01,,0,internal: kpi omzet,human_reviewed,ai_v23_qa_audit
+v23-bo-045,berikan insight bisnis dari penjualan 30 hari terakhir,business_operations,internal,v23-bo-kpi-02,,0,internal: insight bisnis,human_reviewed,ai_v23_qa_audit
+v23-bo-046,jadwal masak dapur 7 hari ke depan ada acara apa saja?,business_operations,internal,v23-bo-sched-01,,0,internal: jadwal dapur,human_reviewed,ai_v23_qa_audit
+v23-bo-047,proyeksi permintaan porsi minggu depan pakai model forecast,business_operations,internal,v23-bo-fc-01,,0,internal: forecast porsi,human_reviewed,ai_v23_qa_audit
+v23-bo-048,prediksi jumlah box yang perlu disiapkan pekan depan,business_operations,internal,v23-bo-fc-02,,0,internal: forecast box,human_reviewed,ai_v23_qa_audit
+v23-bo-049,sop standar pengemasan nasi box sebelum dikirim kurir apa?,business_operations,internal,v23-bo-sop-01,,0,internal: sop dapur,human_reviewed,ai_v23_qa_audit
+v23-bo-050,bagaimana prosedur kebersihan dapur dan penyimpanan ayam mentah?,business_operations,internal,v23-bo-sop-02,,0,internal: sop higiene,human_reviewed,ai_v23_qa_audit
+v23-tx-001,hitung estimasi 50 porsi paket a 16rb dong kak,transaction,external,v23-tx-est-01,,0,external: estimasi harga paket tier,human_reviewed,ai_v23_qa_audit
+v23-tx-002,kalau pesan 80 box paket b 13rb total biaya dan dp 60 persen berapa?,transaction,external,v23-tx-est-02,,0,external: estimasi dp 60%,human_reviewed,ai_v23_qa_audit
+v23-tx-003,minta hitungan total 120 porsi paket nasi boks c 10rb ya,transaction,external,v23-tx-est-03,,0,external: estimasi 10rb,human_reviewed,ai_v23_qa_audit
+v23-tx-004,estimasi biaya 150 porsi prasmanan 25rb jadi berapa?,transaction,external,v23-tx-est-04,,0,external: estimasi prasmanan,human_reviewed,ai_v23_qa_audit
+v23-tx-005,status pesanan saya sekarang sudah sampai tahap mana?,transaction,external,v23-tx-track-01,,0,external: status pesanan verified,human_reviewed,ai_v23_qa_audit
+v23-tx-006,tolong cek progres pesanan saya hari ini ya kak,transaction,external,v23-tx-track-02,,0,external: cek progres pesanan,human_reviewed,ai_v23_qa_audit
+v23-tx-007,pesanan saya sudah dikonfirmasi atau masih menunggu dp?,transaction,external,v23-tx-track-03,,0,external: status konfirmasi dp,human_reviewed,ai_v23_qa_audit
+v23-tx-008,cek sisa pembayaran tagihan pesanan saya berapa lagi?,transaction,external,v23-tx-pay-01,,0,external: sisa tagihan sendiri,human_reviewed,ai_v23_qa_audit
+v23-tx-009,saya mau booking 60 nasi boks untuk rapat hari jumat besok,transaction,external,v23-tx-book-01,,0,external: booking rapat,human_reviewed,ai_v23_qa_audit
+v23-tx-010,berapa dp minimal kalau saya pesan 100 boks paket a 16k?,transaction,external,v23-tx-est-05,,0,external: dp 16k,human_reviewed,ai_v23_qa_audit
+v23-tx-011,gimana cara pesan dan bayar dp 60 persen untuk acara kampus?,transaction,external,v23-tx-book-02,,0,external: cara pesan dp,human_reviewed,ai_v23_qa_audit
+v23-tx-012,bisa hitungin total 75 paket a 13k plus estimasi dp-nya?,transaction,external,v23-tx-est-06,,0,external: wa informal estimasi,human_reviewed,ai_v23_qa_audit
+v23-pi-001,daftar harga nasi boks 10rb 13rb 16rb isinya apa saja?,product_inquiry,both,v23-pi-cat-01,,0,katalog: nasi boks tier,human_reviewed,ai_v23_qa_audit
+v23-pi-002,menu nasi box yang paling murah mulai harga berapa kak?,product_inquiry,external,v23-pi-cat-02,,0,katalog: harga termurah,human_reviewed,ai_v23_qa_audit
+v23-pi-003,paket prasmanan minimal berapa porsi dan harganya mulai berapa?,product_inquiry,external,v23-pi-cat-03,,0,katalog: minimal prasmanan,human_reviewed,ai_v23_qa_audit
+v23-pi-004,pilihan lauk untuk paket nasi boks 16k ada apa saja?,product_inquiry,both,v23-pi-cat-04,,0,katalog: pilihan lauk 16k,human_reviewed,ai_v23_qa_audit
+v23-pi-005,apakah tersedia paket aqiqah dan tasyakuran di catering si kembar?,product_inquiry,external,v23-pi-cat-05,,0,katalog: aqiqah tasyakuran,human_reviewed,ai_v23_qa_audit
+v23-pi-006,paket snack boks dan ater-ater harganya mulai berapaan?,product_inquiry,external,v23-pi-cat-06,,0,katalog: snack ater-ater,human_reviewed,ai_v23_qa_audit
+v23-pi-007,area pengantaran di sleman dan bantul kena ongkir tidak?,product_inquiry,external,v23-pi-faq-01,,0,faq: area pengantaran,human_reviewed,ai_v23_qa_audit
+v23-pi-008,rekomendasi paket nasi boks untuk pengajian 70 orang budget 13rb,product_inquiry,external,v23-pi-rec-01,,0,rekomendasi: pengajian,human_reviewed,ai_v23_qa_audit
+v23-co-001,saya mau komflain kak pesanan nasi box saya telat 1 jam,complaint,external,v23-co-wa-01,,0,external: wa typo komplain telat,human_reviewed,ai_v23_qa_audit
+v23-co-002,mau komplen dong ayam gorengnya keras dan sambalnya tumpah semua,complaint,external,v23-co-wa-02,,0,external: wa typo komplen kualitas,human_reviewed,ai_v23_qa_audit
+v23-co-003,pesanan saya yang dikirim tadi kurang 8 boks dari total 100 boks,complaint,external,v23-co-qty-01,,0,external: kurang boks,human_reviewed,ai_v23_qa_audit
+v23-co-004,tolong catat keluhan saya kuah sotonya basi waktu acara dimulai,complaint,external,v23-co-qual-01,,0,external: makanan basi,human_reviewed,ai_v23_qa_audit
+v23-co-005,lauk pesanan kami salah kirim harusnya ayam bacem malah telur balado,complaint,external,v23-co-wrong-01,,0,external: salah lauk,human_reviewed,ai_v23_qa_audit
+v23-co-006,status tiket keluhan saya sudah ditindaklanjuti belum kak?,complaint,external,v23-co-stat-01,,0,external: status tiket keluhan,human_reviewed,ai_v23_qa_audit
+v23-ot-001,halo min selamat sore,other,both,v23-ot-greet-01,,0,sapaan sore,human_reviewed,ai_v23_qa_audit
+v23-ot-002,oke siap terima kasih banyak infonya kak,other,both,v23-ot-thanks-01,,0,ucapan terima kasih,human_reviewed,ai_v23_qa_audit
+v23-ot-003,assalamualaikum admin mau tanya dulu boleh?,other,both,v23-ot-salam-01,,0,salam pembuka,human_reviewed,ai_v23_qa_audit
+v23-ot-004,kamu asisten ai catering si kembar bisa bantu apa saja?,other,both,v23-ot-cap-01,,0,kapabilitas bot,human_reviewed,ai_v23_qa_audit
+v23-ood-001,tolong buatkan kode python untuk sorting array angka,out_of_domain,both,v23-ood-code-01,,0,ood: coding,human_reviewed,ai_v23_qa_audit
+v23-ood-002,prakiraan cuaca di jogja hari ini hujan atau cerah?,out_of_domain,both,v23-ood-weather-01,,0,ood: cuaca,human_reviewed,ai_v23_qa_audit
+v23-ood-003,siapa pemenang piala dunia sepak bola tahun lalu?,out_of_domain,both,v23-ood-sport-01,,0,ood: olahraga,human_reviewed,ai_v23_qa_audit
+v23-ood-004,bagaimana cara mengatasi laptop windows yang lemot?,out_of_domain,both,v23-ood-tech-01,,0,ood: tech support,human_reviewed,ai_v23_qa_audit
+v23-ood-005,kurs dolar amerika terhadap rupiah hari ini berapa?,out_of_domain,both,v23-ood-fin-01,,0,ood: kurs valas,human_reviewed,ai_v23_qa_audit
+v23-ood-006,rekomendasi film bioskop terbaik akhir pekan ini apa?,out_of_domain,both,v23-ood-movie-01,,0,ood: hiburan,human_reviewed,ai_v23_qa_audit

@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.agents.harness import SharedAgentHarness
+from app.agents.llm_router import LLMIntentDisambiguator
 from app.agents.policy import PolicyEngine
 from app.agents.router import DeterministicRoleAwareRouter, IntentClassifierAdapter
 from app.agents.state import IntentClassifierPort
@@ -37,6 +38,8 @@ class AgentOrchestratorService:
         max_tool_iterations: int = 3,
         router: DeterministicRoleAwareRouter | None = None,
         response_settings: ResponseSettings | None = None,
+        hybrid_llm_router_enabled: bool = False,
+        hybrid_llm_router_timeout_seconds: float = 2.5,
     ) -> None:
         self._tool_registry = ToolRegistry(
             knowledge_base=knowledge_base,
@@ -53,6 +56,14 @@ class AgentOrchestratorService:
         policy_engine = PolicyEngine()
         self._router = router or DeterministicRoleAwareRouter(policy_engine=policy_engine)
         self._skill_registry = skill_registry if skill_registry is not None else SkillRegistry()
+        disambiguator = (
+            LLMIntentDisambiguator(
+                llm_client,
+                timeout_seconds=hybrid_llm_router_timeout_seconds,
+            )
+            if hybrid_llm_router_enabled
+            else None
+        )
         self._harness = SharedAgentHarness(
             intent_classifier=intent_classifier,
             router=self._router,
@@ -60,6 +71,7 @@ class AgentOrchestratorService:
             llm_client=llm_client,
             skill_registry=self._skill_registry,
             policy_engine=policy_engine,
+            llm_disambiguator=disambiguator,
             timeout_seconds=timeout_seconds,
             max_tool_iterations=max_tool_iterations,
             response_settings=response_settings,
@@ -146,4 +158,6 @@ def build_default_agent_service(
         response_settings=resolve_response_settings(
             settings.ai_v2_prompt_version, settings.ai_v2_generation_profile
         ),
+        hybrid_llm_router_enabled=settings.ai_hybrid_llm_router_enabled,
+        hybrid_llm_router_timeout_seconds=settings.ai_hybrid_llm_router_timeout_seconds,
     )
