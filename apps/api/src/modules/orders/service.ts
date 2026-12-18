@@ -566,7 +566,7 @@ export class OrdersService {
     const { dateFrom, dateTo } = this.parseDateRange(filters.dateFrom, filters.dateTo);
     const excludeStatuses: readonly OrderStatus[] | undefined =
       filters.status === undefined && filters.includeCancelled !== true
-        ? Object.freeze(['CANCELLED'])
+        ? Object.freeze(['CANCELLED', 'DELIVERED'])
         : undefined;
 
     const result = await this.repository.listOrders({

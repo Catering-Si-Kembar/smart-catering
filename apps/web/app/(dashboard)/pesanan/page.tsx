@@ -55,6 +55,36 @@ import { cn } from '@/lib/utils';
 const PHONE_PATTERN = /^\+?[0-9]{8,20}$/;
 const QUICK_PORTIONS = [10, 50, 100] as const;
 
+type OrderSortMode = 'latest' | 'event_asc' | 'event_desc';
+
+const SORT_OPTIONS: readonly { readonly key: OrderSortMode; readonly label: string }[] = [
+  { key: 'latest', label: 'Terbaru Dibuat' },
+  { key: 'event_asc', label: 'Acara Terdekat' },
+  { key: 'event_desc', label: 'Acara Terjauh' },
+];
+
+const PRODUCTION_STEPS: readonly { readonly status: OrderStatus; readonly label: string }[] = [
+  { status: 'DRAFT', label: 'Menunggu DP' },
+  { status: 'CONFIRMED', label: 'Dikonfirmasi' },
+  { status: 'IN_PREPARATION', label: 'Sedang Masak' },
+  { status: 'READY', label: 'Siap Antar' },
+  { status: 'DELIVERED', label: 'Terkirim' },
+];
+
+function isOrderDpSatisfied(
+  invoice: OrderSummaryDto['invoice'] | OrderDetailDto['invoice'] | null | undefined,
+): boolean {
+  if (!invoice) return false;
+  if (invoice.paymentStatus === 'PAID') return true;
+  if (invoice.paymentStatus === 'PARTIALLY_PAID') {
+    if (typeof invoice.paidAmount === 'number' && typeof invoice.minDpAmount === 'number') {
+      return invoice.paidAmount >= invoice.minDpAmount;
+    }
+    return true;
+  }
+  return false;
+}
+
 const STATUS_TABS: readonly { readonly key: 'ALL' | OrderStatus; readonly label: string }[] = [
   { key: 'ALL', label: 'Semua' },
   { key: 'DRAFT', label: 'Menunggu DP' },
@@ -115,6 +145,7 @@ function OrdersPageContent() {
   const [totalPages, setTotalPages] = React.useState(1);
   const [totalOrders, setTotalOrders] = React.useState(0);
   const [filterStatus, setFilterStatus] = React.useState<'ALL' | OrderStatus>('ALL');
+  const [sortMode, setSortMode] = React.useState<OrderSortMode>('latest');
   const [searchInput, setSearchInput] = React.useState('');
   const [appliedSearch, setAppliedSearch] = React.useState('');
   const [dateFrom, setDateFrom] = React.useState('');
@@ -156,12 +187,6 @@ function OrdersPageContent() {
     id: string;
     orderNumber: string;
   } | null>(null);
-  const [overrideConfirmOrder, setOverrideConfirmOrder] = React.useState<{
-    id: string;
-    orderNumber: string;
-    reason: string;
-    error: string | null;
-  } | null>(null);
 
   const handledUrlParamsRef = React.useRef<{ orderId: string | null; create: string | null }>({
     orderId: null,
@@ -180,11 +205,13 @@ function OrdersPageContent() {
 
     async function fetchOrders() {
       try {
+        const sortBy = sortMode === 'latest' ? 'createdAt' : 'eventDate';
+        const sortOrder = sortMode === 'event_asc' ? 'asc' : 'desc';
         const result = await listOrders({
           page,
           limit: 10,
-          sortBy: 'eventDate',
-          sortOrder: 'desc',
+          sortBy,
+          sortOrder,
           ...(filterStatus !== 'ALL' ? { status: filterStatus } : {}),
           ...(appliedSearch ? { search: appliedSearch } : {}),
           ...(dateFrom ? { dateFrom } : {}),
@@ -211,7 +238,7 @@ function OrdersPageContent() {
     return () => {
       cancelled = true;
     };
-  }, [appliedSearch, dateFrom, dateTo, filterStatus, page, reloadTick]);
+  }, [appliedSearch, dateFrom, dateTo, filterStatus, page, reloadTick, sortMode]);
 
   // Load active menus once for form dropdown
   React.useEffect(() => {
@@ -297,9 +324,7 @@ function OrdersPageContent() {
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
-      if (overrideConfirmOrder && !transitioningOrderId) {
-        setOverrideConfirmOrder(null);
-      } else if (confirmCancelOrder && !transitioningOrderId) {
+      if (confirmCancelOrder && !transitioningOrderId) {
         setConfirmCancelOrder(null);
       } else if (isFormModalOpen && !isSubmittingForm) {
         setIsFormModalOpen(false);
@@ -310,14 +335,7 @@ function OrdersPageContent() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [
-    confirmCancelOrder,
-    detailOrderId,
-    isFormModalOpen,
-    isSubmittingForm,
-    overrideConfirmOrder,
-    transitioningOrderId,
-  ]);
+  }, [confirmCancelOrder, detailOrderId, isFormModalOpen, isSubmittingForm, transitioningOrderId]);
 
   const openEditOrderModal = (order: OrderDetailDto) => {
     setEditingOrder(order);
@@ -344,13 +362,12 @@ function OrdersPageContent() {
     orderId: string,
     orderNumber: string,
     nextStatus: OrderStatus,
-    options?: { allowWithoutDp?: boolean; reason?: string },
+    options?: { reason?: string },
   ) => {
     setTransitioningOrderId(orderId);
     try {
       const updated = await updateOrderStatus(orderId, {
         status: nextStatus,
-        ...(options?.allowWithoutDp ? { allowWithoutDp: true } : {}),
         ...(options?.reason ? { reason: options.reason } : {}),
       });
 
@@ -360,7 +377,6 @@ function OrdersPageContent() {
         detail: `Pesanan ${updated.orderNumber} berhasil diperbarui menjadi "${ORDER_STATUS_META[updated.status].label}".`,
       });
       setConfirmCancelOrder(null);
-      setOverrideConfirmOrder(null);
       triggerReload();
       if (detailOrderId === orderId) {
         setDetailOrder(updated);
@@ -368,32 +384,11 @@ function OrdersPageContent() {
     } catch (error) {
       const problem = normalizeApiError(error, `/api/v1/orders/${orderId}/status`);
       const message = formatProblemMessageId(problem);
-
-      // If ADMIN tried to confirm a DRAFT order before DP was recorded and backend returns 409,
-      // allow optional ADMIN override with explicit reason.
-      if (
-        isAdmin &&
-        nextStatus === 'CONFIRMED' &&
-        problem.status === 409 &&
-        !options?.allowWithoutDp
-      ) {
-        setOverrideConfirmOrder({
-          id: orderId,
-          orderNumber,
-          reason: '',
-          error: null,
-        });
-      }
-
-      if (overrideConfirmOrder) {
-        setOverrideConfirmOrder((prev) => (prev ? { ...prev, error: message } : null));
-      } else {
-        setFeedback({
-          tone: 'error',
-          title: `Gagal mengubah status ${orderNumber}`,
-          detail: message,
-        });
-      }
+      setFeedback({
+        tone: 'error',
+        title: `Gagal mengubah status ${orderNumber}`,
+        detail: message,
+      });
     } finally {
       setTransitioningOrderId(null);
     }
@@ -667,6 +662,27 @@ function OrdersPageContent() {
                   className="min-h-[44px] rounded-lg border border-[#dad9d6] bg-white px-2.5 text-xs text-[#21201c] focus:border-[#fbcc04] focus:outline-none focus:ring-2 focus:ring-[#fbcc04]"
                 />
               </div>
+              <div className="flex items-center gap-1.5">
+                <label htmlFor="orders-sort-mode" className="text-xs font-semibold text-[#63635e]">
+                  Urutkan
+                </label>
+                <select
+                  id="orders-sort-mode"
+                  value={sortMode}
+                  onChange={(e) => {
+                    setIsLoading(true);
+                    setPage(1);
+                    setSortMode(e.target.value as OrderSortMode);
+                  }}
+                  className="min-h-[44px] rounded-lg border border-[#dad9d6] bg-white px-2.5 text-xs font-semibold text-[#21201c] focus:border-[#fbcc04] focus:outline-none focus:ring-2 focus:ring-[#fbcc04]"
+                >
+                  {SORT_OPTIONS.map((opt) => (
+                    <option key={opt.key} value={opt.key}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
 
@@ -781,7 +797,11 @@ function OrdersPageContent() {
             const paymentMeta = order.invoice
               ? PAYMENT_STATUS_META[order.invoice.paymentStatus]
               : null;
-            const actions = ORDER_TRANSITION_ACTIONS[order.status];
+            const dpSatisfied = isOrderDpSatisfied(order.invoice);
+            const awaitingDp = order.status === 'DRAFT' && !dpSatisfied;
+            const actions = ORDER_TRANSITION_ACTIONS[order.status].filter(
+              (action) => !(awaitingDp && action.nextStatus === 'CONFIRMED'),
+            );
             const isBusy = transitioningOrderId === order.id;
 
             return (
@@ -913,18 +933,25 @@ function OrdersPageContent() {
                         <Link
                           href={`/tagihan?invoiceId=${encodeURIComponent(order.invoice.id)}`}
                           className={cn(
-                            buttonVariants({ variant: 'outline', size: 'sm' }),
-                            'min-h-[44px] gap-1.5 px-3 text-xs font-bold text-[#21201c]',
+                            buttonVariants({
+                              variant: awaitingDp ? 'default' : 'outline',
+                              size: 'sm',
+                            }),
+                            awaitingDp
+                              ? 'min-h-[44px] gap-1.5 px-3 text-xs font-bold'
+                              : 'min-h-[44px] gap-1.5 px-3 text-xs font-bold text-[#21201c]',
                           )}
                         >
-                          <Receipt className="h-4 w-4 text-[#9e1b32]" aria-hidden="true" />
-                          <span>
-                            {order.status !== 'CANCELLED' &&
-                            order.invoice.paymentStatus === 'UNPAID'
-                              ? 'Catat DP'
-                              : 'Tagihan'}
-                          </span>
+                          <Receipt
+                            className={cn('h-4 w-4', awaitingDp ? 'text-white' : 'text-[#9e1b32]')}
+                            aria-hidden="true"
+                          />
+                          <span>{awaitingDp ? 'Catat DP 60%' : 'Tagihan'}</span>
                         </Link>
+                      ) : awaitingDp ? (
+                        <span className="inline-flex min-h-[36px] items-center rounded-lg border border-[#fde68a] bg-[#fffbeb] px-2.5 text-xs font-semibold text-[#92400e]">
+                          Menunggu Admin catat DP 60%
+                        </span>
                       ) : null}
 
                       {actions.map((action) => (
@@ -1061,6 +1088,72 @@ function OrdersPageContent() {
                 />
               ) : detailOrder ? (
                 <>
+                  {/* Production Progress Tracker */}
+                  <div className="rounded-xl border border-[#dad9d6] bg-white p-3.5">
+                    <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#63635e]">
+                        Pelacakan Status Produksi
+                      </p>
+                      <span
+                        className={cn(
+                          'inline-flex items-center gap-1.5 text-xs font-bold',
+                          ORDER_STATUS_META[detailOrder.status].textClass,
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            'h-2 w-2 rounded-full',
+                            ORDER_STATUS_META[detailOrder.status].dotClass,
+                          )}
+                          aria-hidden="true"
+                        />
+                        {ORDER_STATUS_META[detailOrder.status].label}
+                      </span>
+                    </div>
+                    {detailOrder.status === 'CANCELLED' ? (
+                      <p className="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-xs font-semibold text-[#991b1b]">
+                        Pesanan ini telah dibatalkan dan tidak masuk antrean produksi dapur.
+                      </p>
+                    ) : (
+                      <ol className="flex flex-wrap gap-1.5">
+                        {PRODUCTION_STEPS.map((step, idx) => {
+                          const currentIdx = PRODUCTION_STEPS.findIndex(
+                            (s) => s.status === detailOrder.status,
+                          );
+                          const isCompleted = currentIdx > idx;
+                          const isCurrent = currentIdx === idx;
+                          return (
+                            <li
+                              key={step.status}
+                              className={cn(
+                                'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold',
+                                isCurrent
+                                  ? 'border-primary bg-primary text-white'
+                                  : isCompleted
+                                    ? 'border-[#bbf7d0] bg-[#f0fdf4] text-[#166534]'
+                                    : 'border-[#e7e5e4] bg-[#faf9f7] text-[#63635e]',
+                              )}
+                            >
+                              <span
+                                className={cn(
+                                  'flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold',
+                                  isCurrent
+                                    ? 'bg-white text-primary'
+                                    : isCompleted
+                                      ? 'bg-[#166534] text-white'
+                                      : 'bg-[#e7e5e4] text-[#57534e]',
+                                )}
+                              >
+                                {isCompleted ? '✓' : idx + 1}
+                              </span>
+                              <span>{step.label}</span>
+                            </li>
+                          );
+                        })}
+                      </ol>
+                    )}
+                  </div>
+
                   {/* Customer & Schedule Summary */}
                   <div className="grid gap-3 rounded-xl border border-[#dad9d6] bg-[#f9f9f8] p-4 text-sm sm:grid-cols-2">
                     <div className="space-y-1">
@@ -1245,14 +1338,68 @@ function OrdersPageContent() {
                       <Link
                         href={`/tagihan?invoiceId=${encodeURIComponent(detailOrder.invoice.id)}`}
                         className={cn(
-                          buttonVariants({ variant: 'default' }),
+                          buttonVariants({
+                            variant:
+                              detailOrder.status === 'DRAFT' &&
+                              !isOrderDpSatisfied(detailOrder.invoice)
+                                ? 'default'
+                                : 'outline',
+                          }),
                           'min-h-[44px] gap-1.5',
                         )}
                       >
                         <Receipt className="h-4 w-4" aria-hidden="true" />
-                        <span>Buka Halaman Tagihan</span>
+                        <span>
+                          {detailOrder.status === 'DRAFT' &&
+                          !isOrderDpSatisfied(detailOrder.invoice)
+                            ? 'Catat DP 60%'
+                            : 'Buka Halaman Tagihan'}
+                        </span>
                       </Link>
                     ) : null}
+                    {ORDER_TRANSITION_ACTIONS[detailOrder.status]
+                      .filter(
+                        (action) =>
+                          action.nextStatus !== 'CANCELLED' &&
+                          !(
+                            detailOrder.status === 'DRAFT' &&
+                            action.nextStatus === 'CONFIRMED' &&
+                            !isOrderDpSatisfied(detailOrder.invoice)
+                          ),
+                      )
+                      .map((action) => (
+                        <Button
+                          key={action.nextStatus}
+                          type="button"
+                          disabled={transitioningOrderId === detailOrder.id}
+                          variant={action.variant === 'primary' ? 'default' : 'secondary'}
+                          className={cn(
+                            'min-h-[44px] gap-1.5 font-bold',
+                            action.variant === 'success' &&
+                              'bg-[#166534] text-white hover:bg-[#14532d]',
+                            action.variant === 'dark' &&
+                              'bg-[#21201c] text-white hover:bg-[#3a3832]',
+                          )}
+                          onClick={() =>
+                            void handleStatusTransition(
+                              detailOrder.id,
+                              detailOrder.orderNumber,
+                              action.nextStatus,
+                            )
+                          }
+                        >
+                          {action.nextStatus === 'READY' ? (
+                            <Check className="h-4 w-4" aria-hidden="true" />
+                          ) : action.nextStatus === 'DELIVERED' ? (
+                            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                          ) : null}
+                          <span>
+                            {transitioningOrderId === detailOrder.id
+                              ? 'Memproses...'
+                              : action.label}
+                          </span>
+                        </Button>
+                      ))}
                   </div>
                 </>
               ) : null}
@@ -1728,92 +1875,6 @@ function OrdersPageContent() {
                 {transitioningOrderId === confirmCancelOrder.id
                   ? 'Membatalkan...'
                   : 'Ya, Batalkan Pesanan'}
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {/* Modal: ADMIN Override Confirm Without DP */}
-      {overrideConfirmOrder && isAdmin ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="override-confirm-title"
-        >
-          <div className="w-full max-w-md rounded-xl border border-[#dad9d6] bg-white p-5 shadow-xl space-y-4">
-            <div>
-              <h2 id="override-confirm-title" className="text-base font-bold text-[#21201c]">
-                Konfirmasi Pesanan {overrideConfirmOrder.orderNumber} Tanpa DP
-              </h2>
-              <p className="mt-1 text-xs text-[#63635e]">
-                DP minimal 60% belum tercatat untuk pesanan ini. Anda dapat mencatat DP di halaman
-                Tagihan atau melanjutkan konfirmasi khusus Pengelola dengan menyertakan alasan.
-              </p>
-            </div>
-
-            {overrideConfirmOrder.error ? (
-              <StatusBanner
-                tone="error"
-                title="Konfirmasi gagal"
-                detail={overrideConfirmOrder.error}
-              />
-            ) : null}
-
-            <div className="space-y-1.5">
-              <label htmlFor="override-reason" className="block text-xs font-bold text-[#21201c]">
-                Alasan Persetujuan Khusus <span className="text-[#b91c1c]">*</span>
-              </label>
-              <textarea
-                id="override-reason"
-                rows={3}
-                value={overrideConfirmOrder.reason}
-                onChange={(e) =>
-                  setOverrideConfirmOrder((prev) =>
-                    prev ? { ...prev, reason: e.target.value, error: null } : null,
-                  )
-                }
-                placeholder="Contoh: Pelanggan langganan instansi, pembayaran kolektif disetujui pemilik."
-                className="w-full rounded-lg border border-[#dad9d6] p-3 text-sm text-[#21201c] focus:border-[#fbcc04] focus:outline-none focus:ring-2 focus:ring-[#fbcc04]"
-              />
-            </div>
-
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button
-                type="button"
-                variant="outline"
-                className="min-h-[44px]"
-                disabled={transitioningOrderId === overrideConfirmOrder.id}
-                onClick={() => setOverrideConfirmOrder(null)}
-              >
-                Batal
-              </Button>
-              <Button
-                type="button"
-                className="min-h-[44px]"
-                disabled={transitioningOrderId === overrideConfirmOrder.id}
-                onClick={() => {
-                  if (overrideConfirmOrder.reason.trim().length < 3) {
-                    setOverrideConfirmOrder((prev) =>
-                      prev ? { ...prev, error: 'Alasan persetujuan minimal 3 karakter.' } : null,
-                    );
-                    return;
-                  }
-                  void handleStatusTransition(
-                    overrideConfirmOrder.id,
-                    overrideConfirmOrder.orderNumber,
-                    'CONFIRMED',
-                    {
-                      allowWithoutDp: true,
-                      reason: overrideConfirmOrder.reason.trim(),
-                    },
-                  );
-                }}
-              >
-                {transitioningOrderId === overrideConfirmOrder.id
-                  ? 'Memproses...'
-                  : 'Konfirmasi dengan Alasan'}
               </Button>
             </div>
           </div>

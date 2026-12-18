@@ -1080,7 +1080,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
           operationId: 'getOrderSchedule',
           summary: 'Get kitchen production schedule sorted by nearest event date',
           description:
-            'Returns upcoming production orders sorted chronologically by eventDate asc and eventTime asc, including menu items, aggregated ingredient requirements, recipe warnings, and RBAC-projected invoice status. CANCELLED orders are excluded by default unless includeCancelled=true or status=CANCELLED.',
+            'Returns active production orders sorted chronologically by eventDate asc and eventTime asc, including menu items, aggregated ingredient requirements, recipe warnings, and RBAC-projected invoice status. Final statuses (CANCELLED and DELIVERED) are excluded by default unless includeCancelled=true or status is explicitly specified.',
           tags: ['Orders'],
           security: [{ BearerAuth: [] }],
           parameters: [

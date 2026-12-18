@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
   ArrowRight,
@@ -51,9 +52,18 @@ const STATUS_FILTER_OPTIONS: readonly {
   { key: 'READY', label: 'Siap Antar' },
 ];
 
-export default function DashboardPage() {
+function parseInitialRange(raw: string | null): ScheduleRange {
+  if (raw === 'today' || raw === 'week' || raw === 'all') {
+    return raw;
+  }
+  return 'week';
+}
+
+function SchedulePageContent() {
   const { role } = useSession();
-  const [range, setRange] = React.useState<ScheduleRange>('week');
+  const searchParams = useSearchParams();
+  const rangeParam = searchParams.get('range');
+  const [range, setRange] = React.useState<ScheduleRange>(() => parseInitialRange(rangeParam));
   const [statusFilter, setStatusFilter] = React.useState<'ALL' | OrderStatus>('ALL');
   const [page, setPage] = React.useState(1);
   const [totalPages, setTotalPages] = React.useState(1);
@@ -93,9 +103,19 @@ export default function DashboardPage() {
         if (cancelled) {
           return;
         }
-        setOrders(result.items);
+        const visibleItems =
+          statusFilter === 'ALL'
+            ? result.items.filter(
+                (item) => item.status !== 'DELIVERED' && item.status !== 'CANCELLED',
+              )
+            : result.items;
+        setOrders(visibleItems);
         setTotalPages(Math.max(1, result.pagination.totalPages));
-        setTotalOrders(result.pagination.total);
+        setTotalOrders(
+          visibleItems.length === result.items.length
+            ? result.pagination.total
+            : visibleItems.length,
+        );
         setErrorMessage(null);
       } catch (error) {
         if (cancelled) {
@@ -632,12 +652,36 @@ export default function DashboardPage() {
                               <Link
                                 href={`/tagihan?invoiceId=${encodeURIComponent(order.invoice.id)}`}
                                 className={cn(
-                                  buttonVariants({ variant: 'outline', size: 'sm' }),
-                                  'min-h-[44px] gap-1.5 px-3 text-xs font-bold text-[#21201c]',
+                                  buttonVariants({
+                                    variant:
+                                      order.status === 'DRAFT' &&
+                                      order.invoice.paymentStatus === 'UNPAID'
+                                        ? 'default'
+                                        : 'outline',
+                                    size: 'sm',
+                                  }),
+                                  order.status === 'DRAFT' &&
+                                    order.invoice.paymentStatus === 'UNPAID'
+                                    ? 'min-h-[44px] gap-1.5 px-3 text-xs font-bold'
+                                    : 'min-h-[44px] gap-1.5 px-3 text-xs font-bold text-[#21201c]',
                                 )}
                               >
-                                <Receipt className="h-4 w-4 text-[#9e1b32]" aria-hidden="true" />
-                                <span>Tagihan</span>
+                                <Receipt
+                                  className={cn(
+                                    'h-4 w-4',
+                                    order.status === 'DRAFT' &&
+                                      order.invoice.paymentStatus === 'UNPAID'
+                                      ? 'text-white'
+                                      : 'text-[#9e1b32]',
+                                  )}
+                                  aria-hidden="true"
+                                />
+                                <span>
+                                  {order.status === 'DRAFT' &&
+                                  order.invoice.paymentStatus === 'UNPAID'
+                                    ? 'Catat DP 60%'
+                                    : 'Tagihan'}
+                                </span>
                               </Link>
                             ) : null}
 
@@ -697,5 +741,21 @@ export default function DashboardPage() {
         </>
       ) : null}
     </div>
+  );
+}
+
+export default function SchedulePage() {
+  return (
+    <React.Suspense
+      fallback={
+        <StatusBanner
+          tone="loading"
+          title="Memuat jadwal produksi..."
+          detail="Menyiapkan daftar jadwal produksi dapur."
+        />
+      }
+    >
+      <SchedulePageContent />
+    </React.Suspense>
   );
 }

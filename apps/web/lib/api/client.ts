@@ -162,8 +162,11 @@ function translateDomainDetailId(status: number, detail: string): string | null 
     if (lower.includes('already paid') || lower.includes('paid')) {
       return 'Data bentrok: tagihan ini sudah berstatus lunas dan tidak dapat menerima pembayaran tambahan.';
     }
+    if (lower.includes('disabled by configuration')) {
+      return 'Konfirmasi tanpa DP tidak diaktifkan. Catat pembayaran DP minimal 60% di halaman Tagihan terlebih dahulu.';
+    }
     if (lower.includes('dp') || lower.includes('down payment') || lower.includes('uang muka')) {
-      return 'Data bentrok: pesanan belum dapat dikonfirmasi karena pembayaran DP minimal belum tercatat.';
+      return 'Pesanan belum dapat dikonfirmasi karena pembayaran DP minimal 60% belum tercatat di halaman Tagihan.';
     }
     if (
       lower.includes('transition') ||

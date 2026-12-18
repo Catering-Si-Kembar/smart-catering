@@ -1335,8 +1335,10 @@ describe('orders list, production schedule, and RBAC projection', () => {
     const ordLate = await create('Kantor Gamma', '2026-12-25T05:00:00.000Z');
     const ordEarly = await create('Ibu Alpha', '2026-12-10T03:00:00.000Z');
     const ordMid = await create('Yayasan Beta', '2026-12-15T04:00:00.000Z');
+    const ordDone = await create('Alumni Delta', '2026-12-09T02:00:00.000Z');
     ordersRepo.setOrderStatusDirect(ordLate.id, 'CANCELLED');
     ordersRepo.setOrderStatusDirect(ordMid.id, 'CONFIRMED');
+    ordersRepo.setOrderStatusDirect(ordDone.id, 'DELIVERED');
 
     // List sorted by eventDate asc
     const listAscRes = await fetch(
@@ -1345,8 +1347,8 @@ describe('orders list, production schedule, and RBAC projection', () => {
     );
     expect(listAscRes.status).toBe(200);
     const listAsc = (await listAscRes.json()) as ApiSuccess<OrderAdminSummaryDto[]>;
-    expect(listAsc.data.map((o) => o.id)).toEqual([ordEarly.id, ordMid.id]);
-    expect(listAsc.meta.pagination).toEqual({ page: 1, limit: 2, total: 3, totalPages: 2 });
+    expect(listAsc.data.map((o) => o.id)).toEqual([ordDone.id, ordEarly.id]);
+    expect(listAsc.meta.pagination).toEqual({ page: 1, limit: 2, total: 4, totalPages: 2 });
 
     // Filter by status & search
     const filteredRes = await fetch(`${origin}/api/v1/orders?status=CONFIRMED&search=beta`, {
@@ -1365,7 +1367,7 @@ describe('orders list, production schedule, and RBAC projection', () => {
     const dateRange = (await dateRangeRes.json()) as ApiSuccess<OrderAdminSummaryDto[]>;
     expect(dateRange.data.map((o) => o.id)).toEqual([ordMid.id]);
 
-    // Schedule excludes CANCELLED by default and sorts nearest eventDate first
+    // Schedule excludes CANCELLED and DELIVERED by default and sorts nearest active eventDate first
     const scheduleRes = await fetch(`${origin}/api/v1/orders/schedule`, {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
@@ -1373,13 +1375,28 @@ describe('orders list, production schedule, and RBAC projection', () => {
     const schedule = (await scheduleRes.json()) as ApiSuccess<OrderScheduleAdminItemDto[]>;
     expect(schedule.data.map((o) => o.id)).toEqual([ordEarly.id, ordMid.id]);
 
-    // Schedule with includeCancelled=true includes CANCELLED
+    // Schedule with explicit status=DELIVERED still returns delivered items
+    const scheduleDeliveredRes = await fetch(`${origin}/api/v1/orders/schedule?status=DELIVERED`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(scheduleDeliveredRes.status).toBe(200);
+    const scheduleDelivered = (await scheduleDeliveredRes.json()) as ApiSuccess<
+      OrderScheduleAdminItemDto[]
+    >;
+    expect(scheduleDelivered.data.map((o) => o.id)).toEqual([ordDone.id]);
+
+    // Schedule with includeCancelled=true includes CANCELLED & DELIVERED
     const scheduleAllRes = await fetch(`${origin}/api/v1/orders/schedule?includeCancelled=true`, {
       headers: { Authorization: `Bearer ${adminToken}` },
     });
     expect(scheduleAllRes.status).toBe(200);
     const scheduleAll = (await scheduleAllRes.json()) as ApiSuccess<OrderScheduleAdminItemDto[]>;
-    expect(scheduleAll.data.map((o) => o.id)).toEqual([ordEarly.id, ordMid.id, ordLate.id]);
+    expect(scheduleAll.data.map((o) => o.id)).toEqual([
+      ordDone.id,
+      ordEarly.id,
+      ordMid.id,
+      ordLate.id,
+    ]);
 
     // dateFrom > dateTo -> 422 on both /orders and /orders/schedule
     for (const path of [

@@ -2,10 +2,13 @@
 
 import * as React from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
+  ClipboardList,
   CreditCard,
   Download,
   FilePlus2,
@@ -42,7 +45,7 @@ import {
 import { RestrictedNotice } from '@/components/shell/restricted-notice';
 import { useSession } from '@/components/shell/session-context';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { StatusBanner } from '@/components/ui/status-banner';
 import { cn } from '@/lib/utils';
@@ -105,6 +108,8 @@ function BillingPageContent() {
     tone: 'success' | 'error' | 'warning';
     title: string;
     detail: string;
+    orderId?: string;
+    orderNumber?: string;
   } | null>(null);
   const [pdfActionInvoiceId, setPdfActionInvoiceId] = React.useState<string | null>(null);
 
@@ -302,6 +307,11 @@ function BillingPageContent() {
       const orderStatusLabel = ORDER_STATUS_META[result.orderStatus].label;
       const warningSuffix = result.warning ? ` (${result.warning})` : '';
 
+      const confirmedHint =
+        result.orderStatus === 'CONFIRMED'
+          ? ' Pesanan otomatis berstatus Dikonfirmasi dan siap dilacak ke tahap produksi di halaman Pesanan.'
+          : '';
+
       setPaymentTarget(null);
       setBanner({
         tone: result.warning ? 'warning' : 'success',
@@ -309,7 +319,9 @@ function BillingPageContent() {
           result.invoiceStatus === 'PAID'
             ? 'Pelunasan berhasil dicatat'
             : 'Pembayaran DP berhasil dicatat',
-        detail: `Diterima ${formatRupiah(result.amountPaid)}. Status tagihan: ${statusLabel}, sisa tagihan: ${formatRupiah(result.remainingBalance)}, status pesanan: ${orderStatusLabel}.${warningSuffix}`,
+        detail: `Diterima ${formatRupiah(result.amountPaid)}. Status tagihan: ${statusLabel}, sisa tagihan: ${formatRupiah(result.remainingBalance)}, status pesanan: ${orderStatusLabel}.${confirmedHint}${warningSuffix}`,
+        orderId: result.orderId,
+        orderNumber: paymentTarget.orderNumber,
       });
 
       setSelectedInvoiceId(result.invoiceId);
@@ -473,13 +485,32 @@ function BillingPageContent() {
       </div>
 
       {banner ? (
-        <StatusBanner
-          tone={banner.tone}
-          title={banner.title}
-          detail={banner.detail}
-          actionLabel="Tutup"
-          onAction={() => setBanner(null)}
-        />
+        <div className="space-y-2">
+          <StatusBanner
+            tone={banner.tone}
+            title={banner.title}
+            detail={banner.detail}
+            actionLabel="Tutup"
+            onAction={() => setBanner(null)}
+          />
+          {banner.orderId ? (
+            <div className="flex justify-end">
+              <Link
+                href={`/pesanan?orderId=${encodeURIComponent(banner.orderId)}`}
+                className={cn(
+                  buttonVariants({ variant: 'default' }),
+                  'min-h-[44px] gap-1.5 text-xs font-bold sm:text-sm',
+                )}
+              >
+                <ClipboardList className="h-4 w-4" aria-hidden="true" />
+                <span>
+                  Lanjut Tracking Produksi{banner.orderNumber ? ` (${banner.orderNumber})` : ''}
+                </span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </div>
+          ) : null}
+        </div>
       ) : null}
 
       {/* Filter Bar */}
@@ -987,39 +1018,56 @@ function BillingPageContent() {
                   )}
                 </div>
 
-                {/* Primary PDF & Payment Buttons */}
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <Button
-                    type="button"
-                    className="min-h-[44px] w-full gap-1.5 text-xs font-bold"
-                    disabled={pdfActionInvoiceId === selectedDetail.id}
-                    onClick={() =>
-                      void handlePdfAction(
-                        selectedDetail.id,
-                        selectedDetail.invoiceNumber,
-                        'download',
-                      )
-                    }
+                {/* Primary PDF & Order Tracking Buttons */}
+                <div className="space-y-2">
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <Button
+                      type="button"
+                      className="min-h-[44px] w-full gap-1.5 text-xs font-bold"
+                      disabled={pdfActionInvoiceId === selectedDetail.id}
+                      onClick={() =>
+                        void handlePdfAction(
+                          selectedDetail.id,
+                          selectedDetail.invoiceNumber,
+                          'download',
+                        )
+                      }
+                    >
+                      <Download className="h-4 w-4" aria-hidden="true" />
+                      <span>
+                        {pdfActionInvoiceId === selectedDetail.id
+                          ? 'Menyiapkan PDF...'
+                          : 'Unduh PDF Invoice'}
+                      </span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="min-h-[44px] w-full gap-1.5 text-xs font-bold"
+                      disabled={pdfActionInvoiceId === selectedDetail.id}
+                      onClick={() =>
+                        void handlePdfAction(
+                          selectedDetail.id,
+                          selectedDetail.invoiceNumber,
+                          'print',
+                        )
+                      }
+                    >
+                      <Printer className="h-4 w-4" aria-hidden="true" />
+                      <span>Buka / Cetak PDF</span>
+                    </Button>
+                  </div>
+                  <Link
+                    href={`/pesanan?orderId=${encodeURIComponent(selectedDetail.orderId)}`}
+                    className={cn(
+                      buttonVariants({ variant: 'outline' }),
+                      'min-h-[44px] w-full gap-1.5 text-xs font-bold text-[#21201c]',
+                    )}
                   >
-                    <Download className="h-4 w-4" aria-hidden="true" />
-                    <span>
-                      {pdfActionInvoiceId === selectedDetail.id
-                        ? 'Menyiapkan PDF...'
-                        : 'Unduh PDF Invoice'}
-                    </span>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="min-h-[44px] w-full gap-1.5 text-xs font-bold"
-                    disabled={pdfActionInvoiceId === selectedDetail.id}
-                    onClick={() =>
-                      void handlePdfAction(selectedDetail.id, selectedDetail.invoiceNumber, 'print')
-                    }
-                  >
-                    <Printer className="h-4 w-4" aria-hidden="true" />
-                    <span>Buka / Cetak PDF</span>
-                  </Button>
+                    <ClipboardList className="h-4 w-4 text-[#9e1b32]" aria-hidden="true" />
+                    <span>Buka &amp; Lacak Produksi Pesanan ({selectedDetail.orderNumber})</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
                 </div>
               </>
             )}
