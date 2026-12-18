@@ -853,9 +853,7 @@ class DeterministicRoleAwareRouter:
         if is_pure_greeting(message):
             return "general_handler", "greeting_detected", "greeting_rescue"
 
-        internal_ops_query = (
-            actor.audience == "internal" and is_internal_operational_query(message)
-        )
+        internal_ops_query = actor.audience == "internal" and is_internal_operational_query(message)
         if (
             not internal_ops_query
             and prediction.intent != "complaint"

@@ -28,12 +28,8 @@ from app.rag.schemas import KnowledgeChunk, LLMResponse, OperationalToolResult
 from app.rag.tools import ToolRegistry
 from app.skills.registry import SkillRegistry
 
-ADMIN = AgentTrustedActor(
-    audience="internal", role="ADMIN", channel="web", principal_id="qa-admin"
-)
-STAFF = AgentTrustedActor(
-    audience="internal", role="STAFF", channel="web", principal_id="qa-staff"
-)
+ADMIN = AgentTrustedActor(audience="internal", role="ADMIN", channel="web", principal_id="qa-admin")
+STAFF = AgentTrustedActor(audience="internal", role="STAFF", channel="web", principal_id="qa-staff")
 CUSTOMER = AgentTrustedActor(
     audience="external",
     role="CUSTOMER",

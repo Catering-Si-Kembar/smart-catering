@@ -11,11 +11,7 @@ import {
   type AuthRepository,
   type UserRecord,
 } from '../auth/index.js';
-import {
-  expandMenuSearchTerms,
-  extractPackageLetter,
-  parseMenuPriceHint,
-} from './repository.js';
+import { expandMenuSearchTerms, extractPackageLetter, parseMenuPriceHint } from './repository.js';
 import {
   PrismaAgentToolsRepository,
   buildIndonesianPhoneVariants,

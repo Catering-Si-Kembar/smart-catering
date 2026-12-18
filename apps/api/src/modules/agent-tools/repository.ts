@@ -532,7 +532,9 @@ export class PrismaAgentToolsRepository implements AgentToolsRepository {
           return Object.freeze({ ...filtered[0]! });
         }
         if (packageLetter !== null) {
-          const letterOnly = priceMatches.find((row) => matchesPackageLetter(row.name, packageLetter));
+          const letterOnly = priceMatches.find((row) =>
+            matchesPackageLetter(row.name, packageLetter),
+          );
           if (letterOnly) {
             return Object.freeze({ ...letterOnly });
           }
