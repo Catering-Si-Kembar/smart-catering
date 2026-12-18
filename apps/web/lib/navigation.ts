@@ -8,6 +8,7 @@ export type NavIconKey =
   | 'receipt'
   | 'bot'
   | 'chart'
+  | 'complaint'
   | 'bell'
   | 'users';
 
@@ -90,6 +91,16 @@ export const NAV_ITEMS: readonly NavItem[] = [
     shortLabel: 'Analitik',
     description: 'KPI penjualan, estimasi permintaan menu, dan laporan PDF.',
     icon: 'chart',
+    roles: ['ADMIN'],
+    section: 'tambahan',
+    showInMobileBar: false,
+  },
+  {
+    href: '/keluhan',
+    label: 'Keluhan',
+    shortLabel: 'Keluhan',
+    description: 'Pantau tiket keluhan pelanggan, ubah status penanganan, dan balas via WhatsApp.',
+    icon: 'complaint',
     roles: ['ADMIN'],
     section: 'tambahan',
     showInMobileBar: false,

@@ -77,3 +77,53 @@ export const listComplaintsQuerySchema: Joi.Schema<ListComplaintsQueryInput> =
       .optional(),
     limit: Joi.string().custom(createBoundedLimitValidator(MAX_COMPLAINTS_LIMIT)).optional(),
   }).strict();
+
+export type AdminListComplaintsQueryInput = Readonly<{
+  status?: ComplaintStatusValue | undefined;
+  category?: ComplaintCategoryValue | undefined;
+  needsAttention?: 'true' | 'false' | undefined;
+  includeSynthetic?: 'true' | 'false' | undefined;
+  search?: string | undefined;
+  page?: string | undefined;
+  limit?: string | undefined;
+}>;
+
+export const adminListComplaintsQuerySchema: Joi.Schema<AdminListComplaintsQueryInput> =
+  Joi.object<AdminListComplaintsQueryInput>({
+    status: Joi.string()
+      .valid(...COMPLAINT_STATUS_VALUES)
+      .optional(),
+    category: Joi.string()
+      .valid(...COMPLAINT_CATEGORY_VALUES)
+      .optional(),
+    needsAttention: Joi.string().valid('true', 'false').optional(),
+    includeSynthetic: Joi.string().valid('true', 'false').optional(),
+    search: Joi.string().max(120).allow('').optional(),
+    page: Joi.string().custom(createBoundedLimitValidator(1000)).optional(),
+    limit: Joi.string().custom(createBoundedLimitValidator(50)).optional(),
+  }).strict();
+
+export type ComplaintIdParams = Readonly<{
+  id: string;
+}>;
+
+export const complaintIdParamsSchema: Joi.Schema<ComplaintIdParams> = Joi.object<ComplaintIdParams>(
+  {
+    id: Joi.string().min(1).max(64).pattern(NON_BLANK_PATTERN).required(),
+  },
+).strict();
+
+export type UpdateComplaintBodyInput = Readonly<{
+  status?: ComplaintStatusValue | undefined;
+  needsAttention?: boolean | undefined;
+}>;
+
+export const updateComplaintBodySchema: Joi.Schema<UpdateComplaintBodyInput> =
+  Joi.object<UpdateComplaintBodyInput>({
+    status: Joi.string()
+      .valid(...COMPLAINT_STATUS_VALUES)
+      .optional(),
+    needsAttention: Joi.boolean().optional(),
+  })
+    .min(1)
+    .strict();

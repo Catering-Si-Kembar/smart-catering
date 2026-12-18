@@ -1,15 +1,23 @@
 import { randomBytes } from 'node:crypto';
 import type { RuntimeEnvironment } from '../../lib/docs-security.js';
-import { createForbiddenError, createServiceUnavailableError } from '../../lib/errors.js';
+import {
+  createForbiddenError,
+  createNotFoundError,
+  createServiceUnavailableError,
+} from '../../lib/errors.js';
 import { buildIndonesianPhoneVariants } from '../agent-tools/service.js';
 import type { AgentActorAudience, AgentActorContext } from '../agent-tools/types.js';
 import { PrismaComplaintsRepository } from './repository.js';
 import {
   DEFAULT_COMPLAINTS_LIMIT,
+  type AdminListComplaintsQueryInput,
   type CreateComplaintBodyInput,
   type ListComplaintsQueryInput,
+  type UpdateComplaintBodyInput,
 } from './schemas.js';
 import type {
+  AdminComplaintTicketDto,
+  AdminComplaintsListResult,
   ComplaintEscalationResultDto,
   ComplaintNotificationStatus,
   ComplaintTicketDto,
@@ -65,6 +73,13 @@ function toComplaintDto(record: ComplaintTicketRecord): ComplaintTicketDto {
     isSynthetic: record.isSynthetic,
     createdAt: record.createdAt.toISOString(),
     updatedAt: record.updatedAt.toISOString(),
+  });
+}
+
+function toAdminComplaintDto(record: ComplaintTicketRecord): AdminComplaintTicketDto {
+  return Object.freeze({
+    ...toComplaintDto(record),
+    customerPhone: record.customerPhone ?? null,
   });
 }
 
@@ -351,5 +366,75 @@ export class ComplaintsService {
       limit,
     });
     return rows.map(toComplaintDto);
+  }
+
+  public async listAdminComplaints(
+    query: AdminListComplaintsQueryInput,
+    pagination: Readonly<{ page: number; limit: number }>,
+  ): Promise<AdminComplaintsListResult> {
+    const includeSynthetic = query.includeSynthetic !== 'false';
+    const needsAttention =
+      query.needsAttention === 'true' ? true : query.needsAttention === 'false' ? false : undefined;
+    const search = query.search?.trim() || undefined;
+
+    if (typeof this.repository.listAdminTickets === 'function') {
+      const result = await this.repository.listAdminTickets({
+        status: query.status,
+        category: query.category,
+        needsAttention,
+        includeSynthetic,
+        search,
+        page: pagination.page,
+        limit: pagination.limit,
+      });
+      return Object.freeze({
+        items: result.items.map(toAdminComplaintDto),
+        total: result.total,
+        counts: result.counts,
+      });
+    }
+
+    const fallbackRows = await this.repository.listTickets({
+      status: query.status,
+      category: query.category,
+      limit: pagination.limit,
+    });
+    const open = fallbackRows.filter((r) => r.status === 'OPEN').length;
+    const inReview = fallbackRows.filter((r) => r.status === 'IN_REVIEW').length;
+    const resolved = fallbackRows.filter((r) => r.status === 'RESOLVED').length;
+    const closed = fallbackRows.filter((r) => r.status === 'CLOSED').length;
+    const priority = fallbackRows.filter(
+      (r) => r.needsAttention && (r.status === 'OPEN' || r.status === 'IN_REVIEW'),
+    ).length;
+
+    return Object.freeze({
+      items: fallbackRows.map(toAdminComplaintDto),
+      total: fallbackRows.length,
+      counts: Object.freeze({
+        all: fallbackRows.length,
+        open,
+        inReview,
+        resolved,
+        closed,
+        priority,
+      }),
+    });
+  }
+
+  public async updateAdminComplaint(
+    id: string,
+    input: UpdateComplaintBodyInput,
+  ): Promise<AdminComplaintTicketDto> {
+    if (typeof this.repository.updateTicket !== 'function') {
+      throw createServiceUnavailableError('Complaint update repository is not configured.');
+    }
+    const updated = await this.repository.updateTicket(id.trim(), {
+      status: input.status,
+      needsAttention: input.needsAttention,
+    });
+    if (!updated) {
+      throw createNotFoundError(`Tiket keluhan dengan ID '${id}' tidak ditemukan.`);
+    }
+    return toAdminComplaintDto(updated);
   }
 }

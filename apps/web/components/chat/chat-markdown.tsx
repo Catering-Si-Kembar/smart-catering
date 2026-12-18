@@ -64,14 +64,21 @@ function alignmentClass(align: TableAlign | undefined): string {
 export interface ChatMarkdownProps {
   readonly content: string;
   readonly className?: string;
+  readonly compact?: boolean;
 }
 
-export function ChatMarkdown({ content, className }: ChatMarkdownProps) {
+export function ChatMarkdown({ content, className, compact = false }: ChatMarkdownProps) {
   const blocks = parseChatMarkdownBlocks(content);
 
   if (blocks.length === 0) {
     return (
-      <p className={cn('whitespace-pre-wrap break-words text-[15px] leading-relaxed', className)}>
+      <p
+        className={cn(
+          'whitespace-pre-wrap break-words',
+          compact ? 'text-[13.5px] leading-[1.6] sm:text-[14px]' : 'text-[15px] leading-relaxed',
+          className,
+        )}
+      >
         {content}
       </p>
     );
@@ -80,7 +87,10 @@ export function ChatMarkdown({ content, className }: ChatMarkdownProps) {
   return (
     <div
       className={cn(
-        'space-y-2.5 break-words text-[15px] leading-relaxed text-[#21201c]',
+        'break-words text-[#21201c]',
+        compact
+          ? 'space-y-1.5 text-[13.5px] leading-[1.6] sm:text-[14px]'
+          : 'space-y-2.5 text-[15px] leading-relaxed',
         className,
       )}
     >
@@ -90,8 +100,14 @@ export function ChatMarkdown({ content, className }: ChatMarkdownProps) {
             <p
               key={`h-${blockIdx}`}
               className={cn(
-                'font-bold text-[#21201c]',
-                block.level === 1 ? 'text-base' : 'text-[15px]',
+                'font-semibold text-[#21201c]',
+                compact
+                  ? block.level === 1
+                    ? 'text-[14.5px]'
+                    : 'text-[13.5px] sm:text-[14px]'
+                  : block.level === 1
+                    ? 'text-base font-bold'
+                    : 'text-[15px] font-bold',
               )}
             >
               {renderInlineMarkdown(block.text)}
@@ -101,9 +117,15 @@ export function ChatMarkdown({ content, className }: ChatMarkdownProps) {
 
         if (block.type === 'ul') {
           return (
-            <ul key={`ul-${blockIdx}`} className="list-disc space-y-1.5 pl-5">
+            <ul
+              key={`ul-${blockIdx}`}
+              className={cn('list-disc pl-4.5', compact ? 'space-y-1' : 'space-y-1.5 pl-5')}
+            >
               {block.items.map((item, itemIdx) => (
-                <li key={`uli-${itemIdx}`} className="leading-relaxed">
+                <li
+                  key={`uli-${itemIdx}`}
+                  className={compact ? 'leading-[1.55]' : 'leading-relaxed'}
+                >
                   {renderInlineMarkdown(item)}
                 </li>
               ))}
@@ -113,9 +135,15 @@ export function ChatMarkdown({ content, className }: ChatMarkdownProps) {
 
         if (block.type === 'ol') {
           return (
-            <ol key={`ol-${blockIdx}`} className="list-decimal space-y-1.5 pl-5">
+            <ol
+              key={`ol-${blockIdx}`}
+              className={cn('list-decimal pl-4.5', compact ? 'space-y-1' : 'space-y-1.5 pl-5')}
+            >
               {block.items.map((item, itemIdx) => (
-                <li key={`oli-${itemIdx}`} className="leading-relaxed">
+                <li
+                  key={`oli-${itemIdx}`}
+                  className={compact ? 'leading-[1.55]' : 'leading-relaxed'}
+                >
                   {renderInlineMarkdown(item)}
                 </li>
               ))}

@@ -17,6 +17,7 @@ describe('navigation helpers', () => {
     expect(hrefs).toContain('/menu');
     expect(hrefs).toContain('/tagihan');
     expect(hrefs).toContain('/analitik');
+    expect(hrefs).toContain('/keluhan');
     expect(hrefs).toContain('/chat');
     expect(hrefs).toContain('/notifikasi');
     expect(hrefs).toContain('/akun');
@@ -34,6 +35,7 @@ describe('navigation helpers', () => {
     expect(hrefs).toContain('/notifikasi');
     expect(hrefs).not.toContain('/tagihan');
     expect(hrefs).not.toContain('/analitik');
+    expect(hrefs).not.toContain('/keluhan');
     expect(hrefs).not.toContain('/akun');
   });
 
@@ -56,10 +58,12 @@ describe('navigation helpers', () => {
   it('enforces route access checks for ADMIN vs STAFF and allows non-restricted routes', () => {
     expect(canAccessRoute('ADMIN', '/tagihan')).toBe(true);
     expect(canAccessRoute('ADMIN', '/analitik')).toBe(true);
+    expect(canAccessRoute('ADMIN', '/keluhan')).toBe(true);
     expect(canAccessRoute('ADMIN', '/akun')).toBe(true);
     expect(canAccessRoute('STAFF', '/tagihan')).toBe(false);
     expect(canAccessRoute('STAFF', '/tagihan/inv-01')).toBe(false);
     expect(canAccessRoute('STAFF', '/analitik')).toBe(false);
+    expect(canAccessRoute('STAFF', '/keluhan')).toBe(false);
     expect(canAccessRoute('STAFF', '/akun')).toBe(false);
     expect(canAccessRoute('STAFF', '/dashboard')).toBe(true);
     expect(canAccessRoute('STAFF', '/pesanan')).toBe(true);

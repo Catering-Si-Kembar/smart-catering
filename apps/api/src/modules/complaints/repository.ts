@@ -1,5 +1,8 @@
 import { getDb, type Prisma } from '@smart-catering/db';
 import type {
+  AdminComplaintCountsDto,
+  AdminComplaintsListFilter,
+  AdminComplaintsListRecordResult,
   AdminRecipientRecord,
   ComplaintTicketRecord,
   ComplaintsRepository,
@@ -7,6 +10,7 @@ import type {
   EnqueueEscalationNotificationInput,
   EnqueueEscalationNotificationResult,
   QueryComplaintsFilter,
+  UpdateComplaintTicketData,
 } from './types.js';
 
 export class PrismaComplaintsRepository implements ComplaintsRepository {
@@ -196,5 +200,144 @@ export class PrismaComplaintsRepository implements ComplaintsRepository {
         orderNumber: row.order?.orderNumber ?? null,
       }),
     );
+  }
+
+  public async listAdminTickets(
+    filter: AdminComplaintsListFilter,
+  ): Promise<AdminComplaintsListRecordResult> {
+    const db = getDb();
+    const baseClauses: Prisma.ComplaintTicketWhereInput[] = [];
+    if (!filter.includeSynthetic) {
+      baseClauses.push({ isSynthetic: false });
+    }
+    const baseWhere: Prisma.ComplaintTicketWhereInput =
+      baseClauses.length > 0 ? { AND: baseClauses } : {};
+
+    const andClauses: Prisma.ComplaintTicketWhereInput[] = [...baseClauses];
+    if (filter.status) {
+      andClauses.push({ status: filter.status });
+    }
+    if (filter.category) {
+      andClauses.push({ category: filter.category });
+    }
+    if (filter.needsAttention !== undefined) {
+      andClauses.push({ needsAttention: filter.needsAttention });
+    }
+    const trimmedSearch = filter.search?.trim();
+    if (trimmedSearch) {
+      andClauses.push({
+        OR: [
+          { ticketNumber: { contains: trimmedSearch, mode: 'insensitive' } },
+          { customerName: { contains: trimmedSearch, mode: 'insensitive' } },
+          { summary: { contains: trimmedSearch, mode: 'insensitive' } },
+          { order: { orderNumber: { contains: trimmedSearch, mode: 'insensitive' } } },
+        ],
+      });
+    }
+
+    const where: Prisma.ComplaintTicketWhereInput =
+      andClauses.length > 0 ? { AND: andClauses } : {};
+    const skip = Math.max(0, (filter.page - 1) * filter.limit);
+
+    const [rows, total, groupedStatuses, priorityCount] = await Promise.all([
+      db.complaintTicket.findMany({
+        where,
+        include: { order: { select: { orderNumber: true } } },
+        orderBy: [{ needsAttention: 'desc' }, { createdAt: 'desc' }],
+        skip,
+        take: filter.limit,
+      }),
+      db.complaintTicket.count({ where }),
+      db.complaintTicket.groupBy({
+        by: ['status'],
+        where: baseWhere,
+        _count: { _all: true },
+      }),
+      db.complaintTicket.count({
+        where: {
+          ...baseWhere,
+          needsAttention: true,
+          status: { in: ['OPEN', 'IN_REVIEW'] },
+        },
+      }),
+    ]);
+
+    let open = 0;
+    let inReview = 0;
+    let resolved = 0;
+    let closed = 0;
+    for (const bucket of groupedStatuses) {
+      if (bucket.status === 'OPEN') open = bucket._count._all;
+      if (bucket.status === 'IN_REVIEW') inReview = bucket._count._all;
+      if (bucket.status === 'RESOLVED') resolved = bucket._count._all;
+      if (bucket.status === 'CLOSED') closed = bucket._count._all;
+    }
+
+    const counts: AdminComplaintCountsDto = Object.freeze({
+      all: open + inReview + resolved + closed,
+      open,
+      inReview,
+      resolved,
+      closed,
+      priority: priorityCount,
+    });
+
+    return Object.freeze({
+      items: rows.map((row) =>
+        Object.freeze({
+          ...row,
+          orderNumber: row.order?.orderNumber ?? null,
+        }),
+      ),
+      total,
+      counts,
+    });
+  }
+
+  public async findTicketById(id: string): Promise<ComplaintTicketRecord | null> {
+    const db = getDb();
+    const row = await db.complaintTicket.findUnique({
+      where: { id },
+      include: { order: { select: { orderNumber: true } } },
+    });
+    if (!row) {
+      return null;
+    }
+    return Object.freeze({
+      ...row,
+      orderNumber: row.order?.orderNumber ?? null,
+    });
+  }
+
+  public async updateTicket(
+    id: string,
+    data: UpdateComplaintTicketData,
+  ): Promise<ComplaintTicketRecord | null> {
+    const db = getDb();
+    const existing = await db.complaintTicket.findUnique({
+      where: { id },
+      select: { id: true },
+    });
+    if (!existing) {
+      return null;
+    }
+
+    const updateData: Prisma.ComplaintTicketUpdateInput = {};
+    if (data.status !== undefined) {
+      updateData.status = data.status;
+    }
+    if (data.needsAttention !== undefined) {
+      updateData.needsAttention = data.needsAttention;
+    }
+
+    const row = await db.complaintTicket.update({
+      where: { id },
+      data: updateData,
+      include: { order: { select: { orderNumber: true } } },
+    });
+    return Object.freeze({
+      ...row,
+      orderNumber: row.order?.orderNumber ?? null,
+    });
   }
 }

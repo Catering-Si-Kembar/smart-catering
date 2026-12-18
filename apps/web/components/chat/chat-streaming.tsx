@@ -45,11 +45,12 @@ export function ChatTypingIndicator(props: {
 export function StreamingChatMarkdown(props: {
   readonly content: string;
   readonly animate: boolean;
+  readonly compact?: boolean;
   readonly className?: string;
   readonly onProgress?: () => void;
   readonly onComplete?: () => void;
 }) {
-  const { content, animate, className, onProgress, onComplete } = props;
+  const { content, animate, compact = false, className, onProgress, onComplete } = props;
   const [streamedChars, setStreamedChars] = useState<number>(0);
 
   const onProgressRef = useRef(onProgress);
@@ -131,7 +132,7 @@ export function StreamingChatMarkdown(props: {
 
   return (
     <div className={className}>
-      <ChatMarkdown content={displayText} />
+      <ChatMarkdown content={displayText} compact={compact} />
       {isStreaming ? <span className="sc-stream-caret" aria-hidden="true" /> : null}
     </div>
   );

@@ -18,6 +18,7 @@ import {
   LogOut,
   Menu,
   MessageSquare,
+  MessageSquareWarning,
   Receipt,
   Users,
   WifiOff,
@@ -44,6 +45,7 @@ const ICON_MAP: Record<NavIconKey, LucideIcon> = {
   receipt: Receipt,
   bot: MessageSquare,
   chart: LineChart,
+  complaint: MessageSquareWarning,
   bell: Bell,
   users: Users,
 };
