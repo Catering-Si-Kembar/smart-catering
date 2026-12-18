@@ -39,16 +39,19 @@ _TICKET_NUMBER_RE: Final[re.Pattern[str]] = re.compile(
 )
 _STATUS_LOOKUP_INTENT_RE: Final[re.Pattern[str]] = re.compile(
     r"(?:"
-    r"\b(?:cek|lihat|tampilkan|daftar|list|gimana|bagaimana|berapa|apakah|sudah)\b"
+    r"\b(?:cek|cekin|lihat|tampilkan|daftar|list|gimana|bagaimana|berapa|apakah|sudah)\b"
     r".{0,45}\b(?:status|progres|progress|perkembangan|update|tindak\s*lanjut|diproses|selesai|"
     r"tiket|daftar)\b"
-    r".{0,45}\b(?:keluhan|komplain|tiket|laporan)\b"
+    r".{0,45}\b(?:keluhan|komplain|komflain|komplen|tiket|laporan)\b"
+    r"|"
+    r"\b(?:cek|cekin|lihat|tampilkan|rekap)\b.{0,30}\b(?:apakah\s+ada|ada)\b.{0,25}"
+    r"\b(?:keluhan|komplain|komflain|komplen|tiket|laporan)\b"
     r"|"
     r"\b(?:status|progres|progress|perkembangan|update|tindak\s*lanjut|daftar|riwayat)\b"
-    r".{0,35}\b(?:keluhan|komplain|tiket|laporan)\b"
+    r".{0,35}\b(?:keluhan|komplain|komflain|komplen|tiket|laporan)\b"
     r"|"
-    r"\b(?:keluhan|komplain|tiket|laporan)\b.{0,30}\b(?:sudah\s+diproses|sampai\s+mana|"
-    r"statusnya|gimana\s+kelanjutannya)\b"
+    r"\b(?:keluhan|komplain|komflain|komplen|tiket|laporan)\b.{0,30}\b(?:sudah\s+diproses|"
+    r"sampai\s+mana|statusnya|gimana\s+kelanjutannya)\b"
     r")",
     re.IGNORECASE,
 )

@@ -31,7 +31,6 @@ _DEFAULT_ROLE_TOOLS: Final[Mapping[AgentActorRole, frozenset[str]]] = {
         {
             "search_catering_knowledge",
             "get_menu_catalog",
-            "calculate_order_estimate",
             "get_order_details",
             "get_production_schedule",
             "calculate_menu_ingredients",

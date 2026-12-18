@@ -135,6 +135,7 @@ AGENT_CONFIGS: Final[Mapping[SpecializedAgentId, AgentConfig]] = {
             "sales-analysis",
             "demand-forecasting",
             "business-insight",
+            "complaint-monitoring",
         ),
         tool_ids=(
             "search_catering_knowledge",
@@ -142,6 +143,7 @@ AGENT_CONFIGS: Final[Mapping[SpecializedAgentId, AgentConfig]] = {
             "calculate_menu_ingredients",
             "get_order_details",
             "get_invoice_and_payment_status",
+            "get_complaint_status",
             "get_business_kpi",
             "get_sales_summary",
             "get_demand_forecast",

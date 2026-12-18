@@ -118,6 +118,49 @@ export function hydrateActiveWorkflow(raw: unknown): ActiveWorkflowState | undef
 }
 
 /**
+ * Extracts a server-verified order number previously stored in ChatSession.workflowStateJson
+ * so verified external customers do not have to retype their order code on follow-up turns.
+ */
+export function extractPersistedVerifiedOrderNumber(raw: unknown): string | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return null;
+  }
+  const candidate = raw as Record<string, unknown>;
+  const topLevel = asNonEmptyString(candidate['verified_order_number']);
+  if (topLevel !== null) {
+    return topLevel.toUpperCase();
+  }
+  const entities = extractScalarEntities(candidate['verified_entities']);
+  const nested = asNonEmptyString(entities['verified_order_number']);
+  return nested !== null ? nested.toUpperCase() : null;
+}
+
+/**
+ * Merges an optional verified order number into the JSON payload persisted on ChatSession.
+ * When no pending confirmation workflow is active, stores a minimal metadata object that
+ * `hydrateActiveWorkflow` safely treats as "no active workflow".
+ */
+export function mergePersistedSessionState(
+  workflowState: ActiveWorkflowState | null,
+  verifiedOrderNumber: string | null,
+): Record<string, unknown> | null {
+  const normalizedOrder =
+    verifiedOrderNumber !== null && verifiedOrderNumber.trim().length > 0
+      ? verifiedOrderNumber.trim().toUpperCase()
+      : null;
+
+  if (workflowState !== null) {
+    return normalizedOrder !== null
+      ? { ...workflowState, verified_order_number: normalizedOrder }
+      : { ...workflowState };
+  }
+  if (normalizedOrder !== null) {
+    return { verified_order_number: normalizedOrder };
+  }
+  return null;
+}
+
+/**
  * Produces a UI-safe pending confirmation summary without leaking internal fields
  * such as idempotency_key or internal session IDs.
  */

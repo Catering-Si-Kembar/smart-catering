@@ -12,6 +12,11 @@ import {
   type UserRecord,
 } from '../auth/index.js';
 import {
+  expandMenuSearchTerms,
+  extractPackageLetter,
+  parseMenuPriceHint,
+} from './repository.js';
+import {
   PrismaAgentToolsRepository,
   buildIndonesianPhoneVariants,
   type AgentIngredientCalculationDto,
@@ -1120,5 +1125,85 @@ describe('PrismaAgentToolsRepository unit tests', () => {
     expect(defaultDpBody.data.minDpAmount).toBe(
       Math.ceil((defaultDpBody.data.totalAmount * 60) / 100),
     );
+  });
+
+  it('expands Nasi Box <-> Nasi Boks category/query terms (Q-02) and disambiguates price hints like paket A 16rb (Q-07)', async () => {
+    expect(expandMenuSearchTerms('Nasi Box')).toEqual(
+      expect.arrayContaining(['Nasi Box', 'Nasi Boks']),
+    );
+    expect(expandMenuSearchTerms('Nasi Kotak')).toEqual(
+      expect.arrayContaining(['Nasi Kotak', 'Nasi Boks', 'Nasi Box']),
+    );
+    expect(parseMenuPriceHint('paket A 16rb')).toEqual({ price: 16000, cleanedQuery: 'paket A' });
+    expect(parseMenuPriceHint('Paket Nasi Boks B Rp 13.000')).toEqual({
+      price: 13000,
+      cleanedQuery: 'Paket Nasi Boks B',
+    });
+    expect(extractPackageLetter('paket A 16rb')).toBe('a');
+    expect(extractPackageLetter('Paket Nasi Boks C')).toBe('c');
+
+    const repo = new PrismaAgentToolsRepository();
+
+    // Q-02: category="Nasi Box" queries both "Nasi Box" and "Nasi Boks"
+    mockPrismaAgent.menu.findMany.mockResolvedValueOnce([
+      {
+        id: 'menu-10k-a',
+        name: 'Paket Nasi Boks A - Ayam Crispy (Rp. 10.000)',
+        category: 'Nasi Boks 10K',
+        price: 10000,
+        description: null,
+        isActive: true,
+        recipeConfirmedByPic: false,
+        isSynthetic: true,
+      },
+      {
+        id: 'menu-16k-a',
+        name: 'Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000)',
+        category: 'Nasi Boks 16K',
+        price: 16000,
+        description: null,
+        isActive: true,
+        recipeConfirmedByPic: false,
+        isSynthetic: true,
+      },
+    ]);
+    const catalog = await repo.findMenuCatalog({
+      category: 'Nasi Box',
+      isActive: true,
+      limit: 20,
+    });
+    expect(catalog).toHaveLength(2);
+    expect(catalog[0]?.category).toBe('Nasi Boks 10K');
+    const lastFindManyArg = mockPrismaAgent.menu.findMany.mock.calls.at(-1)?.[0] as {
+      where?: { AND?: readonly unknown[] };
+    };
+    expect(JSON.stringify(lastFindManyArg?.where)).toContain('Nasi Boks');
+
+    // Q-07: "paket A 16rb" selects Paket Nasi Boks A Rp. 16.000 (not Paket B or Rp. 13.000)
+    mockPrismaAgent.menu.findMany.mockResolvedValueOnce([
+      {
+        id: 'menu-16k-a',
+        name: 'Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap (Rp. 16.000)',
+        category: 'Nasi Boks 16K',
+        price: 16000,
+        description: null,
+        isActive: true,
+        recipeConfirmedByPic: false,
+        isSynthetic: true,
+      },
+      {
+        id: 'menu-16k-b',
+        name: 'Paket Nasi Boks B - Nasi Uduk Ayam Crispy (Rp. 16.000)',
+        category: 'Nasi Boks 16K',
+        price: 16000,
+        description: null,
+        isActive: true,
+        recipeConfirmedByPic: false,
+        isSynthetic: true,
+      },
+    ]);
+    const matched = await repo.findActiveMenuByIdOrQuery({ menuQuery: 'paket A 16rb' });
+    expect(matched?.id).toBe('menu-16k-a');
+    expect(matched?.price).toBe(16000);
   });
 });

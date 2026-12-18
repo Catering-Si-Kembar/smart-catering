@@ -23,6 +23,79 @@ const GENERIC_MENU_QUERY_TOKENS = new Set([
   'rp',
 ]);
 
+const PRICE_HINT_PATTERN =
+  /(?:^|\s)(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{1,3}\s*(?:rb|ribu|k)|\d{4,6})(?=\s|$|[^0-9a-z])/i;
+
+const PACKAGE_LETTER_PATTERN =
+  /(?:^|\s)paket(?:\s+nasi)?(?:\s+(?:boks|box|kotak|snack))?\s+([a-f])(?=\s|$|[^0-9a-z])/i;
+
+export function expandMenuSearchTerms(rawTerm: string): readonly string[] {
+  const trimmed = rawTerm.trim();
+  if (!trimmed) {
+    return Object.freeze([]);
+  }
+  const matchCase = (source: string, replacement: string): string =>
+    source[0] !== undefined && source[0] === source[0].toUpperCase()
+      ? `${replacement[0]!.toUpperCase()}${replacement.slice(1)}`
+      : replacement;
+
+  const variants = new Set<string>([trimmed]);
+  if (/\bbox\b/i.test(trimmed)) {
+    variants.add(trimmed.replace(/\bbox\b/gi, (m) => matchCase(m, 'boks')));
+  }
+  if (/\bboks\b/i.test(trimmed)) {
+    variants.add(trimmed.replace(/\bboks\b/gi, (m) => matchCase(m, 'box')));
+  }
+  if (/\bkotak\b/i.test(trimmed)) {
+    variants.add(trimmed.replace(/\bkotak\b/gi, (m) => matchCase(m, 'boks')));
+    variants.add(trimmed.replace(/\bkotak\b/gi, (m) => matchCase(m, 'box')));
+  }
+  if (/\bbuffet\b/i.test(trimmed)) {
+    variants.add(trimmed.replace(/\bbuffet\b/gi, (m) => matchCase(m, 'prasmanan')));
+  }
+  return Object.freeze([...variants]);
+}
+
+export function parseMenuPriceHint(
+  rawQuery: string,
+): Readonly<{ price: number | null; cleanedQuery: string }> {
+  const match = PRICE_HINT_PATTERN.exec(rawQuery);
+  if (!match || !match[1]) {
+    return Object.freeze({ price: null, cleanedQuery: rawQuery.trim() });
+  }
+  const token = match[1].trim().toLowerCase();
+  let price: number | null = null;
+  const kMatch = /^(\d{1,3})\s*(?:rb|ribu|k)$/.exec(token);
+  if (kMatch && kMatch[1]) {
+    price = Number.parseInt(kMatch[1], 10) * 1000;
+  } else {
+    const digits = token.replace(/[.,]/g, '');
+    const parsed = Number.parseInt(digits, 10);
+    if (Number.isFinite(parsed) && parsed >= 5_000 && parsed <= 10_000_000) {
+      price = parsed;
+    }
+  }
+  if (price === null || !Number.isFinite(price) || price < 5_000) {
+    return Object.freeze({ price: null, cleanedQuery: rawQuery.trim() });
+  }
+  const cleanedQuery = rawQuery.replace(match[0], ' ').replace(/\s+/g, ' ').trim();
+  return Object.freeze({ price, cleanedQuery });
+}
+
+export function extractPackageLetter(rawQuery: string): string | null {
+  const match = PACKAGE_LETTER_PATTERN.exec(rawQuery);
+  return match && match[1] ? match[1].toLowerCase() : null;
+}
+
+function matchesPackageLetter(menuName: string, letter: string): boolean {
+  const escaped = letter.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(
+    `(?:^|\\s)paket(?:\\s+nasi)?(?:\\s+(?:boks|box|kotak|snack))?\\s+${escaped}(?=\\s|$|[^0-9a-z])`,
+    'i',
+  );
+  return pattern.test(menuName);
+}
+
 function extractMenuQueryTokens(rawQuery: string): readonly string[] {
   const cleaned = rawQuery
     .toLowerCase()
@@ -331,12 +404,17 @@ export class PrismaAgentToolsRepository implements AgentToolsRepository {
     filter: QueryMenuCatalogFilter,
   ): Promise<readonly MenuCatalogToolRecord[]> {
     const db = getDb();
-    const baseWhere: Prisma.MenuWhereInput = {};
+    const andClauses: Prisma.MenuWhereInput[] = [];
     if (filter.isActive !== undefined) {
-      baseWhere.isActive = filter.isActive;
+      andClauses.push({ isActive: filter.isActive });
     }
     if (filter.category !== undefined && filter.category.trim().length > 0) {
-      baseWhere.category = { contains: filter.category.trim(), mode: 'insensitive' };
+      const categoryVariants = expandMenuSearchTerms(filter.category);
+      andClauses.push({
+        OR: categoryVariants.map((variant) => ({
+          category: { contains: variant, mode: 'insensitive' as const },
+        })),
+      });
     }
 
     const menuSelect = {
@@ -351,20 +429,27 @@ export class PrismaAgentToolsRepository implements AgentToolsRepository {
     };
 
     const term = filter.q?.trim();
+    const termVariants = term && term.length > 0 ? expandMenuSearchTerms(term) : [];
     let rows = await db.menu.findMany({
       where:
-        term && term.length > 0
+        termVariants.length > 0
           ? {
-              ...baseWhere,
-              OR: [
-                { name: { contains: term, mode: 'insensitive' } },
-                { description: { contains: term, mode: 'insensitive' } },
-                { category: { contains: term, mode: 'insensitive' } },
+              AND: [
+                ...andClauses,
+                {
+                  OR: termVariants.flatMap((variant) => [
+                    { name: { contains: variant, mode: 'insensitive' as const } },
+                    { description: { contains: variant, mode: 'insensitive' as const } },
+                    { category: { contains: variant, mode: 'insensitive' as const } },
+                  ]),
+                },
               ],
             }
-          : baseWhere,
+          : andClauses.length > 0
+            ? { AND: andClauses }
+            : {},
       select: menuSelect,
-      orderBy: [{ category: 'asc' }, { name: 'asc' }],
+      orderBy: [{ price: 'asc' }, { category: 'asc' }, { name: 'asc' }],
       take: filter.limit,
     });
 
@@ -373,13 +458,17 @@ export class PrismaAgentToolsRepository implements AgentToolsRepository {
       if (tokens.length > 0) {
         rows = await db.menu.findMany({
           where: {
-            ...baseWhere,
-            AND: tokens.map((token) => ({
-              name: { contains: token, mode: 'insensitive' as const },
-            })),
+            AND: [
+              ...andClauses,
+              ...tokens.map((token) => ({
+                OR: expandMenuSearchTerms(token).map((variant) => ({
+                  name: { contains: variant, mode: 'insensitive' as const },
+                })),
+              })),
+            ],
           },
           select: menuSelect,
-          orderBy: [{ name: 'asc' }],
+          orderBy: [{ price: 'asc' }, { name: 'asc' }],
           take: filter.limit,
         });
       }
@@ -416,16 +505,82 @@ export class PrismaAgentToolsRepository implements AgentToolsRepository {
       return null;
     }
 
+    const { price: priceHint, cleanedQuery } = parseMenuPriceHint(term);
+    const packageLetter = extractPackageLetter(cleanedQuery || term);
+
+    // 1. Price-aware disambiguation first (e.g. "paket A 16rb" -> Paket Nasi Boks A Rp. 16.000).
+    if (priceHint !== null) {
+      const priceMatches = await db.menu.findMany({
+        where: { isActive: true, price: priceHint },
+        select: menuSelect,
+        orderBy: [{ name: 'asc' }],
+      });
+      if (priceMatches.length > 0) {
+        const specificTokens = extractMenuQueryTokens(cleanedQuery).filter(
+          (tok) => !GENERIC_MENU_QUERY_TOKENS.has(tok),
+        );
+        const filtered = priceMatches.filter((row) => {
+          const lowerName = row.name.toLowerCase();
+          if (packageLetter !== null && !matchesPackageLetter(row.name, packageLetter)) {
+            return false;
+          }
+          return specificTokens.every((tok) =>
+            expandMenuSearchTerms(tok).some((variant) => lowerName.includes(variant.toLowerCase())),
+          );
+        });
+        if (filtered.length > 0) {
+          return Object.freeze({ ...filtered[0]! });
+        }
+        if (packageLetter !== null) {
+          const letterOnly = priceMatches.find((row) => matchesPackageLetter(row.name, packageLetter));
+          if (letterOnly) {
+            return Object.freeze({ ...letterOnly });
+          }
+        }
+      }
+    }
+
+    // 2. Direct substring match with box/boks expansion.
+    const termVariants = expandMenuSearchTerms(cleanedQuery || term);
     const direct = await db.menu.findFirst({
-      where: { isActive: true, name: { contains: term, mode: 'insensitive' } },
+      where: {
+        isActive: true,
+        OR: termVariants.map((variant) => ({
+          name: { contains: variant, mode: 'insensitive' as const },
+        })),
+      },
       select: menuSelect,
-      orderBy: { name: 'asc' },
+      orderBy: [{ price: 'asc' }, { name: 'asc' }],
     });
-    if (direct) {
+    if (direct && (packageLetter === null || matchesPackageLetter(direct.name, packageLetter))) {
       return Object.freeze({ ...direct });
     }
 
-    const tokens = extractMenuQueryTokens(term);
+    // 3. Package-letter match (e.g. "paket A" without price hint) combined with specific tokens.
+    if (packageLetter !== null) {
+      const candidates = await db.menu.findMany({
+        where: { isActive: true, name: { contains: 'paket', mode: 'insensitive' } },
+        select: menuSelect,
+        orderBy: [{ price: 'asc' }, { name: 'asc' }],
+      });
+      const specificTokens = extractMenuQueryTokens(cleanedQuery).filter(
+        (tok) => !GENERIC_MENU_QUERY_TOKENS.has(tok),
+      );
+      const matched = candidates.find((row) => {
+        if (!matchesPackageLetter(row.name, packageLetter)) {
+          return false;
+        }
+        const lowerName = row.name.toLowerCase();
+        return specificTokens.every((tok) =>
+          expandMenuSearchTerms(tok).some((variant) => lowerName.includes(variant.toLowerCase())),
+        );
+      });
+      if (matched) {
+        return Object.freeze({ ...matched });
+      }
+    }
+
+    const tokens = extractMenuQueryTokens(cleanedQuery || term);
     if (tokens.length === 0) {
       return null;
     }
@@ -434,11 +589,13 @@ export class PrismaAgentToolsRepository implements AgentToolsRepository {
       where: {
         isActive: true,
         AND: tokens.map((token) => ({
-          name: { contains: token, mode: 'insensitive' as const },
+          OR: expandMenuSearchTerms(token).map((variant) => ({
+            name: { contains: variant, mode: 'insensitive' as const },
+          })),
         })),
       },
       select: menuSelect,
-      orderBy: { name: 'asc' },
+      orderBy: [{ price: 'asc' }, { name: 'asc' }],
     });
     return byTokens ? Object.freeze({ ...byTokens }) : null;
   }

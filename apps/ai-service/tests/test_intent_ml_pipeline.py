@@ -452,8 +452,8 @@ def test_subset_metrics_scores_only_rows_of_one_dataset_version() -> None:
 def test_load_split_carries_row_versions_and_metadata_matches_dataset() -> None:
     validation = load_split("validation")
     assert len(validation.versions) == len(validation.texts)
-    # dataset_version marks when a row entered: v2.2 relabelled rows but added none.
-    assert {"2.0.0", "2.1.0"} >= set(validation.versions)
+    # dataset_version marks when a row entered: earlier stages keep their versions.
+    assert {"2.0.0", "2.1.0", "2.3.0"} >= set(validation.versions)
     assert METADATA["datasetVersion"] == intent_train.dataset_version()
     assert METADATA["modelVersion"] == intent_train.MODEL_VERSION
     if METADATA["evaluation"]["status"] == "final":

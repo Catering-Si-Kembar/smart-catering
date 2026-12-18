@@ -149,6 +149,14 @@ _SKILL_SELECTION_RULES: Final[
     ),
     "operations_agent": (
         (
+            "complaint-monitoring",
+            re.compile(
+                r"\b(komplain|komflain|komplen|komplein|keluhan|tiket\s+keluhan|"
+                r"laporan\s+kendala|cmp-)\b",
+                re.IGNORECASE,
+            ),
+        ),
+        (
             "business-insight",
             re.compile(
                 r"\b(insight|rekomendasi\s+bisnis|rekomendasi\s+operasional|evaluasi\s+bisnis|"
@@ -176,9 +184,10 @@ _SKILL_SELECTION_RULES: Final[
         (
             "production-planning",
             re.compile(
-                r"\b(jadwal\s+produksi|jadwal\s+dapur|produksi|masak|dapur|bahan\s+baku|resep|"
-                r"belanja|kebutuhan\s+bahan|persiapan|sop|kebersihan|food\s+safety|pengemasan|"
-                r"prosedur\s+dapur|standar\s+dapur)\b",
+                r"\b(jadwal\s+produksi|jadwal\s+dapur|produksi|masak|dapur|bahan(?:\s+baku)?|resep|"
+                r"belanja|kebutuhan\s+bahan|takaran|persiapan|sop|kebersihan|food\s+safety|"
+                r"pengemasan|prosedur\s+dapur|standar\s+dapur|"
+                r"pesanan\s+(?:terbaru|aktif|masuk)|daftar\s+pesanan|lewat\s+tanggal)\b",
                 re.IGNORECASE,
             ),
         ),

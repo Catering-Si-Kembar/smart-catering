@@ -339,6 +339,7 @@ export type AgentTrustedActor = Readonly<{
   channel: AgentChannel;
   principal_id?: string | null;
   verified_phone?: string | null;
+  verified_order_number?: string | null;
   permissions?: readonly string[];
 }>;
 

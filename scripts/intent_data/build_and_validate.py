@@ -34,6 +34,8 @@ LEGACY_RELABEL = SOURCES_DIR / "legacy_relabel.csv"
 SUPPLEMENT_CSV = SOURCES_DIR / "supplement_v2.csv"
 # v2.1 training supplement, written after challenge v2 was frozen (see git history).
 SUPPLEMENT_V21_CSV = SOURCES_DIR / "supplement_v2_1.csv"
+# v2.3 QA/WA routing supplement (internal operations, receivables, ingredient calc, WA typos).
+SUPPLEMENT_V23_CSV = SOURCES_DIR / "supplement_v2_3.csv"
 CHALLENGE_CSV = INTENT_DIR / "challenge_test.csv"
 # Challenge v1 was frozen, then its errors were inspected after evaluating intent_v2.0.0.
 # It is kept read-only for diagnostics; it is never a reference score or a data source.
@@ -42,11 +44,11 @@ MANIFEST_JSON = INTENT_DIR / "raw_manifest.json"
 REPORT_JSON = INTENT_DIR / "quality_report.json"
 DEFAULT_MASSIVE = REPO_ROOT / "data" / "raw" / "massive" / "id-ID.jsonl"
 
-DATASET_VERSION = "2.2.0"
-# Rows keep the version they entered with. v2.2 adds no rows: it only applies the human review of
-# the legacy relabel, so every id stays in its v2.1 split.
+DATASET_VERSION = "2.3.0"
+# Rows keep the version they entered with. Earlier stages stay locked in their splits.
 BASE_ROW_VERSION = "2.0.0"
 V21_ROW_VERSION = "2.1.0"
+V23_ROW_VERSION = "2.3.0"
 SEED = 42
 SPLITS = ("train", "validation", "test")
 SPLIT_RATIOS = {"train": 0.8, "validation": 0.1, "test": 0.1}
@@ -403,6 +405,10 @@ def load_supplement(
 
 def load_supplement_v21(csv_path: Path = SUPPLEMENT_V21_CSV) -> list[Row]:
     return load_supplement(csv_path, "sup21", "SUP21", V21_ROW_VERSION)
+
+
+def load_supplement_v23(csv_path: Path = SUPPLEMENT_V23_CSV) -> list[Row]:
+    return load_supplement(csv_path, "sup23", "SUP23", V23_ROW_VERSION)
 
 
 def read_rows(path: Path) -> list[Row]:
@@ -849,6 +855,18 @@ def build_manifest(massive_path: Path, challenge: Sequence[Row]) -> dict[str, An
                     "grouped and split after the v2.0 rows so their splits stay unchanged"
                 ),
             },
+            {
+                "name": "Supplement v2.3: internal ops, receivables, ingredients, and WA typos",
+                "status": "imported",
+                "path": "data/intent/sources/supplement_v2_3.csv",
+                "sha256": sha256_file(SUPPLEMENT_V23_CSV),
+                "license": "internal-synthetic",
+                "review_status": review_status(SUPPLEMENT_V23_CSV),
+                "transform": (
+                    "written from live QA & WhatsApp routing audit (never from frozen challenge); "
+                    "appended as a locked post-v2.2 stage so earlier splits stay unchanged"
+                ),
+            },
         ],
         "outputs_sha256": output_hashes(),
         "challenge_set": {
@@ -941,7 +959,8 @@ def run_build(massive_path: Path) -> dict[str, Any]:
     v1 = load_v1()
     v20_candidates = load_legacy() + load_supplement() + load_massive(massive_path)
     v21_candidates = load_supplement_v21()
-    new_rows, dropped = deduplicate(v1, v20_candidates + v21_candidates)
+    v23_candidates = load_supplement_v23()
+    new_rows, dropped = deduplicate(v1, v20_candidates + v21_candidates + v23_candidates)
     challenge = read_rows(CHALLENGE_CSV)
     seen = read_rows(SEEN_CHALLENGE_CSV)
     challenge_norms = {normalize_text(r["text"]) for r in challenge + seen}
@@ -949,11 +968,13 @@ def run_build(massive_path: Path) -> dict[str, Any]:
     dropped += [{"id": r["id"], "text": r["text"], "duplicate_of": "challenge"} for r in leaked]
     new_rows = [r for r in new_rows if r not in leaked]
     v21_ids = {r["id"] for r in v21_candidates}
+    v23_ids = {r["id"] for r in v23_candidates}
     group_and_split(
         v1,
         [
-            [r for r in new_rows if r["id"] not in v21_ids],
+            [r for r in new_rows if r["id"] not in v21_ids and r["id"] not in v23_ids],
             [r for r in new_rows if r["id"] in v21_ids],
+            [r for r in new_rows if r["id"] in v23_ids],
         ],
         legacy_split_labels(),
     )
@@ -984,11 +1005,87 @@ def run_build(massive_path: Path) -> dict[str, Any]:
     return report
 
 
+def run_append_v23() -> dict[str, Any]:
+    """Append supplement_v2_3.csv onto locked pre-v2.3 committed splits without touching MASSIVE."""
+    existing_tables = load_split_tables()
+    locked_rows = [
+        row
+        for split in SPLITS
+        for row in existing_tables[split]
+        if row.get("dataset_version") != V23_ROW_VERSION
+    ]
+    v23_candidates = load_supplement_v23()
+    kept_v23, dropped = deduplicate(locked_rows, v23_candidates)
+    challenge = read_rows(CHALLENGE_CSV)
+    seen = read_rows(SEEN_CHALLENGE_CSV)
+    challenge_norms = {normalize_text(r["text"]) for r in challenge + seen}
+    leaked = [r for r in kept_v23 if normalize_text(r["text"]) in challenge_norms]
+    dropped += [{"id": r["id"], "text": r["text"], "duplicate_of": "challenge"} for r in leaked]
+    kept_v23 = [r for r in kept_v23 if r not in leaked]
+
+    group_and_split(locked_rows, [kept_v23])
+    all_rows = sorted(locked_rows + kept_v23, key=lambda r: r["id"])
+    tables = {s: [r for r in all_rows if r["split"] == s] for s in SPLITS}
+    for split, split_rows in tables.items():
+        write_rows(INTENT_DIR / f"{split}.csv", split_rows)
+
+    manifest = json.loads(MANIFEST_JSON.read_text(encoding="utf-8"))
+    manifest["dataset_version"] = DATASET_VERSION
+    v23_entry = {
+        "name": "Supplement v2.3: internal operations, receivables, ingredient calc, and WA typos",
+        "status": "imported",
+        "path": "data/intent/sources/supplement_v2_3.csv",
+        "sha256": sha256_file(SUPPLEMENT_V23_CSV),
+        "license": "internal-synthetic",
+        "review_status": review_status(SUPPLEMENT_V23_CSV),
+        "transform": (
+            "written from live QA & WhatsApp routing audit (never from frozen challenge); "
+            "appended as a locked post-v2.2 stage so earlier v2.0/v2.1/v2.2 splits stay unchanged"
+        ),
+    }
+    manifest["sources"] = [
+        src
+        for src in manifest["sources"]
+        if src.get("path") != "data/intent/sources/supplement_v2_3.csv"
+    ] + [v23_entry]
+    manifest["outputs_sha256"] = output_hashes()
+    MANIFEST_JSON.write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+
+    prev_report = json.loads(REPORT_JSON.read_text(encoding="utf-8"))
+    v1_audit = prev_report.get("v1_template_audit") or template_audit(load_v1())
+    prev_dropped = [
+        d
+        for d in prev_report.get("dropped_exact_duplicates", [])
+        if not d["id"].startswith("sup23-")
+    ]
+    report = {
+        "dataset_version": DATASET_VERSION,
+        "distribution": distribution({**tables, "challenge": challenge}),
+        "dropped_exact_duplicates": prev_dropped + dropped,
+        "v1_template_audit": v1_audit,
+        "near_duplicates": near_duplicate_report({**tables, "challenge": challenge}),
+        "challenge_vs_splits": challenge_overlap(tables, challenge),
+        "challenge_vs_seen_v1": challenge_overlap({"challenge_v1_seen": seen}, challenge),
+        "gate_errors": run_validation(),
+    }
+    REPORT_JSON.write_text(
+        json.dumps(report, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    return report
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
     sub = parser.add_subparsers(dest="command", required=True)
     build = sub.add_parser("build", help="rebuild splits, manifest and quality report")
     build.add_argument("--massive", type=Path, default=DEFAULT_MASSIVE)
+    sub.add_parser("append-v23", help="append supplement_v2_3 onto locked pre-v2.3 splits")
     validate = sub.add_parser("validate", help="run the quality gates on committed files")
     validate.add_argument(
         "--require-frozen",
@@ -998,6 +1095,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "build":
         report = run_build(args.massive)
+        errors = report["gate_errors"]
+        print(json.dumps(report["distribution"], indent=2))
+    elif args.command == "append-v23":
+        report = run_append_v23()
         errors = report["gate_errors"]
         print(json.dumps(report["distribution"], indent=2))
     else:

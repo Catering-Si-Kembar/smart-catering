@@ -827,6 +827,14 @@ class AgentTrustedActor(BaseModel):
         max_length=32,
         description="Server-verified customer phone number for ownership scoping, never logged.",
     )
+    verified_order_number: str | None = Field(
+        default=None,
+        max_length=64,
+        description=(
+            "Server-verified order number bound to this customer session "
+            "(optional, never authored by the LLM)."
+        ),
+    )
     permissions: list[NonEmptyShortText] = Field(
         default_factory=list,
         max_length=32,
