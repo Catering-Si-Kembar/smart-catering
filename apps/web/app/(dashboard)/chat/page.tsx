@@ -26,6 +26,7 @@ import {
   Menu,
   MessageSquarePlus,
   MoreHorizontal,
+  PanelLeft,
   Pencil,
   Pin,
   PinOff,
@@ -33,6 +34,7 @@ import {
   RefreshCw,
   Send,
   ShieldAlert,
+  SquarePen,
   Trash2,
   User,
   X,
@@ -98,6 +100,58 @@ const INTERNAL_QUICK_PROMPTS: readonly ChatPromptSuggestionItem[] = [
 const SESSION_PAGE_LIMIT = 25;
 const MESSAGE_PAGE_LIMIT = 50;
 const CHAT_FOLDERS_STORAGE_PREFIX = 'sc_internal_chat_folders_v1:';
+const CHAT_SIDEBAR_STORAGE_KEY = 'sc_chat_history_sidebar_collapsed';
+const CHAT_SIDEBAR_CHANGE_EVENT = 'sc-chat-history-sidebar-change';
+let memoryChatSidebarCollapsed: boolean | null = null;
+
+function subscribeChatSidebarCollapsed(callback: () => void): () => void {
+  if (typeof window === 'undefined') {
+    return () => {};
+  }
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === CHAT_SIDEBAR_STORAGE_KEY) {
+      memoryChatSidebarCollapsed = event.newValue === 'true';
+      callback();
+    }
+  };
+  window.addEventListener('storage', handleStorage);
+  window.addEventListener(CHAT_SIDEBAR_CHANGE_EVENT, callback);
+  return () => {
+    window.removeEventListener('storage', handleStorage);
+    window.removeEventListener(CHAT_SIDEBAR_CHANGE_EVENT, callback);
+  };
+}
+
+function getChatSidebarCollapsedSnapshot(): boolean {
+  if (typeof window === 'undefined') {
+    return false;
+  }
+  try {
+    const raw = window.localStorage.getItem(CHAT_SIDEBAR_STORAGE_KEY);
+    if (raw === 'true') return true;
+    if (raw === 'false') return false;
+  } catch {
+    // Fallback to in-memory preference when localStorage is unavailable.
+  }
+  return memoryChatSidebarCollapsed ?? false;
+}
+
+function getChatSidebarCollapsedServerSnapshot(): boolean {
+  return false;
+}
+
+function setChatSidebarCollapsedPreference(next: boolean): void {
+  memoryChatSidebarCollapsed = next;
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    window.localStorage.setItem(CHAT_SIDEBAR_STORAGE_KEY, next ? 'true' : 'false');
+  } catch {
+    // Keep in-memory state when browser storage is restricted.
+  }
+  window.dispatchEvent(new Event(CHAT_SIDEBAR_CHANGE_EVENT));
+}
 
 const WIB_DAY_KEY_FORMATTER = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Jakarta',
@@ -323,12 +377,27 @@ export default function ChatPage() {
     [user.username],
   );
 
+  const isChatSidebarCollapsed = useSyncExternalStore(
+    subscribeChatSidebarCollapsed,
+    getChatSidebarCollapsedSnapshot,
+    getChatSidebarCollapsedServerSnapshot,
+  );
+  const toggleChatSidebar = useCallback(() => {
+    setChatSidebarCollapsedPreference(!getChatSidebarCollapsedSnapshot());
+  }, []);
+
+  const [isFolderSectionCollapsed, setIsFolderSectionCollapsed] = useState(false);
   const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({});
   const [isCreatingFolder, setIsCreatingFolder] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null);
   const [renamingFolderName, setRenamingFolderName] = useState('');
   const [openFolderMenuId, setOpenFolderMenuId] = useState<string | null>(null);
+  const [pendingNewSessionFolderId, setPendingNewSessionFolderId] = useState<string | null>(null);
+  const pendingNewSessionFolder = useMemo(
+    () => folderStore.folders.find((folder) => folder.id === pendingNewSessionFolderId) ?? null,
+    [folderStore.folders, pendingNewSessionFolderId],
+  );
 
   const [openSessionMenuId, setOpenSessionMenuId] = useState<string | null>(null);
   const [showMoveSubmenuForId, setShowMoveSubmenuForId] = useState<string | null>(null);
@@ -481,6 +550,9 @@ export default function ChatPage() {
     if (renamingFolderId === folderId) {
       setRenamingFolderId(null);
       setRenamingFolderName('');
+    }
+    if (pendingNewSessionFolderId === folderId) {
+      setPendingNewSessionFolderId(null);
     }
     setOpenFolderMenuId(null);
   };
@@ -644,6 +716,7 @@ export default function ChatPage() {
       setOpenSessionMenuId(null);
       setShowMoveSubmenuForId(null);
       setQuickFolderForSessionId(null);
+      setPendingNewSessionFolderId(null);
       setActiveSessionId(null);
       setMessages([]);
       setStreamingMessageId(null);
@@ -652,6 +725,7 @@ export default function ChatPage() {
       setLastFailedQuestion(null);
       setShowFallbackNotice(false);
       setConfirmClearAll(false);
+      setMobileSessionsOpen(false);
       setSessionStatusMessage('Seluruh riwayat percakapan berhasil dibersihkan.');
     } catch (error) {
       setSessionsError(formatChatErrorFeedback(error, '/api/v1/chat/sessions'));
@@ -753,9 +827,25 @@ export default function ChatPage() {
     };
   }, [mobileSessionsOpen]);
 
+  useEffect(() => {
+    if (!confirmClearAll) {
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isClearingAll) {
+        setConfirmClearAll(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [confirmClearAll, isClearingAll]);
+
   const handleStartNewSession = () => {
     historyRequestSeqRef.current += 1;
     setActiveSessionId(null);
+    setPendingNewSessionFolderId(null);
     setMessages([]);
     setStreamingMessageId(null);
     setHistoryError(null);
@@ -771,8 +861,18 @@ export default function ChatPage() {
     timelineContainerRef.current?.scrollTo({ top: 0 });
   };
 
+  const handleStartNewSessionInFolder = (folderId: string) => {
+    handleStartNewSession();
+    setPendingNewSessionFolderId(folderId);
+    setCollapsedFolders((prev) => ({ ...prev, [folderId]: false }));
+    window.requestAnimationFrame(() => {
+      textareaRef.current?.focus();
+    });
+  };
+
   const handleSelectSession = (sessionId: string) => {
     setMobileSessionsOpen(false);
+    setPendingNewSessionFolderId(null);
     setHeaderMenuOpen(false);
     setHeaderMoveSubmenuOpen(false);
     setHeaderQuickFolderOpen(false);
@@ -832,6 +932,22 @@ export default function ChatPage() {
       });
 
       setActiveSessionId(response.sessionId);
+      if (!targetSessionId && pendingNewSessionFolderId) {
+        const assignedFolderId = pendingNewSessionFolderId;
+        updateFolderStore((prev) => {
+          if (!prev.folders.some((folder) => folder.id === assignedFolderId)) {
+            return prev;
+          }
+          return {
+            ...prev,
+            assignments: {
+              ...prev.assignments,
+              [response.sessionId]: assignedFolderId,
+            },
+          };
+        });
+        setPendingNewSessionFolderId(null);
+      }
       setShowFallbackNotice(response.isFallback);
       setStreamingMessageId(assistantId);
       setMessages((prev) => [
@@ -1169,32 +1285,57 @@ export default function ChatPage() {
     );
   };
 
-  const renderSidebarHeaderActions = (onAfterAction?: () => void) => (
+  const renderSidebarHeaderActions = (options?: {
+    readonly onAfterAction?: () => void;
+    readonly showCollapseToggle?: boolean;
+  }) => (
     <div className="shrink-0 space-y-2 border-b border-[#e5e0d8] p-3">
-      <Button
-        type="button"
-        onClick={() => {
-          handleStartNewSession();
-          onAfterAction?.();
-        }}
-        disabled={isSending}
-        className="min-h-[42px] w-full justify-center gap-2 rounded-xl text-[13px] font-semibold"
-      >
-        <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
-        <span>Percakapan Baru</span>
-      </Button>
+      {options?.showCollapseToggle ? (
+        <div className="flex items-center justify-between gap-2 px-0.5">
+          <span className="text-xs font-semibold text-[#57534e]">Riwayat Chat</span>
+          <button
+            type="button"
+            onClick={toggleChatSidebar}
+            aria-label="Kecilkan sidebar riwayat"
+            aria-expanded={!isChatSidebarCollapsed}
+            title="Kecilkan sidebar"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#57534e] transition-colors hover:bg-[#ece7df] hover:text-[#1c1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#991b1b]/25"
+          >
+            <PanelLeft className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
 
       <div className="flex items-center gap-1.5">
+        <Button
+          type="button"
+          onClick={() => {
+            handleStartNewSession();
+            options?.onAfterAction?.();
+          }}
+          disabled={isSending}
+          className="min-h-[40px] flex-1 justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-[13px] font-semibold"
+        >
+          <MessageSquarePlus className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Percakapan Baru</span>
+        </Button>
+
         <button
           type="button"
           onClick={() => {
-            setIsCreatingFolder(true);
+            if (isFolderSectionCollapsed) {
+              setIsFolderSectionCollapsed(false);
+              setIsCreatingFolder(true);
+            } else {
+              setIsCreatingFolder((prev) => !prev);
+            }
             setNewFolderName('');
           }}
-          className="inline-flex min-h-[36px] flex-1 items-center gap-2 rounded-xl border border-[#e5e0d8] bg-white px-3 text-xs font-medium text-[#302b25] transition-colors duration-150 hover:border-[#991b1b]/35 hover:text-[#991b1b]"
+          aria-label="Buat folder baru"
+          title="Buat folder baru"
+          className="inline-flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-xl border border-[#e5e0d8] bg-white text-[#57534e] transition-colors duration-150 hover:border-[#991b1b]/35 hover:text-[#991b1b] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#991b1b]/25"
         >
-          <FolderPlus className="h-3.5 w-3.5 shrink-0 text-[#991b1b]" aria-hidden="true" />
-          <span>Folder Baru</span>
+          <FolderPlus className="h-4 w-4" aria-hidden="true" />
         </button>
 
         <button
@@ -1203,10 +1344,10 @@ export default function ChatPage() {
           disabled={isLoadingSessions}
           aria-label="Muat ulang daftar sesi percakapan"
           title="Muat ulang riwayat"
-          className="inline-flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-xl border border-[#e5e0d8] bg-white text-[#57534e] transition-colors duration-150 hover:border-[#991b1b]/35 hover:text-[#1c1917] disabled:opacity-50"
+          className="inline-flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-xl border border-[#e5e0d8] bg-white text-[#57534e] transition-colors duration-150 hover:border-[#991b1b]/35 hover:text-[#1c1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#991b1b]/25 disabled:opacity-50"
         >
           <RefreshCw
-            className={cn('h-3.5 w-3.5', isLoadingSessions && 'animate-spin')}
+            className={cn('h-4 w-4', isLoadingSessions && 'animate-spin')}
             aria-hidden="true"
           />
         </button>
@@ -1216,37 +1357,6 @@ export default function ChatPage() {
 
   const renderSessionList = () => (
     <div className="space-y-4">
-      {confirmClearAll ? (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-900">
-          <p className="font-semibold">Hapus semua {sessions.length} riwayat sesi?</p>
-          <p className="mt-0.5 text-[11px] text-red-700">
-            Tindakan ini permanen dan tidak dapat dibatalkan.
-          </p>
-          <div className="mt-2.5 flex items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="destructive"
-              onClick={handleClearAllSessions}
-              disabled={isClearingAll}
-              className="min-h-[36px] flex-1 px-2.5 text-xs"
-            >
-              {isClearingAll ? 'Menghapus...' : 'Ya, Hapus'}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => setConfirmClearAll(false)}
-              disabled={isClearingAll}
-              className="min-h-[36px] bg-white px-3 text-xs"
-            >
-              Batal
-            </Button>
-          </div>
-        </div>
-      ) : null}
-
       {sessionsError ? (
         <StatusBanner
           tone={sessionsError.tone}
@@ -1280,21 +1390,39 @@ export default function ChatPage() {
         </section>
       ) : null}
 
-      {/* Section 2: Folder / Proyek (Always clean & discoverable) */}
-      <section aria-label="Folder percakapan" className="space-y-1.5">
-        <div className="flex items-center justify-between gap-2 px-2">
-          <p className="text-[11px] font-semibold text-[#78716c]">Folder</p>
+      {/* Section 2: Folder / Proyek (Collapsible with icon-only actions) */}
+      <section aria-label="Folder percakapan" className="space-y-1">
+        <div className="flex items-center justify-between gap-2 px-1.5">
+          <button
+            type="button"
+            onClick={() => setIsFolderSectionCollapsed((prev) => !prev)}
+            aria-expanded={!isFolderSectionCollapsed}
+            className="inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-[11px] font-semibold text-[#57534e] transition-colors hover:text-[#1c1917]"
+          >
+            <span>Folder</span>
+            {isFolderSectionCollapsed ? (
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </button>
+
           <button
             type="button"
             onClick={() => {
-              setIsCreatingFolder((prev) => !prev);
+              if (isFolderSectionCollapsed) {
+                setIsFolderSectionCollapsed(false);
+                setIsCreatingFolder(true);
+              } else {
+                setIsCreatingFolder((prev) => !prev);
+              }
               setNewFolderName('');
             }}
             aria-label="Buat folder baru"
-            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-[#991b1b] transition-colors hover:bg-[#fef2f2]"
+            title="Buat folder baru"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#57534e] transition-colors hover:bg-[#f1ede6] hover:text-[#991b1b] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#991b1b]/25"
           >
-            <Plus className="h-3 w-3" aria-hidden="true" />
-            <span>Baru</span>
+            <FolderPlus className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
@@ -1345,27 +1473,20 @@ export default function ChatPage() {
           </form>
         ) : null}
 
-        {folderStore.folders.length === 0 && !isCreatingFolder ? (
-          <button
-            type="button"
-            onClick={() => {
-              setIsCreatingFolder(true);
-              setNewFolderName('');
-            }}
-            className="flex w-full items-center gap-2 rounded-xl border border-dashed border-[#dfd8cc] bg-white/60 px-2.5 py-2 text-left text-xs font-medium text-[#635a4f] transition-colors hover:border-[#991b1b]/40 hover:bg-white hover:text-[#991b1b]"
-          >
-            <FolderPlus className="h-3.5 w-3.5 shrink-0 text-[#991b1b]/80" aria-hidden="true" />
-            <span>Buat folder untuk kelompokkan chat</span>
-          </button>
+        {!isFolderSectionCollapsed && folderStore.folders.length === 0 && !isCreatingFolder ? (
+          <p className="px-2.5 py-1 text-[11px] text-[#78716c]">
+            Belum ada folder. Klik ikon folder di atas untuk mengelompokkan chat.
+          </p>
         ) : null}
 
-        {folderStore.folders.length > 0 ? (
-          <div className="space-y-1">
+        {!isFolderSectionCollapsed && folderStore.folders.length > 0 ? (
+          <div className="space-y-0.5">
             {folderStore.folders.map((folder) => {
               const folderItems = sessionsByFolder.get(folder.id) ?? [];
               const isCollapsed = collapsedFolders[folder.id] === true;
               const isRenaming = renamingFolderId === folder.id;
               const folderMenuOpen = openFolderMenuId === folder.id;
+              const isTargetNewChat = !activeSessionId && pendingNewSessionFolderId === folder.id;
 
               return (
                 <div key={folder.id} className="space-y-0.5" data-chat-sidebar-menu="true">
@@ -1413,7 +1534,12 @@ export default function ChatPage() {
                       </button>
                     </form>
                   ) : (
-                    <div className="group flex items-center gap-0.5 rounded-xl hover:bg-[#f1ede6]">
+                    <div
+                      className={cn(
+                        'group flex items-center gap-0.5 rounded-xl transition-colors',
+                        isTargetNewChat ? 'bg-[#f1ede6]' : 'hover:bg-[#f1ede6]',
+                      )}
+                    >
                       <button
                         type="button"
                         onClick={() =>
@@ -1423,13 +1549,10 @@ export default function ChatPage() {
                           }))
                         }
                         aria-expanded={!isCollapsed}
-                        className="flex min-h-[36px] min-w-0 flex-1 items-center gap-2 rounded-l-xl px-2.5 py-1.5 text-left text-[13px] font-medium text-[#1c1917]"
+                        className="flex min-h-[36px] min-w-0 flex-1 items-center gap-2.5 rounded-l-xl px-2.5 py-1.5 text-left text-[13px] font-medium text-[#1c1917]"
                       >
                         {isCollapsed ? (
-                          <Folder
-                            className="h-4 w-4 shrink-0 text-[#991b1b]/85"
-                            aria-hidden="true"
-                          />
+                          <Folder className="h-4 w-4 shrink-0 text-[#57534e]" aria-hidden="true" />
                         ) : (
                           <FolderOpen
                             className="h-4 w-4 shrink-0 text-[#991b1b]"
@@ -1438,29 +1561,44 @@ export default function ChatPage() {
                         )}
                         <span className="truncate">{folder.name}</span>
                         {folderItems.length > 0 ? (
-                          <span className="ml-auto text-[11px] font-normal text-[#78716c]">
+                          <span className="ml-auto text-[11px] font-normal text-[#78716c] lg:group-hover:hidden">
                             {folderItems.length}
                           </span>
                         ) : null}
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOpenSessionMenuId(null);
-                          setOpenFolderMenuId((curr) => (curr === folder.id ? null : folder.id));
-                        }}
-                        aria-label={`Opsi folder ${folder.name}`}
-                        aria-expanded={folderMenuOpen}
+                      <div
                         className={cn(
-                          'mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#78716c] transition-opacity hover:bg-white hover:text-[#1c1917]',
-                          folderMenuOpen
+                          'mr-1 flex shrink-0 items-center gap-0.5 transition-opacity',
+                          folderMenuOpen || isTargetNewChat
                             ? 'opacity-100'
-                            : 'opacity-80 lg:opacity-0 lg:group-hover:opacity-100',
+                            : 'opacity-80 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-within:opacity-100',
                         )}
                       >
-                        <MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenSessionMenuId(null);
+                            setOpenFolderMenuId((curr) => (curr === folder.id ? null : folder.id));
+                          }}
+                          aria-label={`Opsi folder ${folder.name}`}
+                          aria-expanded={folderMenuOpen}
+                          title="Opsi folder"
+                          className="flex h-7 w-7 items-center justify-center rounded-lg text-[#57534e] transition-colors hover:bg-white hover:text-[#1c1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#991b1b]/25"
+                        >
+                          <MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleStartNewSessionInFolder(folder.id)}
+                          disabled={isSending}
+                          aria-label={`Percakapan baru di folder ${folder.name}`}
+                          title="Percakapan baru di folder ini"
+                          className="flex h-7 w-7 items-center justify-center rounded-lg text-[#57534e] transition-colors hover:bg-white hover:text-[#991b1b] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#991b1b]/25 disabled:opacity-50"
+                        >
+                          <SquarePen className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
                     </div>
                   )}
 
@@ -1505,7 +1643,7 @@ export default function ChatPage() {
                         )
                       ) : (
                         <p className="px-2 py-1 text-[11px] text-[#8c8379]">
-                          Kosong · pilih &quot;...&quot; pada chat untuk memindahkan ke sini.
+                          Kosong. Klik ikon tulis di kanan folder untuk mulai chat.
                         </p>
                       )}
                     </div>
@@ -1520,17 +1658,19 @@ export default function ChatPage() {
       {/* Section 3: Terbaru (Unfoldered Chats — automatic default for new chats) */}
       <section aria-label="Percakapan terbaru" className="space-y-1">
         <div className="flex items-center justify-between gap-2 px-2">
-          <p className="text-[11px] font-semibold text-[#78716c]">
+          <p className="text-[11px] font-semibold text-[#57534e]">
             Terbaru{sessions.length > 0 ? ` (${sessions.length})` : ''}
           </p>
           {sessions.length > 0 ? (
             <button
               type="button"
-              onClick={() => setConfirmClearAll((prev) => !prev)}
+              onClick={() => setConfirmClearAll(true)}
               disabled={isLoadingSessions || isClearingAll}
-              className="rounded-md px-1.5 py-0.5 text-[11px] font-medium text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50"
+              aria-label="Hapus seluruh riwayat chat"
+              title="Hapus seluruh riwayat chat"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#78716c] transition-colors hover:bg-red-50 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#991b1b]/25 disabled:opacity-50"
             >
-              Bersihkan
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           ) : null}
         </div>
@@ -1555,7 +1695,7 @@ export default function ChatPage() {
   );
 
   return (
-    <div className="flex h-full w-full min-w-0 flex-col overflow-hidden bg-white lg:grid lg:grid-cols-[288px_minmax(0,1fr)]">
+    <div className="flex h-full w-full min-w-0 flex-col overflow-hidden bg-white lg:flex-row">
       <h1 className="sr-only">Asisten AI Catering Si Kembar</h1>
 
       {/* Mobile Compact Toolbar */}
@@ -1608,19 +1748,125 @@ export default function ChatPage() {
                 Tutup
               </Button>
             </div>
-            {renderSidebarHeaderActions(() => setMobileSessionsOpen(false))}
+            {renderSidebarHeaderActions({ onAfterAction: () => setMobileSessionsOpen(false) })}
             <div className="flex-1 overflow-y-auto p-3">{renderSessionList()}</div>
           </aside>
         </div>
       ) : null}
 
-      {/* Desktop Chat History Sidebar (Full-Height) */}
+      {/* Desktop Chat History Sidebar (Collapsible Icon Rail <-> Full History Panel) */}
       <aside
         aria-label="Riwayat percakapan asisten"
-        className="hidden h-full flex-col overflow-hidden border-r border-[#dfdcd5] bg-[#faf9f7] lg:flex"
+        className={cn(
+          'hidden h-full shrink-0 flex-col overflow-hidden border-r border-[#dfdcd5] bg-[#faf9f7] transition-[width] duration-200 ease-out lg:flex',
+          isChatSidebarCollapsed ? 'w-[60px]' : 'w-[288px]',
+        )}
       >
-        {renderSidebarHeaderActions()}
-        <div className="flex-1 overflow-y-auto p-3">{renderSessionList()}</div>
+        {isChatSidebarCollapsed ? (
+          <div className="flex h-full flex-col items-center py-3">
+            <button
+              type="button"
+              onClick={toggleChatSidebar}
+              aria-label="Lebarkan sidebar riwayat"
+              aria-expanded={false}
+              title="Ubah sidebar (Lebarkan)"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[#44403c] transition-colors hover:bg-[#ece7df] hover:text-[#1c1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#991b1b]/25"
+            >
+              <PanelLeft className="h-4 w-4" aria-hidden="true" />
+            </button>
+
+            <div className="my-2.5 w-7 border-t border-[#e5e0d8]" />
+
+            <div className="flex flex-col items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleStartNewSession}
+                disabled={isSending}
+                aria-label="Percakapan Baru"
+                title="Percakapan Baru"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#991b1b] text-white shadow-xs transition-colors hover:bg-[#751215] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#991b1b]/35 disabled:opacity-50"
+              >
+                <SquarePen className="h-4 w-4" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setChatSidebarCollapsedPreference(false);
+                  setIsFolderSectionCollapsed(false);
+                  setIsCreatingFolder(true);
+                  setNewFolderName('');
+                }}
+                aria-label="Buat folder baru"
+                title="Buat folder baru"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[#57534e] transition-colors hover:bg-[#ece7df] hover:text-[#991b1b] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#991b1b]/25"
+              >
+                <FolderPlus className="h-4 w-4" aria-hidden="true" />
+              </button>
+
+              {pinnedSessions.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setChatSidebarCollapsedPreference(false)}
+                  aria-label="Lihat percakapan disematkan"
+                  title={`Disematkan (${pinnedSessions.length})`}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[#57534e] transition-colors hover:bg-[#ece7df] hover:text-[#1c1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#991b1b]/25"
+                >
+                  <Pin className="h-4 w-4" aria-hidden="true" />
+                </button>
+              ) : null}
+
+              {folderStore.folders.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setChatSidebarCollapsedPreference(false);
+                    setIsFolderSectionCollapsed(false);
+                  }}
+                  aria-label="Lihat folder percakapan"
+                  title={`Folder (${folderStore.folders.length})`}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[#57534e] transition-colors hover:bg-[#ece7df] hover:text-[#1c1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#991b1b]/25"
+                >
+                  <Folder className="h-4 w-4" aria-hidden="true" />
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={triggerReloadSessions}
+                disabled={isLoadingSessions}
+                aria-label="Muat ulang daftar sesi percakapan"
+                title="Muat ulang riwayat"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[#57534e] transition-colors hover:bg-[#ece7df] hover:text-[#1c1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#991b1b]/25 disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={cn('h-4 w-4', isLoadingSessions && 'animate-spin')}
+                  aria-hidden="true"
+                />
+              </button>
+            </div>
+
+            {sessions.length > 0 ? (
+              <div className="mt-auto pt-3">
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearAll(true)}
+                  disabled={isLoadingSessions || isClearingAll}
+                  aria-label="Hapus seluruh riwayat chat"
+                  title="Hapus seluruh riwayat chat"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-[#78716c] transition-colors hover:bg-red-50 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#991b1b]/25 disabled:opacity-50"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <>
+            {renderSidebarHeaderActions({ showCollapseToggle: true })}
+            <div className="flex-1 overflow-y-auto p-3">{renderSessionList()}</div>
+          </>
+        )}
       </aside>
 
       {/* Full-Bleed Conversation Workspace */}
@@ -2279,6 +2525,28 @@ export default function ChatPage() {
         {/* Transparent Suggestions Strip + Floating Composer Dock */}
         <div className="shrink-0 bg-transparent px-3 pb-3 pt-1.5 sm:px-8 sm:pb-4">
           <form onSubmit={handleSubmit} className="mx-auto w-full max-w-3xl space-y-2">
+            {!activeSessionId && pendingNewSessionFolder ? (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-[#e5e0d8] bg-[#faf8f5] px-3 py-1.5 text-xs text-[#44403c]">
+                <span className="inline-flex min-w-0 items-center gap-1.5">
+                  <Folder className="h-3.5 w-3.5 shrink-0 text-[#991b1b]" aria-hidden="true" />
+                  <span className="truncate">
+                    Percakapan baru akan disimpan di folder{' '}
+                    <strong className="font-semibold text-[#1c1917]">
+                      {pendingNewSessionFolder.name}
+                    </strong>
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPendingNewSessionFolderId(null)}
+                  aria-label="Batalkan pilihan folder"
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-[#57534e] transition-colors hover:bg-white hover:text-[#1c1917]"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            ) : null}
+
             {messages.length > 0 && !isLoadingHistory ? (
               <ChatComposerSuggestionsBar
                 suggestions={INTERNAL_QUICK_PROMPTS}
@@ -2354,6 +2622,89 @@ export default function ChatPage() {
           </form>
         </div>
       </div>
+
+      {/* Confirmation Dialog Modal: Clear All Chat History */}
+      {confirmClearAll ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#1c1917]/50 p-4 backdrop-blur-[2px]"
+          onClick={() => {
+            if (!isClearingAll) {
+              setConfirmClearAll(false);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="clear-all-chats-title"
+            aria-describedby="clear-all-chats-description"
+            onClick={(event) => event.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-[#e5e0d8] bg-white p-5 shadow-[0_24px_48px_-16px_rgba(28,25,23,0.28)]"
+          >
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-50 text-red-700">
+                <Trash2 className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2 id="clear-all-chats-title" className="text-base font-bold text-[#1c1917]">
+                  Hapus seluruh riwayat chat?
+                </h2>
+                <p
+                  id="clear-all-chats-description"
+                  className="mt-1.5 text-sm leading-relaxed text-[#57534e]"
+                >
+                  Apakah Anda yakin ingin menghapus seluruh{' '}
+                  <strong className="font-semibold text-[#1c1917]">
+                    {sessions.length} riwayat percakapan
+                  </strong>
+                  ? Seluruh pesan akan dihapus secara permanen dan tidak dapat dikembalikan.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConfirmClearAll(false)}
+                disabled={isClearingAll}
+                aria-label="Tutup dialog konfirmasi"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#57534e] transition-colors hover:bg-[#f3f1ed] hover:text-[#1c1917] disabled:opacity-50"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                autoFocus
+                onClick={() => setConfirmClearAll(false)}
+                disabled={isClearingAll}
+                className="min-h-[40px] bg-white px-4 text-sm"
+              >
+                Batal
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={handleClearAllSessions}
+                disabled={isClearingAll}
+                className="min-h-[40px] gap-1.5 px-4 text-sm"
+              >
+                {isClearingAll ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    <span>Menghapus...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    <span>Ya, Hapus Semua</span>
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
