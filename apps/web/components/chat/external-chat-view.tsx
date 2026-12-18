@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
@@ -230,15 +230,22 @@ function writeStoredSessionId(sessionId: string | null): void {
   notifyStorageListeners();
 }
 
-function readStoredMessages(sessionId: string | null): readonly ChatTimelineMessage[] {
-  if (!sessionId) {
+function readStoredMessagesRaw(): string | null {
+  try {
+    return window.sessionStorage.getItem(EXTERNAL_MESSAGES_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function parseStoredMessages(
+  raw: string | null,
+  sessionId: string | null,
+): readonly ChatTimelineMessage[] {
+  if (!raw || !sessionId) {
     return [];
   }
   try {
-    const raw = window.sessionStorage.getItem(EXTERNAL_MESSAGES_STORAGE_KEY);
-    if (!raw) {
-      return [];
-    }
     const parsed = JSON.parse(raw) as Partial<StoredMessagesPayload>;
     if (parsed && parsed.sessionId === sessionId && Array.isArray(parsed.messages)) {
       return parsed.messages.filter(
@@ -348,9 +355,14 @@ export function ExternalChatView() {
     readStoredVerificationRaw,
     getServerNullSnapshot,
   );
+  const storedMessagesRaw = useSyncExternalStore(
+    subscribeStoredSession,
+    readStoredMessagesRaw,
+    getServerNullSnapshot,
+  );
 
   const [sessionId, setSessionId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<readonly ChatTimelineMessage[]>([]);
+  const [localMessages, setLocalMessages] = useState<readonly ChatTimelineMessage[] | null>(null);
   const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
   const [selectedTopicId, setSelectedTopicId] = useState<SupportTopicId | null>(null);
   const [draft, setDraft] = useState('');
@@ -382,6 +394,16 @@ export function ExternalChatView() {
 
   const activeSessionId = sessionId ?? storedSessionId;
   const hydratedVerification = parseStoredVerification(storedVerificationRaw, activeSessionId);
+  const hydratedMessages = useMemo(
+    () => parseStoredMessages(storedMessagesRaw, activeSessionId),
+    [storedMessagesRaw, activeSessionId],
+  );
+  const messages = localMessages ?? hydratedMessages;
+  const updateMessages = (
+    updater: (prev: readonly ChatTimelineMessage[]) => readonly ChatTimelineMessage[],
+  ) => {
+    setLocalMessages((prev) => updater(prev ?? hydratedMessages));
+  };
   const isCustomerVerified = verifiedOverride ?? hydratedVerification !== null;
   const verifiedOrderNumber =
     verifiedOrderOverride ?? hydratedVerification?.verifiedOrderNumber ?? null;
@@ -390,30 +412,15 @@ export function ExternalChatView() {
   const timelineEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const verifyOrderInputRef = useRef<HTMLInputElement>(null);
-  const hydratedSessionRef = useRef<string | null>(null);
 
   const hasConversation = messages.length > 0 || isSending;
   const selectedTopic = SUPPORT_TOPICS.find((topic) => topic.id === selectedTopicId) ?? null;
 
-  // Restore saved conversation history on reload when sessionId matches (Q-10).
   useEffect(() => {
-    if (!activeSessionId || hydratedSessionRef.current === activeSessionId) {
-      return;
+    if (activeSessionId && localMessages !== null) {
+      writeStoredMessages(activeSessionId, localMessages);
     }
-    hydratedSessionRef.current = activeSessionId;
-    if (messages.length === 0) {
-      const saved = readStoredMessages(activeSessionId);
-      if (saved.length > 0) {
-        setMessages(saved);
-      }
-    }
-  }, [activeSessionId, messages.length]);
-
-  useEffect(() => {
-    if (activeSessionId && messages.length > 0) {
-      writeStoredMessages(activeSessionId, messages);
-    }
-  }, [activeSessionId, messages]);
+  }, [activeSessionId, localMessages]);
 
   useEffect(() => {
     if (verifyPanelOpen) {
@@ -474,7 +481,7 @@ export function ExternalChatView() {
   const handleResetConversation = () => {
     setSessionId(null);
     writeStoredSessionId(null);
-    setMessages([]);
+    setLocalMessages([]);
     setStreamingMessageId(null);
     setSelectedTopicId(null);
     setDraft('');
@@ -544,7 +551,7 @@ export function ExternalChatView() {
       textareaRef.current.style.height = 'auto';
     }
     setIsTextareaScrollable(false);
-    setMessages((prev) => [
+    updateMessages((prev) => [
       ...prev,
       {
         id: optimisticId,
@@ -589,7 +596,7 @@ export function ExternalChatView() {
       }
 
       setStreamingMessageId(assistantId);
-      setMessages((prev) => [
+      updateMessages((prev) => [
         ...prev,
         {
           id: assistantId,
@@ -608,7 +615,7 @@ export function ExternalChatView() {
       const feedback = formatChatErrorFeedback(error, '/api/v1/chat/external/messages', {
         audience: 'external',
       });
-      setMessages((prev) => prev.filter((item) => item.id !== optimisticId));
+      updateMessages((prev) => prev.filter((item) => item.id !== optimisticId));
       setSendError(feedback);
       setLastFailedQuestion(trimmed);
       setDraft(trimmed);
