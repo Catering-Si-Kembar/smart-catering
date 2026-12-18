@@ -2166,16 +2166,35 @@
    ========================================================================== */
 .csk-public .prefooter-cta {
   position: relative;
+  display: flex;
+  align-items: center;
+  min-height: clamp(300px, 31vw, 390px);
   background: var(--brand-deep);
   color: #ffffff;
   overflow: hidden;
-  padding-block: 56px;
+  padding-top: clamp(76px, 7.5vw, 112px);
+  padding-bottom: clamp(128px, 12vw, 172px);
+}
+
+.csk-public .prefooter-cta::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgb(70 13 16 / 0.92) 0%,
+    rgb(36 11 12 / 0.44) 30%,
+    rgb(36 11 12 / 0.5) 68%,
+    rgb(26 8 9 / 0.94) 100%
+  );
 }
 
 .csk-public .prefooter-bg {
   position: absolute;
   inset: 0;
-  opacity: 0.24;
+  opacity: 0.3;
 }
 
 .csk-public .prefooter-bg img {
@@ -2187,40 +2206,50 @@
 .csk-public .prefooter-inner {
   position: relative;
   z-index: 2;
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
+  gap: 28px 48px;
   flex-wrap: wrap;
 }
 
+.csk-public .prefooter-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 560px;
+}
+
 .csk-public .prefooter-title {
-  margin: 0 0 8px;
-  font-size: clamp(1.45rem, 2.6vw, 2rem);
+  margin: 0;
+  font-size: clamp(1.55rem, 2.75vw, 2.15rem);
   font-weight: 700;
-  letter-spacing: -0.02em;
+  line-height: 1.2;
+  letter-spacing: -0.024em;
   text-wrap: balance;
 }
 
 .csk-public .prefooter-sub {
   margin: 0;
-  font-size: 0.9375rem;
-  color: rgb(255 247 240 / 0.82);
-  max-width: 540px;
+  font-size: clamp(0.92rem, 1.15vw, 1rem);
+  line-height: 1.68;
+  color: rgb(255 247 240 / 0.86);
+  max-width: 520px;
 }
 
 .csk-public .prefooter-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   flex-wrap: wrap;
+  flex-shrink: 0;
 }
 
 .csk-public .site-footer {
   background: var(--brand-deep-2);
   color: rgb(255 247 240 / 0.78);
-  padding-top: 52px;
-  border-top: 1px solid rgb(255 255 255 / 0.08);
+  padding-top: 0;
 }
 
 .csk-public .footer-grid {
@@ -3359,9 +3388,16 @@
    15. Cross-Device Responsive Refinements
    ========================================================================== */
 @media (max-width: 768px) {
+  .csk-public .prefooter-cta {
+    min-height: 280px;
+    padding-top: 64px;
+    padding-bottom: 104px;
+  }
+
   .csk-public .prefooter-inner {
     flex-direction: column;
     align-items: flex-start;
+    gap: 24px;
   }
 
   .csk-public .prefooter-actions {
@@ -3419,6 +3455,21 @@
   }
 
   .csk-public .location-actions .btn {
+    width: 100%;
+  }
+
+  .csk-public .prefooter-cta {
+    min-height: 260px;
+    padding-top: 56px;
+    padding-bottom: 96px;
+  }
+
+  .csk-public .prefooter-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .csk-public .prefooter-actions .btn {
     width: 100%;
   }
 

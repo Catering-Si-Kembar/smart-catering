@@ -7,8 +7,8 @@ const ORDER_NUMBER_RE = /\bORD-[A-Z0-9-]{6,32}\b/gi;
 const ADMIN_ESCALATION_HINTS_RE =
   /\b(hubungi\s+admin|admin\s+catering|eskalasi|tiket\s+keluhan|CMP-\d{6}|belum\s+bisa\s+mengecek|tindak\s+lanjut|kendala|keluhan|refund|pengembalian)\b/i;
 
-export function getAdminHandoffWaNumber(envOverride?: string): string {
-  const raw = envOverride ?? process.env.NEXT_PUBLIC_ADMIN_WA_NUMBER ?? '';
+export function getAdminHandoffWaNumber(overridePhone?: string): string {
+  const raw = overridePhone ?? '';
   const digits = raw.replace(/\D/g, '').trim();
   if (digits.length >= 9) {
     return digits.startsWith('0') ? `62${digits.slice(1)}` : digits;

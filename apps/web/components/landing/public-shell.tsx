@@ -306,18 +306,18 @@ export function PublicShell({ children }: { readonly children: React.ReactNode }
       </main>
 
       {/* Pre-Footer Editorial CTA Band */}
-      <section className="prefooter-cta pb-16 sm:pb-24" aria-label="Ajakan konsultasi acara">
+      <section className="prefooter-cta" aria-label="Ajakan konsultasi acara">
         <div className="prefooter-bg" aria-hidden="true">
           <Image
             src="https://images.unsplash.com/photo-1555244162-803834f70033?auto=format&fit=crop&w=1400&q=75"
             alt=""
             fill
             sizes="100vw"
-            style={{ objectFit: 'cover' }}
+            style={{ objectFit: 'cover', objectPosition: 'center 42%' }}
           />
         </div>
         <div className="container prefooter-inner">
-          <div>
+          <div className="prefooter-copy">
             <h2 className="prefooter-title">Rencanakan Acara Anda Bersama Kami</h2>
             <p className="prefooter-sub">
               Diskusikan kebutuhan porsi, pilihan lauk, atau paket acara keluarga dan instansi di
@@ -334,14 +334,20 @@ export function PublicShell({ children }: { readonly children: React.ReactNode }
       </section>
 
       {/* Grounded 4-Column Dark Footer */}
-      <footer className="site-footer relative overflow-visible pt-0">
+      <footer className="site-footer relative overflow-visible">
         <div
-          className="pointer-events-none absolute -top-12 right-0 left-0 z-10 w-full leading-none sm:-top-16"
+          className="pointer-events-none absolute right-0 bottom-full left-0 z-10 w-full translate-y-px leading-none"
           aria-hidden="true"
         >
-          <img src="/shapes/footer-wave.svg" alt="" className="block h-12 w-full sm:h-16" />
+          <img
+            src="/shapes/footer-wave.svg"
+            alt=""
+            width={1440}
+            height={96}
+            className="block h-12 w-full sm:h-16 lg:h-[76px]"
+          />
         </div>
-        <div className="container relative z-10 pt-10 sm:pt-12 lg:pr-64 xl:pr-72">
+        <div className="container relative z-10 pt-10 sm:pt-14 lg:pr-64 xl:pr-72">
           <div className="footer-grid">
             <div>
               <div className="brand-lockup" style={{ marginBottom: 14 }}>
