@@ -345,5 +345,26 @@ describe('ADMIN /api/v1/complaints router', () => {
     expect(emptyPatch.status).toBe(422);
     const problem = (await emptyPatch.json()) as ProblemDetails;
     expect(problem.status).toBe(422);
+
+    const headRes = await fetch(
+      `${origin}/api/v1/complaints?includeSynthetic=false&needsAttention=true&search=Rina`,
+      {
+        method: 'HEAD',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      },
+    );
+    expect(headRes.status).toBe(200);
+
+    const badMethodList = await fetch(`${origin}/api/v1/complaints`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(badMethodList.status).toBe(405);
+
+    const badMethodPatch = await fetch(`${origin}/api/v1/complaints/cmp_1`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    expect(badMethodPatch.status).toBe(405);
   });
 });

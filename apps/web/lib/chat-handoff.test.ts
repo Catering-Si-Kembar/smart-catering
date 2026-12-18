@@ -87,5 +87,43 @@ describe('chat-handoff helpers', () => {
     const waUrl = buildCustomerReplyWhatsAppUrl('+62 812-3456-7890', draft);
     expect(waUrl?.startsWith('https://wa.me/6281234567890?text=')).toBe(true);
     expect(buildCustomerReplyWhatsAppUrl(null, draft)).toBeNull();
+    expect(normalizeIndonesianWaDigits('81234567890')).toBe('6281234567890');
+    expect(normalizeIndonesianWaDigits('123')).toBeNull();
+    expect(normalizeIndonesianWaDigits('447911123456')).toBe('447911123456');
+  });
+
+  it('handles empty conversation, fallback messages, and long text truncation', () => {
+    const emptySummary = buildCustomerHandoffSummary({ messages: [] });
+    expect(emptySummary).toContain('Membutuhkan bantuan langsung admin.');
+    expect(extractLatestTicketNumber([])).toBeNull();
+    expect(extractLatestOrderNumber([])).toBeNull();
+
+    expect(
+      shouldSuggestAdminHandoff({
+        id: 'fb1',
+        sender: 'assistant',
+        text: 'Sedang terbatas.',
+        createdAt: '2026-12-18T01:55:00.000Z',
+        isFallback: true,
+      }),
+    ).toBe(true);
+
+    const longSummary = buildCustomerHandoffSummary({
+      messages: [
+        {
+          id: 'u1',
+          sender: 'user',
+          text: 'Keluhan panjang '.repeat(30),
+          createdAt: '2026-12-18T01:56:00.000Z',
+        },
+        {
+          id: 'a1',
+          sender: 'assistant',
+          text: '# Ringkasan\n**Mohon maaf** `ORD-1` *segera* ' + 'ditindaklanjuti '.repeat(25),
+          createdAt: '2026-12-18T01:56:02.000Z',
+        },
+      ],
+    });
+    expect(longSummary).toContain('…');
   });
 });
