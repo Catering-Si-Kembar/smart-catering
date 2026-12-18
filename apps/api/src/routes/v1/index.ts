@@ -36,7 +36,11 @@ import {
   type ChatRateLimiter,
   type ChatRepository,
 } from '../../modules/chat/index.js';
-import { ComplaintsService, type ComplaintsRepository } from '../../modules/complaints/index.js';
+import {
+  ComplaintsService,
+  createComplaintsRouter,
+  type ComplaintsRepository,
+} from '../../modules/complaints/index.js';
 import {
   FinanceService,
   createFinanceRouter,
@@ -199,6 +203,7 @@ export function createV1Router(options: V1RouterOptions = {}): Router {
   router.use('/finance', createFinanceRouter(financeService, authService));
   router.use('/chat', createChatRouter(authService, chatService));
   router.use('/analytics', createAnalyticsRouter(analyticsService, authService));
+  router.use('/complaints', createComplaintsRouter(authService, complaintsService));
   router.use(
     '/reminders',
     createRemindersRouter(authService, remindersService, options.envOverride),

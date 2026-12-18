@@ -7,11 +7,15 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowUp,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Copy,
+  ExternalLink,
   FileText,
   HelpCircle,
+  MessageCircle,
   MessageSquarePlus,
   RotateCcw,
   ShieldCheck,
@@ -27,6 +31,13 @@ import {
   type ChatErrorFeedback,
   type ChatTimelineMessage,
 } from '@/lib/api/chat';
+import {
+  buildAdminHandoffWhatsAppUrl,
+  buildCustomerHandoffSummary,
+  extractLatestOrderNumber,
+  extractLatestTicketNumber,
+  shouldSuggestAdminHandoff,
+} from '@/lib/chat-handoff';
 import { formatTanggalWaktuIndonesia } from '@/lib/formatters';
 import {
   ChatComposerSuggestionsBar,
@@ -312,6 +323,9 @@ export function ExternalChatView() {
   const [verificationFeedback, setVerificationFeedback] = useState<string | null>(null);
   const [showQuickPrompts, setShowQuickPrompts] = useState(false);
   const [isTextareaScrollable, setIsTextareaScrollable] = useState(false);
+  const [handoffOpen, setHandoffOpen] = useState(false);
+  const [handoffDraft, setHandoffDraft] = useState('');
+  const [handoffCopyState, setHandoffCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
 
   const activeSessionId = sessionId ?? storedSessionId;
   const hydratedVerification = parseStoredVerification(storedVerificationRaw, activeSessionId);
@@ -336,6 +350,46 @@ export function ExternalChatView() {
     }
   }, [messages.length, isSending]);
 
+  useEffect(() => {
+    if (!handoffOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setHandoffOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [handoffOpen]);
+
+  const detectedTicketNumber = extractLatestTicketNumber(messages);
+  const detectedOrderNumber = extractLatestOrderNumber(messages, verifiedOrderNumber);
+
+  const openAdminHandoff = () => {
+    const summary = buildCustomerHandoffSummary({
+      messages,
+      verifiedOrderNumber,
+    });
+    setHandoffDraft(summary);
+    setHandoffCopyState('idle');
+    setHandoffOpen(true);
+  };
+
+  const handleCopyHandoffSummary = () => {
+    setHandoffCopyState('copied');
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(handoffDraft).catch(() => {
+        setHandoffCopyState('failed');
+      });
+    } else {
+      setHandoffCopyState('failed');
+    }
+    window.setTimeout(() => {
+      setHandoffCopyState('idle');
+    }, 1800);
+  };
+
   const handleResetConversation = () => {
     setSessionId(null);
     writeStoredSessionId(null);
@@ -353,6 +407,8 @@ export function ExternalChatView() {
     setOrderNumberInput('');
     setPhoneInput('');
     setVerifyPanelOpen(false);
+    setHandoffOpen(false);
+    setHandoffDraft('');
   };
 
   const handleSaveVerification = (event: FormEvent<HTMLFormElement>) => {
@@ -497,10 +553,7 @@ export function ExternalChatView() {
   const latestAssistantId = [...messages].reverse().find((item) => item.sender === 'assistant')?.id;
 
   const renderComposerForm = (centered: boolean) => (
-    <form
-      onSubmit={handleSubmit}
-      className={cn('w-full', centered ? 'mx-auto max-w-3xl' : 'mx-auto max-w-4xl')}
-    >
+    <form onSubmit={handleSubmit} className="mx-auto w-full max-w-3xl">
       {!centered && messages.length > 0 ? (
         <div className="mb-2">
           <ChatComposerSuggestionsBar
@@ -555,12 +608,12 @@ export function ExternalChatView() {
         />
 
         <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-[#f2eee7] px-1 pt-2">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setVerifyPanelOpen((prev) => !prev)}
               className={cn(
-                'inline-flex min-h-[34px] items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors duration-150',
+                'inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-[background-color,border-color,color,transform] duration-150 motion-safe:enabled:active:scale-[0.96]',
                 isCustomerVerified
                   ? 'border-[#bbf7d0] bg-[#f0fdf4] text-[#166534]'
                   : pendingVerification
@@ -578,13 +631,22 @@ export function ExternalChatView() {
               </span>
             </button>
 
+            <button
+              type="button"
+              onClick={openAdminHandoff}
+              className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-full border border-[#e7e2da] bg-white px-3 text-xs font-medium text-[#302b25] shadow-[0_1px_2px_rgba(28,25,23,0.06)] transition-[background-color,border-color,color,transform] duration-150 hover:border-[#15803d]/40 hover:bg-[#f0fdf4] hover:text-[#166534] motion-safe:enabled:active:scale-[0.96]"
+            >
+              <MessageCircle className="h-3.5 w-3.5 shrink-0 text-[#15803d]" aria-hidden="true" />
+              <span>Chat Admin</span>
+            </button>
+
             {draft.length > 1600 ? (
               <span className="text-[11px] font-medium tabular-nums text-[#57534e]">
                 {draft.length.toLocaleString('id-ID')} /{' '}
                 {MAX_CHAT_MESSAGE_LENGTH.toLocaleString('id-ID')}
               </span>
             ) : (
-              <span className="hidden text-[11px] font-normal text-[#8c8379] sm:inline">
+              <span className="hidden text-[11px] font-normal text-[#8c8379] md:inline">
                 Enter untuk kirim · Shift+Enter baris baru
               </span>
             )}
@@ -594,7 +656,7 @@ export function ExternalChatView() {
             type="submit"
             disabled={isSending || !isOnline || draft.trim().length === 0}
             aria-label="Kirim pertanyaan"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#8f181b] text-white shadow-[0_6px_16px_-6px_rgba(143,24,27,0.55)] transition-[background-color,transform,opacity] duration-150 hover:bg-[#751215] active:scale-95 disabled:cursor-not-allowed disabled:bg-[#dcd7cf] disabled:shadow-none sm:w-auto sm:gap-1.5 sm:px-4"
+            className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#8f181b] text-white shadow-[0_6px_16px_-6px_rgba(143,24,27,0.55)] transition-[background-color,transform,opacity] duration-150 hover:bg-[#751215] motion-safe:enabled:active:scale-[0.96] disabled:cursor-not-allowed disabled:bg-[#dcd7cf] disabled:shadow-none sm:w-auto sm:gap-1.5 sm:px-4"
           >
             <ArrowUp className="h-4 w-4" aria-hidden="true" />
             <span className="hidden text-xs font-medium sm:inline">Kirim</span>
@@ -993,7 +1055,7 @@ export function ExternalChatView() {
           /* Full-Height Active Conversation Thread */
           <div className="flex flex-1 flex-col">
             <div
-              className="mx-auto w-full max-w-4xl flex-1 space-y-5 px-4 py-6 sm:px-6 sm:py-8"
+              className="mx-auto w-full max-w-3xl flex-1 space-y-3 px-4 py-4 sm:px-6 sm:py-5"
               aria-live="polite"
               aria-label="Percakapan dengan Customer Service Catering Si Kembar"
             >
@@ -1002,24 +1064,26 @@ export function ExternalChatView() {
                 const sources = msg.sources ?? [];
                 const isLatestAssistant = !isUser && msg.id === latestAssistantId;
                 const shouldStream = !isUser && msg.id === streamingMessageId;
+                const showAdminHandoffBar =
+                  isLatestAssistant && !shouldStream && shouldSuggestAdminHandoff(msg);
 
                 return (
                   <div
                     key={msg.id}
                     className={cn(
-                      'min-w-0 rounded-2xl p-4 sm:p-5',
+                      'min-w-0 rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3',
                       isUser
-                        ? 'ml-auto max-w-[92%] bg-[#8f181b] font-normal text-white shadow-[0_10px_24px_-12px_rgba(143,24,27,0.45)] sm:max-w-xl'
+                        ? 'ml-auto w-fit max-w-[85%] rounded-br-md bg-[#8f181b] font-normal text-white shadow-[0_1px_2px_rgba(28,25,23,0.12),0_4px_12px_-6px_rgba(143,24,27,0.45)] sm:max-w-[70%]'
                         : msg.isFallback
-                          ? 'mr-auto max-w-full border border-amber-300 bg-amber-50/90 text-[#1c1917] shadow-xs sm:max-w-[90%]'
-                          : 'mr-auto max-w-full border border-[#e5e0d8] bg-white/95 text-[#1c1917] shadow-[0_4px_16px_-8px_rgba(28,25,23,0.09)] sm:max-w-[90%]',
+                          ? 'mr-auto max-w-[94%] rounded-bl-md border border-amber-300 bg-amber-50/95 text-[#1c1917] shadow-[0_1px_2px_rgba(28,25,23,0.06)] sm:max-w-[82%]'
+                          : 'mr-auto max-w-[94%] rounded-bl-md border border-[#e6e1d9] bg-white/95 text-[#1c1917] shadow-[0_0_0_1px_rgba(28,25,23,0.03),0_1px_2px_rgba(28,25,23,0.07),0_3px_4px_-2px_rgba(28,25,23,0.05)] sm:max-w-[82%]',
                     )}
                   >
-                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
-                      <div className="flex flex-wrap items-center gap-2">
+                    <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[11.5px] font-semibold">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         {isUser ? (
                           <>
-                            <User className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <User className="h-3.5 w-3.5 shrink-0 opacity-90" aria-hidden="true" />
                             <span>Anda</span>
                           </>
                         ) : (
@@ -1027,10 +1091,10 @@ export function ExternalChatView() {
                             <Image
                               src="/ai-mascot-avatar.png"
                               alt=""
-                              width={26}
-                              height={26}
+                              width={20}
+                              height={20}
                               loading="eager"
-                              className="h-6 w-6 shrink-0 rounded-full border border-[#dfdcd5] bg-[#faf9f7] object-cover"
+                              className="h-5 w-5 shrink-0 rounded-full border border-[#dfdcd5] bg-[#faf9f7] object-cover"
                             />
                             <span className="text-[#8f181b]">Customer Service</span>
                           </>
@@ -1038,7 +1102,7 @@ export function ExternalChatView() {
                         {!isUser && msg.isFallback ? (
                           <Badge
                             variant="outline"
-                            className="border-amber-400 bg-amber-100 text-[10px] font-medium text-amber-950"
+                            className="border-amber-400 bg-amber-100 px-1.5 py-0 text-[10px] font-medium text-amber-950"
                           >
                             Mode Terbatas
                           </Badge>
@@ -1046,20 +1110,21 @@ export function ExternalChatView() {
                       </div>
 
                       {msg.createdAt ? (
-                        <span className="text-[11px] font-normal opacity-75">
+                        <span className="text-[10.5px] font-normal tabular-nums opacity-70">
                           {formatTanggalWaktuIndonesia(msg.createdAt)}
                         </span>
                       ) : null}
                     </div>
 
                     {isUser ? (
-                      <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">
+                      <p className="whitespace-pre-wrap break-words text-[13.5px] leading-[1.58] sm:text-[14px]">
                         {msg.text}
                       </p>
                     ) : (
                       <StreamingChatMarkdown
                         content={msg.text}
                         animate={shouldStream}
+                        compact
                         onProgress={scrollToLatest}
                         onComplete={() => {
                           setStreamingMessageId((curr) => (curr === msg.id ? null : curr));
@@ -1068,7 +1133,7 @@ export function ExternalChatView() {
                     )}
 
                     {!isUser && msg.verificationNote ? (
-                      <div className="mt-3 rounded-xl border border-[#e5e0d8] bg-[#faf9f7] px-3 py-2 text-xs font-normal text-[#4c443b]">
+                      <div className="mt-2.5 rounded-xl border border-[#e5e0d8] bg-[#faf9f7] px-3 py-2 text-xs font-normal text-[#4c443b]">
                         {msg.verificationNote}
                       </div>
                     ) : null}
@@ -1082,9 +1147,31 @@ export function ExternalChatView() {
                       />
                     ) : null}
 
+                    {showAdminHandoffBar ? (
+                      <div className="mt-3 flex flex-col gap-2 rounded-xl border border-[#e7e2da] bg-[#faf9f7] px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[#1c1917]">
+                            Perlu bantuan langsung dari admin?
+                          </p>
+                          <p className="text-[11.5px] text-[#635a4f]">
+                            Lanjut ke WhatsApp Admin dengan ringkasan percakapan ini agar tidak
+                            perlu menjelaskan ulang.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={openAdminHandoff}
+                          className="inline-flex min-h-[36px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-white px-3 text-xs font-semibold text-[#166534] shadow-[0_0_0_1px_rgba(22,101,52,0.18),0_1px_2px_rgba(28,25,23,0.08)] transition-[background-color,transform] duration-150 hover:bg-[#f0fdf4] motion-safe:enabled:active:scale-[0.96]"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>Lanjut ke WA Admin</span>
+                        </button>
+                      </div>
+                    ) : null}
+
                     {!isUser && sources.length > 0 ? (
-                      <details className="mt-3 border-t border-[#ece7df] pt-2.5">
-                        <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-[#8f181b] hover:underline">
+                      <details className="mt-2.5 border-t border-[#ece7df] pt-2">
+                        <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[11.5px] font-medium text-[#8f181b] hover:underline">
                           <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           <span>Sumber Referensi ({sources.length})</span>
                           <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -1096,7 +1183,7 @@ export function ExternalChatView() {
                             return (
                               <div
                                 key={`${src.source}-${src.chunkId ?? index}`}
-                                className="rounded-xl border border-[#e5e0d8] bg-[#faf9f7] p-2.5 text-xs"
+                                className="rounded-xl border border-[#e5e0d8] bg-[#faf9f7] p-2 text-[11.5px]"
                               >
                                 <div className="flex items-start justify-between gap-2">
                                   <span className="font-medium text-[#1c1917]">{meta.source}</span>
@@ -1124,12 +1211,114 @@ export function ExternalChatView() {
             </div>
 
             {/* Sticky Bottom Floating Composer */}
-            <div className="sticky bottom-0 z-20 border-t border-[#e5e0d8]/75 bg-[#faf9f7]/88 px-4 py-3 backdrop-blur-md sm:px-6 sm:py-4">
+            <div className="sticky bottom-0 z-20 border-t border-[#e5e0d8]/75 bg-[#faf9f7]/88 px-4 py-2.5 backdrop-blur-md sm:px-6 sm:py-3.5">
               {renderComposerForm(false)}
             </div>
           </div>
         )}
       </main>
+
+      {/* Tactile Admin WhatsApp Handoff Modal / Bottom Sheet */}
+      {handoffOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="handoff-dialog-title"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setHandoffOpen(false);
+            }
+          }}
+        >
+          <div className="w-full max-w-lg overscroll-contain rounded-t-2xl bg-white p-5 shadow-[0_0_0_1px_rgba(28,25,23,0.08),0_12px_32px_-8px_rgba(28,25,23,0.22)] sm:rounded-2xl sm:p-6">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-0.5">
+                <h2 id="handoff-dialog-title" className="text-base font-semibold text-[#1c1917]">
+                  Lanjut ke WhatsApp Admin
+                </h2>
+                <p className="text-[13px] leading-5 text-[#635a4f]">
+                  Ringkasan obrolan sudah disiapkan otomatis. Anda bisa memeriksa atau menambah
+                  detail sebelum membuka WhatsApp.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHandoffOpen(false)}
+                aria-label="Tutup dialog lanjut ke WhatsApp Admin"
+                className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#635a4f] transition-colors hover:bg-[#f3f1ed] hover:text-[#1c1917]"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            {detectedTicketNumber || detectedOrderNumber ? (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {detectedTicketNumber ? (
+                  <span className="inline-flex items-center rounded-full bg-[#fef2f2] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#991b1b] ring-1 ring-[#991b1b]/15">
+                    {detectedTicketNumber}
+                  </span>
+                ) : null}
+                {detectedOrderNumber ? (
+                  <span className="inline-flex items-center rounded-full bg-[#f5f3ef] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#302b25] ring-1 ring-[#1c1917]/10">
+                    {detectedOrderNumber}
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+
+            <div className="mt-3.5 space-y-1.5">
+              <label
+                htmlFor="handoff-summary-input"
+                className="block text-xs font-medium text-[#302b25]"
+              >
+                Pesan ringkasan untuk Admin
+              </label>
+              <textarea
+                id="handoff-summary-input"
+                rows={7}
+                value={handoffDraft}
+                onChange={(event) => setHandoffDraft(event.target.value)}
+                className="w-full overscroll-contain rounded-xl bg-[#f5f2ed] px-3.5 py-2.5 text-[13.5px] leading-relaxed text-[#1c1917] transition-colors focus:bg-[#efebe4] focus:outline-none focus:ring-2 focus:ring-[#8f181b]/45"
+              />
+            </div>
+
+            <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <button
+                type="button"
+                onClick={handleCopyHandoffSummary}
+                className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-transparent bg-white px-3.5 text-xs font-semibold text-[#302b25] shadow-[0_0_0_1px_rgba(28,25,23,0.1),0_1px_2px_rgba(28,25,23,0.08)] transition-[background-color,transform] duration-150 hover:bg-[#faf9f7] motion-safe:enabled:active:scale-[0.96] sm:min-h-[38px]"
+              >
+                {handoffCopyState === 'copied' ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-[#15803d]" aria-hidden="true" />
+                    <span className="text-[#15803d]">Ringkasan tersalin</span>
+                  </>
+                ) : handoffCopyState === 'failed' ? (
+                  <span>Gagal menyalin</span>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Salin Ringkasan</span>
+                  </>
+                )}
+              </button>
+
+              <a
+                href={buildAdminHandoffWhatsAppUrl(handoffDraft)}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setHandoffOpen(false)}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#15803d] px-4 text-xs font-semibold text-white shadow-[0_1px_2px_rgba(28,25,23,0.18)] transition-[background-color,transform] duration-150 hover:bg-[#166534] motion-safe:active:scale-[0.96] sm:min-h-[38px]"
+              >
+                <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                <span>Buka WhatsApp Admin</span>
+                <ExternalLink className="h-3.5 w-3.5 opacity-85" aria-hidden="true" />
+              </a>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

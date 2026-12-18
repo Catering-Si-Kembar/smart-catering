@@ -63,6 +63,48 @@ export type ComplaintTicketDto = Readonly<{
   updatedAt: string;
 }>;
 
+export type AdminComplaintTicketDto = Readonly<
+  ComplaintTicketDto & {
+    customerPhone: string | null;
+  }
+>;
+
+export type AdminComplaintCountsDto = Readonly<{
+  all: number;
+  open: number;
+  inReview: number;
+  resolved: number;
+  closed: number;
+  priority: number;
+}>;
+
+export type AdminComplaintsListFilter = Readonly<{
+  status?: ComplaintStatusValue | undefined;
+  category?: ComplaintCategoryValue | undefined;
+  needsAttention?: boolean | undefined;
+  includeSynthetic: boolean;
+  search?: string | undefined;
+  page: number;
+  limit: number;
+}>;
+
+export type AdminComplaintsListRecordResult = Readonly<{
+  items: readonly ComplaintTicketRecord[];
+  total: number;
+  counts: AdminComplaintCountsDto;
+}>;
+
+export type AdminComplaintsListResult = Readonly<{
+  items: readonly AdminComplaintTicketDto[];
+  total: number;
+  counts: AdminComplaintCountsDto;
+}>;
+
+export type UpdateComplaintTicketData = Readonly<{
+  status?: ComplaintStatusValue | undefined;
+  needsAttention?: boolean | undefined;
+}>;
+
 export type ComplaintEscalationResultDto = Readonly<{
   ticket: ComplaintTicketDto;
   isDuplicate: boolean;
@@ -142,4 +184,7 @@ export interface ComplaintsRepository {
     input: EnqueueEscalationNotificationInput,
   ): Promise<EnqueueEscalationNotificationResult>;
   listTickets(filter: QueryComplaintsFilter): Promise<readonly ComplaintTicketRecord[]>;
+  listAdminTickets?(filter: AdminComplaintsListFilter): Promise<AdminComplaintsListRecordResult>;
+  findTicketById?(id: string): Promise<ComplaintTicketRecord | null>;
+  updateTicket?(id: string, data: UpdateComplaintTicketData): Promise<ComplaintTicketRecord | null>;
 }
