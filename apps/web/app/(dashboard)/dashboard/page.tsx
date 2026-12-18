@@ -158,9 +158,16 @@ export default function DashboardPage() {
           dateTo: addDaysToDateOnly(todayWib, 6),
         });
         if (cancelled) return;
-        if (result.items.length > 0) {
-          setScheduleOrders(result.items);
-          setScheduleTotal(result.pagination.total);
+        const activeUpcoming = result.items.filter(
+          (item) => item.status !== 'DELIVERED' && item.status !== 'CANCELLED',
+        );
+        if (activeUpcoming.length > 0) {
+          setScheduleOrders(activeUpcoming);
+          setScheduleTotal(
+            activeUpcoming.length === result.items.length
+              ? result.pagination.total
+              : activeUpcoming.length,
+          );
           setScheduleIsFallback(false);
           setScheduleError(null);
           return;
@@ -171,9 +178,16 @@ export default function DashboardPage() {
           includeCancelled: false,
         });
         if (cancelled) return;
-        setScheduleOrders(fallback.items);
-        setScheduleTotal(fallback.pagination.total);
-        setScheduleIsFallback(fallback.items.length > 0);
+        const activeFallback = fallback.items.filter(
+          (item) => item.status !== 'DELIVERED' && item.status !== 'CANCELLED',
+        );
+        setScheduleOrders(activeFallback);
+        setScheduleTotal(
+          activeFallback.length === fallback.items.length
+            ? fallback.pagination.total
+            : activeFallback.length,
+        );
+        setScheduleIsFallback(activeFallback.length > 0);
         setScheduleError(null);
       } catch (error) {
         if (cancelled) return;
@@ -543,7 +557,7 @@ export default function DashboardPage() {
               </p>
               <p className="mt-1 text-xs text-[#57534e]">
                 {overview
-                  ? `Kas masuk ${formatCompactRupiah(overview.kpis.revenue.cashCollected)} (${Math.round(overview.kpis.payment.collectionRate * 100)}%)`
+                  ? `Kas masuk ${formatCompactRupiah(overview.kpis.revenue.cashCollected)} (${Math.round(overview.kpis.payment.collectionRate)}%)`
                   : 'Berdasarkan pesanan tervalidasi'}
               </p>
             </CardContent>
@@ -900,7 +914,7 @@ export default function DashboardPage() {
               </CardDescription>
             </div>
             <Link
-              href="/jadwal"
+              href={scheduleIsFallback ? '/jadwal?range=all' : '/jadwal'}
               className="inline-flex min-h-[44px] shrink-0 items-center gap-1 text-xs font-semibold text-[#991b1b] hover:underline sm:min-h-[32px]"
             >
               <span>Lihat semua</span>
@@ -933,7 +947,7 @@ export default function DashboardPage() {
                   return (
                     <Link
                       key={order.id}
-                      href="/pesanan"
+                      href={`/pesanan?orderId=${encodeURIComponent(order.id)}`}
                       className="flex flex-col gap-1.5 px-5 py-3 transition-colors duration-150 hover:bg-[#faf9f7] sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div className="min-w-0">
@@ -947,7 +961,7 @@ export default function DashboardPage() {
                         </div>
                         <p className="mt-0.5 truncate text-xs text-[#57534e]">
                           {formatTanggalIndonesia(order.eventDate)} ·{' '}
-                          {formatEventTimeWib(order.eventDate)}
+                          {formatEventTimeWib(order.eventTime)}
                         </p>
                       </div>
                       <Badge
