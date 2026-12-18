@@ -91,12 +91,15 @@ def build_deterministic_insight(
         )
 
     cashflow_sentence = (
-        f"Untuk arus kas, estimasi rasio pelunasan berada di angka {facts.settled_rate_pct}% "
-        f"dengan {facts.unpaid_invoices} invoice yang masih menunggu pelunasan."
+        f"Untuk arus kas, proporsi invoice lunas penuh tercatat {facts.settled_rate_pct}% "
+        f"({facts.settled_orders_estimate} dari {facts.total_orders} pesanan) dengan "
+        f"{facts.unpaid_invoices} invoice yang masih menunggu pelunasan "
+        "(termasuk yang baru berstatus DP)."
         if facts.unpaid_invoices > 0
         else (
-            f"Kabar baik di sisi keuangan, seluruh tagihan terpantau tertib dengan estimasi rasio "
-            f"pelunasan {facts.settled_rate_pct}% dan {facts.unpaid_invoices} invoice belum lunas."
+            f"Kabar baik di sisi keuangan, seluruh tagihan terpantau tertib dengan proporsi "
+            f"invoice lunas penuh {facts.settled_rate_pct}% dan {facts.unpaid_invoices} invoice "
+            "belum lunas."
         )
     )
 
@@ -142,8 +145,8 @@ def build_deterministic_insight(
             "pesanan aktif yang perlu dikawal."
         ),
         (
-            f"Arus Kas & Tagihan: Estimasi rasio pelunasan mencapai {facts.settled_rate_pct}% "
-            f"dengan {facts.unpaid_invoices} invoice belum lunas."
+            f"Arus Kas & Tagihan: Proporsi invoice lunas penuh mencapai {facts.settled_rate_pct}% "
+            f"dengan {facts.unpaid_invoices} invoice masih menunggu pelunasan (termasuk status DP)."
         ),
     ]
 

@@ -1588,7 +1588,9 @@ function OrdersPageContent() {
                             ) : (
                               activeMenus.map((menu) => (
                                 <option key={menu.id} value={menu.id}>
-                                  {menu.name} ({formatRupiah(menu.price)})
+                                  {isAdmin
+                                    ? `${menu.name} (${formatRupiah(menu.price)})`
+                                    : menu.name}
                                 </option>
                               ))
                             )}
@@ -1786,19 +1788,21 @@ function OrdersPageContent() {
                 />
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#dad9d6] bg-[#f9f9f8] px-4 py-3">
-                <div>
-                  <span className="block text-xs font-bold text-[#21201c]">
-                    Estimasi Total Tagihan
-                  </span>
-                  <span className="text-[11px] text-[#63635e]">
-                    Total akhir diverifikasi dari harga katalog resmi di server.
+              {isAdmin ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#dad9d6] bg-[#f9f9f8] px-4 py-3">
+                  <div>
+                    <span className="block text-xs font-bold text-[#21201c]">
+                      Estimasi Total Tagihan
+                    </span>
+                    <span className="text-[11px] text-[#63635e]">
+                      Total akhir diverifikasi dari harga katalog resmi di server.
+                    </span>
+                  </div>
+                  <span className="font-mono text-base font-bold tabular-nums text-[#21201c]">
+                    {formatRupiah(estimatedTotal)}
                   </span>
                 </div>
-                <span className="font-mono text-base font-bold tabular-nums text-[#21201c]">
-                  {formatRupiah(estimatedTotal)}
-                </span>
-              </div>
+              ) : null}
 
               <div className="flex flex-col-reverse gap-2 border-t border-[#dad9d6] pt-3 sm:flex-row sm:justify-end">
                 <Button
