@@ -117,12 +117,35 @@ export function createClearedSessionCookieOptions(secure: boolean): SessionCooki
   };
 }
 
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function sanitizeNextPath(rawPath: string | null | undefined, fallback = '/'): string {
   if (typeof rawPath !== 'string') {
     return fallback;
   }
+  // Reject ASCII control characters (e.g. /%09/example.com -> /\t/example.com) that browsers strip
+  // during URL parsing and turn into protocol-relative external redirects (Q-03).
+  if (hasControlChar(rawPath)) {
+    return fallback;
+  }
   const trimmed = rawPath.trim();
   if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.includes('\\')) {
+    return fallback;
+  }
+  try {
+    const resolved = new URL(trimmed, 'http://localhost.invalid');
+    if (resolved.origin !== 'http://localhost.invalid' || !resolved.pathname.startsWith('/')) {
+      return fallback;
+    }
+  } catch {
     return fallback;
   }
   if (trimmed === '/login' || trimmed.startsWith('/login?')) {

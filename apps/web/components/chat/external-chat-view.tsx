@@ -52,10 +52,17 @@ import { cn } from '@/lib/utils';
 
 const EXTERNAL_SESSION_STORAGE_KEY = 'sc_external_chat_session_id';
 const EXTERNAL_VERIFIED_STORAGE_KEY = 'sc_external_chat_verified';
+const EXTERNAL_MESSAGES_STORAGE_KEY = 'sc_external_chat_messages_v1';
+const MAX_STORED_EXTERNAL_MESSAGES = 40;
 
 type StoredVerificationState = Readonly<{
   sessionId: string;
   verifiedOrderNumber: string | null;
+}>;
+
+type StoredMessagesPayload = Readonly<{
+  sessionId: string;
+  messages: readonly ChatTimelineMessage[];
 }>;
 
 type SupportTopicId = 'menu' | 'estimasi' | 'pembayaran' | 'pesanan' | 'pengiriman' | 'keluhan';
@@ -215,11 +222,57 @@ function writeStoredSessionId(sessionId: string | null): void {
     } else {
       window.sessionStorage.removeItem(EXTERNAL_SESSION_STORAGE_KEY);
       window.sessionStorage.removeItem(EXTERNAL_VERIFIED_STORAGE_KEY);
+      window.sessionStorage.removeItem(EXTERNAL_MESSAGES_STORAGE_KEY);
     }
   } catch {
     // Ignore private browsing storage restrictions.
   }
   notifyStorageListeners();
+}
+
+function readStoredMessages(sessionId: string | null): readonly ChatTimelineMessage[] {
+  if (!sessionId) {
+    return [];
+  }
+  try {
+    const raw = window.sessionStorage.getItem(EXTERNAL_MESSAGES_STORAGE_KEY);
+    if (!raw) {
+      return [];
+    }
+    const parsed = JSON.parse(raw) as Partial<StoredMessagesPayload>;
+    if (parsed && parsed.sessionId === sessionId && Array.isArray(parsed.messages)) {
+      return parsed.messages.filter(
+        (item): item is ChatTimelineMessage =>
+          typeof item === 'object' &&
+          item !== null &&
+          typeof item.id === 'string' &&
+          (item.sender === 'user' || item.sender === 'assistant') &&
+          typeof item.text === 'string',
+      );
+    }
+  } catch {
+    // Ignore malformed sessionStorage payload.
+  }
+  return [];
+}
+
+function writeStoredMessages(
+  sessionId: string | null,
+  messages: readonly ChatTimelineMessage[],
+): void {
+  try {
+    if (sessionId && messages.length > 0) {
+      const payload: StoredMessagesPayload = {
+        sessionId,
+        messages: messages.slice(-MAX_STORED_EXTERNAL_MESSAGES),
+      };
+      window.sessionStorage.setItem(EXTERNAL_MESSAGES_STORAGE_KEY, JSON.stringify(payload));
+    } else {
+      window.sessionStorage.removeItem(EXTERNAL_MESSAGES_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage quota / private browsing errors.
+  }
 }
 
 function readStoredVerificationRaw(): string | null {
@@ -336,9 +389,37 @@ export function ExternalChatView() {
   const localMsgSeqRef = useRef(1);
   const timelineEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const verifyOrderInputRef = useRef<HTMLInputElement>(null);
+  const hydratedSessionRef = useRef<string | null>(null);
 
   const hasConversation = messages.length > 0 || isSending;
   const selectedTopic = SUPPORT_TOPICS.find((topic) => topic.id === selectedTopicId) ?? null;
+
+  // Restore saved conversation history on reload when sessionId matches (Q-10).
+  useEffect(() => {
+    if (!activeSessionId || hydratedSessionRef.current === activeSessionId) {
+      return;
+    }
+    hydratedSessionRef.current = activeSessionId;
+    if (messages.length === 0) {
+      const saved = readStoredMessages(activeSessionId);
+      if (saved.length > 0) {
+        setMessages(saved);
+      }
+    }
+  }, [activeSessionId, messages.length]);
+
+  useEffect(() => {
+    if (activeSessionId && messages.length > 0) {
+      writeStoredMessages(activeSessionId, messages);
+    }
+  }, [activeSessionId, messages]);
+
+  useEffect(() => {
+    if (verifyPanelOpen) {
+      verifyOrderInputRef.current?.focus();
+    }
+  }, [verifyPanelOpen]);
 
   const scrollToLatest = () => {
     timelineEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -601,7 +682,7 @@ export function ExternalChatView() {
           }}
           placeholder="Tanya menu nasi boks, estimasi 100 porsi, aturan DP, atau kendala pesanan..."
           className={cn(
-            'w-full resize-none border-0 bg-transparent px-2 py-1.5 font-sans text-[15px] font-normal leading-6 text-[#1c1917] placeholder:text-[#8c8379] focus:outline-none focus-visible:outline-none disabled:opacity-60',
+            'w-full resize-none border-0 bg-transparent px-2 py-1.5 font-sans text-[16px] sm:text-[15px] font-normal leading-6 text-[#1c1917] placeholder:text-[#78716c] focus:outline-none focus-visible:outline-none disabled:opacity-60',
             centered ? 'min-h-[48px] max-h-[150px]' : 'min-h-[40px] max-h-[136px]',
             isTextareaScrollable ? 'overflow-y-auto' : 'overflow-y-hidden',
           )}
@@ -755,9 +836,9 @@ export function ExternalChatView() {
         </div>
       </header>
 
-      {/* Collapsible Customer Order Verification Panel */}
+      {/* Collapsible Customer Order Verification Panel (sticky under header so it stays visible after long chats, Q-10) */}
       {verifyPanelOpen ? (
-        <div className="relative z-20 border-b border-[#e5e0d8] bg-white/95 shadow-[0_12px_28px_-14px_rgba(28,25,23,0.12)] backdrop-blur-sm">
+        <div className="sticky top-[57px] z-30 border-b border-[#e5e0d8] bg-white/95 shadow-[0_12px_28px_-14px_rgba(28,25,23,0.12)] backdrop-blur-sm">
           <div className="mx-auto w-full max-w-4xl px-4 py-4 sm:px-6">
             <div className="mb-3 flex items-start justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -794,6 +875,7 @@ export function ExternalChatView() {
                   Nomor Pesanan
                 </label>
                 <input
+                  ref={verifyOrderInputRef}
                   id="ext-order-number"
                   type="text"
                   value={orderNumberInput}

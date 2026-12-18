@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { parseChatMarkdownBlocks, type TableAlign } from '@/lib/chat-markdown';
 import { cn } from '@/lib/utils';
 
-const INLINE_TOKEN_RE = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g;
+const INLINE_TOKEN_RE = /(\*\*[^*\n]+\*\*|`[^`\n]+`|\*[^*\n]+\*|(?<![\w])_[^_\n]+_(?![\w]))/g;
 
 function renderInlineMarkdown(text: string): ReactNode[] {
   const nodes: ReactNode[] = [];
@@ -33,7 +33,10 @@ function renderInlineMarkdown(text: string): ReactNode[] {
           {token.slice(1, -1)}
         </code>,
       );
-    } else if (token.startsWith('*') && token.endsWith('*')) {
+    } else if (
+      (token.startsWith('*') && token.endsWith('*')) ||
+      (token.startsWith('_') && token.endsWith('_'))
+    ) {
       nodes.push(
         <em key={key} className="italic">
           {token.slice(1, -1)}

@@ -872,9 +872,11 @@ function MenuCatalogAndCalculatorContent() {
                       Total {calcResult.summary.totalPortions.toLocaleString('id-ID')} Porsi ·{' '}
                       {calcResult.summary.uniqueIngredientsCount} Jenis Bahan Baku
                     </span>
-                    <span className="font-mono text-xs font-bold tabular-nums sm:text-sm">
-                      Estimasi Nilai Paket: {formatRupiah(estimatedTotalValue)}
-                    </span>
+                    {isAdmin ? (
+                      <span className="font-mono text-xs font-bold tabular-nums sm:text-sm">
+                        Estimasi Nilai Paket: {formatRupiah(estimatedTotalValue)}
+                      </span>
+                    ) : null}
                   </div>
 
                   {calcResult.ingredients.length === 0 ? (

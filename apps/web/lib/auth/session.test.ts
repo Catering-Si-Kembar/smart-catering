@@ -100,6 +100,9 @@ describe('auth session helpers', () => {
     expect(sanitizeNextPath('https://evil.example/phish')).toBe('/');
     expect(sanitizeNextPath('//evil.example')).toBe('/');
     expect(sanitizeNextPath('/\\evil')).toBe('/');
+    expect(sanitizeNextPath('/\t/example.com')).toBe('/');
+    expect(sanitizeNextPath('/\r\n/example.com')).toBe('/');
+    expect(sanitizeNextPath('/\u0000/evil.example')).toBe('/');
     expect(sanitizeNextPath('/login')).toBe('/');
     expect(sanitizeNextPath('/login?next=/')).toBe('/');
     expect(sanitizeNextPath('/pesanan?status=DRAFT')).toBe('/pesanan?status=DRAFT');
