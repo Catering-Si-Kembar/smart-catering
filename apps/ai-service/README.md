@@ -424,12 +424,15 @@ Uji ketiga pada 28 skenario yang sama, satu kali jalan: p50 6.200 ms, p95 10.154
 
 #### Memilih dan mengembalikan susunan prompt
 
-| Variabel                   | Default     | Pilihan                                                                                                                       |
-| :------------------------- | :---------- | :---------------------------------------------------------------------------------------------------------------------------- |
-| `AI_V2_PROMPT_VERSION`     | `1.0.0`     | `1.0.0` (lama), `2.0.0-persona`, `2.0.0`                                                                                      |
-| `AI_V2_GENERATION_PROFILE` | `legacy_v1` | `legacy_v1` (lama), `auto` (`tool_calling` sampai ada hasil tool, lalu `external_reply` atau `internal_reply` sesuai audiens) |
+| Variabel                          | Default     | Pilihan                                                                                                                       |
+| :-------------------------------- | :---------- | :---------------------------------------------------------------------------------------------------------------------------- |
+| `AI_V2_PROMPT_VERSION`            | `1.0.0`     | `1.0.0` (lama), `2.0.0-persona`, `2.0.0`                                                                                      |
+| `AI_V2_GENERATION_PROFILE`        | `legacy_v1` | `legacy_v1` (lama), `auto` (`tool_calling` sampai ada hasil tool, lalu `external_reply` atau `internal_reply` sesuai audiens) |
+| `AI_V2_REASONING_HEADROOM_TOKENS` | `1024`      | `0`–`4096`. Ditambahkan ke `max_tokens` setiap profil `auto`; tidak berlaku untuk `legacy_v1`                                 |
 
 `AI_V2_PROMPT_VERSION=2.0.0` dengan profil `legacy_v1` sama dengan varian `candidate`, yaitu `E4` ditambah state percakapan. Default tetap susunan lama sampai `candidate` lulus penilaian akhir pada split `heldout`. Nilai yang tidak dikenal dicatat di log lalu kembali ke susunan lama. Versi prompt, hash, dan profil yang dipakai tercatat pada log `agent_v2_chat_completed`.
+
+Model reasoning seperti `deepseek-flash` menghitung penalarannya yang tidak terlihat ke dalam `max_tokens`. Tanpa tambahan, batas 512 token untuk `external_reply` sering habis sebelum jawaban ditulis. Akibatnya jawaban kosong lalu fallback, atau terpotong di tengah tabel. Pada uji lokal pertanyaan "Mau pesan 75 nasi box untuk hari Sabtu, bisa?" dengan data katalog seperti di produksi, 6 dari 7 jawaban fallback karena batas token. Dengan tambahan 1024 token dan `RAG_TIMEOUT_SECONDS=25`, 10 dari 10 terjawab utuh dalam 6,9–22,0 detik.
 
 State percakapan pada prompt `2.0.0` diambil dari pesan pengguna: jumlah porsi, tanggal acara, dan nomor pesanan yang disebut. Nomor pesanan itu ditandai belum terverifikasi. Nama menu tidak diekstrak; model membacanya dari delapan giliran terakhir.
 

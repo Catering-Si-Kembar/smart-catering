@@ -776,7 +776,7 @@ class SharedAgentHarness:
         generation: dict[str, Any] = (
             {}
             if profile.name == "legacy_v1"
-            else {"generation_params": profile.as_request_params()}
+            else {"generation_params": self._response_settings.request_params(profile)}
         )
         try:
             llm_response = await self._llm_client.generate_with_tools(

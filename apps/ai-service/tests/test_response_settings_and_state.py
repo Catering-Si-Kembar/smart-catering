@@ -12,7 +12,7 @@ from app.agents.conversation_state import extract_conversation_facts, summarize_
 from app.agents.harness import SharedAgentHarness
 from app.agents.router import DeterministicRoleAwareRouter
 from app.agents.service import build_default_agent_service
-from app.config import AppSettings
+from app.config import AppSettings, load_settings
 from app.contracts import (
     ActiveWorkflowState,
     AgentChatData,
@@ -198,7 +198,26 @@ def test_configuration_reaches_the_harness() -> None:
         AppSettings(ai_v2_prompt_version="2.0.0", ai_v2_generation_profile="auto"),
         llm_client=llm,
     )
-    assert service._harness._response_settings == ResponseSettings("2.0.0", "auto")
+    assert service._harness._response_settings == ResponseSettings(
+        "2.0.0", "auto", reasoning_headroom_tokens=1024
+    )
+
+
+def test_reasoning_headroom_is_read_from_the_environment() -> None:
+    assert load_settings(env={}).ai_v2_reasoning_headroom_tokens == 1024
+    assert (
+        load_settings(env={"AI_V2_REASONING_HEADROOM_TOKENS": "0"}).ai_v2_reasoning_headroom_tokens
+        == 0
+    )
+    for invalid in ("-1", "4097", "banyak"):
+        settings = load_settings(env={"AI_V2_REASONING_HEADROOM_TOKENS": invalid})
+        assert settings.ai_v2_reasoning_headroom_tokens == 1024, invalid
+
+
+def test_reasoning_headroom_must_stay_within_bounds() -> None:
+    for invalid in (-1, 4097):
+        with pytest.raises(ValueError, match="Reasoning headroom"):
+            ResponseSettings("2.0.0", "auto", reasoning_headroom_tokens=invalid)
 
 
 def test_legacy_setup_sends_the_old_prompt_and_no_generation_params() -> None:
@@ -242,6 +261,29 @@ def test_profile_is_tool_safe_first_then_switches_to_the_reply_profile() -> None
             0.1,
             temperature,
         ]
+
+
+def test_reasoning_headroom_is_added_to_every_profile_limit() -> None:
+    # A reasoning model spends part of max_tokens before it writes anything. Without headroom
+    # the 512-token external reply came back empty and the customer got a fallback.
+    settings = ResponseSettings("2.0.0", "auto", reasoning_headroom_tokens=1024)
+    for actor, message, intent, limits in (
+        (CUSTOMER, "hitung estimasi 100 box", "transaction", [1024 + 1024, 512 + 1024]),
+        (ADMIN, "jadwal produksi hari ini", "business_operations", [1024 + 1024, 1024 + 1024]),
+    ):
+        llm = _LLM(
+            LLMResponse(
+                tool_calls=[ToolCallRequest(call_id="c1", name="get_menu_catalog", arguments={})]
+            )
+        )
+        _run(llm, settings, message=message, intent=intent, actor=actor)
+        assert [call["generation_params"]["max_tokens"] for call in llm.calls] == limits
+
+
+def test_reasoning_headroom_leaves_the_legacy_profile_untouched() -> None:
+    llm = _LLM()
+    _run(llm, ResponseSettings(reasoning_headroom_tokens=1024), message="berapa harga 100 box?")
+    assert "generation_params" not in llm.calls[0]
 
 
 def test_every_skill_body_fits_the_layered_prompt() -> None:

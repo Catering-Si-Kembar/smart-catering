@@ -8,13 +8,14 @@ Runbook ini untuk staging CT 104. Tujuannya mematikan V2 tanpa menghapus tiket a
 
 Diperiksa 16 Desember 2026 pada `ai-v2` `6c206b6`. Semua flag sudah dibaca kode dan diteruskan oleh `infra/docker/compose.vps.yaml`. Kode ini belum ada di `dev`.
 
-| Flag                             | Dibaca oleh            | Default bila kosong | Efek nilai rollback                                                               |
-| -------------------------------- | ---------------------- | ------------------- | --------------------------------------------------------------------------------- |
-| `AI_V2_ENABLED`                  | `ai-service` dan `api` | `false`             | `false`: `POST /api/v1/agents/chat` membalas 503, dan Express kembali ke jalur V1 |
-| `AI_V2_COMPLAINT_WRITES_ENABLED` | `api`                  | **`true`**          | `false`: pembuatan tiket membalas 503; membaca tiket tetap bisa                   |
-| `WAHA_EXTERNAL_CHAT_ENABLED`     | `api`                  | `false`             | `false`: nomor yang tidak terdaftar sebagai staf ditolak tanpa memanggil AI       |
-| `AI_V2_PROMPT_VERSION`           | `ai-service`           | `1.0.0`             | `1.0.0`: kembali ke prompt lama, V2 tetap menyala                                 |
-| `AI_V2_GENERATION_PROFILE`       | `ai-service`           | `legacy_v1`         | `legacy_v1`: kembali ke parameter LLM lama                                        |
+| Flag                              | Dibaca oleh            | Default bila kosong | Efek nilai rollback                                                                                      |
+| --------------------------------- | ---------------------- | ------------------- | -------------------------------------------------------------------------------------------------------- |
+| `AI_V2_ENABLED`                   | `ai-service` dan `api` | `false`             | `false`: `POST /api/v1/agents/chat` membalas 503, dan Express kembali ke jalur V1                        |
+| `AI_V2_COMPLAINT_WRITES_ENABLED`  | `api`                  | **`true`**          | `false`: pembuatan tiket membalas 503; membaca tiket tetap bisa                                          |
+| `WAHA_EXTERNAL_CHAT_ENABLED`      | `api`                  | `false`             | `false`: nomor yang tidak terdaftar sebagai staf ditolak tanpa memanggil AI                              |
+| `AI_V2_PROMPT_VERSION`            | `ai-service`           | `1.0.0`             | `1.0.0`: kembali ke prompt lama, V2 tetap menyala                                                        |
+| `AI_V2_GENERATION_PROFILE`        | `ai-service`           | `legacy_v1`         | `legacy_v1`: kembali ke parameter LLM lama                                                               |
+| `AI_V2_REASONING_HEADROOM_TOKENS` | `ai-service`           | `1024`              | `0`: batas token profil `auto` kembali ke 512 token untuk jawaban pelanggan, jawaban bisa terpotong lagi |
 
 > **Rollback tidak penuh untuk WhatsApp:** sejak #135, `WAHA_WHITELIST_NUMBERS` tidak dibaca lagi selama `DATABASE_URL` terisi, walaupun semua flag mati. Nomor yang hanya ada di env akan ditolak. Isi `User.whatsappNumber` untuk semua staf sebelum deploy.
 
