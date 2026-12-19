@@ -8,6 +8,8 @@ from typing import Final, Literal
 
 from app.agents.configs import AGENT_CONFIGS, INTENT_TO_ROUTE, SPECIALIZED_AGENT_ROUTES
 from app.agents.intent_signals import (
+    asks_about_packaging_strength,
+    asks_menu_availability,
     has_catering_estimate_signal,
     has_reported_incident,
     is_internal_operational_query,
@@ -43,9 +45,9 @@ _OOD_HINT_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"\b("
     r"python|javascript|typescript|react|html|css|coding|kode\s+program|algoritma|"
     r"presiden|pemilu|politik|partai|prabowo|subianto|jokowi|anies|ganjar|gibran|"
-    r"menteri|gubernur|bupati|dpr|mpr|saham|bitcoin|kripto|crypto|cuaca|hujan|gempa|"
+    r"menteri|gubernur|bupati|wali\s*kota|pilkada|caleg|dpr|mpr|saham|bitcoin|kripto|crypto|cuaca|hujan|gempa|"
     r"sepak\s*bola|piala\s+dunia|world\s+cup|liga|skor\s+pertandingan|olahraga|"
-    r"puisi|pantun|cerpen|terjemahkan|translate|film|musik|lagu|artis|selebriti|"
+    r"mie?\s+instan|indomie|puisi|pantun|cerpen|terjemahkan|translate|film|musik|lagu|artis|selebriti|"
     r"rumus\s+fisika|integral|turunan|sejarah\s+dunia|planet|galaksi|"
     r"tiket\s+(?:pesawat|konser|bioskop|kereta)|booking\s+hotel|ramalan\s+zodiak|"
     r"resep\s+dokter|(?:minum\s+)?obat\s+apa|apotek|"
@@ -778,6 +780,8 @@ class DeterministicRoleAwareRouter:
             has_out_of_domain_hint(message)
             and not reports_late_catering_delivery(message)
             and not has_catering_estimate_signal(message)
+            and not asks_about_packaging_strength(message)
+            and not asks_menu_availability(message)
         ):
             return None
         return route_from_signals(message=message, actor=actor, prediction=prediction)
