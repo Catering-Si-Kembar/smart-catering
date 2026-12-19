@@ -6,13 +6,13 @@ Dokumen ini mencatat **waktu hitung bahan** dan **waktu penerbitan invoice**: se
 
 ## Ringkasan status (diperbarui 19 Desember 2026)
 
-| Bagian                                                              | Status                                                                                                       |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Uji E2E internal 100 nasi box lewat API                             | ✅ Lulus, 5 run ([bagian 3](#3-hasil-uji-e2e-internal-lewat-api))                                            |
-| Kecocokan hitung bahan 10, 50, dan 100 porsi dengan hitungan manual | ✅ Identik ([bagian 3.2](#32-kecocokan-hitung-bahan-dengan-hitungan-manual))                                 |
-| Baseline waktu manual bersama mitra (seharusnya dicatat di M1)      | ✅ Estimasi lisan PIC, 19 Des 2026: “bisa berjam-jam” ([bagian 2](#2-baseline-waktu-manual))                 |
-| Waktu sistem saat demonstrasi                                       | ✅ 19 Des 2026 di produksi: ±54 detik untuk 3 langkah ([bagian 4.1](#41-hasil-demonstrasi-19-desember-2026)) |
-| Feedback PIC                                                        | Sebagian, lewat wawancara 19 Des ([catatan](project-brief/catatan-wawancara-pic-2026-12-19.md))              |
+| Bagian                                                              | Status                                                                                                      |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Uji E2E internal 100 nasi box lewat API                             | ✅ Lulus, 5 run ([bagian 3](#3-hasil-uji-e2e-internal-lewat-api))                                           |
+| Kecocokan hitung bahan 10, 50, dan 100 porsi dengan hitungan manual | ✅ Identik ([bagian 3.2](#32-kecocokan-hitung-bahan-dengan-hitungan-manual))                                |
+| Baseline waktu manual bersama mitra (seharusnya dicatat di M1)      | ✅ Estimasi lisan PIC, 19 Des 2026: “bisa berjam-jam” ([bagian 2](#2-baseline-waktu-manual))                |
+| Waktu sistem saat demonstrasi                                       | ✅ 19 Des 2026 di produksi: 46 detik untuk 3 langkah ([bagian 4.1](#41-hasil-demonstrasi-19-desember-2026)) |
+| Feedback PIC                                                        | Sebagian, lewat wawancara 19 Des ([catatan](project-brief/catatan-wawancara-pic-2026-12-19.md))             |
 
 ## 1. Apa yang diukur
 

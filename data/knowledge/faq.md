@@ -33,4 +33,4 @@ Revisi jadwal pengantaran atau penambahan jumlah porsi pesanan dapat diajukan pa
 
 ## Kemasan Nasi Boks, Ketahanan Kotak, dan Acara di Luar Ruangan
 
-Nasi boks ditata ke kotak kemasan tertutup rapat setelah uap panas berkurang, agar makanan tidak cepat basi dan kotak tidak lembek karena uap. Setiap boks diberi stiker segel higienis dan sendok kemasan steril. Saat serah terima, kurir memastikan kemasan utuh dan bebas tumpah. Untuk acara di luar ruangan atau saat mendung dan hujan, simpan boks di tempat teduh dan kering sampai dibagikan. Kebutuhan kemasan khusus untuk acara outdoor dapat dikonsultasikan dengan admin [Menunggu Konfirmasi PIC].
+Nasi boks ditata ke kotak kemasan tertutup rapat setelah uap panas berkurang, agar makanan tidak cepat basi. Setiap boks diberi stiker segel higienis dan sendok kemasan steril. Saat serah terima, kurir mengecek jumlah boks bersama panitia dan memastikan kemasan diterima dalam kondisi utuh, rapi, dan bebas tumpah. Untuk acara di luar ruangan atau saat cuaca mendung dan hujan, kebutuhan kemasan tambahan dapat dikonsultasikan dengan admin sebelum hari acara [Menunggu Konfirmasi PIC].
