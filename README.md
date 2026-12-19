@@ -21,6 +21,7 @@
   <a href="#arsitektur">Arsitektur</a> ·
   <a href="#evaluasi-model-ai-dan-ood">Evaluasi AI &amp; OOD</a> ·
   <a href="#evaluasi-data-science">Data Science</a> ·
+  <a href="#tautan-model-ml">Model ML</a> ·
   <a href="#pengujian-dan-ci">Pengujian &amp; CI</a> ·
   <a href="#paket-dokumen-project-brief">Project Brief</a> ·
   <a href="docs/user-manual.md">Panduan Pengguna</a>
@@ -261,6 +262,79 @@ Evaluasi menggunakan protokol _walk-forward expanding window_ (`36` minggu latih
 
 - **`EWMA Top-Down (a=0.25, w=24)`** terpilih untuk produksi meskipun `Croston SBA Top-Down` mencatat WAPE per-menu sedikit lebih rendah (`0.9343` vs `0.9480`), karena **`EWMA Top-Down` mengalahkan referensi nol (`WAPE 0.9480 < 1.0000`) sekaligus menjaga total volume belanja jauh lebih stabil (`TotalVolumeWAPE 22.60%` vs `28.92%` pada Croston SBA) dengan bias agregat lebih kecil (`-3.73` vs `-9.55`)**, serta sepenuhnya portabel pure-Python untuk serving di `POST /api/v1/ml/forecast/demand` dan dasbor `/analitik`.
 - Pada snapshot legacy sangat jarang (`20` pesanan, `94.5%` minggu nol), akurasi statistik tetap terbatas (`sparse_legacy_audit_wape = 1.6727`). Oleh karena itu, keluaran forecast ditampilkan sebagai estimasi pendukung belanja dengan label data sintetis yang jelas dan wajib dikalibrasi ulang setelah minimal 12 minggu data operasional riil PIC terkumpul.
+
+---
+
+## Tautan Model ML
+
+Artefak model ML milik tim tersedia di folder Google Drive berikut:
+
+**[Model ML - Smart Catering A26-CS105](https://drive.google.com/drive/folders/16xkGIfUY4ahnGm-SL6GZUQ97kiaE14CZ)** (`https://drive.google.com/drive/folders/16xkGIfUY4ahnGm-SL6GZUQ97kiaE14CZ`)
+
+> **Akses:** folder ini privat dan dibagikan sebagai _Viewer_ (lihat & unduh) ke akun **`capstone@student.devacademy.id`**. Folder tidak berisi file `.env`, kredensial, maupun data pribadi.
+
+File pipeline `*.joblib` di-gitignore sehingga tidak ikut di ZIP repositori. Bobot JSON portabel dan metadata tetap ada di repo (`apps/ai-service/app/ml/*/artifacts/`) dan juga disalin ke Drive agar folder model lengkap. Seluruh `.joblib` di Drive dibangun ulang dari kode training commit `c620c4c`. Checksum-nya identik dengan metadata (intent dan sentiment) dan lulus uji paritas joblib vs JSON.
+
+| Folder Drive   | File                                                                                | Model & Versi                                                    | Tugas                                              |
+| -------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------- |
+| `intent/`      | `intent_model.joblib`, `intent_model_weights.json`, `intent_metadata.json`          | Intent Classifier V2.3 (`intent_v2.3.0`, B3)                     | Routing 6 kelas pesan pelanggan/staf (`AI-10`)     |
+| `relevance/`   | `relevance_model.joblib`, `relevance_model_weights.json`, `relevance_metadata.json` | Relevance Classifier (`relevance_lr_v1.0`)                       | Relevansi 2 kelas jalur RAG V1 (`AI-02`)           |
+| `sentiment/`   | `sentiment_model.joblib`, `sentiment_model_weights.json`, `sentiment_metadata.json` | Sentiment Classifier v2.0 (`sentiment_lr_v2.0`, S7)              | Sentimen ulasan & `needsAttention` (`AI-03`)       |
+| `forecasting/` | `forecast_spec.json`, `metrics.json`                                                | Demand Forecasting v2.0 (`EWMA Top-Down`, `a=0.25`, `w=24`)      | Estimasi porsi mingguan per menu (`DS-04`/`DS-05`) |
+| (akar)         | `README.txt`, `SHA256SUMS.txt`                                                      | Panduan lengkap, metrik, checksum, dan daftar model pihak ketiga | Verifikasi unduhan: `sha256sum -c SHA256SUMS.txt`  |
+
+Forecasting tidak memiliki file hasil _fit_: EWMA dihitung saat inferensi dari riwayat pesanan pada request, sehingga artefaknya cukup `forecast_spec.json` dan `metrics.json`.
+
+### Cara memuat model
+
+Produksi tidak membutuhkan `.joblib`. Image Docker [`infra/docker/ai-service.Dockerfile`](infra/docker/ai-service.Dockerfile) menyalin `apps/ai-service/app` dari checkout git (tanpa `*.joblib` karena di-gitignore) dan tidak melatih model saat build, jadi layanan memakai bobot JSON portabel (pure-Python, intent diverifikasi `weightsSha256`) dan `forecast_spec.json`. File `.joblib` dipakai untuk reproduksi dan evaluasi lokal:
+
+```sh
+# 1. Pasang dependency ML (Python 3.12, scikit-learn 1.9.1 sesuai uv.lock)
+uv sync --project apps/ai-service --frozen --extra ml
+
+# 2. Unduh isi folder Drive, lalu salin per folder:
+#    intent/*      -> apps/ai-service/app/ml/intent/artifacts/
+#    relevance/*   -> apps/ai-service/app/ml/relevance/artifacts/
+#    sentiment/*   -> apps/ai-service/app/ml/sentiment/artifacts/
+#    forecasting/* -> apps/ai-service/app/ml/forecasting/artifacts/
+```
+
+```python
+# Jalankan dari apps/ai-service, mis. `uv run --extra ml python cek_model.py`
+from app.ml.intent.inference import IntentClassifierService
+from app.ml.relevance.inference import RelevanceClassifierService
+from app.ml.sentiment.inference import SentimentClassifierService
+
+intent = IntentClassifierService()  # joblib hanya dipakai bila sha cocok dengan metadata
+print(intent.backend, intent.predict("mau pesan nasi box 100 porsi untuk besok"))
+print(RelevanceClassifierService().predict("apakah ada paket nasi box?"))
+print(SentimentClassifierService().predict("makanannya enak, tapi telat 40 menit"))
+print(IntentClassifierService(prefer_joblib=False).backend)  # portable_json, seperti produksi
+```
+
+File `.joblib` menyimpan fungsi _analyzer_ kustom dari `app.ml.*.preprocess`, jadi harus dimuat dari dalam kode repo. Jangan memuat `.joblib` yang checksum-nya tidak cocok dengan `SHA256SUMS.txt`.
+
+### Melatih ulang model
+
+Jalankan dari `apps/ai-service` (detail per modul ada di [`apps/ai-service/app/ml/README.md`](apps/ai-service/app/ml/README.md)):
+
+```sh
+uv run --extra ml python -m app.ml.intent.train train
+uv run --extra ml python -m app.ml.intent.train evaluate-final
+uv run --extra ml python -m app.ml.relevance.train
+uv run --extra ml python -m app.ml.sentiment.train_experiment --promote    # S7 v2.0 (bukan sentiment.train = v1.0)
+uv run --extra ml python -m app.ml.forecasting.train_experiment --promote
+```
+
+### Model pihak ketiga (tidak diunggah)
+
+Model open-weights berikut bukan hasil pelatihan tim, sehingga tidak diunggah ke Drive. Tim menjalankannya dengan `llama.cpp` ([`ggml-org/llama.cpp`](https://github.com/ggml-org/llama.cpp), `llama-server` OpenAI-compatible) di NVIDIA Jetson AGX Orin:
+
+- **`qwen3.5-9b` (GGUF):** SLM AI Business Insight (`AI-06`). Sumber resmi: [`Qwen/Qwen3.5-9B`](https://huggingface.co/Qwen/Qwen3.5-9B) (Apache-2.0).
+- **`qwen3-embedding-0.6b`:** embedding ChromaDB RAG (`AI-04`, 1024 dimensi). Sumber resmi: [`Qwen/Qwen3-Embedding-0.6B`](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B) dan [`Qwen/Qwen3-Embedding-0.6B-GGUF`](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF) (Apache-2.0).
+
+Konfigurasi endpoint-nya ada di [`docs/deployment-vps.md`](docs/deployment-vps.md) dan [`apps/ai-service/app/insight/README.md`](apps/ai-service/app/insight/README.md).
 
 ---
 
