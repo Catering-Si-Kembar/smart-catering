@@ -35,12 +35,12 @@ Setiap peserta diminta menyelesaikan 6 tugas operasional inti berikut pada aplik
 
 ## 3. Verifikasi Kesiapan Teknis Sebelum Sesi Mitra (Terverifikasi 18 Des 2026)
 
-| Aspek Kesiapan                                          | Metode Verifikasi                                                  | Hasil Aktual                          | Bukti                                                      |
-| ------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------- | ---------------------------------------------------------- |
-| Alur Login, RBAC `ADMIN` vs `STAFF`, & Navigasi         | Playwright `02-rbac-matrix.spec.ts` pada `cateringsikembar.web.id` | **PASS**                              | [Ringkasan Pengujian](ringkasan-pengujian-dan-evaluasi.md) |
-| Katalog Menu & Kalkulator Bahan (`10`/`50`/`100` porsi) | Playwright `05-menu-recipe-calculator.spec.ts` & `e2e:100-box`     | **PASS** (`18/18` bahan cocok manual) | [Pengukuran Waktu Proses](../pengukuran-waktu-proses.md)   |
-| Input Pesanan, Catat DP 60%, & Unduh Invoice PDF        | Playwright `06-orders-finance-pdf.spec.ts`                         | **PASS**                              | [Ringkasan Pengujian](ringkasan-pengujian-dan-evaluasi.md) |
-| Keterbacaan & Tata Letak Ponsel (`390x844`)             | Playwright `09-mobile-responsive-audit.spec.ts` (7 rute)           | **PASS** (`0` overflow)               | [Ringkasan Pengujian](ringkasan-pengujian-dan-evaluasi.md) |
+| Aspek Kesiapan                                          | Metode Verifikasi                                                | Hasil Aktual                          | Bukti                                                      |
+| ------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------- | ---------------------------------------------------------- |
+| Alur Login, RBAC `ADMIN` vs `STAFF`, & Navigasi         | Playwright `02-auth-rbac.spec.ts` pada `cateringsikembar.web.id` | **PASS**                              | [Ringkasan Pengujian](ringkasan-pengujian-dan-evaluasi.md) |
+| Katalog Menu & Kalkulator Bahan (`10`/`50`/`100` porsi) | Playwright `05-menu-crud.spec.ts` & `e2e:100-box`                | **PASS** (`18/18` bahan cocok manual) | [Pengukuran Waktu Proses](../pengukuran-waktu-proses.md)   |
+| Input Pesanan, Catat DP 60%, & Unduh Invoice PDF        | Playwright `06-orders-and-billing-crud.spec.ts`                  | **PASS**                              | [Ringkasan Pengujian](ringkasan-pengujian-dan-evaluasi.md) |
+| Keterbacaan & Tata Letak Ponsel (`390x844`)             | Playwright `09-mobile-responsive.spec.ts` (7 rute)               | **PASS** (`0` overflow)               | [Ringkasan Pengujian](ringkasan-pengujian-dan-evaluasi.md) |
 
 ---
 
