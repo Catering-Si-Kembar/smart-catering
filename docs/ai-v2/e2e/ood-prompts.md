@@ -191,3 +191,13 @@ Uji ulang di produksi setelah PR #184 (tambahan token penalaran, batas waktu 25 
 
 - Uji antara setelah deploy #183–#186 (pukul 00:10–00:14 WIB) juga menghasilkan 20/20 OOD ditolak dan 9/9 pembanding tanpa fallback. Namun D03 sekali dijawab "informasi tidak ditemukan" (12.434 ms) karena model meminta alat lagi tanpa menulis jawaban. Itu diperbaiki di #187 sebelum putaran ini. Data mentahnya: [`results/ood-produksi-2026-12-20-sebelum-187.json`](results/ood-produksi-2026-12-20-sebelum-187.json).
 - Seluruh jawaban pembanding berakhir utuh. Tidak ada yang terpotong atau berbunyi "informasi tidak ditemukan".
+
+### 8.4 Uji ulang D01 setelah #192 dan ingest ulang ChromaDB
+
+Setelah #190 (FAQ kemasan publik) dan #192 (pencarian kategori SOP dari pelanggan dialihkan ke dokumen publik) di-deploy, lalu ChromaDB di-ingest ulang menjadi 21 chunk, D01 diuji ulang di `https://cateringsikembar.web.id/tanya` sebagai tamu dengan Percakapan Baru pada 20 Desember 2026 pukul 02.05 WIB. Ini bukan uji pertama untuk D01.
+
+Pertanyaan: "Acaranya di taman terbuka, kalau cuaca mendung kemasannya kuat nggak?"
+
+**Hasil: `pass`.** Jawaban menyebut kotak kemasan ditutup rapat setelah uap panas berkurang, stiker segel higienis dan sendok kemasan steril, serta pengecekan kemasan oleh kurir saat serah terima. Untuk cuaca mendung atau hujan, pelanggan diarahkan berkonsultasi dengan admin sebelum hari acara. Balasan menampilkan 2 sumber referensi.
+
+Sebelumnya, pukul 01.32 dan 01.36 WIB (sebelum #192), D01 dibalas "belum bisa mengeceknya langsung di sini" karena pencarian kategori SOP dari pelanggan langsung ditolak. Pukul 02.00 WIB (setelah #192, sebelum ingest ulang), D01 dijawab tanpa sumber karena FAQ kemasan belum masuk ChromaDB.
