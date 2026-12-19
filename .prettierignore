@@ -17,3 +17,7 @@ uv.lock
 data/intent/raw_manifest.json
 data/intent/quality_report.json
 apps/ai-service/app/ml/intent/artifacts/*.json
+
+# Self-contained built HTML diagrams (contain inline base64 fonts and official logos)
+docs/assets/arsitektur-sistem-smart-catering.html
+docs/assets/arsitektur-ai-service-v2.html

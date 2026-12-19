@@ -1,8 +1,31 @@
-# Smart Catering — AI V2 Coding Agent Context Pack
+# Smart Catering — Dokumentasi AI Service V2 (Branch `ai-v2`)
 
-**Versi:** 2.1 · **Tanggal:** 12 Desember 2026 · **Status:** rancangan implementasi, bukan bukti fitur sudah berjalan.
+**Diperbarui:** 19 Desember 2026 · **Status Implementasi:** Aktif di produksi VPS Proxmox CT 104 (`ai-v2`, `AI_V2_ENABLED=true`, `intent_v2.3.0`, 4 sub-agent, 20 `SKILL.md`, 14 tools, Jetson AGX Orin `qwen3.5-9b` & `qwen3-embedding-0.6b`).
 
-Paket pengetahuan modular untuk AI coding agent (Codex, Claude Code, OpenCode, dan sejenisnya). Targetnya adalah mengembangkan AI service Smart Catering dari relevance-gated single-agent RAG menuju **Intent-Routed, Skill-Augmented, Tool-Calling Multi-Agent RAG** tanpa rewrite monorepo.
+## Diagram Arsitektur AI Service V2 Aktual (16:9)
+
+![Arsitektur AI Service Smart Catering V2](../assets/arsitektur-ai-service-v2.png)
+
+- **PNG Resolusi Tinggi (3200 x 1800, 16:9):** [`docs/assets/arsitektur-ai-service-v2.png`](../assets/arsitektur-ai-service-v2.png)
+- **HTML Mandiri (Offline):** [`docs/assets/arsitektur-ai-service-v2.html`](../assets/arsitektur-ai-service-v2.html)
+- **Diagram Sistem Keseluruhan:** [`docs/project-brief/arsitektur-sistem.md`](../project-brief/arsitektur-sistem.md)
+
+## Akses Cepat Dokumentasi & Bukti Aktual
+
+| Dokumen                                                                                                 | Fokus & Kegunaan                                                                                             |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| [README AI Service (`apps/ai-service/README.md`)](../../apps/ai-service/README.md)                      | Ringkasan arsitektur aktual, daftar endpoint FastAPI, setup lokal, evaluasi ML/RAG/SLM, dan atribusi pustaka |
+| [Penjelasan AI V2 (Ringkas untuk Tim & Asesor)](explainer/PENJELASAN-AI-V2.md)                          | Penjelasan manusiawi alur 1 pesan, perbandingan V1 vs V2, keamanan, dan ringkasan 30 detik                   |
+| [Pemetaan Checklist Asah 2026](e2e/asah-2026-mapping.md)                                                | Pemetaan bukti AI V2 terhadap Main Quest & Side Quest Gen AI                                                 |
+| [Bukti E2E Staging CT 104 (E01-E24)](e2e/evidence-template.md)                                          | Log skenario E2E inti, RBAC, keluhan, forecast, dan live Jetson SLM (`is_fallback=false`)                    |
+| [Uji OOD & Pembanding In-Domain](e2e/ood-prompts.md)                                                    | 20 prompt uji OOD aktual + 10 pembanding in-domain beserta hasil teramati                                    |
+| [Checklist Server CT 104](e2e/staging-ct104-checklist.md) & [Runbook Rollback](e2e/rollback-runbook.md) | Prosedur verifikasi deployment, environment flag, dan rollback aman tanpa downtime                           |
+
+---
+
+## Paket Rancangan & Context Pack (Arsip Desain v2.1)
+
+Bagian di bawah adalah paket rancangan awal (`00` s.d. `13`) yang digunakan selama proses pengembangan bertahap dari V1 menuju **Intent-Routed, Skill-Augmented, Tool-Calling Multi-Agent RAG**. Bila terdapat perbedaan rincian dengan kode aktual, acuan utama adalah source code di `apps/ai-service/app/`, diagram aktual di atas, serta [README AI Service](../../apps/ai-service/README.md).
 
 ## Cara menggunakan
 

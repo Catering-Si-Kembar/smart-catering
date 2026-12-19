@@ -1,6 +1,6 @@
 # Dokumentasi Smart Catering
 
-**Diperbarui:** 2026-12-18 (branch utama `ai-v2`)
+**Diperbarui:** 2026-12-19 (branch utama `ai-v2`)
 
 Fondasi Fase 0 menggunakan **Hybrid Minimal Monorepo**: empat aplikasi dan dua shared packages sebagai enam workspace npm. Dependency Node dikunci dalam satu `package-lock.json` root; dependency Python dikunci dalam `apps/ai-service/uv.lock`. Frontend ditujukan ke Vercel; API Express, AI service, worker, dan infrastruktur internal ditujukan ke VPS.
 
@@ -9,6 +9,9 @@ Fondasi Fase 0 menggunakan **Hybrid Minimal Monorepo**: empat aplikasi dan dua s
 | Dokumen                                                                                     | Kegunaan                                                                                                                  |
 | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | [README root](../README.md)                                                                 | Status M4 live, peta rute, evaluasi AI/OOD, Data Science, dan hasil uji                                                   |
+| [Arsitektur Sistem Aktual (`ai-v2`)](project-brief/arsitektur-sistem.md)                    | Diagram arsitektur sistem & AI Service V2 16:9 terbaru (PNG & HTML) beserta pemetaan lengkap komponen ke kode produksi    |
+| [Dokumentasi AI Service V2](ai-v2/README.md)                                                | Diagram arsitektur AI V2 (LangGraph, 4 sub-agent, 20 skill, 14 tool), bukti E2E/OOD, dan runbook rollback                 |
+| [Protokol Uji Kemudahan Penggunaan](project-brief/uji-kemudahan-penggunaan.md)              | Protokol 6 tugas uji kemudahan penggunaan staf senior & Pengelola (siap dipakai pada sesi demo PIC)                       |
 | [Draf Project Brief Asah 2026 (A26-CS105)](project-brief/draft-project-brief-a26-cs105.md)  | Draf lengkap Bab 1 s.d. Bab 7 siap salin ke template Project Brief                                                        |
 | [Matriks Checklist Teknis (Bab 4)](project-brief/checklist-tech-stack-matrix.md)            | Pemetaan seluruh Main Quest & Side Quest (Full-Stack, Gen AI, DS) beserta tautan bukti                                    |
 | [Ringkasan Pengujian & Evaluasi (Bab 5)](project-brief/ringkasan-pengujian-dan-evaluasi.md) | Rekap CI Dev, Playwright 23/23, E2E 100 Box, AI V2 Staging CT 104, Evaluasi AI & DS                                       |
@@ -24,6 +27,7 @@ Fondasi Fase 0 menggunakan **Hybrid Minimal Monorepo**: empat aplikasi dan dua s
 | [Uji Pengingat Otomatis](uji-pengingat-otomatis.md)                                         | Anti-duplikasi cron, retry kanal gagal, whitelist WhatsApp & RBAC pengingat (`FS-09`/`OPS-09`)                            |
 | [Environment](environment.md)                                                               | Dua sumber env (`.env` root + `apps/web/.env`), allowlist, dan gerbang docs                                               |
 | [Tata Kelola CI, Secrets & Kelayakan M1 (`OPS-01`)](feasibility-m1.md)                      | Status CI/ruleset, `security:check`, uji kelayakan layanan M1, & keputusan                                                |
+| [Integrasi WhatsApp Dual-Channel (WAHA)](integrations-whatsapp-waha.md)                     | Arsitektur WAHA AI V2 untuk pelanggan publik (`EXTERNAL`), staf terdaftar (`INTERNAL`), dan pengingat otomatis            |
 | [Arsitektur](architecture.md)                                                               | Boundary aplikasi, dependency, dan kontrak wire REST                                                                      |
 | [Diagram arsitektur](architecture.md#diagram-arsitektur)                                    | Infografik kondisi Fase 0; tersedia dalam PNG dan SVG                                                                     |
 | [AI V2](ai-v2/README.md)                                                                    | Rancangan AI V2; ringkasan kodenya ada di [Arsitektur](architecture.md#ai-v2-branch-ai-v2)                                |
