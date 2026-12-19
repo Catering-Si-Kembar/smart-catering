@@ -1,27 +1,96 @@
+import { randomBytes } from 'node:crypto';
+
 import { getDb, hashPassword } from '../src/index.js';
 import { seedCsvDataset } from '../src/seed-csv.js';
+
+type SeedRole = 'ADMIN' | 'STAFF';
+
+interface SeedTeamUser {
+  username: string;
+  name: string;
+  role: SeedRole;
+  whatsappNumber?: string;
+}
+
+function optionalEnv(name: string): string | undefined {
+  const value = process.env[name]?.trim();
+  return value ? value : undefined;
+}
+
+function resolveSeedPassword(envName: string, label: string): string {
+  const fromEnv = optionalEnv(envName);
+  if (fromEnv) {
+    if (fromEnv.length < 12) {
+      throw new Error(`${envName} minimal 12 karakter.`);
+    }
+    return fromEnv;
+  }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(`${envName} wajib diisi saat seeder dijalankan dengan NODE_ENV=production.`);
+  }
+  const generated = randomBytes(12).toString('base64url');
+  console.warn(
+    `! ${envName} kosong. Kata sandi acak untuk ${label} (hanya dipakai bila akun baru dibuat di lingkungan lokal): ${generated}`,
+  );
+  return generated;
+}
+
+function parseTeamUsers(raw: string | undefined): SeedTeamUser[] {
+  if (!raw?.trim()) {
+    return [];
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error('SEED_TEAM_USERS harus berupa JSON array.');
+  }
+  if (!Array.isArray(parsed)) {
+    throw new Error('SEED_TEAM_USERS harus berupa JSON array.');
+  }
+  return parsed.map((item: unknown, index: number): SeedTeamUser => {
+    const entry = (item ?? {}) as Partial<SeedTeamUser>;
+    if (typeof entry.username !== 'string' || typeof entry.name !== 'string') {
+      throw new Error(`SEED_TEAM_USERS[${index}] wajib memiliki username dan name.`);
+    }
+    const role: SeedRole = entry.role === 'STAFF' ? 'STAFF' : 'ADMIN';
+    return {
+      username: entry.username,
+      name: entry.name,
+      role,
+      ...(typeof entry.whatsappNumber === 'string' && entry.whatsappNumber
+        ? { whatsappNumber: entry.whatsappNumber }
+        : {}),
+    };
+  });
+}
 
 export async function seed() {
   const db = getDb();
   console.log('Seeding Smart Catering database via Prisma...');
 
   // 1. Seed Users (ADMIN and STAFF)
-  const adminPasswordHash = hashPassword('Admin#2026!');
-  const staffPasswordHash = hashPassword('Staff#2026!');
+  // Kata sandi dan nomor WhatsApp tidak ditulis di kode karena repositori bersifat publik.
+  const adminPasswordHash = hashPassword(
+    resolveSeedPassword('SEED_ADMIN_PASSWORD', 'admin_catering'),
+  );
+  const staffPasswordHash = hashPassword(resolveSeedPassword('SEED_STAFF_PASSWORD', 'staf_dapur'));
+  const adminWhatsapp = optionalEnv('SEED_ADMIN_WHATSAPP');
+  const staffWhatsapp = optionalEnv('SEED_STAFF_WHATSAPP');
 
   const admin = await db.user.upsert({
     where: { username: 'admin_catering' },
     update: {
       name: 'Pengelola Katering (Owner)',
       role: 'ADMIN',
-      whatsappNumber: '+6281234567890',
+      ...(adminWhatsapp ? { whatsappNumber: adminWhatsapp } : {}),
     },
     create: {
       username: 'admin_catering',
       passwordHash: adminPasswordHash,
       name: 'Pengelola Katering (Owner)',
       role: 'ADMIN',
-      whatsappNumber: '+6281234567890',
+      whatsappNumber: adminWhatsapp ?? null,
       isActive: true,
     },
   });
@@ -31,55 +100,25 @@ export async function seed() {
     update: {
       name: 'Staf Operasional Dapur',
       role: 'STAFF',
-      whatsappNumber: '+6281298765432',
+      ...(staffWhatsapp ? { whatsappNumber: staffWhatsapp } : {}),
     },
     create: {
       username: 'staf_dapur',
       passwordHash: staffPasswordHash,
       name: 'Staf Operasional Dapur',
       role: 'STAFF',
-      whatsappNumber: '+6281298765432',
+      whatsappNumber: staffWhatsapp ?? null,
       isActive: true,
     },
   });
 
-  const internalTeamUsers = [
-    {
-      name: 'Adnan Asah',
-      username: 'adnanasah',
-      whatsappNumber: '+6285823560566',
-      passwordHash: hashPassword('asahan123#'),
-      role: 'ADMIN' as const,
-    },
-    {
-      name: 'Rio Andrian Asah',
-      username: 'rioasah',
-      whatsappNumber: '+628977072765',
-      passwordHash: hashPassword('asahan123#'),
-      role: 'ADMIN' as const,
-    },
-    {
-      name: 'Haidar Asah',
-      username: 'haidarasah',
-      whatsappNumber: '+628818756919',
-      passwordHash: hashPassword('asahan123#'),
-      role: 'ADMIN' as const,
-    },
-    {
-      name: 'Zaki Asah',
-      username: 'zakiasah',
-      whatsappNumber: '+6282374333206',
-      passwordHash: hashPassword('asahan123#'),
-      role: 'ADMIN' as const,
-    },
-    {
-      name: 'thlrckr',
-      username: 'thlrckrasah',
-      whatsappNumber: '+6285748197020',
-      passwordHash: hashPassword('asahan123#'),
-      role: 'ADMIN' as const,
-    },
-  ];
+  // Akun anggota tim opsional: hanya dibuat bila SEED_TEAM_USERS diisi.
+  // Kata sandi akun yang sudah ada tidak pernah ditimpa agar rotasi kata sandi di produksi aman.
+  const internalTeamUsers = parseTeamUsers(process.env.SEED_TEAM_USERS);
+  const teamPasswordHash =
+    internalTeamUsers.length > 0
+      ? hashPassword(resolveSeedPassword('SEED_TEAM_PASSWORD', 'akun anggota tim'))
+      : '';
 
   const seededTeamUsernames: string[] = [];
   for (const member of internalTeamUsers) {
@@ -87,17 +126,16 @@ export async function seed() {
       where: { username: member.username },
       update: {
         name: member.name,
-        passwordHash: member.passwordHash,
         role: member.role,
-        whatsappNumber: member.whatsappNumber,
+        ...(member.whatsappNumber ? { whatsappNumber: member.whatsappNumber } : {}),
         isActive: true,
       },
       create: {
         username: member.username,
-        passwordHash: member.passwordHash,
+        passwordHash: teamPasswordHash,
         name: member.name,
         role: member.role,
-        whatsappNumber: member.whatsappNumber,
+        whatsappNumber: member.whatsappNumber ?? null,
         isActive: true,
       },
     });
@@ -105,7 +143,10 @@ export async function seed() {
   }
 
   console.log(
-    `✓ Seeded users: ${admin.username} (ADMIN), ${staff.username} (STAFF), team ADMIN (${seededTeamUsernames.join(', ')})`,
+    `✓ Seeded users: ${admin.username} (ADMIN), ${staff.username} (STAFF)` +
+      (seededTeamUsernames.length > 0
+        ? `, team (${seededTeamUsernames.join(', ')})`
+        : ', team: dilewati (SEED_TEAM_USERS kosong)'),
   );
 
   // 2. Seed Standard Ingredients

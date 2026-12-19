@@ -421,7 +421,7 @@ async function startMenusApi(seedMenus = makeSeedMenus()): Promise<{
   const adminUser: UserRecord = {
     id: 'usr-admin',
     username: 'admin_catering',
-    passwordHash: hashPassword('Admin#2026!'),
+    passwordHash: hashPassword('Uji-Admin#Lokal-2026'),
     name: 'Pengelola Katering',
     role: 'ADMIN',
     whatsappNumber: '+6281234567890',
@@ -432,7 +432,7 @@ async function startMenusApi(seedMenus = makeSeedMenus()): Promise<{
   const staffUser: UserRecord = {
     id: 'usr-staff',
     username: 'staf_dapur',
-    passwordHash: hashPassword('Staff#2026!'),
+    passwordHash: hashPassword('Uji-Staf#Lokal-2026'),
     name: 'Staf Dapur',
     role: 'STAFF',
     whatsappNumber: '+6281298765432',
@@ -464,11 +464,11 @@ async function startMenusApi(seedMenus = makeSeedMenus()): Promise<{
 
   const adminLogin = await authService.login({
     username: 'admin_catering',
-    password: 'Admin#2026!',
+    password: 'Uji-Admin#Lokal-2026',
   });
   const staffLogin = await authService.login({
     username: 'staf_dapur',
-    password: 'Staff#2026!',
+    password: 'Uji-Staf#Lokal-2026',
   });
 
   return {

@@ -11,7 +11,11 @@
 const API = process.env.E2E_API_BASE ?? 'http://127.0.0.1:3001/api/v1';
 const RUNS = Number(process.env.E2E_RUNS ?? 5);
 const USERNAME = process.env.E2E_ADMIN_USERNAME ?? 'admin_catering';
-const PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? 'Admin#2026!';
+const PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? '';
+if (!PASSWORD) {
+  console.error('E2E_ADMIN_PASSWORD wajib diisi (lihat apps/web/e2e/.env.example).');
+  process.exit(1);
+}
 const MENU_NAME = process.env.E2E_MENU_NAME ?? 'Lengkuas';
 const PORTIONS = 100;
 

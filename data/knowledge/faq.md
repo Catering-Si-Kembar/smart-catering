@@ -30,3 +30,7 @@ Seluruh bahan makanan dan proses pengolahan di dapur Catering Si Kembar terjamin
 ## Prosedur Revisi Jadwal dan Penyesuaian Jumlah Porsi
 
 Revisi jadwal pengantaran atau penambahan jumlah porsi pesanan dapat diajukan paling lambat H-2 sebelum hari acara melalui admin resmi Catering Si Kembar. Pengurangan jumlah porsi hanya dapat disetujui apabila tim dapur belum melakukan belanja bahan segar utama. Setiap perubahan dicatat secara tertulis agar sinkron dengan jadwal produksi dapur.
+
+## Kemasan Nasi Boks, Ketahanan Kotak, dan Acara di Luar Ruangan
+
+Nasi boks ditata ke kotak kemasan tertutup rapat setelah uap panas berkurang, agar makanan tidak cepat basi dan kotak tidak lembek karena uap. Setiap boks diberi stiker segel higienis dan sendok kemasan steril. Saat serah terima, kurir memastikan kemasan utuh dan bebas tumpah. Untuk acara di luar ruangan atau saat mendung dan hujan, simpan boks di tempat teduh dan kering sampai dibagikan. Kebutuhan kemasan khusus untuk acara outdoor dapat dikonsultasikan dengan admin [Menunggu Konfirmasi PIC].
