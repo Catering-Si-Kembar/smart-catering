@@ -199,13 +199,14 @@ flowchart TD
 
 ### Menyalakan dan mematikan
 
-| Variabel                         | Default     | Fungsi                                                    |
-| -------------------------------- | ----------- | --------------------------------------------------------- |
-| `AI_V2_ENABLED`                  | `false`     | Memakai agen V2. Bila `false`, `/chat` kembali ke alur V1 |
-| `AI_V2_COMPLAINT_WRITES_ENABLED` | `true`      | Mengizinkan pembuatan tiket keluhan                       |
-| `WAHA_EXTERNAL_CHAT_ENABLED`     | `false`     | Melayani nomor WhatsApp pelanggan                         |
-| `AI_V2_PROMPT_VERSION`           | `1.0.0`     | Versi prompt                                              |
-| `AI_V2_GENERATION_PROFILE`       | `legacy_v1` | Parameter LLM                                             |
+| Variabel                          | Default     | Fungsi                                                    |
+| --------------------------------- | ----------- | --------------------------------------------------------- |
+| `AI_V2_ENABLED`                   | `false`     | Memakai agen V2. Bila `false`, `/chat` kembali ke alur V1 |
+| `AI_V2_COMPLAINT_WRITES_ENABLED`  | `true`      | Mengizinkan pembuatan tiket keluhan                       |
+| `WAHA_EXTERNAL_CHAT_ENABLED`      | `false`     | Melayani nomor WhatsApp pelanggan                         |
+| `AI_V2_PROMPT_VERSION`            | `1.0.0`     | Versi prompt                                              |
+| `AI_V2_GENERATION_PROFILE`        | `legacy_v1` | Parameter LLM                                             |
+| `AI_V2_REASONING_HEADROOM_TOKENS` | `1024`      | Token tambahan untuk penalaran model pada profil `auto`   |
 
 Pelanggan tidak pernah dialihkan ke alur V1, karena V1 dibuat untuk tim internal. Urutan mematikannya ada di [runbook rollback](ai-v2/e2e/rollback-runbook.md).
 

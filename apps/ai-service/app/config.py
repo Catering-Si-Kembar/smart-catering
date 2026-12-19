@@ -38,6 +38,7 @@ ALLOWED_SETTING_KEYS: Final[frozenset[str]] = frozenset(
         "AI_V2_ENABLED",
         "AI_V2_PROMPT_VERSION",
         "AI_V2_GENERATION_PROFILE",
+        "AI_V2_REASONING_HEADROOM_TOKENS",
         "AI_HYBRID_LLM_ROUTER_ENABLED",
         "AI_HYBRID_LLM_ROUTER_TIMEOUT_SECONDS",
     }
@@ -74,6 +75,7 @@ class AppSettings:
     ai_v2_enabled: bool = False
     ai_v2_prompt_version: str = "1.0.0"
     ai_v2_generation_profile: str = "legacy_v1"
+    ai_v2_reasoning_headroom_tokens: int = 1024
     ai_hybrid_llm_router_enabled: bool = True
     ai_hybrid_llm_router_timeout_seconds: float = 2.5
 
@@ -105,6 +107,7 @@ class AppSettings:
             f"ai_v2_enabled={self.ai_v2_enabled!r}, "
             f"ai_v2_prompt_version={self.ai_v2_prompt_version!r}, "
             f"ai_v2_generation_profile={self.ai_v2_generation_profile!r}, "
+            f"ai_v2_reasoning_headroom_tokens={self.ai_v2_reasoning_headroom_tokens!r}, "
             f"ai_hybrid_llm_router_enabled={self.ai_hybrid_llm_router_enabled!r}, "
             f"ai_hybrid_llm_router_timeout_seconds={self.ai_hybrid_llm_router_timeout_seconds!r})"
         )
@@ -229,6 +232,16 @@ def load_settings(
         except ValueError:
             modal_max_tokens = 1024
 
+    raw_reasoning_headroom = (merged.get("AI_V2_REASONING_HEADROOM_TOKENS") or "").strip()
+    ai_v2_reasoning_headroom_tokens = 1024
+    if raw_reasoning_headroom:
+        try:
+            parsed_headroom = int(raw_reasoning_headroom)
+            if 0 <= parsed_headroom <= 4096:
+                ai_v2_reasoning_headroom_tokens = parsed_headroom
+        except ValueError:
+            ai_v2_reasoning_headroom_tokens = 1024
+
     raw_disable_thinking = (merged.get("MODAL_DISABLE_THINKING") or "").strip().lower()
     modal_disable_thinking = raw_disable_thinking in {"true", "1", "yes"}
 
@@ -279,6 +292,7 @@ def load_settings(
         ai_v2_generation_profile=(
             (merged.get("AI_V2_GENERATION_PROFILE") or "").strip() or "legacy_v1"
         ),
+        ai_v2_reasoning_headroom_tokens=ai_v2_reasoning_headroom_tokens,
         ai_hybrid_llm_router_enabled=ai_hybrid_llm_router_enabled,
         ai_hybrid_llm_router_timeout_seconds=ai_hybrid_llm_router_timeout_seconds,
     )

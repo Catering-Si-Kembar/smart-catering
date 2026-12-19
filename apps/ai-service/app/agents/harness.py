@@ -124,6 +124,25 @@ def _is_honest_not_found_reply(
     return True
 
 
+_SENTENCE_END_RE: Final[re.Pattern[str]] = re.compile(r"[.!?](?=\s|$)")
+
+
+def trim_truncated_reply(text: str) -> str:
+    """Cut a reply that hit the token limit back to its last complete paragraph or sentence.
+
+    A half-written table row or sentence reads as broken to a customer. The text is returned
+    unchanged when no complete part is left.
+    """
+    stripped = text.rstrip()
+    paragraph_end = stripped.rfind("\n\n")
+    if paragraph_end >= len(stripped) * 0.3:
+        return stripped[:paragraph_end].rstrip()
+    sentence_ends = list(_SENTENCE_END_RE.finditer(stripped))
+    if sentence_ends:
+        return stripped[: sentence_ends[-1].end()].rstrip()
+    return stripped
+
+
 class SharedAgentHarness:
     """Single reusable LangGraph harness backing all 4 specialized AI V2 agents."""
 
@@ -776,7 +795,7 @@ class SharedAgentHarness:
         generation: dict[str, Any] = (
             {}
             if profile.name == "legacy_v1"
-            else {"generation_params": profile.as_request_params()}
+            else {"generation_params": self._response_settings.request_params(profile)}
         )
         try:
             llm_response = await self._llm_client.generate_with_tools(
@@ -842,7 +861,12 @@ class SharedAgentHarness:
             "tokens_used": tokens,
             "reply_profile": profile.name,
             "reply_truncated": llm_response.truncated,
-            "final_reply": llm_response.content or None,
+            "final_reply": (
+                trim_truncated_reply(llm_response.content)
+                if llm_response.truncated
+                else llm_response.content
+            )
+            or None,
         }
 
     def _route_after_reason(self, state: AgentState) -> str:

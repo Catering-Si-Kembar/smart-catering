@@ -156,7 +156,9 @@ def build_default_agent_service(
         forecasting_service=forecasting_service,
         timeout_seconds=settings.rag_timeout_seconds,
         response_settings=resolve_response_settings(
-            settings.ai_v2_prompt_version, settings.ai_v2_generation_profile
+            settings.ai_v2_prompt_version,
+            settings.ai_v2_generation_profile,
+            settings.ai_v2_reasoning_headroom_tokens,
         ),
         hybrid_llm_router_enabled=settings.ai_hybrid_llm_router_enabled,
         hybrid_llm_router_timeout_seconds=settings.ai_hybrid_llm_router_timeout_seconds,
