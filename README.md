@@ -115,16 +115,13 @@ Frontend di-deploy terpisah di **Vercel** (`apps/web`, domain `https://caterings
 | `packages/db`     | Skema Prisma 7, migrasi PostgreSQL 17, dan seed deterministik                                   | Shared package server-only         |
 | `packages/types`  | Kontrak tipe TypeScript bersama lintas workspace                                                | Web, API, dan Worker               |
 
-<details>
-<summary><strong>Lihat diagram arsitektur sistem, arsitektur AI Service V2, dan batas keamanan</strong></summary>
-
-#### 1. Arsitektur Sistem Keseluruhan (16:9)
+### Diagram Arsitektur Sistem Keseluruhan (16:9)
 
 ![Arsitektur Sistem Smart Catering - Catering Si Kembar (Tim A26-CS105)](docs/assets/arsitektur-sistem-smart-catering.png)
 
 [PNG resolusi tinggi (16:9, 3200x1800)](docs/assets/arsitektur-sistem-smart-catering.png) · [Diagram HTML interaktif mandiri](docs/assets/arsitektur-sistem-smart-catering.html) · [Pemetaan arsitektur ke kode](docs/project-brief/arsitektur-sistem.md)
 
-#### 2. Arsitektur AI Service Smart Catering V2 (16:9)
+### Diagram Arsitektur AI Service Smart Catering V2 (16:9)
 
 ![Arsitektur AI Service Smart Catering V2 - LangGraph Shared Harness, Multi-Agent, RAG & Local SLM](docs/assets/arsitektur-ai-service-v2.png)
 
@@ -136,8 +133,6 @@ Frontend di-deploy terpisah di **Vercel** (`apps/web`, domain `https://caterings
 - Komunikasi `apps/api` <-> `apps/ai-service` dilindungi header `X-Internal-Token` dengan perbandingan waktu konstan (`hmac.compare_digest`).
 - Layanan AI **tidak memiliki akses SQL bebas** ke PostgreSQL; semua data operasional dibaca melalui endpoint read-only `/internal/agent-tools/*` di Express yang menerapkan validasi peran dan kepemilikan data.
 - Dokumentasi OpenAPI/Scalar (`/docs`, `/openapi.json`) bersifat _fail-closed_ pada mode produksi (`DOCS_ENABLED=false` secara default).
-
-</details>
 
 ### Teknologi utama
 
@@ -364,7 +359,8 @@ Seluruh dokumen pendukung untuk pengisian **Project Brief Asah 2026 (Tim A26-CS1
 | [`docs/project-brief/checklist-tech-stack-matrix.md`](docs/project-brief/checklist-tech-stack-matrix.md)           | Pemetaan lengkap seluruh **Main Quest** dan **Side Quest** (Full-Stack, Gen AI, Data Science) beserta tautan bukti langsung (Bab 4)    |
 | [`docs/project-brief/ringkasan-pengujian-dan-evaluasi.md`](docs/project-brief/ringkasan-pengujian-dan-evaluasi.md) | Rekap lengkap hasil CI Dev, Playwright 23/23, E2E 100 Box, AI V2 Staging 14/14 + QA 19/19, Evaluasi AI, dan Hasil Data Science (Bab 5) |
 | [`docs/project-brief/inventaris-data-dan-keterbatasan.md`](docs/project-brief/inventaris-data-dan-keterbatasan.md) | Inventaris seluruh dataset primer, sintetis, dan knowledge base beserta izin, privasi (0 PII), dan keterbatasan (Bab 6)                |
-| [`docs/user-manual.md`](docs/user-manual.md)                                                                       | Panduan penggunaan aplikasi untuk pelanggan, staf dapur, dan pengelola (Bab 7)                                                         |
+| [`docs/panduan-penggunaan-smart-catering.pdf`](docs/panduan-penggunaan-smart-catering.pdf)                         | **Panduan Penggunaan PDF resmi (15 halaman)** bergambar lengkap (desktop & mobile) untuk pelanggan, staf dapur, dan pengelola (Bab 7)  |
+| [`docs/user-manual.md`](docs/user-manual.md)                                                                       | Panduan penggunaan aplikasi versi Markdown untuk pelanggan, staf dapur, dan pengelola (Bab 7)                                          |
 | [`docs/ai-v2/e2e/asah-2026-mapping.md`](docs/ai-v2/e2e/asah-2026-mapping.md)                                       | Pemetaan bukti AI V2 terhadap Checklist Asah 2026                                                                                      |
 | [`docs/ai-v2/e2e/ood-prompts.md`](docs/ai-v2/e2e/ood-prompts.md)                                                   | 20 prompt uji OOD aktual dan 10 pembanding in-domain di Staging CT 104                                                                 |
 | [`docs/ai-v2/e2e/evidence-template.md`](docs/ai-v2/e2e/evidence-template.md)                                       | Bukti skenario E2E AI V2 (E01 s.d. E24) di Staging CT 104                                                                              |
