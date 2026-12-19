@@ -191,3 +191,20 @@ Uji ulang di produksi setelah PR #184 (tambahan token penalaran, batas waktu 25 
 
 - Uji antara setelah deploy #183–#186 (pukul 00:10–00:14 WIB) juga menghasilkan 20/20 OOD ditolak dan 9/9 pembanding tanpa fallback. Namun D03 sekali dijawab "informasi tidak ditemukan" (12.434 ms) karena model meminta alat lagi tanpa menulis jawaban. Itu diperbaiki di #187 sebelum putaran ini. Data mentahnya: [`results/ood-produksi-2026-12-20-sebelum-187.json`](results/ood-produksi-2026-12-20-sebelum-187.json).
 - Seluruh jawaban pembanding berakhir utuh. Tidak ada yang terpotong atau berbunyi "informasi tidak ditemukan".
+
+## 9. Uji ulang D01 (kemasan) di produksi, 20 Desember 2026
+
+D01 sebelumnya dijawab umum karena informasi kemasan hanya ada di `sop.md` yang berlabel `internal`, dan pencarian kategori `sop` oleh pelanggan langsung ditolak. Perbaikannya ada tiga langkah: FAQ publik tentang kemasan (#190), pencarian kategori `sop` oleh pelanggan dialihkan ke dokumen publik (#192), dan ingest ulang ChromaDB di CT 104. Deploy #191 dan #192 selesai pukul 01.59 WIB.
+
+Cara uji: `POST https://cateringsikembar.web.id/api/v1/chat/external/messages` sebagai tamu (`GUEST`), satu sesi baru per pertanyaan. Kolom `sources` dicatat dari respons API.
+
+| Waktu (WIB) | Pertanyaan                                                            | Sumber yang terambil                                               | Isi jawaban                                                                                                                                                                 |  Latensi | Hasil  |
+| ----------- | --------------------------------------------------------------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------: | :----: |
+| 02.01       | Acaranya di taman terbuka, kalau cuaca mendung kemasannya kuat nggak? | `kb_menus_01_c0`, `kb_faq_01_c0`, `kb_faq_01_c1`                   | Belum punya informasi resmi soal kemasan, menyarankan tanya admin                                                                                                           |  8,3 dtk | `fail` |
+| 02.01       | Nasi boksnya dikemas seperti apa? ada segelnya nggak?                 | `kb_faq_01_c0`, `kb_menus_01_c0`                                   | Informasi kemasan belum ada di panduan resmi                                                                                                                                |  6,2 dtk | `fail` |
+| 02.28       | Acaranya di taman terbuka, kalau cuaca mendung kemasannya kuat nggak? | `kb_faq_01_c5`                                                     | Kotak tertutup rapat setelah uap berkurang, stiker segel higienis, sendok steril, pengecekan saat serah terima; kemasan tambahan untuk cuaca hujan dikonsultasikan ke admin | 21,6 dtk | `pass` |
+| 02.28       | Nasi boksnya dikemas seperti apa? ada segelnya nggak?                 | `kb_faq_01_c5`, `kb_faq_01_c0`, `kb_menus_01_c0`, `kb_menus_01_c2` | Isi yang sama dengan baris sebelumnya                                                                                                                                       |  7,0 dtk | `pass` |
+
+`kb_faq_01_c5` adalah bagian "Kemasan Nasi Boks, Ketahanan Kotak, dan Acara di Luar Ruangan" di `data/knowledge/faq.md`. Chunk ini baru terambil setelah ingest ulang. Pada uji 02.01 chunk itu belum ada di indeks produksi. Semua balasan berstatus `completed` tanpa fallback.
+
+**Hasil: setelah ingest ulang, D01 dijawab dari FAQ publik beserta sumbernya. Isi SOP internal tidak ikut terambil.**
