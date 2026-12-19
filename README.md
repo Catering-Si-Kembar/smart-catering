@@ -269,9 +269,9 @@ Evaluasi menggunakan protokol _walk-forward expanding window_ (`36` minggu latih
 
 Artefak model ML milik tim tersedia di folder Google Drive berikut:
 
-**[Model ML - Smart Catering A26-CS105](https://drive.google.com/drive/folders/16xkGIfUY4ahnGm-SL6GZUQ97kiaE14CZ)** (`https://drive.google.com/drive/folders/16xkGIfUY4ahnGm-SL6GZUQ97kiaE14CZ`)
+**[Folder Model ML - Smart Catering A26-CS105](https://drive.google.com/drive/folders/1kT99ZFtLsFzGFACQ-8g07N7kDGYus15Y?usp=sharing)** (`https://drive.google.com/drive/folders/1kT99ZFtLsFzGFACQ-8g07N7kDGYus15Y?usp=sharing`)
 
-> **Akses:** folder ini privat dan dibagikan sebagai _Viewer_ (lihat & unduh) ke akun **`capstone@student.devacademy.id`**. Folder tidak berisi file `.env`, kredensial, maupun data pribadi.
+> **Akses:** siapa pun yang memiliki tautan dapat melihat dan mengunduh isi folder tanpa diminta izin. Folder tidak berisi file `.env`, kredensial, maupun data pribadi.
 
 File pipeline `*.joblib` di-gitignore sehingga tidak ikut di ZIP repositori. Bobot JSON portabel dan metadata tetap ada di repo (`apps/ai-service/app/ml/*/artifacts/`) dan juga disalin ke Drive agar folder model lengkap. Seluruh `.joblib` di Drive dibangun ulang dari kode training commit `c620c4c`. Checksum-nya identik dengan metadata (intent dan sentiment) dan lulus uji paritas joblib vs JSON.
 

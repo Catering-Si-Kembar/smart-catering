@@ -25,7 +25,7 @@ Metrik evaluasi tiap model tercatat di file metadata pada folder `artifacts/` ma
 - `DemandForecastingService` memuat `forecast_spec.json` dan `metrics.json`. Nilai EWMA dihitung saat inferensi dari riwayat pesanan pada request.
 - Image Docker produksi (`infra/docker/ai-service.Dockerfile`) tidak melatih model dan hanya membawa file yang ada di checkout git, sehingga produksi memakai bobot JSON.
 
-File `.joblib` hasil training commit `c620c4c` tersedia di folder Google Drive [Model ML - Smart Catering A26-CS105](https://drive.google.com/drive/folders/16xkGIfUY4ahnGm-SL6GZUQ97kiaE14CZ) (akses Viewer untuk `capstone@student.devacademy.id`). Panduan unduh, checksum, dan contoh kode ada di [README utama](../../../../README.md#tautan-model-ml).
+File `.joblib` hasil training commit `c620c4c` tersedia di folder Google Drive [Folder Model ML - Smart Catering A26-CS105](https://drive.google.com/drive/folders/1kT99ZFtLsFzGFACQ-8g07N7kDGYus15Y?usp=sharing) (dapat dibuka siapa pun yang memiliki tautan). Panduan unduh, checksum, dan contoh kode ada di [README utama](../../../../README.md#tautan-model-ml).
 
 ## Melatih ulang
 
