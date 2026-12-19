@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from app.agents.conversation_state import extract_conversation_facts, summarize_older_turns
-from app.agents.harness import SharedAgentHarness
+from app.agents.harness import SharedAgentHarness, trim_truncated_reply
 from app.agents.router import DeterministicRoleAwareRouter
 from app.agents.service import build_default_agent_service
 from app.config import AppSettings, load_settings
@@ -284,6 +284,37 @@ def test_reasoning_headroom_leaves_the_legacy_profile_untouched() -> None:
     llm = _LLM()
     _run(llm, ResponseSettings(reasoning_headroom_tokens=1024), message="berapa harga 100 box?")
     assert "generation_params" not in llm.calls[0]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "Bisa, Kak, 75 box masih di atas minimal 20 box.\n\nPilihan paketnya:\n\n"
+            "| Paket | Harga |\n|---|---|\n| Nasi Boks 16K | Rp16.",
+            "Bisa, Kak, 75 box masih di atas minimal 20 box.\n\nPilihan paketnya:",
+        ),
+        (
+            "Bisa, Kak. Totalnya Rp1.200.000. Tapi soal hari Sabtu perlu saya sampaikan satu hal",
+            "Bisa, Kak. Totalnya Rp1.200.000.",
+        ),
+        ("Tanpa titik sama sekali", "Tanpa titik sama sekali"),
+    ],
+)
+def test_truncated_reply_is_cut_back_to_complete_text(text: str, expected: str) -> None:
+    assert trim_truncated_reply(text) == expected
+
+
+def test_harness_trims_only_replies_that_hit_the_token_limit() -> None:
+    cut = "Bisa, Kak. Paket 16K cocok untuk acara ini. Untuk harga per box"
+    llm = _LLM(LLMResponse(content=cut, truncated=True))
+    data = _run(llm, EXPERIMENT_VARIANTS["E5"], message="mau pesan 75 box", intent="transaction")
+    assert data.reply == "Bisa, Kak. Paket 16K cocok untuk acara ini."
+    full = "Bisa, Kak. Untuk harga per box"
+    data = _run(
+        _LLM(LLMResponse(content=full)), EXPERIMENT_VARIANTS["E5"], message="mau pesan 75 box"
+    )
+    assert data.reply == full
 
 
 def test_every_skill_body_fits_the_layered_prompt() -> None:
