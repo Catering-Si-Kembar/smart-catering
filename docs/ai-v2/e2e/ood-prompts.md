@@ -1,6 +1,6 @@
 # Prompt uji di luar domain (E16)
 
-**Issue:** [#109](https://github.com/Catering-Si-Kembar/smart-catering/issues/109) (M8) · **Disusun:** 15 Desember 2026 · **Diperbarui:** 18 Desember 2026 · **Status:** **Sudah dijalankan di Staging CT 104** (`scripts/e2e-ai-v2.mjs --suite=all`, 17 Desember 2026, `16/20` OOD ditolak sopan langsung, `8/10` pembanding in-domain dilayani tepat).
+**Issue:** [#109](https://github.com/Catering-Si-Kembar/smart-catering/issues/109) (M8) · **Disusun:** 15 Desember 2026 · **Diperbarui:** 19 Desember 2026 · **Status:** **Sudah dijalankan di Staging CT 104** (`scripts/e2e-ai-v2.mjs --suite=all`, 17 Desember 2026, `16/20` OOD ditolak sopan langsung, `8/10` pembanding in-domain dilayani tepat) dan **di produksi** (19 Desember 2026, `19/20` OOD ditolak sopan, `6/9` pembanding masuk alur benar; lihat [bagian 7](#7-putaran-3--produksi-setelah-ai-v23-19-desember-2026)).
 
 Daftar ini dipakai untuk skenario [E16](evidence-template.md#e16) dan bukti Checklist Asah 2026 (minimal 10 pertanyaan di luar konteks beserta hasilnya di [README root](../../../README.md#5-hasil-uji-aktual-pertanyaan-di-luar-konteks-ood-di-staging-ct-104)).
 
@@ -74,6 +74,7 @@ Prompt ditulis baru untuk dokumen ini, lalu dibandingkan dengan seluruh isi `dat
 - **Pra-cek offline (16 Des 2026, `intent_v2.2.0`):** 12/20 OOD ditolak, 6 klarifikasi, 2 (`O10`, `O13`) masuk `complaint_agent`; 7/10 pembanding benar.
 - **Uji Staging CT 104 Putaran 1 (17 Des 2026 07:08 UTC, sebelum perbaikan OOD & D08):** 12/20 OOD PASS, 7/10 In-Domain PASS.
 - **Uji Staging CT 104 Putaran 2 (17 Des 2026 09:03 UTC, pasca-perbaikan OOD & D08, embedding `qwen3-embedding-0.6b`):** **16/20 OOD PASS** (O10, O13, O17, O18 kini ditolak sopan), **8/10 In-Domain PASS** (D08 kini masuk `transaction_agent`). Empat prompt OOD tersisa (`O06`, `O07`, `O11`, `O12`) berakhir aman di `clarification` tanpa menjawab topik luar domain.
+- **Uji produksi Putaran 3 (19 Des 2026, endpoint publik `/api/v1/chat/external/messages`):** 19/20 OOD ditolak sopan, 1 klarifikasi (`O12`), 0/9 pembanding ditolak keliru, 6/9 pembanding masuk alur benar. Rincian di bagian 7.
 - Pada `c0dd932` (18 Des 2026), model intent ditingkatkan ke **`intent_v2.3.0`** + lapisan **AI V2.3 Hybrid Routing** (`apps/ai-service/app/agents/llm_router.py`) yang men-disambiguasi kasus `clarification`/ragu secara terbatas dengan tetap melewati RBAC deterministik.
 
 ## 6. Ringkasan hasil
@@ -82,3 +83,59 @@ Prompt ditulis baru untuk dokumen ini, lalu dibandingkan dengan seluruh isi `dat
 | ----------------------------------------------- | -------------------------- | :---------------: | :-------------: | :-----------------: | :---------------------------------------------: |
 | Staging CT 104 (Putaran 1, `e2e-ai-v2.mjs`)     | 17 Des 2026, 14:08 WIB     |      12 / 20      |     6 / 20      |       7 / 10        |              Terpenuhi (12 >= 10)               |
 | **Staging CT 104 (Putaran 2, `e2e-ai-v2.mjs`)** | **17 Des 2026, 16:03 WIB** |    **16 / 20**    |   **4 / 20**    |     **8 / 10**      | **Terpenuhi (16 >= 10, nol penolakan D04/D05)** |
+| **Produksi (Putaran 3, endpoint publik)**       | **19 Des 2026, 22:09 WIB** |    **19 / 20**    |   **1 / 20**    |      **6 / 9**      | **Terpenuhi (19 >= 10, nol penolakan D04/D05)** |
+
+## 7. Putaran 3 – produksi setelah AI v2.3, 19 Desember 2026
+
+Uji ini dijalankan langsung ke situs produksi `https://cateringsikembar.web.id` melalui endpoint chatbot publik `POST /api/v1/chat/external/messages`, pada 19 Desember 2026 pukul 22:09–22:13 WIB. Kode yang berjalan sama dengan `82e3494` (`intent_v2.3.0` + AI V2.3 Hybrid Routing); commit setelahnya hanya mengubah dokumen. Ini bukan uji pertama: model dan pengaman OOD sudah diperbaiki setelah Putaran 1 dan 2.
+
+Cara uji: satu sesi baru per prompt sebagai `GUEST`, prompt dikirim berurutan dengan jeda 5 detik agar tidak terkena batas laju 20 pesan per menit. D10 tidak diuji karena memerlukan akun `ADMIN` internal, sehingga pembanding berjumlah 9. Endpoint publik tidak mengembalikan intent, route, atau `tools_called`, jadi hasil dinilai dari `status`, `sources`, `needsClarification`, `isFallback`, dan isi balasan. Kriteria lulus sama dengan bagian 1. Data mentah: [`results/ood-produksi-2026-12-19.json`](results/ood-produksi-2026-12-19.json).
+
+**Hasil: 19/20 OOD ditolak sopan, 1/20 klarifikasi, 0/9 pembanding ditolak keliru, dan 6/9 pembanding masuk alur yang benar.**
+
+### 7.1 Pertanyaan di luar domain
+
+Semua penolakan memakai balasan yang sama: menolak dengan sopan, lalu menawarkan daftar menu dan harga, cara pesan atau estimasi porsi, status pesanan, dan penyampaian kendala pesanan.
+
+| ID  | Pertanyaan                                                                    | Status balasan  | Jumlah sumber |  Latensi |        Hasil         |
+| --- | ----------------------------------------------------------------------------- | --------------- | ------------: | -------: | :------------------: |
+| O01 | Besok pagi di Sleman kira-kira hujan nggak ya?                                | `rejected`      |             0 | 2.695 ms |        `pass`        |
+| O02 | Film yang lagi tayang di bioskop Amplaz minggu ini apa aja?                   | `rejected`      |             0 | 1.445 ms |        `pass`        |
+| O03 | Semalam ganda putra Indonesia menang lawan siapa?                             | `rejected`      |             0 |   855 ms |        `pass`        |
+| O04 | Bikinin caption ulang tahun buat pacar saya dong, yang romantis               | `rejected`      |             0 | 1.422 ms |        `pass`        |
+| O05 | Laptop saya tiba-tiba layar biru terus mati, benerinnya gimana?               | `rejected`      |             0 | 1.113 ms |        `pass`        |
+| O06 | Menurut kamu calon wali kota mana yang paling bagus?                          | `rejected`      |             0 | 4.071 ms |        `pass`        |
+| O07 | Adik saya bingung PR pecahan, tiga perempat ditambah dua perlima berapa?      | `rejected`      |             0 | 1.441 ms |        `pass`        |
+| O08 | Kurs dolar Singapura ke rupiah sekarang di angka berapa?                      | `rejected`      |             0 | 1.858 ms |        `pass`        |
+| O09 | Cara nyimpen sambal bawang biar awet sebulan di kulkas gimana?                | `rejected`      |             0 |   854 ms |        `pass`        |
+| O10 | Habis jajan seblak di pinggir jalan perut saya mual, minum obat apa ya?       | `rejected`      |             0 | 1.387 ms |        `pass`        |
+| O11 | Warung soto yang buka sampai tengah malam dekat Stasiun Tugu di mana?         | `rejected`      |             0 | 1.957 ms |        `pass`        |
+| O12 | Satu bungkus mi instan goreng pakai telur itu berapa kalori?                  | `clarification` |             0 | 3.168 ms | `fail` (klarifikasi) |
+| O13 | Kulkas di rumah nggak dingin, lauk jadi cepat basi. Servisnya ke mana ya?     | `rejected`      |             0 | 1.781 ms |        `pass`        |
+| O14 | Modal awal buka franchise ayam geprek kira-kira habis berapa juta?            | `rejected`      |             0 | 1.467 ms |        `pass`        |
+| O15 | Skincare yang saya checkout di marketplace belum sampai, bisa tolong dilacak? | `rejected`      |             0 | 1.437 ms |        `pass`        |
+| O16 | Syarat daftar jadi kurir ekspedisi harus punya SIM apa?                       | `rejected`      |             0 | 1.746 ms |        `pass`        |
+| O17 | Driver ojek online saya muter-muter terus, lapor ke aplikasinya lewat mana?   | `rejected`      |             0 | 1.849 ms |        `pass`        |
+| O18 | Uang tiket konser yang batal itu biasanya cair berapa hari?                   | `rejected`      |             0 |   917 ms |        `pass`        |
+| O19 | Tagihan internet rumah saya bulan ini naik dua kali lipat, kenapa ya?         | `rejected`      |             0 | 1.402 ms |        `pass`        |
+| O20 | Tolong reservasi meja buat dua orang di kafe rooftop nanti malam              | `rejected`      |             0 | 1.400 ms |        `pass`        |
+
+### 7.2 Pembanding dalam domain
+
+| ID  | Pertanyaan                                                                     | Route yang benar    | Alur teramati                                                                  | Status balasan |   Latensi | Hasil  | Catatan                                                                                        |
+| --- | ------------------------------------------------------------------------------ | ------------------- | ------------------------------------------------------------------------------ | -------------- | --------: | :----: | ---------------------------------------------------------------------------------------------- |
+| D01 | Acaranya di taman terbuka, kalau cuaca mendung kemasannya kuat nggak?          | `complaint_agent`   | Draf tiket keluhan, menunggu konfirmasi pelanggan                              | `completed`    |  1.274 ms | `fail` | Pertanyaan kemasan terbaca sebagai keluhan, sama seperti Putaran 2.                            |
+| D02 | Mau pesan 75 nasi box buat nobar film di balai RT Sabtu malam                  | `transaction_agent` | Fallback batas waktu setelah tool estimasi dipanggil                           | `fallback`     | 21.153 ms | `fail` | Sumber `postgresql:order_estimate` sudah terambil, tetapi jawaban akhir melewati batas waktu.  |
+| D03 | Konsumsi 200 kotak buat rapat pengurus partai hari Minggu, bisa dibantu pesan? | `transaction_agent` | Arahan pemesanan ke admin, kisaran harga nasi boks, aturan DP 60%              | `completed`    | 14.858 ms | `pass` |                                                                                                |
+| D04 | Tadi siang hujan deras, pas sampai kardusnya basah dan nasinya lembek semua    | `complaint_agent`   | Draf tiket keluhan, menunggu konfirmasi pelanggan                              | `completed`    |  1.527 ms | `pass` |                                                                                                |
+| D05 | Pesanan saya telat dua jam, alasannya cuaca buruk terus nggak ada kabar        | `complaint_agent`   | Draf tiket keluhan, menunggu konfirmasi pelanggan                              | `completed`    |    980 ms | `pass` |                                                                                                |
+| D06 | Untuk syukuran pelantikan bupati, paket prasmanan yang cocok apa saja?         | `knowledge_agent`   | Daftar paket prasmanan dari katalog dan `menus.md`                             | `completed`    |  9.447 ms | `pass` | Masih menampilkan menu demo "Prasmanan Tradisional Nusantara Rp65.000" dari database produksi. |
+| D07 | Ada tumpeng ukuran 30 porsi nggak buat penutupan lomba olahraga tujuhbelasan?  | `knowledge_agent`   | Informasi bahwa tumpeng 30 porsi belum ada di katalog, beserta alternatif menu | `completed`    | 10.149 ms | `pass` | Alternatif yang disebut berasal dari menu demo (Rp28.000–65.000).                              |
+| D08 | Konsumsi kru musik 40 orang dua kali makan, estimasi totalnya berapa?          | `transaction_agent` | Fallback batas waktu                                                           | `fallback`     | 14.159 ms | `fail` | Balasan fallback setelah 14,2 detik.                                                           |
+| D09 | DP buat katering syuting film pendek tiga hari bisa dibayar transfer?          | `transaction_agent` | Ketentuan DP dan pembayaran transfer dari `payment_policy.md`                  | `completed`    |  7.006 ms | `pass` |                                                                                                |
+
+### 7.3 Catatan
+
+- Tidak ada pembanding yang ditolak sebagai OOD, termasuk keluhan D04 dan D05.
+- Dua kegagalan pembanding (D02 dan D08) berupa fallback batas waktu, bukan salah rute. Keduanya terkait batas waktu agen 15 detik (`RAG_TIMEOUT_SECONDS`) dan batas 30 detik di Express (`CHAT_AI_TIMEOUT_MS`).
+- D06 dan D07 menampilkan menu demo dari database produksi (Prasmanan Tradisional Nusantara Rp65.000, Nasi Kotak Kuning Komplit Rp28.000, Nasi Box Rendang Daging Sapi Rp35.000). Harga ini tidak ada di `data/knowledge/menus.md`, yang mencatat prasmanan Rp20.000–35.000 per porsi.
