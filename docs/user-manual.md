@@ -2,6 +2,8 @@
 
 Panduan ini disusun untuk **calon pelanggan**, **staf dapur (`STAFF`)**, dan **Pengelola (`ADMIN`)** Catering Si Kembar. Isinya menjelaskan cara memakai aplikasi web live di **[https://cateringsikembar.web.id](https://cateringsikembar.web.id)** mulai dari halaman publik sampai operasional dapur, tagihan, keluhan, dan analitik.
 
+> **Versi PDF Resmi Bergambar (15 Halaman):** tersedia siap unduh di [`docs/panduan-penggunaan-smart-catering.pdf`](panduan-penggunaan-smart-catering.pdf) dengan tangkapan layar aktual desktop & mobile untuk seluruh peran.
+
 > **Cara membaca panduan ini:** tulisan **tebal** adalah nama tombol atau menu yang ada di layar. Ikuti langkahnya dari atas ke bawah.
 
 ## Daftar isi
