@@ -1,6 +1,6 @@
 # Uji berulang konsultasi pesanan 75 box
 
-**Diperbarui:** 19 Desember 2026 · **Status:** gagal di produksi (1 dari 7 jawaban utuh). Penyebab sudah ditemukan dan perbaikannya menunggu review.
+**Diperbarui:** 20 Desember 2026 · **Status:** **lulus di produksi** setelah perbaikan #184 dan #187: 7 dari 7 jawaban utuh, tanpa fallback (bagian 6). Hasil 19 Desember (1 dari 7) disimpan di bagian 2 sebagai catatan sebelum perbaikan.
 
 ## 1. Tujuan dan cara uji
 
@@ -47,11 +47,33 @@ Skenario yang sama dijalankan dengan harness agen dan LLM asli, memakai data ala
 | Tambahan 1024 token, batas waktu 15 dtk       |         7 |            4 |                  3 (batas waktu) |         0 | 11,5–14,7–15,0 dtk        |
 | Tambahan 1024 token, batas waktu 25 dtk       |        10 |       **10** |                                0 |         0 | 6,9–14,9–22,0 dtk         |
 
-Perbaikan yang disiapkan:
+Perbaikan yang di-merge di #184:
 
-1. Pengaturan baru `AI_V2_REASONING_HEADROOM_TOKENS` (default `1024`) yang ditambahkan ke batas token setiap profil `auto`, di branch `fix/ai-v2-reasoning-token-headroom`.
+1. Pengaturan baru `AI_V2_REASONING_HEADROOM_TOKENS` (default `1024`) yang ditambahkan ke batas token setiap profil `auto`.
 2. `RAG_TIMEOUT_SECONDS=25` di `.env` CT 104. Nilai ini masih di bawah batas 30 detik Express (`CHAT_AI_TIMEOUT_MS`), jadi Express tidak memutus lebih dulu dengan 504.
 
-## 5. Langkah berikutnya
+## 5. Uji antara setelah deploy #184
 
-Setelah perbaikan di-merge dan di-deploy, uji 7 pesan yang sama di produksi diulang dan hasilnya ditambahkan sebagai bagian baru di dokumen ini.
+Setelah #183–#186 di-deploy (kode `17a929e`, 20 Desember 2026 pukul 00:15–00:17 WIB), 6 dari 7 jawaban utuh tanpa fallback dan tanpa terpotong. Satu jawaban berbunyi "informasi tidak ditemukan": setelah putaran alat terakhir, model meminta alat lagi tanpa menulis jawaban. Perbaikannya ada di #187, yaitu meminta jawaban akhir sekali lagi tanpa alat. Data mentah: [`results/uji-berulang-75-box-produksi-2026-12-20-sebelum-187.json`](results/uji-berulang-75-box-produksi-2026-12-20-sebelum-187.json).
+
+## 6. Hasil di produksi setelah #187, 20 Desember 2026
+
+Kode yang berjalan: `d64ac1a`. Cara uji dan kriteria lulus sama dengan bagian 1. Data mentah: [`results/uji-berulang-75-box-produksi-2026-12-20.json`](results/uji-berulang-75-box-produksi-2026-12-20.json).
+
+|  No | Waktu (WIB) | Pesan   | Status      |  Latensi | Panjang jawaban (karakter) | Catatan | Hasil  |
+| --: | ----------- | ------- | ----------- | -------: | -------------------------: | ------- | :----: |
+|   1 | 00:57:53    | utama   | `completed` | 11,5 dtk |                        795 | Utuh    | `pass` |
+|   2 | 00:58:13    | utama   | `completed` | 13,5 dtk |                       1042 | Utuh    | `pass` |
+|   3 | 00:58:31    | utama   | `completed` | 12,5 dtk |                        953 | Utuh    | `pass` |
+|   4 | 00:58:52    | utama   | `completed` | 15,1 dtk |                        891 | Utuh    | `pass` |
+|   5 | 00:59:21    | utama   | `completed` | 22,9 dtk |                        984 | Utuh    | `pass` |
+|   6 | 00:59:43    | utama   | `completed` | 15,4 dtk |                       1006 | Utuh    | `pass` |
+|   7 | 01:00:00    | variasi | `completed` | 11,0 dtk |                       1266 | Utuh    | `pass` |
+
+**Ringkasan: 7 dari 7 jawaban utuh, 0 terpotong, 0 fallback.** Latensi 11,0 dtk–22,9 dtk (median 13,5 dtk), masih di bawah batas 30 detik Express. Setiap jawaban menyebut minimal order 20 box dan aturan pemesanan H-3, lalu menawarkan perhitungan total dan DP atau menanyakan paket dan tanggal.
+
+| Tahap                     | Kode      |    Utuh | Terpotong | Fallback | "Tidak ditemukan" |
+| ------------------------- | --------- | ------: | --------: | -------: | ----------------: |
+| 19 Des, sebelum perbaikan | `82e3494` |     1/7 |       4/7 |      2/7 |               0/7 |
+| 20 Des, setelah #184      | `17a929e` |     6/7 |       0/7 |      0/7 |               1/7 |
+| 20 Des, setelah #187      | `d64ac1a` | **7/7** |       0/7 |      0/7 |               0/7 |

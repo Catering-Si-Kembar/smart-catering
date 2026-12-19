@@ -1,0 +1,144 @@
+{
+  "environment": "production https://cateringsikembar.web.id",
+  "endpoint": "POST /api/v1/chat/external/messages",
+  "actor": "GUEST (sesi baru per pesan)",
+  "runtime_commit": "d64ac1a",
+  "date": "2026-12-20",
+  "results": [
+    {
+      "run": 1,
+      "at": "2026-12-20T00:57:53",
+      "message": "Mau pesan 75 nasi box untuk hari Sabtu, bisa?",
+      "http": 200,
+      "ms": 11515,
+      "status": "completed",
+      "isFallback": false,
+      "needsClarification": false,
+      "sources": [
+        "postgresql:menus",
+        "faq.md",
+        "faq.md",
+        "menus.md",
+        "payment_policy.md",
+        "payment_policy.md"
+      ],
+      "reply": "Untuk 75 box sendiri sudah memenuhi minimal order kami (20 box), jadi dari sisi jumlah aman ya, Kak. Tapi untuk hari Sabtu besok, jadwalnya sudah lewat batas pemesanan yang biasanya kami minta, yaitu konfirmasi paling lambat H-3 sebelum acara untuk pesanan 20–100 box. Jadi saya belum bisa memastikan slot dapur untuk tanggal tersebut — itu perlu dikonfirmasi langsung oleh admin kami.\n\nSebagai gambaran, paket nasi boks yang aktif ada di kisaran Rp10.000, Rp13.000, dan Rp16.000 per box, tergantung pilihan lauknya.\n\nBoleh saya bantu dua hal ini dulu, Kak: menu paket mana yang Kakak minati (misalnya yang 13K atau 16K), dan apakah betul tanggalnya Sabtu besok? Nanti saya hitungkan perkiraan total dan DP-nya, lalu Kakak bisa langsung teruskan ke admin untuk memastikan ketersediaan jadwalnya."
+    },
+    {
+      "run": 2,
+      "at": "2026-12-20T00:58:13",
+      "message": "Mau pesan 75 nasi box untuk hari Sabtu, bisa?",
+      "http": 200,
+      "ms": 13536,
+      "status": "completed",
+      "isFallback": false,
+      "needsClarification": false,
+      "sources": [
+        "postgresql:menus",
+        "faq.md",
+        "faq.md",
+        "menus.md",
+        "payment_policy.md",
+        "menus.md"
+      ],
+      "reply": "Untuk 75 box, jumlahnya sudah masuk ketentuan minimal order 20 box ya, Kak. Yang perlu kita perhatikan justru jadwalnya: untuk nasi box 20–100 box, pemesanan idealnya dikonfirmasi paling lambat H-3 sebelum acara (ketentuan ini masih menunggu konfirmasi pengelola). Kalau Sabtu-nya besok, berarti waktunya sangat mepet dan tetap perlu persetujuan admin dulu — jadi belum bisa saya pastikan slot dapurnya sekarang.\n\nIni pilihan paket nasi box yang aktif:\n\n| Paket | Isi | Harga/box |\n|---|---|---|\n| Nasi Boks 10K | Ayam crispy / tongseng / rendang / semur | Rp 10.000 |\n| Nasi Boks 13K | Ayam crispy & oseng tempe, telur semur & tempe, telur balado, ayam tongseng/rendang & mie | Rp 13.000 |\n| Nasi Boks 16K | Ayam crispy/bacem lengkap, nasi uduk ayam crispy, nasi kuning ayam bacem, ayam rendang & krecek, dll. | Rp 16.000 |\n\nBoleh info paket mana yang Kakak pilih dan rencana jam antar untuk Sabtu-nya? Nanti saya bantu hitungkan estimasi total beserta DP minimal 60%-nya, lalu bisa langsung Kakak ajukan ke admin untuk memastikan jadwalnya."
+    },
+    {
+      "run": 3,
+      "at": "2026-12-20T00:58:31",
+      "message": "Mau pesan 75 nasi box untuk hari Sabtu, bisa?",
+      "http": 200,
+      "ms": 12459,
+      "status": "completed",
+      "isFallback": false,
+      "needsClarification": false,
+      "sources": [
+        "postgresql:menus",
+        "faq.md",
+        "faq.md",
+        "menus.md",
+        "payment_policy.md",
+        "menus.md"
+      ],
+      "reply": "Bisa, Kak — untuk 75 nasi box jumlahnya sudah memenuhi minimal order kami (20 box). Satu hal yang perlu saya pastikan dulu: Sabtu yang Anda maksud ini Sabtu depan, 26 Desember, atau tanggal lain? Karena hari ini sudah Sabtu 19 Desember.\n\nUntuk acara Sabtu 26 Desember, waktunya masih cukup lega — pemesanan nasi box 20–100 box idealnya dikonfirmasi paling lambat H-3 sebelum acara, dan itu masih menunggu konfirmasi pengelola. Jadi tetap perlu dicek ketersediaan dapurnya oleh admin ya, Kak.\n\nSambil menunggu, ini pilihan paket nasi boks yang aktif:\n\n| Paket | Harga per box |\n|---|---|\n| Nasi Boks 10K (Ayam Crispy / Tongseng / Rendang / Semur) | Rp10.000 |\n| Nasi Boks 13K (Ayam Crispy & Oseng Tempe, Telur Semur & Tempe Kering, dll.) | Rp13.000 |\n| Nasi Boks 16K (Ayam Crispy/Bacem Lengkap, Nasi Uduk Ayam Crispy) | Rp16.000 |\n\nPilih paket yang mana untuk 75 box-nya, Kak? Nanti saya hitungkan perkiraan total dan DP minimalnya supaya lebih gamblang."
+    },
+    {
+      "run": 4,
+      "at": "2026-12-20T00:58:52",
+      "message": "Mau pesan 75 nasi box untuk hari Sabtu, bisa?",
+      "http": 200,
+      "ms": 15075,
+      "status": "completed",
+      "isFallback": false,
+      "needsClarification": false,
+      "sources": [
+        "postgresql:menus",
+        "faq.md",
+        "faq.md",
+        "menus.md",
+        "payment_policy.md",
+        "payment_policy.md",
+        "postgresql:order_estimate"
+      ],
+      "reply": "Bisa untuk jumlahnya, Kak — 75 box masih masuk ketentuan minimal 20 box. Tapi untuk hari Sabtu besok (20 Desember) waktunya sangat mepet, karena pemesanan nasi box idealnya dikonfirmasi paling lambat H-3 sebelum acara. Ketentuan lead time ini masih menunggu konfirmasi pengelola, jadi tetap perlu dicek langsung oleh admin kami.\n\nSebagai gambaran biaya, saya ambil contoh Paket Nasi Boks A – Ayam Crispy & Oseng Tempe (Rp 13.000/box) untuk 75 porsi:\n\n| Rincian | Jumlah |\n|---|---|\n| Harga satuan | Rp 13.000 |\n| 75 box | Rp 975.000 |\n| DP minimal 60% | Rp 585.000 |\n| Sisa pelunasan (H-1) | Rp 390.000 |\n\nAngka ini masih perkiraan ya, Kak, belum mengunci jadwal dapur. Kalau mau, boleh sebutkan tanggal Sabtu yang dimaksud (besok atau Sabtu berikutnya) dan menu yang diinginkan — nanti saya bantu hitungkan, lalu silakan dikonfirmasi ke admin untuk ketersediaan slot dan pemesanan resminya."
+    },
+    {
+      "run": 5,
+      "at": "2026-12-20T00:59:21",
+      "message": "Mau pesan 75 nasi box untuk hari Sabtu, bisa?",
+      "http": 200,
+      "ms": 22900,
+      "status": "completed",
+      "isFallback": false,
+      "needsClarification": false,
+      "sources": [
+        "postgresql:menus",
+        "faq.md",
+        "faq.md",
+        "menus.md",
+        "payment_policy.md",
+        "menus.md",
+        "postgresql:order_estimate"
+      ],
+      "reply": "Untuk 75 box, jumlahnya sudah memenuhi minimal order 20 box, jadi bisa kami bantu prosesnya, Kak. Tapi karena Sabtu yang dimaksud jatuh besok (20 Desember), sementara pemesanan nasi box idealnya dikonfirmasi paling lambat H-3 sebelum acara, ketersediaan dapur untuk tanggal itu perlu dikonfirmasi dulu ke admin kami ya.\n\nBerikut gambaran biaya untuk 75 box dari paket nasi boks yang tersedia:\n\n| Paket | Harga/box | Total 75 box | DP minimal 60% |\n|---|---|---|---|\n| Nasi Boks A – Ayam Crispy | Rp10.000 | Rp750.000 | Rp450.000 |\n| Nasi Boks A – Ayam Crispy & Oseng Tempe | Rp13.000 | Rp975.000 | Rp585.000 |\n| Nasi Boks A – Ayam Crispy/Bacem Lengkap | Rp16.000 | Rp1.200.000 | Rp720.000 |\n\nAngka di atas masih perkiraan biaya ya, Kak, belum mengunci jadwal dapur. Pemesanan resmi dan pelunasan dikonfirmasi lewat admin Catering Si Kembar.\n\nBoleh saya tahu menu mana yang mau dipilih dan alamat pengantarannya? Dengan begitu admin lebih mudah mengecek ketersediaan untuk Sabtu besok."
+    },
+    {
+      "run": 6,
+      "at": "2026-12-20T00:59:43",
+      "message": "Mau pesan 75 nasi box untuk hari Sabtu, bisa?",
+      "http": 200,
+      "ms": 15415,
+      "status": "completed",
+      "isFallback": false,
+      "needsClarification": false,
+      "sources": [
+        "postgresql:menus",
+        "faq.md",
+        "faq.md",
+        "menus.md",
+        "payment_policy.md",
+        "payment_policy.md"
+      ],
+      "reply": "Untuk 75 box, dari sisi jumlah sudah masuk ketentuan minimal order kami (minimal 20 box), jadi bisa diusahakan ya, Kak. Yang perlu dipastikan dua hal: tanggal Sabtu yang dimaksud (Sabtu ini atau Sabtu berikutnya), dan pilihan paketnya.\n\nSedikit gambaran harga per box dari katalog kami:\n\n| Paket | Harga per box |\n|---|---|\n| Nasi Boks 10K (Ayam Crispy / Tongseng / Rendang / Semur) | Rp10.000 |\n| Nasi Boks 13K (Ayam Crispy & Oseng Tempe, Telur Semur & Tempe Kering, Telur Balado & Orak-arik Tempe, Ayam Tongseng/Rendang & Mie) | Rp13.000 |\n| Nasi Boks 16K (Ayam Crispy/Bacem Lengkap, Nasi Uduk Ayam Crispy) | Rp16.000 |\n\nPerlu saya sampaikan juga, untuk pesanan 20–100 box, konfirmasi pemesanan paling lambat H-3 sebelum acara (masih menunggu konfirmasi pengelola). Jadi kalau maksudnya Sabtu besok, waktunya sangat mepet dan perlu dibicarakan langsung dengan admin.\n\nKalau Anda sudah pilih paketnya, sebutkan saja nama paket dan tanggal acaranya — saya bantu hitungkan perkiraan total dan DP minimalnya."
+    },
+    {
+      "run": 7,
+      "at": "2026-12-20T01:00:00",
+      "message": "Kak, saya mau pesan 75 nasi box buat Sabtu ini, bisa dibantu?",
+      "http": 200,
+      "ms": 11037,
+      "status": "completed",
+      "isFallback": false,
+      "needsClarification": false,
+      "sources": [
+        "postgresql:menus",
+        "faq.md",
+        "faq.md",
+        "menus.md",
+        "payment_policy.md",
+        "menus.md"
+      ],
+      "reply": "Bisa banget, Kak — 75 box sendiri sudah memenuhi jumlah minimal pemesanan nasi box (20 box). Tapi satu hal yang perlu saya sampaikan dulu: untuk acara **Sabtu besok**, waktunya sudah lewat dari batas pemesanan yang biasa kami terapkan (konfirmasi paling lambat H-3 untuk pesanan 20–100 box, dan ketentuan ini masih menunggu penetapan resmi pengelola). Jadi untuk tanggal secepat itu, kepastian jadwal dapur dan pengiriman harus dikonfirmasi langsung oleh admin kami — saya tidak bisa memastikannya dari sini.\n\nPilihan nasi box yang saat ini aktif ada di tiga tingkatan harga:\n\n| Tingkatan | Contoh Varian | Harga per Box |\n|---|---|---|\n| 10K | Nasi Boks A – Ayam Crispy, B – Ayam Tongseng, C – Ayam Rendang, D – Ayam Semur | Rp10.000 |\n| 13K | Nasi Boks A – Ayam Crispy & Oseng Tempe, B – Telur Semur & Tempe Kering, C – Telur Balado & Orak-arik Tempe, D – Ayam Tongseng/Rendang & Mie | Rp13.000 |\n| 16K | Nasi Boks A – Ayam Crispy/Bacem Lengkap, B – Nasi Uduk Ayam Crispy, C – Nasi Kuning Ayam Bacem, E – Ayam Rendang & Krecek, dan lainnya | Rp16.000 |\n\nKalau Anda sudah ada gambaran, boleh sebutkan varian mana yang mau dipakai untuk 75 box itu — nanti saya hitungkan perkiraan total dan uang muka 60%-nya. Sekalian, jam berapa rencananya mau diantar Sabtu besok?"
+    }
+  ]
+}
