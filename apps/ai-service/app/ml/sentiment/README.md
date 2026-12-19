@@ -22,19 +22,18 @@ Issue `#18`, M2 Side Quest).
 
 ## 2. Cara Pelatihan Ulang (Re-Train)
 
-Jalankan perintah berikut dari direktori `apps/ai-service`:
+Model produksi (S7, `sentiment_lr_v2.0`) dihasilkan oleh `train_experiment.py`. Jalankan dari direktori `apps/ai-service`:
 
 ```bash
-uv run --no-sync python -m app.ml.sentiment.train
+uv run --extra ml python -m app.ml.sentiment.train_experiment            # bandingkan S1–S7
+uv run --extra ml python -m app.ml.sentiment.train_experiment --promote  # ekspor S7 ke artifacts/
 ```
 
-Perintah di atas akan:
+Dengan `--promote`, perintah ini mengekspor `sentiment_model.joblib`, `sentiment_model_weights.json`, dan `sentiment_metadata.json`. SHA-256 joblib hasilnya sama dengan `joblib_sha256` di metadata.
 
-1. Memperbarui dataset ulasan di `data/synthetic/sentiment_dataset.csv`.
-2. Melatih dan membandingkan model `MultinomialNB` vs `LogisticRegression`.
-3. Menjalankan hyperparameter tuning 5-fold Stratified CV.
-4. Mengekspor ketiga artefak di folder `artifacts/`.
-5. Menghasilkan notebook eksperimen tereksekusi di `notebooks/05_sentiment_analysis.ipynb`.
+> **Jangan menjalankan `python -m app.ml.sentiment.train` untuk memperbarui model produksi.** Skrip itu menghasilkan baseline v1.0 dan akan menimpa artefak S7. Skrip tersebut disimpan sebagai jejak eksperimen awal (`MultinomialNB` vs `LogisticRegression`, tuning 5-fold, notebook `05_sentiment_analysis.ipynb`).
+
+File model siap pakai tersedia di folder Google Drive yang ditautkan di README utama (bagian Tautan Model ML).
 
 ## 3. Hasil Evaluasi Model Aktual (v2.0 — Holdout + Unseen Challenge Set)
 
