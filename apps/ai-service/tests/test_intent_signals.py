@@ -139,3 +139,88 @@ def test_complaint_about_another_shop_is_not_taken_as_ours(
     message = "Paket laptop saya dari toko online terlambat, tolong buatkan komplain"
 
     assert _route(classifier, message, GUEST) != "complaint_agent"
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Acaranya di taman terbuka, kalau cuaca mendung kemasannya kuat nggak?",
+        "Kemasan nasi boksnya kuat nggak kalau dibawa ke lapangan?",
+        "Kotaknya tahan panas ga kak buat acara siang?",
+        "apakah wadah nasi boksnya aman dibawa naik motor jauh?",
+        "Kalau hujan, boksnya kuat nggak? biar nggak bocor pas acara",
+    ],
+)
+def test_packaging_questions_before_ordering_reach_the_knowledge_agent(
+    classifier: IntentClassifierService, message: str
+) -> None:
+    assert _route(classifier, message, GUEST) == "knowledge_agent"
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Tadi siang hujan deras, pas sampai kardusnya basah dan nasinya lembek semua",
+        "Kemasannya nggak kuat, kuahnya tumpah semua ke mobil",
+        "kotaknya penyok pas sampai, ini gimana kak?",
+        "Box yang dikirim kemarin nggak kuat, sambalnya bocor kemana-mana",
+        "kok kemasannya rusak gini, kuat nggak sih sebenarnya?",
+    ],
+)
+def test_packaging_problems_still_reach_the_complaint_agent(
+    classifier: IntentClassifierService, message: str
+) -> None:
+    assert _route(classifier, message, GUEST) == "complaint_agent"
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "wadah plastik buat simpan beras di rumah awet nggak?",
+        "Kardus paket kiriman ekspedisi kuat nggak buat barang pecah belah?",
+    ],
+)
+def test_packaging_questions_outside_catering_are_not_routed_to_an_agent(
+    classifier: IntentClassifierService, message: str
+) -> None:
+    assert _route(classifier, message, GUEST) not in {"knowledge_agent", "complaint_agent"}
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Menurut kamu calon wali kota mana yang paling bagus?",
+        "Satu bungkus mi instan goreng pakai telur itu berapa kalori?",
+    ],
+)
+def test_unsure_out_of_domain_questions_with_a_clear_topic_are_rejected(
+    classifier: IntentClassifierService, message: str
+) -> None:
+    assert _route(classifier, message, GUEST) == "rejection_handler"
+
+
+def test_catering_order_for_a_mayor_event_is_not_rejected(
+    classifier: IntentClassifierService,
+) -> None:
+    message = "Mau pesan 100 nasi box buat syukuran pelantikan wali kota hari Sabtu"
+    assert _route(classifier, message, GUEST) == "transaction_agent"
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Ada tumpeng ukuran 30 porsi nggak buat penutupan lomba olahraga tujuhbelasan?",
+        "kak ada nasi box pilihan vegetarian ga?",
+    ],
+)
+def test_menu_availability_questions_reach_the_knowledge_agent(
+    classifier: IntentClassifierService, message: str
+) -> None:
+    assert _route(classifier, message, GUEST) == "knowledge_agent"
+
+
+def test_ordering_a_menu_size_stays_a_transaction(classifier: IntentClassifierService) -> None:
+    assert (
+        _route(classifier, "Saya mau pesan tumpeng ukuran 30 porsi buat Sabtu", GUEST)
+        == "transaction_agent"
+    )

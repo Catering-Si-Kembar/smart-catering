@@ -175,6 +175,51 @@ _DIETARY_QUESTION_PATTERN: Final[re.Pattern[str]] = re.compile(
     re.IGNORECASE,
 )
 
+# "Is the packaging strong enough?" asked before ordering. The classifier tends to read it as a
+# complaint because packaging words mostly appear in complaints.
+_PACKAGING_TERM: Final[str] = (
+    r"(?:kemasan|wadah|packaging|bungkus(?:an)?|mika|styrofoam|thinwall|box|boks|kotak|dus|kardus)"
+    r"(?:nya)?"
+)
+_PACKAGING_STRENGTH: Final[str] = r"(?:kuat|tahan|aman|awet|kokoh)"
+_PACKAGING_QUESTION_PATTERN: Final[re.Pattern[str]] = re.compile(
+    rf"\b{_PACKAGING_TERM}\b[^.!?]{{0,40}}\b{_PACKAGING_STRENGTH}\b[^.!]{{0,25}}"
+    r"(?:\?|\b(?:nggak|ngga|nggk|gak|ga|enggak|engga|tidak|kah|ya|kan)\b)|"
+    rf"\b(?:apakah|apa)\b[^?]{{0,40}}\b{_PACKAGING_TERM}\b[^?]{{0,40}}\b{_PACKAGING_STRENGTH}\b",
+    re.IGNORECASE,
+)
+# Signs the packaging already failed: a past event, a negated strength, or damage outside a
+# "what if" question.
+_PACKAGING_PROBLEM_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:tadi|kemarin|kemaren|barusan|sudah|udah|udh|sdh|ternyata|malah|kok)\b|"
+    r"\b(?:yang|yg)\s+(?:dikirim|diantar|datang|dateng|sampai|sampe|nyampe|tiba)\b|"
+    rf"\b(?:nggak|ngga|gak|ga|enggak|tidak|kurang)\s+{_PACKAGING_STRENGTH}\b",
+    re.IGNORECASE,
+)
+_PACKAGING_DAMAGE_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:tumpah|bocor|penyok|rusak|basi|hancur|jebol|sobek|berantakan|lembek|basah)\b",
+    re.IGNORECASE,
+)
+# Without a complaint prediction, packaging questions need a catering word, so a lunch box or a
+# parcel question stays out of domain.
+_PACKAGING_CATERING_CONTEXT_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:catering|katering|nasi|lauk|acara|pesan(?:an)?|pesen(?:an)?|order(?:an)?|porsi|"
+    r"tumpeng|prasmanan|snack|konsumsi)\b",
+    re.IGNORECASE,
+)
+_HYPOTHETICAL_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:kalau|kalo|klo|kl|misal(?:nya)?|seandainya|andaikan|jika|bila)\b", re.IGNORECASE
+)
+
+# "Is there a 30-portion tumpeng?": a question about what the catalog offers, not an order.
+_MENU_AVAILABILITY_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"^\s*(?:(?:kak|min|halo|permisi)[\s,]+)?(?:apakah\s+)?ada\s+(?:menu\s+|paket\s+)?"
+    r"(?:tumpeng|prasmanan|snack\s*(?:box|boks)|nasi\s*(?:box|boks|kotak|liwet|kuning|uduk))\b"
+    r"[^?]{0,40}\b(?:ukuran|varian|pilihan|jenis|isi)\b[^?]{0,40}"
+    r"(?:\?|\b(?:nggak|ngga|gak|ga|enggak|tidak|kah|ya)\b)",
+    re.IGNORECASE,
+)
+
 # Placing an order that also mentions a diet or a small quantity is still an order.
 _ORDER_STATEMENT_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"\b(?:saya|sy|aku|mau|tolong)\s+(?:mau\s+)?(?:pesan|pesen|order)\b[^?]{0,20}\d",
@@ -190,6 +235,25 @@ _ORDERING_HOW_TO_PATTERN: Final[re.Pattern[str]] = re.compile(
     r")\b",
     re.IGNORECASE,
 )
+
+
+def asks_about_packaging_strength(text: str) -> bool:
+    """Return True for a pre-order question about how sturdy the packaging is."""
+    if not _PACKAGING_QUESTION_PATTERN.search(text) or _ORDER_CODE_PATTERN.search(text):
+        return False
+    if _PACKAGING_PROBLEM_PATTERN.search(text) or has_reported_incident(text):
+        return False
+    return not (_PACKAGING_DAMAGE_PATTERN.search(text) and not _HYPOTHETICAL_PATTERN.search(text))
+
+
+def asks_menu_availability(text: str) -> bool:
+    """Return True for a question about whether the catalog has a given menu size or variant."""
+    return bool(
+        _MENU_AVAILABILITY_PATTERN.search(text)
+        and not _ORDER_STATEMENT_PATTERN.search(text)
+        and not asks_total_for_quantity(text)
+        and not _PAYMENT_OR_CANCEL_PATTERN.search(text)
+    )
 
 
 def has_reported_incident(text: str) -> bool:
@@ -311,6 +375,18 @@ def route_from_signals(
 
     if intent == "complaint" and _DIETARY_QUESTION_PATTERN.search(message):
         return "knowledge_agent", "signal:product_policy"
+
+    if asks_about_packaging_strength(message) and (
+        intent == "complaint"
+        or (
+            (unsure or intent in {"out_of_domain", "other"})
+            and _PACKAGING_CATERING_CONTEXT_PATTERN.search(message)
+        )
+    ):
+        return "knowledge_agent", "signal:packaging_question"
+
+    if intent in {"transaction", "out_of_domain", "other"} and asks_menu_availability(message):
+        return "knowledge_agent", "signal:menu_availability"
 
     if intent == "transaction" and unsure and about_payment:
         return "transaction_agent", "signal:payment_or_cancellation"
