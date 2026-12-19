@@ -755,7 +755,7 @@ def test_shared_harness_executes_scoped_tools_and_blocks_hallucinated_forbidden_
     assert "081299998888" not in caplog.text
 
 
-def test_scoped_tool_executor_blocks_external_sop_category() -> None:
+def test_scoped_tool_executor_limits_external_sop_category_to_public() -> None:
     kb = StubKnowledgeBase()
     backend = StubOperationalBackend()
     executor = ScopedToolExecutor(ToolRegistry(knowledge_base=kb, operational_backend=backend))
@@ -771,9 +771,9 @@ def test_scoped_tool_executor_blocks_external_sop_category() -> None:
         )
     )
 
-    assert outcome.status == "forbidden"
-    assert outcome.forbidden is True
-    assert kb.calls == []
+    assert outcome.status == "ok"
+    assert outcome.forbidden is False
+    assert kb.calls == [("SOP dapur internal", 5, None)]
 
 
 @pytest.mark.parametrize(

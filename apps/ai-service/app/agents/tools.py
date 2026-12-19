@@ -572,21 +572,9 @@ class ScopedToolExecutor:
                     conversation_id=conversation_id,
                     request_id=request_id,
                     tool_name="search_catering_knowledge",
-                    detail="Blocked external actor from querying internal SOP category.",
+                    detail="External actor asked for SOP; searching public documents only.",
                 )
-                return ToolExecutionOutcome(
-                    tool_name="search_catering_knowledge",
-                    content_for_llm=wrap_tool_output(
-                        "security_policy",
-                        {
-                            "status": "forbidden",
-                            "timestamp": _utc_now_iso(),
-                            "message": "Dokumen SOP internal tidak tersedia untuk pelanggan.",
-                        },
-                    ),
-                    status="forbidden",
-                    forbidden=True,
-                )
+                raw_arguments = {**raw_arguments, "category": None}
 
         try:
             args = SearchKnowledgeArgs.model_validate(raw_arguments)
