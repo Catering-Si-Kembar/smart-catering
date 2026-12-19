@@ -30,7 +30,7 @@ test.describe('Manajemen Akun Staf CRUD & Pengingat Operasional (/akun, /notifik
     await createDialog.locator('#new-name').fill(staffName);
     await createDialog.locator('#new-username').fill(username);
     await createDialog.locator('#new-role').selectOption('STAFF');
-    await createDialog.locator('#new-password').fill('E2eStaff#2026!');
+    await createDialog.locator('#new-password').fill('E2e-Akun#Uji-2026');
     await createDialog.getByRole('button', { name: /Simpan Akun Baru/i }).click();
 
     await expect(page.getByText(/Akun staf berhasil dibuat/i)).toBeVisible({ timeout: 15_000 });
