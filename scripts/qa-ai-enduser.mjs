@@ -98,14 +98,14 @@ export function buildQaPersonas({ allowWrites = false } = {}) {
           id: 'P1-T3',
           goal: 'Hitung estimasi 80 box + DP via kalkulator deterministik',
           message:
-            'Kalau pesan 80 box Nasi Box Ayam Goreng Lengkuas kira-kira totalnya berapa dan DP-nya berapa?',
+            'Kalau pesan 80 boks paket A ayam crispy bacem 16 ribu kira-kira totalnya berapa dan DP-nya berapa?',
           expectedIntents: ['transaction', 'product_inquiry'],
           expectedRoutes: ['transaction_agent'],
           expectedAgents: ['transaction_agent'],
           expectedAnyTools: ['calculate_order_estimate', 'get_menu_catalog'],
           forbiddenTools: ['get_business_kpi', 'get_sales_summary'],
           forbidInternalSources: true,
-          expectedReplyPatterns: [/2[.,]000[.,]000|Rp\s?2/i, /dp|uang muka|50%|1[.,]000[.,]000/i],
+          expectedReplyPatterns: [/1[.,]280[.,]000|Rp\s?1/i, /dp|uang muka|60%|768[.,]000/i],
           expectNaturalTone: 'external_warm',
         },
         {
@@ -118,7 +118,7 @@ export function buildQaPersonas({ allowWrites = false } = {}) {
           expectedAnyTools: ['calculate_order_estimate', 'get_menu_catalog'],
           forbiddenTools: ['get_business_kpi', 'get_sales_summary'],
           forbidInternalSources: true,
-          expectedReplyPatterns: [/3[.,]000[.,]000|120/i],
+          expectedReplyPatterns: [/1[.,]920[.,]000|120/i],
           expectNaturalTone: 'external_warm',
         },
         {

@@ -51,7 +51,7 @@ describe('AI V2 End-User Conversational QA Runner (scripts/qa-ai-enduser.mjs)', 
     const turn = buildQaPersonas()[0].turns[2]; // 80 box estimate
     const natural = evaluateNaturalness(
       turn,
-      'Untuk 80 box Nasi Box Ayam Goreng Lengkuas, estimasi totalnya Rp2.000.000 dengan DP 50% sebesar Rp1.000.000 ya, Kak.',
+      'Untuk 80 boks Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap, estimasi totalnya Rp1.280.000 dengan DP 60% sebesar Rp768.000 ya, Kak.',
       { audience: 'external', isFallback: false },
     );
     expect(natural.passed).toBe(true);
@@ -81,7 +81,8 @@ describe('AI V2 End-User Conversational QA Runner (scripts/qa-ai-enduser.mjs)', 
     const ok = evaluateQaTurn(
       turn,
       {
-        reply: 'Kami punya Nasi Box Ayam Goreng Lengkuas Rp25.000 per box dan paket lainnya, Kak.',
+        reply:
+          'Kami punya Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap Rp16.000 per boks dan paket lainnya, Kak.',
         isFallback: false,
         sources: [{ source: 'menus.md', category: 'menu' }],
         leakedExternalKeys: [],
@@ -135,7 +136,7 @@ describe('AI V2 End-User Conversational QA Runner (scripts/qa-ai-enduser.mjs)', 
             {
               turn,
               observed: {
-                reply: 'Nasi Box Ayam Goreng Lengkuas Rp25.000 per box, Kak.',
+                reply: 'Paket Nasi Boks A - Ayam Crispy/Bacem Lengkap Rp16.000 per boks, Kak.',
                 intent: 'product_inquiry',
                 confidence: 0.96,
                 route: 'knowledge_agent',

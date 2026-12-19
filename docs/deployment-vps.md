@@ -126,6 +126,8 @@ unset VPS_DB_URL
 | **Pesanan, Invoice & Pembayaran**               |   3    | `ORD-20261125-001` (`CONFIRMED` / `PARTIALLY_PAID`), `ORD-20261125-002` (`IN_PREPARATION` / `PAID`), dan `ORD-20261125-003` (`DRAFT` / `UNPAID`), seluruhnya bertanda `isSynthetic = true`                                                                                          |
 | **Log Notifikasi & Feedback**                   |   3    | 2 `NotificationLog` (`H_MINUS_1` & `WEEKLY_FINANCE_SUMMARY`) + 1 `Feedback` sintetis                                                                                                                                                                                                |
 
+> **Menu demo di database yang sudah berjalan:** lima menu demo di atas bukan katalog Catering Si Kembar. Migrasi `20261219000000_deactivate_seed_demo_menus` menonaktifkannya saat `prisma migrate deploy`, selama id dan namanya masih sama dengan seeder. Barisnya tidak dihapus, jadi pesanan dan resep lama tetap terbaca. Menjalankan ulang `db:seed` tidak mengaktifkannya lagi karena `upsert` tidak mengubah `isActive`. Pada database baru, seeder tetap membuatnya aktif untuk pengujian lokal, jadi jangan menjalankan `db:seed` pada database produksi yang masih kosong.
+
 > **Catatan Tanggal Seed:** Pesanan sintetis default menggunakan tanggal acara `2026-11-25`. Pada halaman **Jadwal Hari Ini** (`/`), bila tanggal berjalan sudah melewati tanggal tersebut, tab default **7 Hari Ke Depan** akan tampak kosong — gunakan tab **Semua Aktif** atau buat pesanan baru dengan tanggal `H+1` s/d `H+7` saat demonstrasi.
 
 ### Kebijakan dokumentasi OpenAPI/Scalar di VPS (`DOCS_ENABLED`)
