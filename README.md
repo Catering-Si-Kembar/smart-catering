@@ -86,7 +86,7 @@ Sebelum pengembangan sistem, operasional Catering Si Kembar menghadapi empat ken
 | `/menu`                   | `STAFF` (baca + hitung), `ADMIN` (CRUD)  | Katalog menu, pengelolaan resep standar per porsi, verifikasi PIC, dan kalkulator bahan baku otomatis                                                                     |
 | `/tagihan`                | `ADMIN`                                  | Penerbitan invoice, pencatatan DP minimal 60% (otomatis mengonfirmasi pesanan), pelunasan, dan unduh PDF Invoice                                                          |
 | `/chat`                   | `STAFF`, `ADMIN`                         | Asisten AI operasional internal multi-turn, folder/grup riwayat chat, sidebar dapat diciutkan, dan hapus riwayat dengan konfirmasi                                        |
-| `/keluhan`                | `STAFF`, `ADMIN`                         | Daftar tiket keluhan dari chatbot/pelanggan, prioritas berbasis sentimen AI, status penanganan, dan handoff WhatsApp admin                                                |
+| `/keluhan`                | `ADMIN`                                  | Daftar tiket keluhan dari chatbot/pelanggan, prioritas berbasis sentimen AI, status penanganan, dan handoff WhatsApp admin                                                |
 | `/analitik`               | `ADMIN`                                  | Dasbor KPI, grafik penjualan, unggah rekap `.csv`/`.xlsx`, Forecast permintaan v2, ringkasan sentimen, AI Business Insight (Jetson SLM), dan ekspor Laporan PDF 6 halaman |
 | `/notifikasi`             | `STAFF` (non-finansial), `ADMIN` (penuh) | Pusat pengingat H-1, saran belanja, pengingat DP, ringkasan mingguan, dan pemicu proses pengingat                                                                         |
 | `/akun`                   | `ADMIN`                                  | Manajemen akun staf/admin serta pengaturan allowlist nomor WhatsApp internal untuk WAHA                                                                                   |
@@ -104,7 +104,7 @@ App Shell di `apps/web` dirancang khusus untuk operasional dapur **Catering Si K
 
 ## Arsitektur
 
-Frontend di-deploy terpisah di **Vercel** (`apps/web`). Backend Express (`apps/api`), layanan AI Python (`apps/ai-service`), background worker (`apps/worker`), PostgreSQL 17, ChromaDB, dan container WAHA berjalan di **VPS** (`infra/docker/compose.vps.yaml`) di belakang reverse proxy TLS. Inferensi SLM open-source (`qwen3.5-9b`) dan model embedding (`qwen3-embedding-0.6b`) berjalan lokal melalui `llama.cpp` di **NVIDIA Jetson AGX Orin** pada jaringan internal.
+Frontend di-deploy terpisah di **Vercel** (`apps/web`, domain `https://cateringsikembar.web.id`). Backend Express (`apps/api`), layanan AI Python (`apps/ai-service`), background worker (`apps/worker`), PostgreSQL 17, ChromaDB, dan container WAHA berjalan di **VPS Proxmox CT 104** (`infra/docker/compose.vps.yaml`) di belakang **Cloudflare Tunnel** (`https://api.cateringsikembar.web.id`, dengan Caddy 2 tersedia sebagai opsi reverse proxy TLS via profile `proxy`). Inferensi SLM open-source (`qwen3.5-9b`) dan model embedding (`qwen3-embedding-0.6b`) berjalan lokal melalui `llama.cpp` di **NVIDIA Jetson AGX Orin** pada jaringan internal.
 
 | Workspace         | Tanggung Jawab                                                                                  | Target Runtime                     |
 | ----------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------- |
@@ -118,9 +118,9 @@ Frontend di-deploy terpisah di **Vercel** (`apps/web`). Backend Express (`apps/a
 <details>
 <summary><strong>Lihat diagram arsitektur dan batas keamanan</strong></summary>
 
-![Arsitektur Smart Catering](docs/assets/smart-catering-architecture.png)
+![Arsitektur Sistem Smart Catering - Catering Si Kembar (Tim A26-CS105)](docs/assets/arsitektur-sistem-smart-catering.png)
 
-[PNG resolusi tinggi](docs/assets/smart-catering-architecture.png) · [SVG yang dapat diedit](docs/assets/smart-catering-architecture.svg)
+[PNG resolusi tinggi (16:9, 3200x1800)](docs/assets/arsitektur-sistem-smart-catering.png) · [Diagram HTML interaktif mandiri](docs/assets/arsitektur-sistem-smart-catering.html) · [Pemetaan arsitektur ke kode](docs/project-brief/arsitektur-sistem.md)
 
 **Boundary keamanan utama:**
 
@@ -137,7 +137,7 @@ Frontend di-deploy terpisah di **Vercel** (`apps/web`). Backend Express (`apps/a
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Workspace & Task Runner | npm **12.1.0**, npm Workspaces, Turborepo **2.11.10**                                                                                                 |
 | Runtime Node & Bahasa   | Node.js **24.15.0**, TypeScript **5.9.3**                                                                                                             |
-| Frontend Web            | Next.js **16.4.5** (App Router), React **19.3.1**, Tailwind CSS v4, shadcn/ui, Axios, Recharts                                                        |
+| Frontend Web            | Next.js **16.4.5** (App Router), React **19.3.1**, Tailwind CSS v4, shadcn/ui, Lucide Icons, Axios, grafik SVG interaktif                             |
 | Backend Operasional     | Express **5.3.0**, TypeScript, Joi **18.3.2**, PDFKit, Prisma **7.10.1**                                                                              |
 | Backend AI & ML         | Python **3.12**, uv **0.13.7**, FastAPI, Pydantic, Uvicorn, scikit-learn, LangChain, LangGraph                                                        |
 | Database & Vector Store | PostgreSQL **17**, ChromaDB (embedding `qwen3-embedding-0.6b`, `1024` dimensi)                                                                        |
@@ -241,7 +241,7 @@ Pipeline Data Science dijalankan secara reproducible melalui notebook:
 
 ### Evaluasi komparatif model Demand Forecasting v2.0 (`DS-04` / `DS-05`)
 
-Evaluasi menggunakan protokol _walk-forward expanding window_ (`36` minggu latih / `16` minggu uji, horizon 1 s.d. 4 minggu) pada benchmark simulasi realistis 52 minggu (`data/synthetic/forecast_benchmark_52w.csv`, `267` pesanan, `is_synthetic = true`). Artefak dan metrik tersimpan di [`apps/ai-service/app/ml/forecasting/artifacts/metrics.json`](apps/ai-service/app/ml/forecasting/artifacts/metrics.json).
+Evaluasi menggunakan protokol _walk-forward expanding window_ (`36` minggu latih / `16` minggu uji, horizon 1 s.d. 4 minggu) pada benchmark simulasi realistis 52 minggu (`data/synthetic/forecast_benchmark_52w.csv`, `265` pesanan unik / `340` baris item setelah penyesuaian tanggal dalam tahun 2026 pada PR `#179`, `is_synthetic = true`). Artefak dan metrik tersimpan di [`apps/ai-service/app/ml/forecasting/artifacts/metrics.json`](apps/ai-service/app/ml/forecasting/artifacts/metrics.json).
 
 | Model                                        | Strategi                    |         MAE |        RMSE |         WAPE | TotalVolumeWAPE | Portabel |
 | -------------------------------------------- | --------------------------- | ----------: | ----------: | -----------: | --------------: | :------: |
@@ -256,7 +256,7 @@ Evaluasi menggunakan protokol _walk-forward expanding window_ (`36` minggu latih
 
 **Analisis & batasan jujur:**
 
-- **`EWMA Top-Down (a=0.25, w=24)`** terpilih untuk produksi karena **mengalahkan referensi nol (`WAPE 0.9480 < 1.0000`)**, memiliki `TotalVolumeWAPE` jauh lebih stabil (`0.2260` vs `0.2892` pada Croston SBA) dengan bias agregat lebih kecil (`-3.73` vs `-9.55`), serta sepenuhnya portabel pure-Python untuk serving di `POST /api/v1/ml/forecast/demand` dan dasbor `/analitik`.
+- **`EWMA Top-Down (a=0.25, w=24)`** terpilih untuk produksi meskipun `Croston SBA Top-Down` mencatat WAPE per-menu sedikit lebih rendah (`0.9343` vs `0.9480`), karena **`EWMA Top-Down` mengalahkan referensi nol (`WAPE 0.9480 < 1.0000`) sekaligus menjaga total volume belanja jauh lebih stabil (`TotalVolumeWAPE 22.60%` vs `28.92%` pada Croston SBA) dengan bias agregat lebih kecil (`-3.73` vs `-9.55`)**, serta sepenuhnya portabel pure-Python untuk serving di `POST /api/v1/ml/forecast/demand` dan dasbor `/analitik`.
 - Pada snapshot legacy sangat jarang (`20` pesanan, `94.5%` minggu nol), akurasi statistik tetap terbatas (`sparse_legacy_audit_wape = 1.6727`). Oleh karena itu, keluaran forecast ditampilkan sebagai estimasi pendukung belanja dengan label data sintetis yang jelas dan wajib dikalibrasi ulang setelah minimal 12 minggu data operasional riil PIC terkumpul.
 
 ---
@@ -333,12 +333,12 @@ Detail variabel environment dan aturan keamanannya tersedia di [`docs/environmen
 
 ## Deployment dan akses publik
 
-| Layanan                                       | Tautan / Target                                                                  | Keterangan                                                                                                                                                                                       |
-| --------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Aplikasi Web Utama (Vercel)**               | [https://cateringsikembar.web.id](https://cateringsikembar.web.id)               | Storefront publik (`/`, `/paket`, `/tanya`) dan aplikasi internal (`/login`, `/dashboard`, `/jadwal`, `/pesanan`, `/menu`, `/tagihan`, `/chat`, `/keluhan`, `/analitik`, `/notifikasi`, `/akun`) |
-| **Preview Staging Web (Vercel)**              | [https://smart-catering-aiv2.vercel.app](https://smart-catering-aiv2.vercel.app) | Lingkungan preview branch `ai-v2`                                                                                                                                                                |
-| **Backend API, AI, DB, Chroma, Worker, WAHA** | VPS Proxmox CT 104 (reverse proxy TLS)                                           | Terhubung ke frontend via BFF aman; WAHA WhatsApp aktif tersambung dengan allowlist nomor internal di `/akun`                                                                                    |
-| **SLM & Embedding Lokal**                     | NVIDIA Jetson AGX Orin (`llama.cpp`, jaringan internal)                          | Serving `qwen3.5-9b` (AI Business Insight) dan `qwen3-embedding-0.6b` (ChromaDB RAG)                                                                                                             |
+| Layanan                                     | Tautan / Target                                                                          | Keterangan                                                                                                                                                                                       |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Aplikasi Web Utama (Vercel)**             | [https://cateringsikembar.web.id](https://cateringsikembar.web.id)                       | Storefront publik (`/`, `/paket`, `/tanya`) dan aplikasi internal (`/login`, `/dashboard`, `/jadwal`, `/pesanan`, `/menu`, `/tagihan`, `/chat`, `/keluhan`, `/analitik`, `/notifikasi`, `/akun`) |
+| **Backend API Gateway (Cloudflare Tunnel)** | [https://api.cateringsikembar.web.id/health](https://api.cateringsikembar.web.id/health) | Endpoint REST Express 5 (`/api/v1`) di VPS Proxmox CT 104 yang diakses melalui `apps/web` BFF (`/docs` fail-closed / HTTP Basic Auth saat `DOCS_ENABLED=true`)                                   |
+| **Backend AI, DB, Chroma, Worker, WAHA**    | VPS Proxmox CT 104 (jaringan Docker internal)                                            | FastAPI AI V2.3 (`:8001`), PostgreSQL 17, ChromaDB, Node.js Worker, dan WAHA dual-channel (`WAHA_EXTERNAL_CHAT_ENABLED=true` + allowlist staf di `/akun`) tanpa ekspos port internal ke publik   |
+| **SLM & Embedding Lokal**                   | NVIDIA Jetson AGX Orin (`llama.cpp`, jaringan internal LAN)                              | Serving `qwen3.5-9b` (AI Business Insight) dan `qwen3-embedding-0.6b` (ChromaDB RAG)                                                                                                             |
 
 > **Kebijakan Keamanan Akses Demo:** Demi keamanan, kata sandi akun demo, API key, dan token rahasia **tidak dicantumkan** di repositori ini. Akses akun uji peran `ADMIN` dan `STAFF` untuk asesor diberikan melalui kanal terbatas sesuai ketentuan Project Brief.
 
@@ -350,6 +350,8 @@ Seluruh dokumen pendukung untuk pengisian **Project Brief Asah 2026 (Tim A26-CS1
 
 | Dokumen                                                                                                            | Kegunaan di Project Brief                                                                                                              |
 | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| [`docs/project-brief/arsitektur-sistem.md`](docs/project-brief/arsitektur-sistem.md)                               | Pemetaan lengkap arsitektur aktual branch `ai-v2` ke kode, batas keamanan, dan tautan diagram resolusi tinggi (Bab 2 & Bab 4)          |
+| [`docs/project-brief/uji-kemudahan-penggunaan.md`](docs/project-brief/uji-kemudahan-penggunaan.md)                 | Protokol baku uji kemudahan penggunaan 6 tugas staf senior & Pengelola beserta status verifikasi teknis (Bab 5)                        |
 | [`docs/project-brief/draft-project-brief-a26-cs105.md`](docs/project-brief/draft-project-brief-a26-cs105.md)       | Draf lengkap siap salin Bab 1 s.d. Bab 7 sesuai template `[Asah 2026] Project Brief Template.docx`                                     |
 | [`docs/project-brief/checklist-tech-stack-matrix.md`](docs/project-brief/checklist-tech-stack-matrix.md)           | Pemetaan lengkap seluruh **Main Quest** dan **Side Quest** (Full-Stack, Gen AI, Data Science) beserta tautan bukti langsung (Bab 4)    |
 | [`docs/project-brief/ringkasan-pengujian-dan-evaluasi.md`](docs/project-brief/ringkasan-pengujian-dan-evaluasi.md) | Rekap lengkap hasil CI Dev, Playwright 23/23, E2E 100 Box, AI V2 Staging 14/14 + QA 19/19, Evaluasi AI, dan Hasil Data Science (Bab 5) |
