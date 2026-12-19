@@ -29,6 +29,7 @@ from app.prompts.settings import (
 from app.rag import adapters
 from app.rag.adapters import OpenAICompatibleLLMClient
 from app.rag.ports import RagUpstreamError
+from app.rag.prompts import NOT_FOUND_REPLY
 from app.rag.schemas import LLMResponse, ToolCallRequest
 from app.skills.registry import SkillRegistry
 
@@ -451,3 +452,79 @@ def test_client_reports_truncation(monkeypatch: pytest.MonkeyPatch) -> None:
     empty = {"message": {"content": ""}, "finish_reason": "length"}
     with pytest.raises(RagUpstreamError, match="output token limit"):
         _client_call(monkeypatch, empty, params)
+
+
+_MENU_FIXTURE: Mapping[str, Any] = {
+    "tool": "get_menu_catalog",
+    "arguments": {},
+    "result": {
+        "status": "ok",
+        "source": "postgresql:menus",
+        "timestamp": "2026-12-15T02:00:00Z",
+        "data": [
+            {
+                "id": "MENU-UJI-16K",
+                "name": "Paket Nasi Boks 16K",
+                "category": "nasi_box",
+                "price": 16000,
+                "description": None,
+                "isActive": True,
+                "recipeConfirmedByPic": False,
+                "isSynthetic": True,
+            }
+        ],
+    },
+}
+
+
+def _tool_call(call_id: str) -> LLMResponse:
+    return LLMResponse(
+        tool_calls=[ToolCallRequest(call_id=call_id, name="get_menu_catalog", arguments={})]
+    )
+
+
+def test_empty_answer_after_the_last_tool_round_is_asked_for_once_more() -> None:
+    # Production 20 Dec: after three tool rounds the model asked for a fourth tool with no
+    # text, and the customer got the not-found reply.
+    llm = _LLM(
+        _tool_call("c1"),
+        _tool_call("c2"),
+        _tool_call("c3"),
+        _tool_call("c4"),
+        LLMResponse(content="Untuk 75 box paket 16K totalnya Rp1.200.000, Kak."),
+    )
+    data = _run(
+        llm,
+        EXPERIMENT_VARIANTS["E5"],
+        message="hitung estimasi 75 box paket 16K",
+        fixtures=[_MENU_FIXTURE],
+    )
+    assert data.reply == "Untuk 75 box paket 16K totalnya Rp1.200.000, Kak."
+    retry = llm.calls[-1]
+    assert retry["tools"] == []
+    assert retry["messages"][-1]["role"] == "system"
+    assert "Jangan memanggil alat lagi" in retry["messages"][-1]["content"]
+
+
+def test_failed_retry_keeps_the_not_found_reply() -> None:
+    llm = _LLM(
+        _tool_call("c1"),
+        _tool_call("c2"),
+        _tool_call("c3"),
+        _tool_call("c4"),
+        _tool_call("c5"),
+    )
+    data = _run(
+        llm,
+        EXPERIMENT_VARIANTS["E5"],
+        message="hitung estimasi 75 box paket 16K",
+        fixtures=[_MENU_FIXTURE],
+    )
+    assert data.reply == NOT_FOUND_REPLY
+    assert len(llm.calls) == 5
+
+
+def test_empty_answer_without_tool_results_is_not_retried() -> None:
+    llm = _LLM(LLMResponse(content=""))
+    _run(llm, EXPERIMENT_VARIANTS["E5"], message="hitung estimasi 75 box paket 16K")
+    assert len(llm.calls) == 1

@@ -52,6 +52,7 @@ from app.rag.prompts import (
     FORBIDDEN_DATA_REPLY,
     NOT_FOUND_REPLY,
 )
+from app.rag.schemas import LLMResponse
 from app.skills.registry import SkillRegistry
 
 agents_logger = logging.getLogger("smart_catering.ai_service.agents")
@@ -124,6 +125,13 @@ def _is_honest_not_found_reply(
     return True
 
 
+# Below this many seconds left, a retry would only end in the timeout fallback.
+FINAL_ANSWER_RETRY_MIN_SECONDS: Final[float] = 3.0
+FINAL_ANSWER_INSTRUCTION: Final[str] = (
+    "Batas pemanggilan alat sudah tercapai. Jangan memanggil alat lagi. Tulis sekarang jawaban "
+    "akhir untuk pengguna dalam bahasa Indonesia, hanya berdasarkan hasil alat di atas. Bila "
+    "datanya belum cukup, sebutkan apa yang sudah diketahui dan tanyakan satu hal yang kurang."
+)
 _SENTENCE_END_RE: Final[re.Pattern[str]] = re.compile(r"[.!?](?=\s|$)")
 
 
@@ -833,6 +841,13 @@ class SharedAgentHarness:
 
         tokens = state.get("tokens_used", 0) + (llm_response.tokens_used or 0)
 
+        cannot_call_tools = not llm_response.tool_calls or iterations >= max_iterations
+        if cannot_call_tools and not llm_response.content.strip() and state.get("tool_results"):
+            retry = await self._retry_final_answer(state=state, generation=generation)
+            if retry is not None:
+                llm_response = retry
+                tokens += retry.tokens_used or 0
+
         if llm_response.tool_calls and iterations < max_iterations:
             assistant_msg: dict[str, Any] = {
                 "role": "assistant",
@@ -868,6 +883,49 @@ class SharedAgentHarness:
             )
             or None,
         }
+
+    async def _retry_final_answer(
+        self, *, state: AgentState, generation: dict[str, Any]
+    ) -> LLMResponse | None:
+        """Ask once more for a written answer when the model returned no text after tool results.
+
+        After the last tool round the model sometimes asks for yet another tool instead of
+        answering. Without this retry the customer gets the not-found reply although the tool
+        results hold the answer.
+        """
+        deadline = state.get("deadline")
+        remaining = (deadline - time.perf_counter()) if deadline is not None else None
+        if remaining is not None and remaining < FINAL_ANSWER_RETRY_MIN_SECONDS:
+            return None
+        timeout = (
+            self._timeout_seconds if remaining is None else min(self._timeout_seconds, remaining)
+        )
+        try:
+            response = await self._llm_client.generate_with_tools(
+                messages=[
+                    *state["messages"],
+                    {"role": "system", "content": FINAL_ANSWER_INSTRUCTION},
+                ],
+                tools=[],
+                timeout_seconds=timeout,
+                **generation,
+            )
+        except (RagRateLimitError, RagTimeoutError, RagConfigurationError, RagUpstreamError) as exc:
+            self._log_fallback(
+                state=state,
+                stage="final_answer_retry",
+                error_type=type(exc).__name__,
+                reason=str(exc) or "Final answer retry failed.",
+            )
+            return None
+        if not response.content.strip():
+            return None
+        # Any tool call in the retry is ignored: only the written answer is used.
+        return LLMResponse(
+            content=response.content,
+            tokens_used=response.tokens_used,
+            truncated=response.truncated,
+        )
 
     def _route_after_reason(self, state: AgentState) -> str:
         return "call_tools" if state.get("pending_tool_calls") else "done"
