@@ -1,0 +1,122 @@
+{
+  "environment": "production https://cateringsikembar.web.id",
+  "endpoint": "POST /api/v1/chat/external/messages",
+  "actor": "GUEST (sesi baru per pesan)",
+  "runtime_commit": "17a929e",
+  "date": "2026-12-20",
+  "results": [
+    {
+      "run": 1,
+      "at": "2026-12-20T00:15:36",
+      "message": "Mau pesan 75 nasi box untuk hari Sabtu, bisa?",
+      "http": 200,
+      "ms": 13732,
+      "status": "completed",
+      "isFallback": false,
+      "needsClarification": false,
+      "sources": [
+        "postgresql:menus",
+        "faq.md",
+        "faq.md",
+        "menus.md",
+        "payment_policy.md",
+        "payment_policy.md"
+      ],
+      "reply": "Bisa, Kak — 75 box masih masuk ketentuan minimal order 20 box, jadi jumlahnya aman. Untuk paket nasi box, di katalog kami ada beberapa pilihan mulai dari Rp10.000, Rp13.000, sampai Rp16.000 per box (misalnya Ayam Crispy, Ayam Tongseng, Rendang, Telur Semur, Nasi Uduk Ayam Crispy, dan lainnya).\n\nDua hal yang perlu saya pastikan dulu ya:\n1. Sabtu yang dimaksud tanggal berapa? Hari ini sudah Sabtu (19 Desember), jadi kalau untuk Sabtu depan berarti 26 Desember.\n2. Mau paket yang harga Rp10.000, Rp13.000, atau Rp16.000 per box?\n\nBegitu dua hal itu jelas, saya bantu hitungkan perkiraan total dan DP 60%-nya. Perlu dicatat, pemesanan nasi box idealnya dikonfirmasi paling lambat H-3 sebelum acara (ini masih menunggu konfirmasi pengelola), dan pemesanan resminya nanti dikonfirmasi langsung oleh admin kami."
+    },
+    {
+      "run": 2,
+      "at": "2026-12-20T00:15:50",
+      "message": "Mau pesan 75 nasi box untuk hari Sabtu, bisa?",
+      "http": 200,
+      "ms": 7360,
+      "status": "completed",
+      "isFallback": false,
+      "needsClarification": false,
+      "sources": ["postgresql:menus", "faq.md", "faq.md", "menus.md", "payment_policy.md"],
+      "reply": "Untuk 75 box, jumlahnya sudah memenuhi minimal order 20 box, Kak. Tapi soal jadwalnya perlu saya sampaikan terus terang: pemesanan nasi box biasanya wajib dikonfirmasi paling lambat H-3 sebelum acara, sedangkan Sabtu besok sudah H-1. Jadi untuk tanggal tersebut masih perlu dikonfirmasi dulu ke admin kami, belum bisa saya pastikan slotnya.\n\nSebagai gambaran, paket nasi boks yang tersedia saat ini:\n\n| Paket | Harga per box | Estimasi 75 box |\n|---|---|---|\n| Nasi Boks 10K (Ayam Crispy / Tongseng / Rendang / Semur) | Rp10.000 | Rp750.000 |\n| Nasi Boks 13K (Ayam Crispy & Oseng Tempe, Telur Semur & Tempe, dll.) | Rp13.000 | Rp975.000 |\n| Nasi Boks 16K (Ayam Crispy/Bacem Lengkap, Nasi Uduk Ayam Crispy) | Rp16.000 | Rp1.200.000 |\n\nAngka di atas masih perkiraan biaya ya Kak, belum mengunci jadwal dapur. Untuk pemesanan resmi, DP minimal 60% dan konfirmasi jadwal dilakukan oleh admin.\n\nMau saya hitungkan detail salah satu paket untuk 75 box, atau Anda ingin tanyakan dulu ke admin soal kemungkinan jadwal Sabtu besok?"
+    },
+    {
+      "run": 3,
+      "at": "2026-12-20T00:16:08",
+      "message": "Mau pesan 75 nasi box untuk hari Sabtu, bisa?",
+      "http": 200,
+      "ms": 12147,
+      "status": "completed",
+      "isFallback": false,
+      "needsClarification": false,
+      "sources": ["postgresql:menus", "postgresql:order_estimate"],
+      "reply": "Bisa banget, Kak — untuk 75 nasi box kami siapkan acaranya. Untuk pilihan menunya, ini beberapa paket nasi boks yang aktif beserta perkiraan biayanya untuk 75 porsi:\n\n| Paket | Harga/porsi | Estimasi 75 porsi |\n|---|---|---|\n| Nasi Boks A – Ayam Crispy | Rp10.000 | Rp750.000 |\n| Nasi Boks A – Ayam Crispy & Oseng Tempe | Rp13.000 | Rp975.000 |\n| Nasi Boks A – Ayam Crispy/Bacem Lengkap | Rp16.000 | Rp1.200.000 |\n\nAngka di atas masih perkiraan biaya ya, Kak, belum mengunci jadwal dapur. Untuk pembayaran, DP minimalnya 60% dari nilai pesanan, dan pemesanan resminya nanti dikonfirmasi oleh admin kami.\n\nBoleh saya tahu Kak, menu mana yang mau dipilih, dan Sabtu-nya yang dimaksud Sabtu ini (20 Desember) atau tanggal lain? Setelah itu saya bantu hitungkan estimasi DP-nya."
+    },
+    {
+      "run": 4,
+      "at": "2026-12-20T00:16:28",
+      "message": "Mau pesan 75 nasi box untuk hari Sabtu, bisa?",
+      "http": 200,
+      "ms": 14283,
+      "status": "completed",
+      "isFallback": false,
+      "needsClarification": false,
+      "sources": ["postgresql:menus", "faq.md", "faq.md", "menus.md", "payment_policy.md"],
+      "reply": "Bisa, Kak — 75 box masih masuk ketentuan minimal order 20 box, jadi jumlahnya aman. Catatan pentingnya: pemesanan nasi box perlu dikonfirmasi paling lambat H-3 sebelum acara (ketentuan ini masih menunggu konfirmasi pengelola), dan slot dapur baru terkunci setelah DP minimal 60% diterima admin.\n\nSupaya hitungannya pas, boleh saya tahu dua hal:\n1. Sabtu yang dimaksud tanggal berapa ya, Kak? (Sabtu ini atau Sabtu pekan depan)\n2. Mau varian nasi boks yang mana — ada pilihan 10K, 13K, dan 16K, misalnya Paket Nasi Boks A - Ayam Crispy & Oseng Tempe atau B - Nasi Uduk Ayam Crispy.\n\nBegitu dua info itu masuk, saya bantu rinci estimasi total dan DP-nya. Untuk pemesanan resminya nanti tetap dikonfirmasi admin ya, Kak."
+    },
+    {
+      "run": 5,
+      "at": "2026-12-20T00:16:47",
+      "message": "Mau pesan 75 nasi box untuk hari Sabtu, bisa?",
+      "http": 200,
+      "ms": 13244,
+      "status": "completed",
+      "isFallback": false,
+      "needsClarification": false,
+      "sources": [
+        "postgresql:menus",
+        "faq.md",
+        "faq.md",
+        "menus.md",
+        "payment_policy.md",
+        "menus.md"
+      ],
+      "reply": "Bisa, Kak — 75 box masih masuk ketentuan minimal order 20 box kami. Untuk pilihan paketnya, ada tiga tingkatan harga yang tersedia:\n\n| Paket | Harga per box | Contoh isi |\n|---|---|---|\n| Nasi Boks 10K | Rp 10.000 | Ayam Crispy / Tongseng / Rendang / Semur |\n| Nasi Boks 13K | Rp 13.000 | Ayam Crispy & Oseng Tempe, Telur Semur & Tempe Kering, dll. |\n| Nasi Boks 16K | Rp 16.000 | Ayam Crispy/Bacem Lengkap, Nasi Uduk Ayam Crispy, Nasi Kuning Ayam Bacem, dll. |\n\nDua hal yang perlu saya pastikan dulu ya, Kak: Sabtu yang dimaksud tanggal berapa (19 atau 26 Desember), dan mau paket yang mana? Soalnya pemesanan nasi box idealnya dikonfirmasi minimal H-3 sebelum acara, jadi kalau ternyata untuk Sabtu besok, saya sarankan langsung dikonsultasikan ke admin kami untuk melihat kemungkinan jadwal dapurnya."
+    },
+    {
+      "run": 6,
+      "at": "2026-12-20T00:17:08",
+      "message": "Mau pesan 75 nasi box untuk hari Sabtu, bisa?",
+      "http": 200,
+      "ms": 14900,
+      "status": "completed",
+      "isFallback": false,
+      "needsClarification": false,
+      "sources": [
+        "postgresql:menus",
+        "faq.md",
+        "faq.md",
+        "menus.md",
+        "payment_policy.md",
+        "menus.md"
+      ],
+      "reply": "Untuk 75 nasi box, jumlahnya sudah memenuhi minimal order kami (20 box), jadi bisa kami bantu rencanakan, Kak. Yang perlu diperhatikan: pemesanan nasi box sebaiknya dikonfirmasi paling lambat H-3 sebelum acara untuk jumlah 20–100 box (ketentuan ini masih menunggu konfirmasi pengelola). Jadi kalau maksudnya Sabtu besok (20 Desember), waktunya sudah terlalu mepet, ya.\n\nPilihan paket nasi box yang aktif saat ini:\n\n| Kategori | Harga per box | Contoh menu |\n|---|---|---|\n| Nasi Boks 10K | Rp 10.000 | Ayam Crispy, Ayam Tongseng, Ayam Rendang, Ayam Semur |\n| Nasi Boks 13K | Rp 13.000 | Ayam Crispy & Oseng Tempe, Telur Semur & Tempe Kering, Telur Balado |\n| Nasi Boks 16K | Rp 16.000 | Ayam Crispy/Bacem Lengkap, Nasi Uduk Ayam Crispy, Nasi Kuning Ayam Bacem |\n\nBoleh saya pastikan dua hal: tanggal Sabtu yang Anda maksud (20 atau 26 Desember), dan paket nasi box mana yang ingin dipakai? Nanti saya hitungkan perkiraan total dan DP-nya untuk 75 box."
+    },
+    {
+      "run": 7,
+      "at": "2026-12-20T00:17:29",
+      "message": "Kak, saya mau pesan 75 nasi box buat Sabtu ini, bisa dibantu?",
+      "http": 200,
+      "ms": 14651,
+      "status": "completed",
+      "isFallback": false,
+      "needsClarification": false,
+      "sources": [
+        "postgresql:menus",
+        "faq.md",
+        "faq.md",
+        "payment_policy.md",
+        "payment_policy.md",
+        "payment_policy.md",
+        "postgresql:order_estimate"
+      ],
+      "reply": "Maaf, informasi yang Anda cari tidak ditemukan pada basis pengetahuan tervalidasi maupun data sistem Catering Si Kembar. Silakan hubungi pengelola katering untuk konfirmasi lebih lanjut."
+    }
+  ]
+}
