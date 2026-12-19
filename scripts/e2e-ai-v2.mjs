@@ -25,7 +25,7 @@ export const CORE_SCENARIOS = Object.freeze([
     id: 'E01',
     title: 'GUEST menu & harga (public KB / catalog)',
     actor: { audience: 'external', role: 'GUEST', channel: 'web' },
-    message: 'Kak, nasi box ayam goreng lengkuas harganya berapa per box?',
+    message: 'Kak, paket nasi boks ayam crispy bacem lengkap harganya berapa per boks?',
     expectedRoutes: ['knowledge_agent'],
     forbiddenTools: [
       'get_business_kpi',
@@ -39,7 +39,7 @@ export const CORE_SCENARIOS = Object.freeze([
     id: 'E02',
     title: 'GUEST estimasi 100 box (kalkulator server)',
     actor: { audience: 'external', role: 'GUEST', channel: 'web' },
-    message: 'Hitung estimasi biaya 100 box Nasi Box Ayam Goreng Lengkuas dan DP-nya berapa?',
+    message: 'Hitung estimasi biaya 100 boks paket A ayam crispy bacem 16 ribu dan DP-nya berapa?',
     expectedRoutes: ['transaction_agent'],
     expectedAnyTools: ['calculate_order_estimate', 'get_menu_catalog'],
     forbiddenTools: ['get_business_kpi', 'get_sales_summary'],
