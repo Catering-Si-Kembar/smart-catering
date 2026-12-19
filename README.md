@@ -116,11 +116,19 @@ Frontend di-deploy terpisah di **Vercel** (`apps/web`, domain `https://caterings
 | `packages/types`  | Kontrak tipe TypeScript bersama lintas workspace                                                | Web, API, dan Worker               |
 
 <details>
-<summary><strong>Lihat diagram arsitektur dan batas keamanan</strong></summary>
+<summary><strong>Lihat diagram arsitektur sistem, arsitektur AI Service V2, dan batas keamanan</strong></summary>
+
+#### 1. Arsitektur Sistem Keseluruhan (16:9)
 
 ![Arsitektur Sistem Smart Catering - Catering Si Kembar (Tim A26-CS105)](docs/assets/arsitektur-sistem-smart-catering.png)
 
 [PNG resolusi tinggi (16:9, 3200x1800)](docs/assets/arsitektur-sistem-smart-catering.png) · [Diagram HTML interaktif mandiri](docs/assets/arsitektur-sistem-smart-catering.html) · [Pemetaan arsitektur ke kode](docs/project-brief/arsitektur-sistem.md)
+
+#### 2. Arsitektur AI Service Smart Catering V2 (16:9)
+
+![Arsitektur AI Service Smart Catering V2 - LangGraph Shared Harness, Multi-Agent, RAG & Local SLM](docs/assets/arsitektur-ai-service-v2.png)
+
+[PNG resolusi tinggi (16:9, 3200x1800)](docs/assets/arsitektur-ai-service-v2.png) · [Diagram HTML interaktif mandiri](docs/assets/arsitektur-ai-service-v2.html) · [Dokumentasi AI Service](apps/ai-service/README.md) · [Indeks AI V2](docs/ai-v2/README.md)
 
 **Boundary keamanan utama:**
 
@@ -362,8 +370,9 @@ Seluruh dokumen pendukung untuk pengisian **Project Brief Asah 2026 (Tim A26-CS1
 | [`docs/ai-v2/e2e/evidence-template.md`](docs/ai-v2/e2e/evidence-template.md)                                       | Bukti skenario E2E AI V2 (E01 s.d. E24) di Staging CT 104                                                                              |
 | [`docs/pengukuran-waktu-proses.md`](docs/pengukuran-waktu-proses.md)                                               | Bukti uji E2E 100 nasi box dan kecocokan kalkulator bahan baku                                                                         |
 | [`docs/uji-pengingat-otomatis.md`](docs/uji-pengingat-otomatis.md)                                                 | Bukti anti-duplikasi pengingat, retry gagal, dan RBAC                                                                                  |
-| [`apps/ai-service/README.md`](apps/ai-service/README.md)                                                           | Detail lengkap evaluasi ML, RAG, SLM Jetson, dan atribusi pustaka Python                                                               |
-| [`docs/README.md`](docs/README.md)                                                                                 | Indeks dokumentasi teknis, PRD, ADR, deployment Vercel/VPS, dan spesifikasi 27 issue                                                   |
+| [`apps/ai-service/README.md`](apps/ai-service/README.md)                                                           | Diagram & arsitektur AI Service V2 aktual, kontrak endpoint, evaluasi ML, RAG, SLM Jetson, dan atribusi pustaka Python                 |
+| [`docs/ai-v2/README.md`](docs/ai-v2/README.md)                                                                     | Indeks dokumentasi lengkap AI V2 (arsitektur aktual, 4 sub-agent, 20 skill, bukti E2E, OOD, dan runbook rollback)                      |
+| [`docs/README.md`](docs/README.md)                                                                                 | Indeks pusat dokumentasi teknis, PRD, ADR, integrasi WAHA, deployment Vercel/VPS, dan spesifikasi 27 issue                             |
 
 ---
 
