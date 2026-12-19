@@ -40,7 +40,7 @@ def test_ai04_hit_at_3_preserved_after_yogyakarta_alignment() -> None:
 
     summary1 = service.ingest_directory(knowledge_dir)
     summary2 = service.ingest_directory(knowledge_dir)
-    assert summary1.total_chunks == summary2.total_chunks == 20
+    assert summary1.total_chunks == summary2.total_chunks == 21
     assert summary2.idempotent is True
 
     report = evaluate_knowledge_base_hit_at_3(service)
