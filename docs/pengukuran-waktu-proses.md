@@ -4,15 +4,15 @@ Dokumen ini mencatat **waktu hitung bahan** dan **waktu penerbitan invoice**: se
 
 > **Batas klaim.** Semua angka di sini adalah **hasil teramati** pada tanggal dan kondisi yang tercatat. Angka ini tidak membuktikan dampak bisnis. Target penerbitan invoice `< 5 menit` disebut sebagai **potensi**, sesuai [Project Plan](Asah_2026_Project_Plan_A26-CS105.md) dan [PRD](PRD.md).
 
-## Ringkasan status (13 Desember 2026)
+## Ringkasan status (diperbarui 19 Desember 2026)
 
-| Bagian                                                              | Status                                                                       |
-| ------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Uji E2E internal 100 nasi box lewat API                             | ✅ Lulus, 5 run ([bagian 3](#3-hasil-uji-e2e-internal-lewat-api))            |
-| Kecocokan hitung bahan 10, 50, dan 100 porsi dengan hitungan manual | ✅ Identik ([bagian 3.2](#32-kecocokan-hitung-bahan-dengan-hitungan-manual)) |
-| Baseline waktu manual bersama mitra (seharusnya dicatat di M1)      | ⏳ **Belum tercatat.** Perlu dijadwalkan dengan PIC                          |
-| Waktu sistem saat demonstrasi bersama PIC                           | ⏳ Menunggu jadwal demo (M4, paling lambat 20 Desember 2026)                 |
-| Feedback PIC                                                        | ⏳ Menunggu demo                                                             |
+| Bagian                                                              | Status                                                                                                      |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Uji E2E internal 100 nasi box lewat API                             | ✅ Lulus, 5 run ([bagian 3](#3-hasil-uji-e2e-internal-lewat-api))                                           |
+| Kecocokan hitung bahan 10, 50, dan 100 porsi dengan hitungan manual | ✅ Identik ([bagian 3.2](#32-kecocokan-hitung-bahan-dengan-hitungan-manual))                                |
+| Baseline waktu manual bersama mitra (seharusnya dicatat di M1)      | ✅ Estimasi lisan PIC, 19 Des 2026: “bisa berjam-jam” ([bagian 2](#2-baseline-waktu-manual))                |
+| Waktu sistem saat demonstrasi                                       | ✅ 19 Des 2026 di produksi: 46 detik untuk 3 langkah ([bagian 4.1](#41-hasil-demonstrasi-19-desember-2026)) |
+| Feedback PIC                                                        | Sebagian, lewat wawancara 19 Des ([catatan](project-brief/catatan-wawancara-pic-2026-12-19.md))             |
 
 ## 1. Apa yang diukur
 
@@ -38,12 +38,12 @@ Input pesanan diukur terpisah, karena pada proses manual pesanan dicatat di Spre
 
 ## 2. Baseline waktu manual
 
-> ⚠️ **Belum tercatat.** Menurut [Project Plan Minggu 1](Asah_2026_Project_Plan_A26-CS105.md), baseline seharusnya dicatat bersama mitra pada pesanan berikutnya di M1. Sampai dokumen ini ditulis, belum ada catatan baseline di repositori. **Jangan mengisi tabel ini dengan perkiraan.** Isi hanya dari pengukuran langsung bersama PIC.
+> Pesanan 100 box belum terjadi selama proyek, sehingga baseline tidak bisa diukur dengan stopwatch. Sesuai cara 2 di bawah, baseline dicatat sebagai **estimasi PIC** dan tidak dipakai sebagai perbandingan utama yang presisi.
 
-| Proses               | Waktu (menit:detik) | Tanggal | Sumber / pengukur | Jumlah porsi | Catatan |
-| -------------------- | ------------------- | ------- | ----------------- | ------------ | ------- |
-| Hitung bahan 100 box | _belum diukur_      |         |                   | 100          |         |
-| Penerbitan invoice   | _belum diukur_      |         |                   | 100          |         |
+| Proses                                    | Waktu                             | Tanggal     | Sumber / pengukur                                                                             | Jumlah porsi | Catatan                  |
+| ----------------------------------------- | --------------------------------- | ----------- | --------------------------------------------------------------------------------------------- | ------------ | ------------------------ |
+| Hitung bahan sampai invoice siap, 100 box | “Bisa berjam-jam” (estimasi PIC)  | 19 Des 2026 | Estimasi lisan PIC, [wawancara tatap muka](project-brief/catatan-wawancara-pic-2026-12-19.md) | 100          | Tidak dipisah per proses |
+| Penerbitan invoice                        | Beberapa jam hingga keesokan hari | Awal proyek | Latar belakang [Project Plan](Asah_2026_Project_Plan_A26-CS105.md) dan [PRD](PRD.md)          | -            | Kondisi sebelum aplikasi |
 
 **Kalau baseline tidak bisa diukur langsung** (misalnya tidak ada pesanan 100 box sebelum demo), pilih salah satu cara ini dan tulis caranya di kolom **Sumber**:
 
@@ -151,6 +151,30 @@ Gunakan bagian ini saat demo M4. Satu orang menjalankan aplikasi dan orang lain 
 | Hitung bahan 100 box |                                               |               |              |          |
 | Penerbitan invoice   |                                               |               |              |          |
 
+### 4.1 Hasil demonstrasi 19 Desember 2026
+
+Demonstrasi di situs produksi `https://cateringsikembar.web.id` dengan akun Pengelola, 19 Desember 2026, **dioperasikan oleh staf** Catering Si Kembar. Waktu dicatat dengan stopwatch dari saat langkah dimulai sampai hasil tampil.
+
+Data uji: pemesan `UJI Demo 100 Box (pengukuran waktu)`, Nasi Box Ayam Goreng Lengkuas × 100, kirim 26 Des 2026 11.00. Pesanan `ORD-202612-232D`, invoice `INV-202612-B824`, dibatalkan setelah pengukuran.
+
+| #   | Langkah                                        | Lulus? | Waktu        | Hasil yang teramati                                                                                          |
+| --- | ---------------------------------------------- | :----: | ------------ | ------------------------------------------------------------------------------------------------------------ |
+| 1   | Input pesanan 100 nasi box sampai tersimpan    |   ☑    | 25 detik     | Pesanan tersimpan; invoice `INV-202612-B824` otomatis terbit, total Rp2.500.000                              |
+| 2   | Buka Detail & Bahan sampai daftar bahan tampil |   ☑    | 8 detik      | Ayam potong 12,5 kg, beras putih 15 kg, lengkuas parut 2 kg, minyak 3 liter, daun salam 2 pack, tahu 10 pack |
+| 3   | Buka Tagihan sampai PDF invoice terunduh       |   ☑    | 13 detik     | `GET /api/v1/finance/invoices/{id}/pdf` → 200                                                                |
+|     | **Total**                                      |        | **46 detik** |                                                                                                              |
+
+Langkah 4–7 (DP, pelunasan, jadwal, tampilan ponsel) tidak dijalankan pada demonstrasi ini karena pesanan uji langsung dibatalkan; langkah tersebut sudah dicakup uji E2E [bagian 3.1](#31-alur-100-nasi-box) dan Playwright.
+
+**Perbandingan dengan baseline:**
+
+| Proses                                    | Manual ([bagian 2](#2-baseline-waktu-manual)) | Sistem (demo 19 Des)            | Pengukur        |
+| ----------------------------------------- | --------------------------------------------- | ------------------------------- | --------------- |
+| Hitung bahan sampai invoice siap, 100 box | Bisa berjam-jam (estimasi PIC)                | 21 detik (bahan 8 + invoice 13) | Staf, stopwatch |
+| Input pesanan                             | Dicatat di Spreadsheet (tidak diukur)         | 25 detik                        | Staf, stopwatch |
+
+Ini hasil teramati pada satu kali pengujian, bukan klaim dampak bisnis jangka panjang. Pengukuran berulang pada pesanan sungguhan akan memperkuat hasil ini.
+
 **Feedback PIC:**
 
 | Pertanyaan                                                          | Jawaban PIC |
@@ -163,6 +187,6 @@ Gunakan bagian ini saat demo M4. Satu orang menjalankan aplikasi dan orang lain 
 
 ## 5. Hal yang belum tercakup
 
-- Baseline manual dan waktu operator saat demo belum diukur (lihat [bagian 2](#2-baseline-waktu-manual) dan [bagian 4](#4-formulir-demonstrasi-bersama-pic)).
+- Baseline manual masih estimasi lisan PIC, belum pengukuran stopwatch langsung. Waktu demo sudah diukur staf dengan stopwatch, tetapi baru satu kali pengujian.
 - Uji E2E di atas lewat API saja. Alur lewat antarmuka web di desktop (1440 × 900) dan ponsel (390 × 844) perlu dicoba saat demo.
 - Uji pengingat otomatis (anti-duplikasi cron dan kegagalan kanal) dicatat terpisah bersama `OPS-09` (#78).

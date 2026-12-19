@@ -8,7 +8,7 @@ Laporan ini merangkum seluruh eksperimen komparatif multi-algoritma, pengayaan d
 
 - **Generator:** `data/synthetic/generate_demo_orders_52w.py` (`RANDOM_SEED = 42`, deterministik, 100% `is_synthetic = true`, zero PII)
 - **Output:**
-  - `data/synthetic/forecast_benchmark_52w.csv` — **267 pesanan / 343 item / 52 minggu unik** (Jan–Des 2026) dengan pola mingguan (korporat Tue–Thu, acara keluarga Fri–Sun) dan musiman Jogja (Syawal, wisuda, akhir tahun), konsentrasi 72% pada 6 menu favorit yang lengkap 6–9 item resep baku.
+  - `data/synthetic/forecast_benchmark_52w.csv` — **265 pesanan / 340 item / 52 minggu unik** (Jan–Des 2026) dengan pola mingguan (korporat Tue–Thu, acara keluarga Fri–Sun) dan musiman Jogja (Syawal, wisuda, akhir tahun), konsentrasi 72% pada 6 menu favorit yang lengkap 6–9 item resep baku.
   - `data/synthetic/demo_upload_rekap_12_bulan.csv` — format identik `template-rekap-pesanan.csv`, tervalidasi **0 error** lewat parser backend `readUploadTable` + `buildUploadPlan`, siap diunggah di `/analitik` dengan _"Tandai sebagai data simulasi"_ aktif.
 
 ---
