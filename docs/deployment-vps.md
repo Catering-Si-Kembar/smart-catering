@@ -109,8 +109,11 @@ docker run --rm --network smart-catering-vps_smart_catering_vps_data \
   smart-catering-db-tools npx prisma migrate deploy
 
 # Seeder data awal staging (jalankan sekali saat bring-up atau reset data uji)
+# Ekspor SEED_ADMIN_PASSWORD dan SEED_STAFF_PASSWORD di shell lebih dulu (jangan ditulis di repo).
+# Kata sandi akun yang sudah ada tidak ditimpa.
 docker run --rm --network smart-catering-vps_smart_catering_vps_data \
-  -e DATABASE_URL="${VPS_DB_URL}" \
+  -e DATABASE_URL="${VPS_DB_URL}" -e NODE_ENV=production \
+  -e SEED_ADMIN_PASSWORD -e SEED_STAFF_PASSWORD \
   smart-catering-db-tools npm run db:seed --workspace=@smart-catering/db
 
 unset VPS_DB_URL
@@ -118,13 +121,13 @@ unset VPS_DB_URL
 
 #### 2. Entitas yang Dihasilkan oleh Seeder (`isSynthetic = true`)
 
-| Entitas                                         | Jumlah | Ringkasan Data Awal                                                                                                                                                                                                                                                                 |
-| ----------------------------------------------- | :----: | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Akun Internal (`User`)**                      |   2    | `admin_catering` (`ADMIN`, Pengelola Katering) dan `staf_dapur` (`STAFF`, Staf Operasional Dapur) — kredensial awal didefinisikan di [`packages/db/prisma/seed.ts`](../packages/db/prisma/seed.ts) khusus lingkungan lokal/staging (**wajib diganti sebelum produksi**)             |
-| **Bahan Baku (`Ingredient`)**                   |   11   | `Beras Putih`, `Ayam Potong`, `Daging Sapi`, `Lengkuas Parut`, `Minyak Goreng`, `Daun Salam`, `Tahu Putih`, `Santan Kelapa`, `Bumbu Rendang`, `Beras Kuning`, `Telur Ayam` (lengkap dengan faktor konversi `gram→kg`, `ml→liter`, `lembar→pack`, `butir→kg/pack`)                   |
-| **Katalog Menu & Resep (`Menu`, `RecipeItem`)** |   5    | 4 menu lengkap dengan resep standar per porsi (_Nasi Box Ayam Goreng Lengkuas_, _Nasi Box Rendang Daging Sapi_, _Nasi Kotak Kuning Komplit_, _Prasmanan Tradisional Nusantara_) + 1 menu (_Kerupuk Udang Kaleng_) sengaja **tanpa resep** untuk menguji peringatan menu tanpa resep |
-| **Pesanan, Invoice & Pembayaran**               |   3    | `ORD-20261125-001` (`CONFIRMED` / `PARTIALLY_PAID`), `ORD-20261125-002` (`IN_PREPARATION` / `PAID`), dan `ORD-20261125-003` (`DRAFT` / `UNPAID`), seluruhnya bertanda `isSynthetic = true`                                                                                          |
-| **Log Notifikasi & Feedback**                   |   3    | 2 `NotificationLog` (`H_MINUS_1` & `WEEKLY_FINANCE_SUMMARY`) + 1 `Feedback` sintetis                                                                                                                                                                                                |
+| Entitas                                         | Jumlah | Ringkasan Data Awal                                                                                                                                                                                                                                                                                                                    |
+| ----------------------------------------------- | :----: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Akun Internal (`User`)**                      |   2    | `admin_catering` (`ADMIN`, Pengelola Katering) dan `staf_dapur` (`STAFF`, Staf Operasional Dapur). Kata sandi awal dari `SEED_ADMIN_PASSWORD`/`SEED_STAFF_PASSWORD` (wajib saat `NODE_ENV=production`); akun anggota tim opsional lewat `SEED_TEAM_USERS` + `SEED_TEAM_PASSWORD`. Kata sandi akun yang sudah ada tidak pernah ditimpa. |
+| **Bahan Baku (`Ingredient`)**                   |   11   | `Beras Putih`, `Ayam Potong`, `Daging Sapi`, `Lengkuas Parut`, `Minyak Goreng`, `Daun Salam`, `Tahu Putih`, `Santan Kelapa`, `Bumbu Rendang`, `Beras Kuning`, `Telur Ayam` (lengkap dengan faktor konversi `gram→kg`, `ml→liter`, `lembar→pack`, `butir→kg/pack`)                                                                      |
+| **Katalog Menu & Resep (`Menu`, `RecipeItem`)** |   5    | 4 menu lengkap dengan resep standar per porsi (_Nasi Box Ayam Goreng Lengkuas_, _Nasi Box Rendang Daging Sapi_, _Nasi Kotak Kuning Komplit_, _Prasmanan Tradisional Nusantara_) + 1 menu (_Kerupuk Udang Kaleng_) sengaja **tanpa resep** untuk menguji peringatan menu tanpa resep                                                    |
+| **Pesanan, Invoice & Pembayaran**               |   3    | `ORD-20261125-001` (`CONFIRMED` / `PARTIALLY_PAID`), `ORD-20261125-002` (`IN_PREPARATION` / `PAID`), dan `ORD-20261125-003` (`DRAFT` / `UNPAID`), seluruhnya bertanda `isSynthetic = true`                                                                                                                                             |
+| **Log Notifikasi & Feedback**                   |   3    | 2 `NotificationLog` (`H_MINUS_1` & `WEEKLY_FINANCE_SUMMARY`) + 1 `Feedback` sintetis                                                                                                                                                                                                                                                   |
 
 > **Menu demo di database yang sudah berjalan:** lima menu demo di atas bukan katalog Catering Si Kembar. Migrasi `20261219000000_deactivate_seed_demo_menus` menonaktifkannya saat `prisma migrate deploy`, selama id dan namanya masih sama dengan seeder. Barisnya tidak dihapus, jadi pesanan dan resep lama tetap terbaca. Menjalankan ulang `db:seed` tidak mengaktifkannya lagi karena `upsert` tidak mengubah `isActive`. Pada database baru, seeder tetap membuatnya aktif untuk pengujian lokal, jadi jangan menjalankan `db:seed` pada database produksi yang masih kosong.
 
