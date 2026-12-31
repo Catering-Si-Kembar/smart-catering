@@ -10,7 +10,7 @@ import { ScrollReveal } from '@/components/landing/scroll-reveal';
 export const metadata: Metadata = {
   title: 'Daftar Paket & Harga 2026',
   description:
-    'Pilih kategori layanan Catering Si Kembar Jogja: Pernikahan & Prasmanan, Nasi Boks & Snack, Aqiqah, Tasyakuran & Kenduri, serta Ater-Ater & Tumpeng.',
+    'Pilih kategori layanan Catering Si Kembar Jogja: Prasmanan, Pernikahan, Nasi Boks, Snack Boks, Aqiqah, Tasyakuran & Kenduri, Ater-Ater, serta Nasi Tumpeng.',
 };
 
 export default function PaketOverviewPage() {
@@ -48,7 +48,7 @@ export default function PaketOverviewPage() {
           <div className="page-hero-flex">
             <div>
               <p className="page-hero-kicker csk-hero-enter">
-                Katalog Resmi 2026 · 5 Kategori Layanan
+                Katalog Resmi 2026 · {SERVICE_CATEGORIES.length} Kategori Layanan
               </p>
               <h1 className="page-hero-title csk-hero-enter-delay-1">
                 Pilih Kategori Paket &amp; Harga

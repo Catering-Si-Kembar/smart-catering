@@ -1,19 +1,21 @@
 'use client';
 
-import * as React from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import {
   ChefHat,
+  Cookie,
   Crown,
+  Gift,
   HeartHandshake,
   MessageCircle,
   MoonStar,
   PackageCheck,
+  UtensilsCrossed,
 } from 'lucide-react';
 import {
-  NASI_BOKS_GROUPS,
+  MENU_PHOTOS_ARE_ILLUSTRATIONS,
   SERVICE_CATEGORIES,
-  SNACK_BOKS_GROUPS,
   buildPackageInquiryWhatsAppMessage,
   buildWhatsAppUrl,
   type PackageGroup,
@@ -25,14 +27,20 @@ import { ScrollReveal } from '@/components/landing/scroll-reveal';
 
 export function ServiceCategoryIcon({ icon }: { readonly icon: ServiceIconKey }) {
   switch (icon) {
+    case 'prasmanan':
+      return <UtensilsCrossed size={19} strokeWidth={1.85} aria-hidden="true" />;
     case 'wedding':
       return <Crown size={19} strokeWidth={1.85} aria-hidden="true" />;
     case 'box':
       return <PackageCheck size={19} strokeWidth={1.85} aria-hidden="true" />;
+    case 'snack':
+      return <Cookie size={19} strokeWidth={1.85} aria-hidden="true" />;
     case 'aqiqah':
       return <MoonStar size={19} strokeWidth={1.85} aria-hidden="true" />;
     case 'tasyakuran':
       return <HeartHandshake size={19} strokeWidth={1.85} aria-hidden="true" />;
+    case 'ater':
+      return <Gift size={19} strokeWidth={1.85} aria-hidden="true" />;
     case 'tumpeng':
       return <ChefHat size={19} strokeWidth={1.85} aria-hidden="true" />;
   }
@@ -64,6 +72,12 @@ export function CategoryNavBar({ activeSlug }: { readonly activeSlug: 'all' | Se
   );
 }
 
+export function getPackageImageAlt(item: PackageItem, categoryLabel: string): string {
+  if (item.imageAlt) return item.imageAlt;
+  const prefix = MENU_PHOTOS_ARE_ILLUSTRATIONS ? 'Foto ilustrasi' : 'Foto';
+  return `${prefix} ${item.name} (${categoryLabel}): ${item.menu.slice(0, 3).join(', ')}`;
+}
+
 export function PackageCard({
   item,
   categoryLabel,
@@ -77,6 +91,18 @@ export function PackageCard({
   return (
     <ScrollReveal className="csk-pkg-slot" delayMs={delayMs}>
       <article className="pkg-card surface-raised">
+        <div className="pkg-media">
+          <Image
+            src={item.image}
+            alt={getPackageImageAlt(item, categoryLabel)}
+            fill
+            sizes="(max-width: 560px) 50vw, (max-width: 960px) 50vw, (max-width: 1240px) 33vw, 400px"
+            style={{ objectFit: 'cover' }}
+          />
+          {MENU_PHOTOS_ARE_ILLUSTRATIONS ? (
+            <span className="pkg-media-badge">Foto ilustrasi</span>
+          ) : null}
+        </div>
         <div className="pkg-head">
           <h3 className="pkg-name">{item.name}</h3>
           <span className="pkg-price tabular">{item.price}</span>
@@ -105,72 +131,33 @@ export function PackageCard({
   );
 }
 
-type BoxFilter = 'semua' | 'nasiboks' | 'snackboks';
-
-function renderGroupBlocks(groups: readonly PackageGroup[], label: string) {
-  return groups.map((group) => (
-    <div key={group.label}>
-      <div className="catalog-group-head">
-        <h2 className="catalog-group-title">{group.label}</h2>
-        <span className="catalog-group-note">{group.note}</span>
-      </div>
-      <div className="pkg-grid">
-        {group.items.map((item, idx) => (
-          <PackageCard
-            key={`${group.label}-${item.name}`}
-            item={item}
-            categoryLabel={label}
-            delayMs={(idx % 3) * 55}
-          />
-        ))}
-      </div>
-    </div>
-  ));
-}
-
-export function NasiSnackCatalog() {
-  const [filter, setFilter] = React.useState<BoxFilter>('semua');
-
+export function PackageGroupList({
+  groups,
+  categoryLabel,
+}: {
+  readonly groups: readonly PackageGroup[];
+  readonly categoryLabel: string;
+}) {
   return (
     <>
-      <div className="subfilter-row" role="tablist" aria-label="Saring jenis boks">
-        <button
-          type="button"
-          className="gal-tab"
-          role="tab"
-          aria-selected={filter === 'semua'}
-          onClick={() => setFilter('semua')}
-        >
-          Semua Pilihan
-        </button>
-        <button
-          type="button"
-          className="gal-tab"
-          role="tab"
-          aria-selected={filter === 'nasiboks'}
-          onClick={() => setFilter('nasiboks')}
-        >
-          Nasi Boks (Rp10rb - Rp23rb)
-        </button>
-        <button
-          type="button"
-          className="gal-tab"
-          role="tab"
-          aria-selected={filter === 'snackboks'}
-          onClick={() => setFilter('snackboks')}
-        >
-          Snack Boks (Rp9rb - Rp15rb)
-        </button>
-      </div>
-
-      <div className="catalog-stack">
-        {filter === 'semua' || filter === 'nasiboks'
-          ? renderGroupBlocks(NASI_BOKS_GROUPS, 'Nasi Boks')
-          : null}
-        {filter === 'semua' || filter === 'snackboks'
-          ? renderGroupBlocks(SNACK_BOKS_GROUPS, 'Snack Boks')
-          : null}
-      </div>
+      {groups.map((group) => (
+        <div key={group.label}>
+          <div className="catalog-group-head">
+            <h2 className="catalog-group-title">{group.label}</h2>
+            <span className="catalog-group-note">{group.note}</span>
+          </div>
+          <div className="pkg-grid">
+            {group.items.map((item, idx) => (
+              <PackageCard
+                key={`${group.label}-${item.name}`}
+                item={item}
+                categoryLabel={categoryLabel}
+                delayMs={(idx % 3) * 55}
+              />
+            ))}
+          </div>
+        </div>
+      ))}
     </>
   );
 }

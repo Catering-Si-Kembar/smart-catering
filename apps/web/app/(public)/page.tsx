@@ -171,7 +171,7 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* 4. Services Grid (5 Dedicated Package Links) */}
+      {/* 4. Services Grid (one card per dedicated package category) */}
       <section id="layanan" className="section pattern-arch-light">
         <svg
           className="section-graphic section-graphic-corner-sm"
@@ -212,7 +212,7 @@ export default function LandingPage() {
                       src={service.img}
                       alt={service.title}
                       fill
-                      sizes="(max-width: 520px) 50vw, (max-width: 1120px) 33vw, 20vw"
+                      sizes="(max-width: 960px) 50vw, 25vw"
                       style={{ objectFit: 'cover' }}
                     />
                   </div>

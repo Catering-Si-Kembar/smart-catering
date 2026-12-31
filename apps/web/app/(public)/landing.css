@@ -1365,11 +1365,11 @@
 }
 
 /* ==========================================================================
-   7. Services Grid (5 Dedicated Package Cards)
+   7. Services Grid (8 Dedicated Package Cards, 4 x 2)
    ========================================================================== */
 .csk-public .services-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
 }
 
@@ -1509,9 +1509,9 @@
   justify-content: center;
 }
 
-@media (max-width: 1120px) {
+@media (max-width: 960px) {
   .csk-public .services-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -2577,6 +2577,39 @@
   }
 }
 
+.csk-public .pkg-media {
+  position: relative;
+  margin: -20px -20px 0;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: var(--ink-2);
+}
+
+.csk-public .pkg-media img {
+  transition: transform 320ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .csk-public .pkg-card:hover .pkg-media img {
+    transform: scale(1.04);
+  }
+}
+
+.csk-public .pkg-media-badge {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: rgb(25 22 19 / 0.62);
+  color: #ffffff;
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
+
 .csk-public .pkg-head {
   display: flex;
   align-items: flex-start;
@@ -2651,6 +2684,19 @@
     border-radius: var(--radius-sm);
   }
 
+  .csk-public .pkg-media {
+    margin: -12px -10px 0;
+    aspect-ratio: 4 / 3;
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  }
+
+  .csk-public .pkg-media-badge {
+    left: 6px;
+    bottom: 6px;
+    padding: 1px 6px;
+    font-size: 0.58rem;
+  }
+
   .csk-public .pkg-head {
     flex-direction: column;
     align-items: flex-start;
@@ -2704,6 +2750,11 @@
     padding: 14px;
   }
 
+  .csk-public .pkg-grid > .csk-pkg-slot:last-child:nth-child(odd) .pkg-media {
+    margin: -14px -14px 0;
+    aspect-ratio: 16 / 9;
+  }
+
   .csk-public .pkg-grid > .csk-pkg-slot:last-child:nth-child(odd) .pkg-head {
     flex-direction: row;
     align-items: center;
@@ -2720,14 +2771,6 @@
     grid-template-columns: 1fr 1fr;
     gap: 8px;
   }
-}
-
-.csk-public .subfilter-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 28px;
 }
 
 .csk-public .tactile-table-wrap {
@@ -2865,8 +2908,50 @@
   color: rgb(255 247 240 / 0.88);
 }
 
+.csk-public .wedding-media {
+  position: relative;
+  min-height: 320px;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--ink-2);
+  box-shadow: var(--ring-raised);
+}
+
+.csk-public .wedding-kicker {
+  margin: 0 0 6px;
+  font-size: 0.75rem;
+  color: var(--gold-light);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.csk-public .wedding-title {
+  margin: 0 0 12px;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.csk-public .wedding-desc {
+  margin: 0 0 16px;
+  font-size: 0.85rem;
+  color: rgb(255 247 240 / 0.8);
+  line-height: 1.55;
+}
+
 @media (max-width: 860px) {
   .csk-public .wedding-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .csk-public .wedding-media {
+    min-height: 0;
+    aspect-ratio: 16 / 10;
+  }
+}
+
+@media (max-width: 420px) {
+  .csk-public .wedding-list {
     grid-template-columns: 1fr;
   }
 }
@@ -2894,6 +2979,12 @@
   margin: 0;
   font-size: 0.83rem;
   color: var(--ink-9);
+}
+
+.csk-public .note-box-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 /* Overview Grid (/paket, balanced 3x2 upright cards) */
@@ -3218,6 +3309,12 @@
   .csk-public .form-grid-2 {
     grid-template-columns: 1fr;
   }
+
+  /* Event date and time stay side by side so the modal does not grow taller on phones. */
+  .csk-public .form-grid-2.form-grid-2-keep {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
 }
 
 /* ==========================================================================
@@ -3520,6 +3617,10 @@
   .csk-public .modal-body .field-well {
     min-height: 40px;
     padding: 8px 10px;
+  }
+
+  .csk-public .modal-body .form-grid-2-keep .field-well {
+    min-height: 44px;
   }
 
   .csk-public .modal-body textarea.field-well {
