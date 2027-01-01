@@ -13,14 +13,14 @@ export interface IngredientRequirementDto {
 }
 
 export interface OrderRecipeWarningDto {
-  readonly menuId: string;
+  readonly menuId: string | null;
   readonly menuName: string;
   readonly message: string;
 }
 
 export interface OrderItemDto {
   readonly id: string;
-  readonly menuId: string;
+  readonly menuId: string | null;
   readonly menuName: string;
   readonly portion: number;
   readonly notes: string | null;
@@ -99,10 +99,41 @@ export interface OrderScheduleItemDto {
   readonly recipeWarnings: readonly OrderRecipeWarningDto[];
 }
 
-export interface OrderItemPayload {
+export interface CatalogOrderItemPayload {
   readonly menuId: string;
+  readonly menuName?: undefined;
+  readonly unitPrice?: undefined;
   readonly portion: number;
   readonly notes?: string | null;
+}
+
+export interface ManualOrderItemPayload {
+  readonly menuId?: null | undefined;
+  readonly menuName: string;
+  readonly unitPrice: number;
+  readonly portion: number;
+  readonly notes?: string | null;
+}
+
+export type OrderItemPayload = CatalogOrderItemPayload | ManualOrderItemPayload;
+
+function serializeOrderItem(item: OrderItemPayload): Record<string, unknown> {
+  const base = {
+    portion: item.portion,
+    ...(item.notes?.trim() ? { notes: item.notes.trim() } : {}),
+  };
+  if ('menuName' in item && item.menuName !== undefined) {
+    return {
+      ...base,
+      menuId: null,
+      menuName: item.menuName.trim(),
+      unitPrice: item.unitPrice,
+    };
+  }
+  return {
+    ...base,
+    menuId: item.menuId,
+  };
 }
 
 export interface CreateOrderPayload {
@@ -225,11 +256,7 @@ export async function createOrder(payload: CreateOrderPayload): Promise<OrderDet
     eventDate: payload.eventDate,
     deliveryAddress: payload.deliveryAddress.trim(),
     notes: payload.notes?.trim() ? payload.notes.trim() : null,
-    items: payload.items.map((item) => ({
-      menuId: item.menuId,
-      portion: item.portion,
-      ...(item.notes?.trim() ? { notes: item.notes.trim() } : {}),
-    })),
+    items: payload.items.map(serializeOrderItem),
   };
 
   if (payload.eventTime?.trim()) {
@@ -259,11 +286,7 @@ export async function updateOrder(
     body.notes = payload.notes?.trim() ? payload.notes.trim() : null;
   }
   if (payload.items !== undefined) {
-    body.items = payload.items.map((item) => ({
-      menuId: item.menuId,
-      portion: item.portion,
-      ...(item.notes?.trim() ? { notes: item.notes.trim() } : {}),
-    }));
+    body.items = payload.items.map(serializeOrderItem);
   }
 
   const response = await apiClient.patch<ApiSuccess<OrderDetailDto>>(

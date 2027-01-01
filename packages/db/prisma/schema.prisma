@@ -212,7 +212,7 @@ model Order {
 model OrderItem {
   id          String   @id @default(cuid())
   orderId     String
-  menuId      String
+  menuId      String?
   menuName    String
   unitPrice   Int
   portion     Int
@@ -223,7 +223,7 @@ model OrderItem {
   updatedAt   DateTime @updatedAt
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  menu  Menu  @relation(fields: [menuId], references: [id], onDelete: Restrict)
+  menu  Menu? @relation(fields: [menuId], references: [id], onDelete: SetNull)
 
   @@index([orderId])
   @@index([menuId])

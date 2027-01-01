@@ -14,6 +14,7 @@ import {
   type PaymentStatusValue,
   type SentimentGroupDto,
   type TopMenuDto,
+  type TrendGranularity,
   type TrendPointDto,
 } from './types.js';
 
@@ -58,6 +59,27 @@ function eventMonth(date: Date): string {
   return date.toISOString().slice(0, 7);
 }
 
+function eventDay(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+/** Monday (YYYY-MM-DD) of the UTC week containing date, matching the forecast week key. */
+export function trendWeekKey(date: Date): string {
+  const day = date.getUTCDay();
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const monday = new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + diffToMonday),
+  );
+  return monday.toISOString().slice(0, 10);
+}
+
+/** Bucket key for a trend point; every granularity groups on the UTC event date. */
+export function trendBucketKey(date: Date, granularity: TrendGranularity): string {
+  if (granularity === 'day') return eventDay(date);
+  if (granularity === 'week') return trendWeekKey(date);
+  return eventMonth(date);
+}
+
 function formatDateOnly(date: Date | undefined): string | null {
   return date ? date.toISOString().slice(0, 10) : null;
 }
@@ -90,7 +112,8 @@ export function computeTopMenus(validOrders: readonly AnalyticsOrderRecord[]): {
   >();
   for (const order of validOrders) {
     for (const item of order.items) {
-      const entry = byMenu.get(item.menuId) ?? {
+      const menuKey = item.menuId ?? `manual:${item.menuName.trim().toLowerCase()}`;
+      const entry = byMenu.get(menuKey) ?? {
         menuName: item.menuName,
         orderIds: new Set<string>(),
         portions: 0,
@@ -99,7 +122,7 @@ export function computeTopMenus(validOrders: readonly AnalyticsOrderRecord[]): {
       entry.orderIds.add(order.id);
       entry.portions += item.portion;
       entry.revenue += item.subtotal;
-      byMenu.set(item.menuId, entry);
+      byMenu.set(menuKey, entry);
     }
   }
 
@@ -149,10 +172,13 @@ export function computeSentimentGroup(
   };
 }
 
-export function computeTrend(validOrders: readonly AnalyticsOrderRecord[]): TrendPointDto[] {
+export function computeTrend(
+  validOrders: readonly AnalyticsOrderRecord[],
+  granularity: TrendGranularity = 'month',
+): TrendPointDto[] {
   const buckets = new Map<string, { orders: number; portions: number; revenue: number }>();
   for (const order of validOrders) {
-    const key = eventMonth(order.eventDate);
+    const key = trendBucketKey(order.eventDate, granularity);
     const bucket = buckets.get(key) ?? { orders: 0, portions: 0, revenue: 0 };
     bucket.orders += 1;
     bucket.portions += orderPortions(order);
@@ -169,6 +195,7 @@ export function computeOverview(
   feedbacks: readonly AnalyticsFeedbackRecord[],
   filter: AnalyticsFilter,
 ): AnalyticsOverviewDto {
+  const granularity = filter.groupBy ?? 'month';
   const valid = selectValidOrders(ordersInPeriod, filter);
   const totalOrders = valid.length; // KPI #1: COUNT(DISTINCT orders.id)
   const portionsPerOrder = valid.map(orderPortions);
@@ -242,6 +269,7 @@ export function computeOverview(
       includeSynthetic: filter.includeSynthetic,
       status: filter.status ?? null,
       paymentStatus: filter.paymentStatus ?? null,
+      groupBy: granularity,
     },
     dataNotice: {
       includesSyntheticData,
@@ -278,7 +306,7 @@ export function computeOverview(
         amount: cancelledWithPayment.reduce((sum, o) => sum + (o.invoice?.paidAmount ?? 0), 0),
       },
     },
-    trend: computeTrend(valid),
+    trend: computeTrend(valid, granularity),
     sentiment: {
       primary: computeSentimentGroup(feedbacks.filter((f) => !f.isSynthetic)),
       synthetic: computeSentimentGroup(feedbacks.filter((f) => f.isSynthetic)),

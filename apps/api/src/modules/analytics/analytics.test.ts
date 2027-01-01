@@ -477,6 +477,51 @@ describe('analytics KPI formulas (data/dictionary/kpi_definitions.md)', () => {
       { period: '2026-12', orders: 3, portions: 270, revenue: 7_250_000 },
       { period: '2027-01', orders: 1, portions: 50, revenue: 1_250_000 },
     ]);
+    expect(computeOverview(makeOrders(), [], DEFAULT_FILTER).filter.groupBy).toBe('month');
+  });
+
+  it('buckets the trend per day and per Monday-based week when groupBy is set', () => {
+    const december = {
+      includeSynthetic: false,
+      dateFrom: d('2026-12-01T00:00:00.000Z'),
+      dateTo: d('2026-12-31T23:59:59.999Z'),
+    };
+    const daily = computeOverview(makeOrders(), [], { ...december, groupBy: 'day' });
+    expect(daily.filter.groupBy).toBe('day');
+    expect(daily.trend).toEqual([
+      { period: '2026-12-02', orders: 1, portions: 100, revenue: 2_500_000 },
+      { period: '2026-12-10', orders: 1, portions: 50, revenue: 1_750_000 },
+      { period: '2026-12-20', orders: 1, portions: 120, revenue: 3_000_000 },
+      { period: '2027-01-05', orders: 1, portions: 50, revenue: 1_250_000 },
+    ]);
+
+    const weekly = computeOverview(makeOrders(), [], { ...december, groupBy: 'week' });
+    expect(weekly.filter.groupBy).toBe('week');
+    expect(weekly.trend).toEqual([
+      { period: '2026-11-30', orders: 1, portions: 100, revenue: 2_500_000 },
+      { period: '2026-12-07', orders: 1, portions: 50, revenue: 1_750_000 },
+      { period: '2026-12-14', orders: 1, portions: 120, revenue: 3_000_000 },
+      { period: '2027-01-04', orders: 1, portions: 50, revenue: 1_250_000 },
+    ]);
+  });
+
+  it('groups manual items without a menuId under a manual key in top menus', () => {
+    const [base] = makeOrders();
+    const manualOrder: AnalyticsOrderRecord = {
+      ...base!,
+      id: 'o-manual',
+      items: [{ menuId: null, menuName: 'Pratinjau Manual', portion: 10, subtotal: 750_000 }],
+    };
+    const { topMenus } = computeOverview([manualOrder], [], DEFAULT_FILTER).kpis;
+    expect(topMenus.byPortionVolume).toEqual([
+      {
+        menuId: 'manual:pratinjau manual',
+        menuName: 'Pratinjau Manual',
+        orderCount: 1,
+        portions: 10,
+        revenue: 750_000,
+      },
+    ]);
   });
 
   it('keeps sentiment for primary and synthetic feedback separate (KPI #7)', () => {
@@ -588,7 +633,33 @@ describe('/api/v1/analytics routes', () => {
     expect(decemberBody.data.filter).toMatchObject({
       dateFrom: '2026-12-01',
       dateTo: '2026-12-31',
+      groupBy: 'month',
     });
+
+    const daily = await fetch(
+      `${origin}/api/v1/analytics/overview?dateFrom=2026-12-01&dateTo=2026-12-31&groupBy=day`,
+      { headers: auth },
+    );
+    expect(daily.status).toBe(200);
+    const dailyBody = (await daily.json()) as ApiSuccess<AnalyticsOverviewDto>;
+    expect(dailyBody.data.filter.groupBy).toBe('day');
+    expect(dailyBody.data.trend.map((point) => point.period)).toEqual([
+      '2026-12-02',
+      '2026-12-10',
+      '2026-12-20',
+    ]);
+
+    const weekly = await fetch(
+      `${origin}/api/v1/analytics/overview?dateFrom=2026-12-01&dateTo=2026-12-31&groupBy=week`,
+      { headers: auth },
+    );
+    expect(weekly.status).toBe(200);
+    const weeklyBody = (await weekly.json()) as ApiSuccess<AnalyticsOverviewDto>;
+    expect(weeklyBody.data.trend.map((point) => point.period)).toEqual([
+      '2026-11-30',
+      '2026-12-07',
+      '2026-12-14',
+    ]);
 
     const reversed = await fetch(
       `${origin}/api/v1/analytics/overview?dateFrom=2026-12-31&dateTo=2026-12-01`,
@@ -598,7 +669,13 @@ describe('/api/v1/analytics routes', () => {
     expect(reversed.headers.get('content-type')).toContain('application/problem+json');
     expect(((await reversed.json()) as ProblemDetails).errors?.[0]?.path).toBe('dateTo');
 
-    for (const bad of ['status=DRAFT', 'dateFrom=2026-13-01', 'includeSynthetic=yes', 'foo=1']) {
+    for (const bad of [
+      'status=DRAFT',
+      'dateFrom=2026-13-01',
+      'includeSynthetic=yes',
+      'groupBy=year',
+      'foo=1',
+    ]) {
       const res = await fetch(`${origin}/api/v1/analytics/overview?${bad}`, { headers: auth });
       expect(res.status, bad).toBe(422);
     }

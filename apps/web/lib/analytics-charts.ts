@@ -2,6 +2,7 @@ import type {
   AnalyticsOverviewDto,
   AnalyticsSentimentGroupDto,
   AnalyticsTopMenuDto,
+  TrendGranularity,
 } from './api/analytics';
 import { formatRupiah } from './formatters';
 
@@ -61,20 +62,48 @@ const LONG_MONTH_FORMATTER = new Intl.DateTimeFormat('id-ID', {
   timeZone: 'UTC',
 });
 
-export function formatShortMonthId(period: string): string {
-  const match = /^(\d{4})-(\d{2})$/.exec(period);
-  if (!match) return period;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  return SHORT_MONTH_FORMATTER.format(new Date(Date.UTC(year, month - 1, 1)));
+const SHORT_DAY_FORMATTER = new Intl.DateTimeFormat('id-ID', {
+  day: '2-digit',
+  month: 'short',
+  timeZone: 'UTC',
+});
+
+const LONG_DAY_FORMATTER = new Intl.DateTimeFormat('id-ID', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+export function formatShortMonthId(
+  period: string,
+  granularity: TrendGranularity = 'month',
+): string {
+  const monthMatch = /^(\d{4})-(\d{2})$/.exec(period);
+  if (monthMatch) {
+    const year = Number(monthMatch[1]);
+    const month = Number(monthMatch[2]);
+    return SHORT_MONTH_FORMATTER.format(new Date(Date.UTC(year, month - 1, 1)));
+  }
+  const dayMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(period);
+  if (!dayMatch) return period;
+  const date = new Date(`${period}T00:00:00.000Z`);
+  const label = SHORT_DAY_FORMATTER.format(date);
+  return granularity === 'week' ? `Mg ${label}` : label;
 }
 
-export function formatLongMonthId(period: string): string {
-  const match = /^(\d{4})-(\d{2})$/.exec(period);
-  if (!match) return period;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  return LONG_MONTH_FORMATTER.format(new Date(Date.UTC(year, month - 1, 1)));
+export function formatLongMonthId(period: string, granularity: TrendGranularity = 'month'): string {
+  const monthMatch = /^(\d{4})-(\d{2})$/.exec(period);
+  if (monthMatch) {
+    const year = Number(monthMatch[1]);
+    const month = Number(monthMatch[2]);
+    return LONG_MONTH_FORMATTER.format(new Date(Date.UTC(year, month - 1, 1)));
+  }
+  const dayMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(period);
+  if (!dayMatch) return period;
+  const date = new Date(`${period}T00:00:00.000Z`);
+  const label = LONG_DAY_FORMATTER.format(date);
+  return granularity === 'week' ? `Minggu, ${label}` : label;
 }
 
 /**

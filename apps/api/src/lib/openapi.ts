@@ -1012,7 +1012,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
           operationId: 'createOrder',
           summary: 'Create a catering order and automatically issue an UNPAID invoice',
           description:
-            'Creates a DRAFT order atomically with OrderItems and a 1:1 UNPAID Invoice inside a database transaction. Menu prices are fetched authoritatively from PostgreSQL (client-supplied prices are rejected with 422), ingredient requirements are calculated from standard recipes, and missing recipes emit recipeWarnings.',
+            'Creates a DRAFT order atomically with OrderItems and a 1:1 UNPAID Invoice inside a database transaction. Catalog menu prices are fetched authoritatively from PostgreSQL (client-supplied catalog prices are rejected with 422); ADMIN may instead add manual items with menuName and unitPrice. Ingredient requirements are calculated from standard recipes (manual items emit warnings instead), and missing recipes emit recipeWarnings.',
           tags: ['Orders'],
           security: [{ BearerAuth: [] }],
           requestBody: {
@@ -2996,6 +2996,14 @@ export function generateOpenApiDocument(): OpenAPIObject {
                 'Narrow valid orders by invoice payment status (orders without invoice count as UNPAID).',
               schema: { type: 'string', enum: ['UNPAID', 'PARTIALLY_PAID', 'PAID'] },
             },
+            {
+              name: 'groupBy',
+              in: 'query',
+              required: false,
+              description:
+                'Trend bucket granularity: day (YYYY-MM-DD), week (Monday-start week key), or month (YYYY-MM). Defaults to month.',
+              schema: { type: 'string', enum: ['day', 'week', 'month'] },
+            },
           ],
           responses: {
             '200': {
@@ -3115,6 +3123,14 @@ export function generateOpenApiDocument(): OpenAPIObject {
               description:
                 'Narrow valid orders by invoice payment status (orders without invoice count as UNPAID).',
               schema: { type: 'string', enum: ['UNPAID', 'PARTIALLY_PAID', 'PAID'] },
+            },
+            {
+              name: 'groupBy',
+              in: 'query',
+              required: false,
+              description:
+                'Trend bucket granularity: day (YYYY-MM-DD), week (Monday-start week key), or month (YYYY-MM). Defaults to month.',
+              schema: { type: 'string', enum: ['day', 'week', 'month'] },
             },
             {
               name: 'includeInsight',
@@ -3567,6 +3583,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
                 includeSynthetic: { type: 'boolean' },
                 status: { type: ['string', 'null'] },
                 paymentStatus: { type: ['string', 'null'] },
+                groupBy: { type: 'string', enum: ['day', 'week', 'month'] },
               },
             },
             dataNotice: {
@@ -4222,7 +4239,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
           description: 'Explicit warning emitted when an ordered menu has no standard recipe.',
           properties: {
             menuId: {
-              type: 'string',
+              type: ['string', 'null'],
               example: 'menu-kerupuk-udang',
             },
             menuName: {
@@ -4237,10 +4254,10 @@ export function generateOpenApiDocument(): OpenAPIObject {
           required: ['menuId', 'menuName', 'message'],
           additionalProperties: false,
         },
-        OrderItemInput: {
+        CatalogOrderItemInput: {
           type: 'object',
           description:
-            'Order line item submitted by clients. Prices are never accepted from clients and are always derived from active Menu records in PostgreSQL.',
+            'Catalog order line item. The authoritative unit price is always derived from the active Menu record in PostgreSQL; client-supplied prices are rejected.',
           properties: {
             menuId: {
               type: 'string',
@@ -4264,12 +4281,53 @@ export function generateOpenApiDocument(): OpenAPIObject {
           required: ['menuId', 'portion'],
           additionalProperties: false,
         },
+        ManualOrderItemInput: {
+          type: 'object',
+          description:
+            'Manual order line item with a bespoke menu name and unit price. Only ADMIN may submit manual items; no recipe ingredients are calculated for them.',
+          properties: {
+            menuId: { type: 'null', example: null },
+            menuName: {
+              type: 'string',
+              minLength: 1,
+              maxLength: 120,
+              example: 'Nasi Liwet Spesial',
+            },
+            unitPrice: {
+              type: 'integer',
+              minimum: 0,
+              maximum: 2147483647,
+              example: 35000,
+            },
+            portion: {
+              type: 'integer',
+              minimum: 1,
+              maximum: 100000,
+              example: 50,
+            },
+            notes: {
+              type: ['string', 'null'],
+              maxLength: 500,
+              example: 'Tanpa daun bawang',
+            },
+          },
+          required: ['menuName', 'unitPrice', 'portion'],
+          additionalProperties: false,
+        },
+        OrderItemInput: {
+          oneOf: [
+            { $ref: '#/components/schemas/CatalogOrderItemInput' },
+            { $ref: '#/components/schemas/ManualOrderItemInput' },
+          ],
+          description:
+            'Order line item submitted by clients: either a catalog Menu reference (server-derived price) or, for ADMIN only, a manual item with explicit menuName and unitPrice.',
+        },
         OrderItemAdmin: {
           type: 'object',
           description: 'Order line item projection for ADMIN including authoritative pricing.',
           properties: {
             id: { type: 'string', example: 'oi_01' },
-            menuId: { type: 'string', example: 'menu-ayam-lengkuas' },
+            menuId: { type: ['string', 'null'], example: 'menu-ayam-lengkuas' },
             menuName: { type: 'string', example: 'Nasi Box Ayam Goreng Lengkuas' },
             unitPrice: { type: 'integer', minimum: 0, example: 25000 },
             portion: { type: 'integer', minimum: 1, example: 100 },
@@ -4284,7 +4342,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
           description: 'Operational order line item projection for STAFF without monetary figures.',
           properties: {
             id: { type: 'string', example: 'oi_01' },
-            menuId: { type: 'string', example: 'menu-ayam-lengkuas' },
+            menuId: { type: ['string', 'null'], example: 'menu-ayam-lengkuas' },
             menuName: { type: 'string', example: 'Nasi Box Ayam Goreng Lengkuas' },
             portion: { type: 'integer', minimum: 1, example: 100 },
             notes: { type: ['string', 'null'], example: 'Tidak pedas' },
@@ -5579,7 +5637,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
           type: 'object',
           properties: {
             id: { type: 'string' },
-            menuId: { type: 'string' },
+            menuId: { type: ['string', 'null'] },
             menuName: { type: 'string' },
             unitPrice: { type: 'integer' },
             portion: { type: 'integer' },

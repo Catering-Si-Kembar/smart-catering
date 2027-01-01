@@ -57,7 +57,7 @@ export type MenuWithRecipeRecord = Readonly<{
 export type OrderItemRecord = Readonly<{
   id: string;
   orderId: string;
-  menuId: string;
+  menuId: string | null;
   menuName: string;
   unitPrice: number;
   portion: number;
@@ -115,14 +115,14 @@ export type IngredientRequirementDto = Readonly<{
 }>;
 
 export type RecipeWarningDto = Readonly<{
-  menuId: string;
+  menuId: string | null;
   menuName: string;
   message: string;
 }>;
 
 export type OrderItemAdminDto = Readonly<{
   id: string;
-  menuId: string;
+  menuId: string | null;
   menuName: string;
   unitPrice: number;
   portion: number;
@@ -132,7 +132,7 @@ export type OrderItemAdminDto = Readonly<{
 
 export type OrderItemStaffDto = Readonly<{
   id: string;
-  menuId: string;
+  menuId: string | null;
   menuName: string;
   portion: number;
   notes: string | null;
@@ -280,11 +280,21 @@ export type OrderScheduleItemDto = OrderScheduleAdminItemDto | OrderScheduleStaf
 // Service & Repository Inputs
 // -----------------------------------------------------------------------------
 
-export type OrderItemInput = Readonly<{
+export type CatalogOrderItemInput = Readonly<{
   menuId: string;
   portion: number;
   notes?: string | null | undefined;
 }>;
+
+export type ManualOrderItemInput = Readonly<{
+  menuId?: null | undefined;
+  menuName: string;
+  unitPrice: number;
+  portion: number;
+  notes?: string | null | undefined;
+}>;
+
+export type OrderItemInput = CatalogOrderItemInput | ManualOrderItemInput;
 
 export type CreateOrderInput = Readonly<{
   customerId?: string | null | undefined;
@@ -332,7 +342,7 @@ export type OrderScheduleFilters = Readonly<{
 }>;
 
 export type ResolvedOrderItemRecordInput = Readonly<{
-  menuId: string;
+  menuId: string | null;
   menuName: string;
   unitPrice: number;
   portion: number;

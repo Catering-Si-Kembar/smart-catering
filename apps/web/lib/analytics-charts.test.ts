@@ -7,6 +7,8 @@ import {
   computeNiceAxisTicks,
   describeDonutArcPath,
   formatCompactAxisValue,
+  formatLongMonthId,
+  formatShortMonthId,
 } from './analytics-charts';
 
 describe('analytics-charts utilities', () => {
@@ -25,6 +27,15 @@ describe('analytics-charts utilities', () => {
     expect(formatCompactAxisValue(250_000, 'revenue')).toBe('Rp250rb');
     expect(formatCompactAxisValue(1_200, 'portions')).toBe('1,2rb');
     expect(formatCompactAxisValue(42, 'orders')).toBe('42');
+  });
+
+  it('formats monthly, daily, and weekly trend period labels', () => {
+    expect(formatShortMonthId('2026-12')).toBe('Des 26');
+    expect(formatShortMonthId('2026-12-14', 'day')).toBe('14 Des');
+    expect(formatShortMonthId('2026-12-14', 'week')).toBe('Mg 14 Des');
+    expect(formatLongMonthId('2026-12')).toBe('Desember 2026');
+    expect(formatLongMonthId('2026-12-14', 'day')).toBe('14 Desember 2026');
+    expect(formatLongMonthId('2026-12-14', 'week')).toBe('Minggu, 14 Desember 2026');
   });
 
   it('builds normalized donut slices covering full 360 degrees', () => {

@@ -176,11 +176,24 @@ export const orderScheduleQuerySchema: Joi.Schema<OrderScheduleQueryInput> =
     search: Joi.string().min(1).max(100).pattern(NON_BLANK_PATTERN).optional(),
   }).strict();
 
-const orderItemInputSchema: Joi.Schema<OrderItemInput> = Joi.object<OrderItemInput>({
+const catalogOrderItemSchema = Joi.object({
   menuId: Joi.string().min(1).max(64).pattern(ID_PATTERN).required(),
   portion: Joi.number().integer().min(1).max(MAX_PORTION_PER_ITEM).required(),
   notes: Joi.string().max(500).allow(null, '').optional(),
 }).strict();
+
+const manualOrderItemSchema = Joi.object({
+  menuId: Joi.valid(null).optional(),
+  menuName: Joi.string().min(1).max(120).pattern(NON_BLANK_PATTERN).required(),
+  unitPrice: Joi.number().integer().min(0).max(2_147_483_647).required(),
+  portion: Joi.number().integer().min(1).max(MAX_PORTION_PER_ITEM).required(),
+  notes: Joi.string().max(500).allow(null, '').optional(),
+}).strict();
+
+const orderItemInputSchema: Joi.Schema<OrderItemInput> = Joi.alternatives().try(
+  catalogOrderItemSchema,
+  manualOrderItemSchema,
+) as Joi.Schema<OrderItemInput>;
 
 export const createOrderBodySchema: Joi.Schema<CreateOrderInput> = Joi.object<CreateOrderInput>({
   customerId: Joi.string().min(1).max(64).pattern(ID_PATTERN).allow(null).optional(),

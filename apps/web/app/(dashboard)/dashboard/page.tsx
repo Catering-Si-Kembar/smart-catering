@@ -24,11 +24,13 @@ import {
   fetchAnalyticsOverview,
   generateAnalyticsInsight,
   parseInsightBullet,
+  resolveAnalyticsGroupBy,
   resolveAnalyticsPeriod,
   type AnalyticsInsightDto,
   type AnalyticsOverviewDto,
   type AnalyticsPeriodPreset,
 } from '@/lib/api/analytics';
+import { formatShortMonthId } from '@/lib/analytics-charts';
 import { formatProblemMessageId, normalizeApiError } from '@/lib/api/client';
 import { getOrderSchedule, type OrderScheduleItemDto } from '@/lib/api/orders';
 import {
@@ -47,9 +49,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { StatusBanner } from '@/components/ui/status-banner';
 import { cn } from '@/lib/utils';
 
-type DashboardPeriodKey = Extract<AnalyticsPeriodPreset, 'this-month' | 'last-3-months' | 'all'>;
+type DashboardPeriodKey = Extract<
+  AnalyticsPeriodPreset,
+  'today' | 'this-week' | 'this-month' | 'last-3-months' | 'all'
+>;
 
 const PERIOD_OPTIONS: readonly { readonly key: DashboardPeriodKey; readonly label: string }[] = [
+  { key: 'today', label: 'Hari Ini' },
+  { key: 'this-week', label: 'Minggu Ini' },
   { key: 'this-month', label: 'Bulan Ini' },
   { key: 'last-3-months', label: '3 Bulan' },
   { key: 'all', label: 'Semua' },
@@ -74,27 +81,6 @@ function formatCompactRupiah(amount: number): string {
     return `Rp${(amount / 1_000).toLocaleString('id-ID', { maximumFractionDigits: 0 })} rb`;
   }
   return formatRupiah(amount);
-}
-
-function formatTrendPeriodLabel(period: string): string {
-  if (/^\d{4}-\d{2}$/.test(period)) {
-    const [year, month] = period.split('-');
-    const date = new Date(Date.UTC(Number(year), Number(month) - 1, 1));
-    return new Intl.DateTimeFormat('id-ID', {
-      month: 'short',
-      year: '2-digit',
-      timeZone: 'UTC',
-    }).format(date);
-  }
-  if (/^\d{4}-\d{2}-\d{2}$/.test(period)) {
-    const date = new Date(`${period}T00:00:00Z`);
-    return new Intl.DateTimeFormat('id-ID', {
-      day: '2-digit',
-      month: 'short',
-      timeZone: 'UTC',
-    }).format(date);
-  }
-  return period;
 }
 
 export default function DashboardPage() {
@@ -211,11 +197,13 @@ export default function DashboardPage() {
     }
     let cancelled = false;
     const range = resolveAnalyticsPeriod(period, todayWib);
+    const groupBy = resolveAnalyticsGroupBy(period);
     async function loadOverview() {
       try {
         const data = await fetchAnalyticsOverview({
           dateFrom: range.dateFrom,
           dateTo: range.dateTo,
+          ...(groupBy ? { groupBy } : {}),
           ...(includeSynthetic ? { includeSynthetic: true } : {}),
         });
         if (cancelled) return;
@@ -313,7 +301,8 @@ export default function DashboardPage() {
 
   const trendBars = React.useMemo(() => {
     if (!overview || overview.trend.length === 0) return [];
-    const recent = overview.trend.slice(-6);
+    const granularity = overview.filter.groupBy;
+    const recent = overview.trend.slice(granularity === 'day' ? -7 : -6);
     const maxVal = Math.max(
       1,
       ...recent.map((point) => (chartMetric === 'revenue' ? point.revenue : point.portions)),
@@ -323,7 +312,7 @@ export default function DashboardPage() {
       const pct = Math.max(value > 0 ? 8 : 2, Math.round((value / maxVal) * 100));
       return {
         ...point,
-        label: formatTrendPeriodLabel(point.period),
+        label: formatShortMonthId(point.period, granularity),
         value,
         pct,
       };

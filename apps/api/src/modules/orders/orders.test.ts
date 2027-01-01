@@ -1073,6 +1073,103 @@ describe('orders creation, pricing protection, and validation', () => {
     ]);
   });
 
+  it('accepts ADMIN manual menu items, skips recipe calc with a warning, and restricts manual mode to ADMIN', async () => {
+    const { origin, adminToken, staffToken } = await startOrdersApi();
+
+    const createRes = await fetch(`${origin}/api/v1/orders`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${adminToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        customerName: 'PT Menu Manual',
+        eventDate: '2026-12-21T03:00:00.000Z',
+        deliveryAddress: 'Jl. Manual No. 2',
+        items: [
+          { menuId: 'menu-ayam-lengkuas', portion: 5 },
+          {
+            menuId: null,
+            menuName: '  Nasi Liwet Spesial  ',
+            unitPrice: 45_000,
+            portion: 10,
+            notes: 'Tanpa sambal',
+          },
+        ],
+      }),
+    });
+
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as ApiSuccess<OrderAdminDetailDto>;
+    // 5 * 25_000 + 10 * 45_000 = 125_000 + 450_000 = 575_000
+    expect(created.data.totalAmount).toBe(575_000);
+    expect(created.data.invoice?.totalAmount).toBe(575_000);
+    expect(created.data.items).toEqual([
+      expect.objectContaining({
+        menuId: 'menu-ayam-lengkuas',
+        menuName: 'Nasi Box Ayam Goreng Lengkuas',
+        unitPrice: 25_000,
+        portion: 5,
+        subtotal: 125_000,
+      }),
+      expect.objectContaining({
+        menuId: null,
+        menuName: 'Nasi Liwet Spesial',
+        unitPrice: 45_000,
+        portion: 10,
+        subtotal: 450_000,
+        notes: 'Tanpa sambal',
+      }),
+    ]);
+    expect(created.data.recipeWarnings).toEqual([
+      {
+        menuId: null,
+        menuName: 'Nasi Liwet Spesial',
+        message:
+          'Menu manual "Nasi Liwet Spesial" tidak memiliki resep bahan baku sehingga tidak dihitung dalam kebutuhan bahan.',
+      },
+    ]);
+    const expectedAyamIngredients = calculateOrderIngredients(
+      [{ menuId: 'menu-ayam-lengkuas', portion: 5 }],
+      new Map(createSampleMenus().map((menu) => [menu.id, menu])),
+    ).ingredients;
+    expect(created.data.ingredients).toEqual(expectedAyamIngredients);
+
+    const staffManualRes = await fetch(`${origin}/api/v1/orders`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${staffToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        customerName: 'Ibu Staff',
+        eventDate: '2026-12-21T03:00:00.000Z',
+        deliveryAddress: 'Jl. Staff No. 1',
+        items: [{ menuName: 'Menu Rahasia', unitPrice: 30_000, portion: 2 }],
+      }),
+    });
+    expect(staffManualRes.status).toBe(403);
+
+    const invalidManualRes = await fetch(`${origin}/api/v1/orders`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${adminToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        customerName: 'PT Manual Invalid',
+        eventDate: '2026-12-21T03:00:00.000Z',
+        deliveryAddress: 'Jl. Manual No. 3',
+        items: [{ menuId: null, menuName: '   ', unitPrice: -1, portion: 2 }],
+      }),
+    });
+    expect(invalidManualRes.status).toBe(422);
+    const invalidProblem = (await invalidManualRes.json()) as ProblemDetails;
+    const invalidPaths = invalidProblem.errors?.map((issue) => issue.path) ?? [];
+    expect(invalidPaths).toContain('items.0.menuName');
+    expect(invalidPaths).toContain('items.0.unitPrice');
+  });
+
   it('rejects client-side price manipulation (unitPrice, subtotal, totalAmount) with 422', async () => {
     const { origin, adminToken } = await startOrdersApi();
 

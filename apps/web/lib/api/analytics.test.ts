@@ -5,6 +5,7 @@ import {
   formatInsightLatency,
   generateAnalyticsInsight,
   parseInsightBullet,
+  resolveAnalyticsGroupBy,
   resolveAnalyticsPeriod,
   ANALYTICS_LONG_REQUEST_TIMEOUT_MS,
   ANALYTICS_UPLOAD_FIELD,
@@ -135,6 +136,25 @@ describe('analytics overview & insight client (FS-12)', () => {
       dateTo: '2027-02-28',
     });
     expect(resolveAnalyticsPeriod('all', '2026-12-13')).toEqual({});
+    expect(resolveAnalyticsPeriod('today', '2026-12-13')).toEqual({
+      dateFrom: '2026-12-13',
+      dateTo: '2026-12-13',
+    });
+    expect(resolveAnalyticsPeriod('this-week', '2026-12-13')).toEqual({
+      dateFrom: '2026-12-07',
+      dateTo: '2026-12-13',
+    });
+    expect(resolveAnalyticsPeriod('this-week', '2026-12-09')).toEqual({
+      dateFrom: '2026-12-07',
+      dateTo: '2026-12-13',
+    });
+  });
+
+  it('maps daily presets to day-level trends and leaves longer periods on monthly buckets', () => {
+    expect(resolveAnalyticsGroupBy('today')).toBe('day');
+    expect(resolveAnalyticsGroupBy('this-week')).toBe('day');
+    expect(resolveAnalyticsGroupBy('this-month')).toBeUndefined();
+    expect(resolveAnalyticsGroupBy('all')).toBeUndefined();
   });
 
   it('sends only the filters that are set', () => {
@@ -158,6 +178,7 @@ describe('analytics overview & insight client (FS-12)', () => {
     expect(buildAnalyticsQueryParams({ includeSynthetic: true })).toEqual({
       includeSynthetic: 'true',
     });
+    expect(buildAnalyticsQueryParams({ groupBy: 'week' })).toEqual({ groupBy: 'week' });
   });
 
   it('fetches the overview and requests the insight with the long timeout', async () => {

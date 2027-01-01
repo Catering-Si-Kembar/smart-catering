@@ -377,7 +377,10 @@ export class OrdersService {
     return Object.freeze({ dateFrom, dateTo });
   }
 
-  private async resolveAuthoritativeItems(items: readonly OrderItemInput[]): Promise<
+  private async resolveAuthoritativeItems(
+    items: readonly OrderItemInput[],
+    actorRole: OrdersActor['role'],
+  ): Promise<
     Readonly<{
       resolvedItems: readonly ResolvedOrderItemRecordInput[];
       totalAmount: number;
@@ -391,7 +394,9 @@ export class OrdersService {
       );
     }
 
-    const uniqueMenuIds = Array.from(new Set(items.map((item) => item.menuId)));
+    const uniqueMenuIds = Array.from(
+      new Set(items.flatMap((item) => (item.menuId == null ? [] : [item.menuId]))),
+    );
     const menus = await this.repository.findMenusWithRecipesByIds(uniqueMenuIds);
     const menuMap = new Map<string, MenuWithRecipeRecord>();
     for (const menu of menus) {
@@ -403,18 +408,39 @@ export class OrdersService {
 
     for (let index = 0; index < items.length; index += 1) {
       const item = items[index]!;
-      const menu = menuMap.get(item.menuId);
-      if (!menu) {
-        throw createNotFoundError(`Menu with id "${item.menuId}" was not found.`);
-      }
-      if (!menu.isActive) {
-        throw createValidationError(
-          [{ path: `items.${index}.menuId`, code: 'invalid_value', message: 'Invalid value' }],
-          `Menu "${menu.name}" is inactive and cannot be ordered.`,
-        );
+      let menuId: string | null;
+      let menuName: string;
+      let unitPrice: number;
+
+      if (item.menuId == null) {
+        if (actorRole !== 'ADMIN') {
+          throw createForbiddenError('Only ADMIN can add manual menu items with custom price.');
+        }
+        menuId = null;
+        menuName = item.menuName.trim();
+        unitPrice = item.unitPrice;
+        if (!Number.isSafeInteger(unitPrice) || unitPrice < 0) {
+          throw createValidationError(
+            [{ path: `items.${index}.unitPrice`, code: 'invalid_value', message: 'Invalid value' }],
+            'Manual menu unit price must be a non-negative integer.',
+          );
+        }
+      } else {
+        const menu = menuMap.get(item.menuId);
+        if (!menu) {
+          throw createNotFoundError(`Menu with id "${item.menuId}" was not found.`);
+        }
+        if (!menu.isActive) {
+          throw createValidationError(
+            [{ path: `items.${index}.menuId`, code: 'invalid_value', message: 'Invalid value' }],
+            `Menu "${menu.name}" is inactive and cannot be ordered.`,
+          );
+        }
+        menuId = menu.id;
+        menuName = menu.name;
+        unitPrice = menu.price;
       }
 
-      const unitPrice = menu.price;
       const subtotal = unitPrice * item.portion;
       if (!Number.isSafeInteger(subtotal) || subtotal < 0 || subtotal > MAX_PG_INT4) {
         throw createValidationError(
@@ -433,8 +459,8 @@ export class OrdersService {
 
       resolvedItems.push(
         Object.freeze({
-          menuId: menu.id,
-          menuName: menu.name,
+          menuId,
+          menuName,
           unitPrice,
           portion: item.portion,
           subtotal,
@@ -456,7 +482,9 @@ export class OrdersService {
     const menuIds = new Set<string>();
     for (const order of orders) {
       for (const item of order.items) {
-        menuIds.add(item.menuId);
+        if (item.menuId !== null) {
+          menuIds.add(item.menuId);
+        }
       }
     }
 
@@ -482,6 +510,7 @@ export class OrdersService {
 
     const { resolvedItems, totalAmount, menuMap } = await this.resolveAuthoritativeItems(
       input.items,
+      actor.role,
     );
     const minDpAmount = calculateMinDpAmount(totalAmount, this.config.minDpPercentage);
     const issuedAt = this.now();
@@ -652,6 +681,7 @@ export class OrdersService {
     if (input.items !== undefined) {
       const { resolvedItems, totalAmount, menuMap } = await this.resolveAuthoritativeItems(
         input.items,
+        actor.role,
       );
       resolvedMenuMap = menuMap;
 

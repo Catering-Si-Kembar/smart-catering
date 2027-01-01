@@ -2,9 +2,11 @@ import Joi from 'joi';
 import { createValidationError } from '../../lib/errors.js';
 import {
   PAYMENT_STATUSES,
+  TREND_GRANULARITIES,
   VALID_ORDER_STATUSES,
   type AnalyticsFilter,
   type PaymentStatusValue,
+  type TrendGranularity,
   type ValidOrderStatus,
 } from './types.js';
 
@@ -29,6 +31,7 @@ export type AnalyticsQueryInput = Readonly<{
   includeSynthetic?: 'true' | 'false' | undefined;
   status?: ValidOrderStatus | undefined;
   paymentStatus?: PaymentStatusValue | undefined;
+  groupBy?: TrendGranularity | undefined;
 }>;
 
 export type AnalyticsReportQueryInput = AnalyticsQueryInput &
@@ -75,10 +78,15 @@ const filterFields = {
     .optional(),
 };
 
+const groupByField = Joi.string()
+  .valid(...TREND_GRANULARITIES)
+  .optional();
+
 export const analyticsQuerySchema: Joi.Schema<AnalyticsQueryInput> =
   Joi.object<AnalyticsQueryInput>({
     ...filterFields,
     includeSynthetic: Joi.string().valid('true', 'false').optional(),
+    groupBy: groupByField,
   }).strict();
 
 export const analyticsReportQuerySchema: Joi.Schema<AnalyticsReportQueryInput> =
@@ -86,6 +94,7 @@ export const analyticsReportQuerySchema: Joi.Schema<AnalyticsReportQueryInput> =
     ...filterFields,
     includeSynthetic: Joi.string().valid('true', 'false').optional(),
     includeInsight: Joi.string().valid('true', 'false').optional(),
+    groupBy: groupByField,
   }).strict();
 
 export const analyticsInsightBodySchema: Joi.Schema<AnalyticsInsightBodyInput> =
@@ -120,5 +129,6 @@ export function toAnalyticsFilter(
     includeSynthetic,
     status: input.status,
     paymentStatus: input.paymentStatus,
+    groupBy: 'groupBy' in input ? input.groupBy : undefined,
   };
 }

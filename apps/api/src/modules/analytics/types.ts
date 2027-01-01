@@ -9,6 +9,9 @@ export const PAYMENT_STATUSES = ['UNPAID', 'PARTIALLY_PAID', 'PAID'] as const;
 export type PaymentStatusValue = (typeof PAYMENT_STATUSES)[number];
 export type PaymentTypeValue = 'DOWN_PAYMENT' | 'FINAL_PAYMENT';
 
+export const TREND_GRANULARITIES = ['day', 'week', 'month'] as const;
+export type TrendGranularity = (typeof TREND_GRANULARITIES)[number];
+
 export interface AnalyticsFilter {
   /** Inclusive, compared against Order.eventDate (kpi_definitions §1.4). */
   readonly dateFrom?: Date | undefined;
@@ -20,6 +23,8 @@ export interface AnalyticsFilter {
   readonly status?: ValidOrderStatus | undefined;
   /** Narrows valid orders by invoice payment status. */
   readonly paymentStatus?: PaymentStatusValue | undefined;
+  /** Trend bucket size; defaults to month for backward compatibility. */
+  readonly groupBy?: TrendGranularity | undefined;
 }
 
 export interface AnalyticsPaymentRecord {
@@ -37,7 +42,7 @@ export interface AnalyticsInvoiceRecord {
 }
 
 export interface AnalyticsOrderItemRecord {
-  readonly menuId: string;
+  readonly menuId: string | null;
   readonly menuName: string;
   readonly portion: number;
   readonly subtotal: number;
@@ -130,7 +135,10 @@ export interface TopMenuDto {
 }
 
 export interface TrendPointDto {
-  /** YYYY-MM of Order.eventDate, on the same day boundary as the date filter. */
+  /**
+   * YYYY-MM for month buckets, YYYY-MM-DD for day buckets, and the Monday
+   * (YYYY-MM-DD) for week buckets, all on the same day boundary as the filter.
+   */
   readonly period: string;
   readonly orders: number;
   readonly portions: number;
@@ -153,6 +161,7 @@ export interface AnalyticsOverviewDto {
     readonly includeSynthetic: boolean;
     readonly status: ValidOrderStatus | null;
     readonly paymentStatus: PaymentStatusValue | null;
+    readonly groupBy: TrendGranularity;
   };
   readonly dataNotice: {
     readonly includesSyntheticData: boolean;

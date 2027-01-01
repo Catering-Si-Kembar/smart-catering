@@ -22,18 +22,31 @@ export function formatJoiIssues(joiError: Joi.ValidationError): readonly Validat
 
   const seenPaths = new Set<string>();
   const issues: ValidationIssue[] = [];
+  const pushPath = (segments: readonly PropertyKey[]) => {
+    const formattedPath = formatValidationPath(segments);
+    if (seenPaths.has(formattedPath)) return;
+    seenPaths.add(formattedPath);
+    issues.push(
+      Object.freeze({
+        path: formattedPath,
+        code: 'invalid_value' as const,
+        message: 'Invalid value' as const,
+      }),
+    );
+  };
+
   for (const detail of joiError.details) {
-    const formattedPath = formatValidationPath(detail.path);
-    if (!seenPaths.has(formattedPath)) {
-      seenPaths.add(formattedPath);
-      issues.push(
-        Object.freeze({
-          path: formattedPath,
-          code: 'invalid_value' as const,
-          message: 'Invalid value' as const,
-        }),
-      );
+    if (detail.type === 'alternatives.match') {
+      const matches = detail.context?.details as
+        readonly { readonly path?: readonly PropertyKey[] }[] | undefined;
+      if (matches && matches.length > 0) {
+        for (const match of matches) {
+          pushPath(match.path ?? detail.path);
+        }
+        continue;
+      }
     }
+    pushPath(detail.path);
   }
 
   return Object.freeze(issues);

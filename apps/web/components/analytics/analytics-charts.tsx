@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import type { AnalyticsOverviewDto } from '@/lib/api/analytics';
+import type { AnalyticsOverviewDto, TrendGranularity } from '@/lib/api/analytics';
 import {
   buildDonutSlices,
   computeNiceAxisTicks,
@@ -27,11 +27,15 @@ const TREND_METRIC_OPTIONS: readonly { readonly id: TrendChartMetric; readonly l
 export function MonthlyTrendChart(props: {
   readonly trend: readonly TrendPoint[];
   readonly periodLabel: string;
+  readonly granularity?: TrendGranularity;
   readonly onEnableSyntheticFallback?: () => void;
 }) {
   const [metric, setMetric] = React.useState<TrendChartMetric>('revenue');
   const [hoveredIndex, setHoveredIndex] = React.useState<number | null>(null);
 
+  const granularity = props.granularity ?? 'month';
+  const granularityLabel =
+    granularity === 'day' ? 'harian' : granularity === 'week' ? 'mingguan' : 'bulanan';
   const points = props.trend;
   const activeIndex =
     hoveredIndex !== null && hoveredIndex < points.length
@@ -51,7 +55,7 @@ export function MonthlyTrendChart(props: {
     return (
       <div className="flex min-h-[260px] flex-col items-center justify-center rounded-xl border border-dashed border-[#dfd8cc] bg-[#faf9f7] px-5 py-8 text-center">
         <p className="text-sm font-semibold text-[#1c1917]">
-          Belum ada data tren bulanan pada {props.periodLabel}
+          Belum ada data tren {granularityLabel} pada {props.periodLabel}
         </p>
         <p className="mt-1 max-w-sm text-xs leading-relaxed text-[#635a4f]">
           Grafik batang dan garis tren akan muncul otomatis setelah ada pesanan dalam rentang
@@ -147,7 +151,7 @@ export function MonthlyTrendChart(props: {
             className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-[#ece7df] bg-[#faf9f7] px-3 py-1.5 text-xs"
           >
             <span className="font-bold text-[#1c1917]">
-              {formatLongMonthId(activePoint.period)}
+              {formatLongMonthId(activePoint.period, granularity)}
             </span>
             <span className="font-bold tabular-nums text-[#991b1b]">
               {formatRupiah(activePoint.revenue)}
@@ -165,7 +169,7 @@ export function MonthlyTrendChart(props: {
         <svg
           viewBox={`0 0 ${chartWidth} ${chartHeight}`}
           role="img"
-          aria-label={`Grafik tren ${metric === 'revenue' ? 'omzet' : metric === 'portions' ? 'porsi' : 'jumlah pesanan'} bulanan`}
+          aria-label={`Grafik tren ${metric === 'revenue' ? 'omzet' : metric === 'portions' ? 'porsi' : 'jumlah pesanan'} ${granularityLabel}`}
           className="h-[236px] w-full min-w-[420px] select-none"
         >
           <defs>
@@ -221,7 +225,7 @@ export function MonthlyTrendChart(props: {
                 key={item.point.period}
                 tabIndex={0}
                 role="button"
-                aria-label={`${formatLongMonthId(item.point.period)}: ${formatMetricDetailValue(item.val, metric)}`}
+                aria-label={`${formatLongMonthId(item.point.period, granularity)}: ${formatMetricDetailValue(item.val, metric)}`}
                 onMouseEnter={() => setHoveredIndex(idx)}
                 onFocus={() => setHoveredIndex(idx)}
                 onClick={() => setHoveredIndex(idx)}
@@ -270,7 +274,7 @@ export function MonthlyTrendChart(props: {
                     isActive ? 'fill-[#1c1917] font-bold' : 'fill-[#78716c] font-medium',
                   )}
                 >
-                  {formatShortMonthId(item.point.period)}
+                  {formatShortMonthId(item.point.period, granularity)}
                 </text>
               </g>
             );
@@ -314,7 +318,7 @@ export function MonthlyTrendChart(props: {
           <span className="h-2.5 w-2.5 rounded-xs bg-[#991b1b]" aria-hidden="true" />
           <span>
             {metric === 'revenue'
-              ? 'Omzet bulanan'
+              ? `Omzet ${granularityLabel}`
               : metric === 'portions'
                 ? 'Volume porsi (box)'
                 : 'Jumlah pesanan'}
@@ -323,7 +327,14 @@ export function MonthlyTrendChart(props: {
         {points.length >= 2 ? (
           <span className="inline-flex items-center gap-1.5">
             <span className="h-0.5 w-4 rounded-full bg-[#ca8a04]" aria-hidden="true" />
-            <span>Arah tren antarbulan</span>
+            <span>
+              Arah tren{' '}
+              {granularity === 'day'
+                ? 'antarhari'
+                : granularity === 'week'
+                  ? 'antarpekan'
+                  : 'antarbulan'}
+            </span>
           </span>
         ) : null}
       </div>
