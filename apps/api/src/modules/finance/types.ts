@@ -9,7 +9,6 @@ export type PaymentType = 'DOWN_PAYMENT' | 'FINAL_PAYMENT';
 
 export interface FinanceConfig {
   readonly defaultMinDpPercentage: number;
-  readonly allowAdminDpOverride: boolean;
   readonly businessName: string;
   readonly businessAddress: string;
   readonly businessPhone: string;
@@ -148,6 +147,7 @@ export interface CreatePaymentInput {
   readonly paidAt?: string | undefined;
   readonly notes?: string | null | undefined;
   readonly receiptUrl?: string | null | undefined;
+  /** Accepted for older clients and ignored: a custom DP needs no override. */
   readonly allowBelowMinDp?: boolean | undefined;
   readonly overrideReason?: string | undefined;
 }
@@ -164,8 +164,6 @@ export interface RecordPaymentResultDto {
   readonly invoiceStatus: PaymentStatus;
   readonly dpPaidAt: string | null;
   readonly paidOffAt: string | null;
-  readonly dpOverrideApplied?: boolean | undefined;
-  readonly warning?: string | undefined;
 }
 
 export interface ListInvoicesFilters {

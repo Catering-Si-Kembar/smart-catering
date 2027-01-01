@@ -1710,8 +1710,8 @@ describe('orders DRAFT editing and state machine transitions', () => {
       409,
     );
 
-    // Record DP >= 60% (1_500_000) -> DRAFT -> CONFIRMED succeeds!
-    ordersRepo.setPaymentState(order1.id, 1_500_000, 'PARTIALLY_PAID');
+    // Any recorded DP, here far below 60%, allows DRAFT -> CONFIRMED
+    ordersRepo.setPaymentState(order1.id, 200_000, 'PARTIALLY_PAID');
     const confirmRes = await patchStatus(order1.id, staffToken, { status: 'CONFIRMED' });
     expect(confirmRes.status).toBe(200);
 

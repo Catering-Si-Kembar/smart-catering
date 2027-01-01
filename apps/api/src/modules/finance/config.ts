@@ -8,7 +8,7 @@ export const DEFAULT_BUSINESS_PHONE = '[Menunggu Konfirmasi PIC]';
 export const DEFAULT_BANK_ACCOUNT_INFO =
   'Transfer Bank: [Menunggu Konfirmasi PIC - Nomor & Nama Rekening Resmi]';
 export const DEFAULT_PAYMENT_TERMS =
-  'Pesanan dikonfirmasi setelah Uang Muka (DP) memenuhi ketentuan minimum. Pelunasan dilakukan sesuai kesepakatan sebelum pengantaran.';
+  'Pesanan dikonfirmasi setelah Uang Muka (DP) diterima sesuai kesepakatan. Pelunasan dilakukan sebelum pengantaran.';
 
 function parseMinDpPercentage(raw: string | undefined): number {
   if (raw === undefined || raw.trim().length === 0) {
@@ -19,20 +19,6 @@ function parseMinDpPercentage(raw: string | undefined): number {
     return DEFAULT_MIN_DP_PERCENTAGE;
   }
   return Math.round(parsed * 100) / 100;
-}
-
-function parseBooleanFlag(raw: string | undefined, defaultValue: boolean): boolean {
-  if (raw === undefined || raw.trim().length === 0) {
-    return defaultValue;
-  }
-  const normalized = raw.trim().toLowerCase();
-  if (normalized === 'true' || normalized === '1') {
-    return true;
-  }
-  if (normalized === 'false' || normalized === '0') {
-    return false;
-  }
-  return defaultValue;
 }
 
 function readNonBlankString(raw: string | undefined, fallback: string): string {
@@ -51,9 +37,6 @@ export function resolveFinanceConfig(
   return Object.freeze({
     defaultMinDpPercentage:
       overrides?.defaultMinDpPercentage ?? parseMinDpPercentage(env['FINANCE_MIN_DP_PERCENTAGE']),
-    allowAdminDpOverride:
-      overrides?.allowAdminDpOverride ??
-      parseBooleanFlag(env['FINANCE_ALLOW_ADMIN_DP_OVERRIDE'], false),
     businessName:
       overrides?.businessName ??
       readNonBlankString(env['FINANCE_BUSINESS_NAME'], DEFAULT_BUSINESS_NAME),
@@ -73,7 +56,7 @@ export function resolveFinanceConfig(
 }
 
 /**
- * Exact integer Rupiah minimum DP calculation using basis points to eliminate
+ * Exact integer Rupiah reference DP calculation (informational, never enforced) using basis points to eliminate
  * IEEE 754 floating-point rounding drift (e.g. 0.60 * totalAmount).
  */
 export function calculateMinDpAmount(totalAmount: number, minDpPercentage: number): number {

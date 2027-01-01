@@ -1,4 +1,5 @@
 import type { Server } from 'node:http';
+import { inflateSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { hashPassword } from '@smart-catering/db';
 import type { ApiSuccess, ProblemDetails } from '@smart-catering/types';
@@ -239,6 +240,29 @@ class InMemoryFinanceRepository implements FinanceRepository {
   }
 }
 
+/** Decodes the text drawn by PDFKit standard fonts (deflated streams, hex strings in TJ arrays). */
+function extractPdfText(pdf: Buffer): string {
+  const lines: string[] = [];
+  let cursor = 0;
+  while ((cursor = pdf.indexOf('stream\n', cursor)) !== -1) {
+    const start = cursor + 'stream\n'.length;
+    const end = pdf.indexOf('endstream', start);
+    if (end === -1) break;
+    cursor = end + 'endstream'.length;
+    let content: string;
+    try {
+      content = inflateSync(pdf.subarray(start, end)).toString('latin1');
+    } catch {
+      continue;
+    }
+    for (const [, array] of content.matchAll(/\[([^\]]*)\] TJ/g)) {
+      const hex = Array.from(array!.matchAll(/<([0-9a-f]*)>/gi), (match) => match[1]).join('');
+      lines.push(Buffer.from(hex, 'hex').toString('latin1'));
+    }
+  }
+  return lines.join('\n');
+}
+
 function makeOrder(overrides: Partial<InvoiceOrderRecord> = {}): InvoiceOrderRecord {
   return Object.freeze({
     id: 'ord_01',
@@ -374,24 +398,20 @@ describe('finance config & helpers', () => {
   it('resolves defaults and env overrides safely', () => {
     const defaults = resolveFinanceConfig({});
     expect(defaults.defaultMinDpPercentage).toBe(0.6);
-    expect(defaults.allowAdminDpOverride).toBe(false);
+    expect(defaults.paymentTerms).not.toContain('minimum');
     expect(defaults.businessName).toBe('Catering Si Kembar');
 
     const custom = resolveFinanceConfig({
       FINANCE_MIN_DP_PERCENTAGE: '0.5',
-      FINANCE_ALLOW_ADMIN_DP_OVERRIDE: 'true',
       FINANCE_BUSINESS_NAME: 'Catering Si Kembar Jogja',
     });
     expect(custom.defaultMinDpPercentage).toBe(0.5);
-    expect(custom.allowAdminDpOverride).toBe(true);
     expect(custom.businessName).toBe('Catering Si Kembar Jogja');
 
     const invalid = resolveFinanceConfig({
       FINANCE_MIN_DP_PERCENTAGE: '1.5',
-      FINANCE_ALLOW_ADMIN_DP_OVERRIDE: 'not-a-bool',
     });
     expect(invalid.defaultMinDpPercentage).toBe(0.6);
-    expect(invalid.allowAdminDpOverride).toBe(false);
   });
 
   it('computes exact integer minDpAmount without floating-point drift', () => {
@@ -476,6 +496,13 @@ describe('finance config & helpers', () => {
     const pdfBuffer = await renderInvoicePdfBuffer(detail, config);
     expect(pdfBuffer.subarray(0, 5).toString('ascii')).toBe('%PDF-');
     expect(pdfBuffer.length).toBeGreaterThan(20_000);
+
+    const pdfText = extractPdfText(pdfBuffer);
+    expect(pdfText).toContain('Total Tagihan');
+    expect(pdfText).toContain('Total Terbayar');
+    expect(pdfText).toContain('SISA TAGIHAN');
+    expect(pdfText).not.toContain('Minimum DP');
+    expect(pdfText).not.toContain('ketentuan minimum');
 
     // Also verify PAID (lunas) and UNPAID (no payment history) variants render cleanly
     const paidPdf = await renderInvoicePdfBuffer(
@@ -718,7 +745,6 @@ describe('End-to-end Finance flow: Invoice -> DP 60% -> Pelunasan -> PDF', () =>
 
     const { origin, adminToken } = await startFinanceTestApp({
       invoices: [multiDpInvoice, directFullInvoice, fullDpInvoice],
-      financeConfig: { allowAdminDpOverride: true },
     });
     const headers = {
       Authorization: `Bearer ${adminToken}`,
@@ -737,8 +763,6 @@ describe('End-to-end Finance flow: Invoice -> DP 60% -> Pelunasan -> PDF', () =>
         amount: 1_000_000,
         method: 'TRANSFER_BCA',
         paidAt: firstDpAt,
-        allowBelowMinDp: true,
-        overrideReason: 'Cicilan DP tahap 1 disetujui admin',
       }),
     });
     expect(dp1Res.status).toBe(201);
@@ -804,7 +828,7 @@ describe('End-to-end Finance flow: Invoice -> DP 60% -> Pelunasan -> PDF', () =>
 });
 
 describe('Finance validation & business rule edge cases', () => {
-  it('rejects DP < 60%, zero/negative amount, empty amount, overpayment (422), and double-pay on PAID (409)', async () => {
+  it('rejects zero/negative amount, empty amount, overpayment (422), and double-pay on PAID (409)', async () => {
     const invoice = makeInvoice();
     const paidInvoice = makeInvoice({
       id: 'inv_paid',
@@ -821,21 +845,6 @@ describe('Finance validation & business rule edge cases', () => {
       Authorization: `Bearer ${adminToken}`,
       'Content-Type': 'application/json',
     };
-
-    // DP < 60% (1,000,000 < 1,500,000) -> 422
-    const lowDpRes = await fetch(`${origin}/api/v1/finance/payments`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        invoiceId: invoice.id,
-        paymentType: 'DOWN_PAYMENT',
-        amount: 1_000_000,
-        method: 'TRANSFER_BCA',
-      }),
-    });
-    expect(lowDpRes.status).toBe(422);
-    const lowDpProblem = (await lowDpRes.json()) as ProblemDetails;
-    expect(lowDpProblem.detail).toContain('minimum DP');
 
     // Amount <= 0 -> 422
     const zeroRes = await fetch(`${origin}/api/v1/finance/payments`, {
@@ -906,35 +915,73 @@ describe('Finance validation & business rule edge cases', () => {
     expect(doublePayProblem.title).toBe('Conflict');
   });
 
-  it('supports configurable ADMIN DP override with recorded reason when enabled', async () => {
-    const invoice = makeInvoice();
-    const { origin, adminToken } = await startFinanceTestApp({
-      invoices: [invoice],
-      financeConfig: { allowAdminDpOverride: true },
-    });
-    const headers = {
-      Authorization: `Bearer ${adminToken}`,
-      'Content-Type': 'application/json',
-    };
+  it.each([
+    ['Rp200.000', 200_000, 'PARTIALLY_PAID'],
+    ['20%', 500_000, 'PARTIALLY_PAID'],
+    ['100%', 2_500_000, 'PAID'],
+  ] as const)(
+    'accepts a custom DP of %s and confirms the DRAFT order',
+    async (_label, amount, invoiceStatus) => {
+      const invoice = makeInvoice();
+      const { origin, adminToken } = await startFinanceTestApp({ invoices: [invoice] });
 
-    const overrideRes = await fetch(`${origin}/api/v1/finance/payments`, {
+      const res = await fetch(`${origin}/api/v1/finance/payments`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          invoiceId: invoice.id,
+          paymentType: 'DOWN_PAYMENT',
+          amount,
+          method: 'CASH',
+        }),
+      });
+
+      expect(res.status).toBe(201);
+      const body = (await res.json()) as ApiSuccess<RecordPaymentResultDto>;
+      expect(body.data.invoiceStatus).toBe(invoiceStatus);
+      expect(body.data.orderStatus).toBe('CONFIRMED');
+      expect(body.data.remainingBalance).toBe(2_500_000 - amount);
+    },
+  );
+
+  it('ignores the legacy DP override fields', async () => {
+    const invoice = makeInvoice();
+    const { origin, adminToken, financeRepo } = await startFinanceTestApp({ invoices: [invoice] });
+
+    const res = await fetch(`${origin}/api/v1/finance/payments`, {
       method: 'POST',
-      headers,
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         invoiceId: invoice.id,
         paymentType: 'DOWN_PAYMENT',
-        amount: 1_000_000,
-        method: 'TRANSFER_BCA',
+        amount: 200_000,
+        method: 'CASH',
+        notes: 'DP tunai',
         allowBelowMinDp: true,
-        overrideReason: 'Pelanggan tetap, disetujui pemilik katering',
       }),
     });
-    expect(overrideRes.status).toBe(201);
-    const body = (await overrideRes.json()) as ApiSuccess<RecordPaymentResultDto>;
-    expect(body.data.dpOverrideApplied).toBe(true);
-    expect(body.data.warning).toContain('override ADMIN');
-    expect(body.data.orderStatus).toBe('CONFIRMED');
-    expect(body.data.invoiceStatus).toBe('PARTIALLY_PAID');
+
+    expect(res.status).toBe(201);
+    const stored = await financeRepo.findInvoiceById(invoice.id);
+    expect(stored?.payments[0]?.notes).toBe('DP tunai');
+  });
+
+  it('rejects payments on a cancelled order with 409', async () => {
+    const invoice = makeInvoice({ order: makeOrder({ status: 'CANCELLED' }) });
+    const { origin, adminToken } = await startFinanceTestApp({ invoices: [invoice] });
+
+    const res = await fetch(`${origin}/api/v1/finance/payments`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        invoiceId: invoice.id,
+        paymentType: 'DOWN_PAYMENT',
+        amount: 200_000,
+        method: 'CASH',
+      }),
+    });
+
+    expect(res.status).toBe(409);
   });
 
   it('filters invoices by paymentStatus and date range, and rejects reversed date ranges', async () => {

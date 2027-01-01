@@ -732,18 +732,19 @@ export class OrdersService {
       const invoice = existing.invoice;
       const dpSatisfied =
         invoice !== null &&
-        (invoice.paymentStatus === 'PAID' || invoice.paidAmount >= invoice.minDpAmount);
+        (invoice.paymentStatus === 'PAID' ||
+          (invoice.paymentStatus === 'PARTIALLY_PAID' && invoice.paidAmount > 0));
 
       if (!dpSatisfied) {
         if (input.allowWithoutDp === true) {
           if (actor.role !== 'ADMIN') {
             throw createForbiddenError(
-              'Only ADMIN can confirm an order without meeting the minimum down payment.',
+              'Only ADMIN can confirm an order without a recorded down payment.',
             );
           }
           if (!this.config.allowAdminConfirmWithoutDp) {
             throw createConflictError(
-              'Confirming an order without minimum down payment is disabled by configuration.',
+              'Confirming an order without a down payment is disabled by configuration.',
             );
           }
           const trimmedReason = input.reason?.trim() ?? '';
@@ -758,7 +759,7 @@ export class OrdersService {
           updatedNotes = existing.notes ? `${existing.notes}\n${overrideNote}` : overrideNote;
         } else {
           throw createConflictError(
-            'Order cannot be confirmed until minimum down payment requirements are satisfied.',
+            'Order cannot be confirmed until a down payment has been recorded.',
           );
         }
       }

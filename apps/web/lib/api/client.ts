@@ -150,8 +150,6 @@ const FIELD_LABEL_ID: Record<string, string> = {
   receiptUrl: 'Tautan bukti bayar',
   minDpPercentage: 'Persentase DP minimal',
   dueDate: 'Jatuh tempo',
-  allowBelowMinDp: 'Izin DP di bawah batas minimal',
-  overrideReason: 'Alasan pengecualian DP',
   recentMenuOrders: 'Riwayat pesanan mingguan',
 };
 
@@ -163,10 +161,10 @@ function translateDomainDetailId(status: number, detail: string): string | null 
       return 'Data bentrok: tagihan ini sudah berstatus lunas dan tidak dapat menerima pembayaran tambahan.';
     }
     if (lower.includes('disabled by configuration')) {
-      return 'Konfirmasi tanpa DP tidak diaktifkan. Catat pembayaran DP minimal 60% di halaman Tagihan terlebih dahulu.';
+      return 'Konfirmasi tanpa DP tidak diaktifkan. Catat pembayaran DP di halaman Tagihan terlebih dahulu.';
     }
     if (lower.includes('dp') || lower.includes('down payment') || lower.includes('uang muka')) {
-      return 'Pesanan belum dapat dikonfirmasi karena pembayaran DP minimal 60% belum tercatat di halaman Tagihan.';
+      return 'Pesanan belum dapat dikonfirmasi karena pembayaran DP belum tercatat di halaman Tagihan.';
     }
     if (
       lower.includes('transition') ||
@@ -195,8 +193,8 @@ function translateDomainDetailId(status: number, detail: string): string | null 
     if (lower.includes('remaining') || lower.includes('overpay') || lower.includes('exceed')) {
       return 'Nominal pembayaran melebihi sisa tagihan yang harus dibayar.';
     }
-    if (lower.includes('dp') || lower.includes('minimum')) {
-      return 'Nominal DP di bawah batas minimal 60%. Gunakan nominal minimal atau sertakan alasan pengecualian Pengelola.';
+    if (lower.includes('payment amount must be greater')) {
+      return 'Nominal pembayaran harus lebih dari Rp 0.';
     }
     if (lower.includes('past') || lower.includes('masa lalu')) {
       return 'Tanggal dan jam acara tidak boleh berada di masa lalu.';

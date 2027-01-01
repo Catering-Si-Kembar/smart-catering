@@ -77,10 +77,8 @@ function isOrderDpSatisfied(
   if (!invoice) return false;
   if (invoice.paymentStatus === 'PAID') return true;
   if (invoice.paymentStatus === 'PARTIALLY_PAID') {
-    if (typeof invoice.paidAmount === 'number' && typeof invoice.minDpAmount === 'number') {
-      return invoice.paidAmount >= invoice.minDpAmount;
-    }
-    return true;
+    // STAFF responses omit paidAmount; the status alone is enough there.
+    return typeof invoice.paidAmount === 'number' ? invoice.paidAmount > 0 : true;
   }
   return false;
 }
@@ -597,7 +595,7 @@ function OrdersPageContent() {
                 )}
               >
                 <Receipt className="h-4 w-4" aria-hidden="true" />
-                <span>Buka Tagihan & Catat DP 60%</span>
+                <span>Buka Tagihan & Catat DP</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             </div>
@@ -946,11 +944,11 @@ function OrdersPageContent() {
                             className={cn('h-4 w-4', awaitingDp ? 'text-white' : 'text-[#9e1b32]')}
                             aria-hidden="true"
                           />
-                          <span>{awaitingDp ? 'Catat DP 60%' : 'Tagihan'}</span>
+                          <span>{awaitingDp ? 'Catat DP' : 'Tagihan'}</span>
                         </Link>
                       ) : awaitingDp ? (
                         <span className="inline-flex min-h-[36px] items-center rounded-lg border border-[#fde68a] bg-[#fffbeb] px-2.5 text-xs font-semibold text-[#92400e]">
-                          Menunggu Admin catat DP 60%
+                          Menunggu Admin catat DP
                         </span>
                       ) : null}
 
@@ -1352,7 +1350,7 @@ function OrdersPageContent() {
                         <span>
                           {detailOrder.status === 'DRAFT' &&
                           !isOrderDpSatisfied(detailOrder.invoice)
-                            ? 'Catat DP 60%'
+                            ? 'Catat DP'
                             : 'Buka Halaman Tagihan'}
                         </span>
                       </Link>

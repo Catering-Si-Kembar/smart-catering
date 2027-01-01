@@ -216,7 +216,7 @@ describe('client api utilities', () => {
           instance: '/api/v1/orders/ord-1/status',
           requestId: 'req-7',
         }),
-      ).toContain('DP minimal');
+      ).toContain('pembayaran DP belum tercatat');
 
       expect(
         formatProblemMessageId({
@@ -245,11 +245,11 @@ describe('client api utilities', () => {
           type: 'about:blank',
           title: 'Unprocessable Content',
           status: 422,
-          detail: 'DP amount below minimum 60%',
+          detail: 'Payment amount must be greater than zero.',
           instance: '/api/v1/finance/payments',
           requestId: 'req-10',
         }),
-      ).toContain('batas minimal 60%');
+      ).toContain('lebih dari Rp 0');
 
       expect(
         formatProblemMessageId({
