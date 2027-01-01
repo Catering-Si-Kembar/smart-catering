@@ -37,7 +37,10 @@ export function areOrderItemsUnchanged(
 
     if (origIsManual) {
       if (orig.menuName.trim() !== row.menuName.trim()) return false;
-      if (typeof orig.unitPrice === 'number' && String(orig.unitPrice) !== row.unitPriceInput.trim()) {
+      if (
+        typeof orig.unitPrice === 'number' &&
+        String(orig.unitPrice) !== row.unitPriceInput.trim()
+      ) {
         return false;
       }
     } else if (orig.menuId !== row.menuId) {
