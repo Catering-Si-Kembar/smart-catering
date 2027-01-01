@@ -53,6 +53,13 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { StatusBanner } from '@/components/ui/status-banner';
 import { cn } from '@/lib/utils';
+import {
+  areOrderItemsUnchanged,
+  buildUpdateOrderPayload,
+  hasManualOrderItem,
+  MAX_MANUAL_UNIT_PRICE,
+  type OrderItemFormRow,
+} from '@/lib/order-form';
 
 const PHONE_PATTERN = /^\+?[0-9]{8,20}$/;
 const QUICK_PORTIONS = [10, 50, 100] as const;
@@ -96,20 +103,6 @@ const STATUS_TABS: readonly { readonly key: 'ALL' | OrderStatus; readonly label:
   { key: 'DELIVERED', label: 'Terkirim' },
   { key: 'CANCELLED', label: 'Dibatalkan' },
 ];
-
-type OrderItemFormMode = 'catalog' | 'manual';
-
-interface OrderItemFormRow {
-  readonly rowKey: string;
-  readonly mode: OrderItemFormMode;
-  readonly menuId: string;
-  readonly menuName: string;
-  readonly unitPriceInput: string;
-  readonly portionInput: string;
-  readonly notes: string;
-}
-
-const MAX_MANUAL_UNIT_PRICE = 2_147_483_647;
 
 function findCatalogOrderItem(
   items: readonly OrderItemDto[],
@@ -452,62 +445,67 @@ function OrdersPageContent() {
     }
 
     const parsedItems: OrderItemPayload[] = [];
-    if (formData.items.length === 0) {
-      errors.items = 'Minimal pilih satu paket menu.';
-    } else {
-      formData.items.forEach((row, index) => {
-        const qty = Number.parseInt(row.portionInput, 10);
-        const qtyValid = Number.isInteger(qty) && qty >= 1;
-        if (!qtyValid) {
-          errors[`item-portion-${index}`] = 'Jumlah porsi minimal 1 box (bilangan bulat).';
-        }
-        const notes = row.notes.trim() ? { notes: row.notes.trim() } : {};
+    const skipItemMutationForStaff = Boolean(
+      editingOrder && !isAdmin && areOrderItemsUnchanged(editingOrder.items, formData.items),
+    );
+    if (!skipItemMutationForStaff) {
+      if (formData.items.length === 0) {
+        errors.items = 'Minimal pilih satu paket menu.';
+      } else {
+        formData.items.forEach((row, index) => {
+          const qty = Number.parseInt(row.portionInput, 10);
+          const qtyValid = Number.isInteger(qty) && qty >= 1;
+          if (!qtyValid) {
+            errors[`item-portion-${index}`] = 'Jumlah porsi minimal 1 box (bilangan bulat).';
+          }
+          const notes = row.notes.trim() ? { notes: row.notes.trim() } : {};
 
-        if (row.mode === 'manual') {
-          if (!isAdmin) {
-            errors[`item-mode-${index}`] = 'Menu manual hanya dapat diubah oleh ADMIN.';
+          if (row.mode === 'manual') {
+            if (!isAdmin) {
+              errors[`item-mode-${index}`] = 'Menu manual hanya dapat diubah oleh ADMIN.';
+              return;
+            }
+            const menuName = row.menuName.trim();
+            if (!menuName) {
+              errors[`item-name-${index}`] = 'Nama menu manual wajib diisi.';
+            } else if (menuName.length > 120) {
+              errors[`item-name-${index}`] = 'Nama menu manual maksimal 120 karakter.';
+            }
+            const priceRaw = row.unitPriceInput.trim();
+            const unitPrice = Number(priceRaw);
+            const priceValid =
+              priceRaw !== '' &&
+              Number.isInteger(unitPrice) &&
+              unitPrice >= 0 &&
+              unitPrice <= MAX_MANUAL_UNIT_PRICE;
+            if (!priceValid) {
+              errors[`item-price-${index}`] =
+                'Harga satuan harus bilangan bulat 0 sampai 2.147.483.647.';
+            }
+            if (menuName && menuName.length <= 120 && priceValid && qtyValid) {
+              parsedItems.push({
+                menuId: null,
+                menuName,
+                unitPrice,
+                portion: qty,
+                ...notes,
+              });
+            }
             return;
           }
-          const menuName = row.menuName.trim();
-          if (!menuName) {
-            errors[`item-name-${index}`] = 'Nama menu manual wajib diisi.';
-          } else if (menuName.length > 120) {
-            errors[`item-name-${index}`] = 'Nama menu manual maksimal 120 karakter.';
+
+          if (!row.menuId) {
+            errors[`item-menu-${index}`] = 'Pilih paket menu.';
           }
-          const priceRaw = row.unitPriceInput.trim();
-          const unitPrice = Number(priceRaw);
-          const priceValid =
-            priceRaw !== '' &&
-            Number.isInteger(unitPrice) &&
-            unitPrice >= 0 &&
-            unitPrice <= MAX_MANUAL_UNIT_PRICE;
-          if (!priceValid) {
-            errors[`item-price-${index}`] =
-              'Harga satuan harus bilangan bulat 0 sampai 2.147.483.647.';
-          }
-          if (menuName && menuName.length <= 120 && priceValid && qtyValid) {
+          if (row.menuId && qtyValid) {
             parsedItems.push({
-              menuId: null,
-              menuName,
-              unitPrice,
+              menuId: row.menuId,
               portion: qty,
               ...notes,
             });
           }
-          return;
-        }
-
-        if (!row.menuId) {
-          errors[`item-menu-${index}`] = 'Pilih paket menu.';
-        }
-        if (row.menuId && qtyValid) {
-          parsedItems.push({
-            menuId: row.menuId,
-            portion: qty,
-            ...notes,
-          });
-        }
-      });
+        });
+      }
     }
 
     if (Object.keys(errors).length > 0) {
@@ -521,15 +519,21 @@ function OrdersPageContent() {
 
     try {
       if (editingOrder) {
-        const updated = await updateOrder(editingOrder.id, {
-          customerName: trimmedName,
-          customerPhone: trimmedPhone || null,
-          eventDate: isoEventDate,
-          eventTime: formData.eventTime,
-          deliveryAddress: trimmedAddress,
-          notes: formData.notes.trim() || null,
-          items: parsedItems,
-        });
+        const updated = await updateOrder(
+          editingOrder.id,
+          buildUpdateOrderPayload({
+            isAdmin,
+            originalItems: editingOrder.items,
+            formItems: formData.items,
+            parsedItems,
+            customerName: trimmedName,
+            customerPhone: trimmedPhone || null,
+            eventDate: isoEventDate,
+            eventTime: formData.eventTime,
+            deliveryAddress: trimmedAddress,
+            notes: formData.notes.trim() || null,
+          }),
+        );
 
         setIsFormModalOpen(false);
         setEditingOrder(null);
@@ -608,6 +612,9 @@ function OrdersPageContent() {
   }, [activeMenus, formData.items]);
 
   const calculatorMenuItem = detailOrder ? findCatalogOrderItem(detailOrder.items) : undefined;
+  const isItemsLockedForStaff = Boolean(
+    editingOrder && !isAdmin && hasManualOrderItem(editingOrder.items),
+  );
 
   const handleSearchSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -1608,7 +1615,11 @@ function OrdersPageContent() {
                     variant="outline"
                     size="sm"
                     className="min-h-[44px] gap-1 text-xs font-bold"
-                    disabled={isSubmittingForm || (!isAdmin && activeMenus.length === 0)}
+                    disabled={
+                      isSubmittingForm ||
+                      isItemsLockedForStaff ||
+                      (!isAdmin && activeMenus.length === 0)
+                    }
                     onClick={() =>
                       setFormData((prev) => ({
                         ...prev,
@@ -1632,12 +1643,21 @@ function OrdersPageContent() {
                   </Button>
                 </div>
 
+                {isItemsLockedForStaff ? (
+                  <p className="rounded-lg border border-[#dad9d6] bg-[#f9f9f8] px-3 py-2 text-xs text-[#4b4943]">
+                    Pesanan ini berisi menu manual yang hanya dapat diubah oleh ADMIN. Anda tetap
+                    dapat mengubah data pemesan, tanggal/jam, alamat, dan catatan.
+                  </p>
+                ) : null}
+
                 {formErrors.items ? (
                   <p className="text-xs font-medium text-[#b91c1c]">{formErrors.items}</p>
                 ) : null}
 
                 <div className="space-y-3">
-                  {formData.items.map((row, idx) => (
+                  {formData.items.map((row, idx) => {
+                    const isRowReadOnly = isItemsLockedForStaff || (!isAdmin && row.mode === 'manual');
+                    return (
                     <div
                       key={row.rowKey}
                       className="space-y-2.5 rounded-xl border border-[#dad9d6] bg-[#f9f9f8] p-3.5"
@@ -1706,7 +1726,12 @@ function OrdersPageContent() {
                       <div className="grid gap-3 sm:grid-cols-12">
                         {row.mode === 'manual' ? (
                           <>
-                            <div className="space-y-1 sm:col-span-5">
+                            <div
+                              className={cn(
+                                'space-y-1',
+                                isAdmin ? 'sm:col-span-5' : 'sm:col-span-8',
+                              )}
+                            >
                               <label
                                 htmlFor={`order-menu-name-${row.rowKey}`}
                                 className="block text-xs font-semibold text-[#4b4943]"
@@ -1718,7 +1743,8 @@ function OrdersPageContent() {
                                 type="text"
                                 maxLength={120}
                                 value={row.menuName}
-                                disabled={isSubmittingForm}
+                                readOnly={isRowReadOnly}
+                                disabled={isSubmittingForm || isRowReadOnly}
                                 onChange={(e) =>
                                   setFormData((prev) => ({
                                     ...prev,
@@ -1731,7 +1757,7 @@ function OrdersPageContent() {
                                 }
                                 placeholder="Contoh: Nasi Liwet Spesial"
                                 className={cn(
-                                  'min-h-[44px] w-full rounded-lg border bg-white px-3 text-sm text-[#21201c] focus:outline-none focus:ring-2',
+                                  'min-h-[44px] w-full rounded-lg border bg-white px-3 text-sm text-[#21201c] focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-[#f1f0ef] disabled:text-[#63635e]',
                                   formErrors[`item-name-${idx}`]
                                     ? 'border-[#b91c1c] focus:ring-[#b91c1c]'
                                     : 'border-[#dad9d6] focus:border-[#fbcc04] focus:ring-[#fbcc04]',
@@ -1744,45 +1770,47 @@ function OrdersPageContent() {
                               ) : null}
                             </div>
 
-                            <div className="space-y-1 sm:col-span-3">
-                              <label
-                                htmlFor={`order-menu-price-${row.rowKey}`}
-                                className="block text-xs font-semibold text-[#4b4943]"
-                              >
-                                Harga Satuan (Rp)
-                              </label>
-                              <input
-                                id={`order-menu-price-${row.rowKey}`}
-                                type="number"
-                                min={0}
-                                max={MAX_MANUAL_UNIT_PRICE}
-                                step={1}
-                                value={row.unitPriceInput}
-                                disabled={isSubmittingForm}
-                                onChange={(e) =>
-                                  setFormData((prev) => ({
-                                    ...prev,
-                                    items: prev.items.map((item) =>
-                                      item.rowKey === row.rowKey
-                                        ? { ...item, unitPriceInput: e.target.value }
-                                        : item,
-                                    ),
-                                  }))
-                                }
-                                placeholder="25000"
-                                className={cn(
-                                  'min-h-[44px] w-full rounded-lg border bg-white px-3 font-mono text-sm text-[#21201c] focus:outline-none focus:ring-2',
-                                  formErrors[`item-price-${idx}`]
-                                    ? 'border-[#b91c1c] focus:ring-[#b91c1c]'
-                                    : 'border-[#dad9d6] focus:border-[#fbcc04] focus:ring-[#fbcc04]',
-                                )}
-                              />
-                              {formErrors[`item-price-${idx}`] ? (
-                                <p className="text-xs font-medium text-[#b91c1c]">
-                                  {formErrors[`item-price-${idx}`]}
-                                </p>
-                              ) : null}
-                            </div>
+                            {isAdmin ? (
+                              <div className="space-y-1 sm:col-span-3">
+                                <label
+                                  htmlFor={`order-menu-price-${row.rowKey}`}
+                                  className="block text-xs font-semibold text-[#4b4943]"
+                                >
+                                  Harga Satuan (Rp)
+                                </label>
+                                <input
+                                  id={`order-menu-price-${row.rowKey}`}
+                                  type="number"
+                                  min={0}
+                                  max={MAX_MANUAL_UNIT_PRICE}
+                                  step={1}
+                                  value={row.unitPriceInput}
+                                  disabled={isSubmittingForm}
+                                  onChange={(e) =>
+                                    setFormData((prev) => ({
+                                      ...prev,
+                                      items: prev.items.map((item) =>
+                                        item.rowKey === row.rowKey
+                                          ? { ...item, unitPriceInput: e.target.value }
+                                          : item,
+                                      ),
+                                    }))
+                                  }
+                                  placeholder="25000"
+                                  className={cn(
+                                    'min-h-[44px] w-full rounded-lg border bg-white px-3 font-mono text-sm text-[#21201c] focus:outline-none focus:ring-2',
+                                    formErrors[`item-price-${idx}`]
+                                      ? 'border-[#b91c1c] focus:ring-[#b91c1c]'
+                                      : 'border-[#dad9d6] focus:border-[#fbcc04] focus:ring-[#fbcc04]',
+                                  )}
+                                />
+                                {formErrors[`item-price-${idx}`] ? (
+                                  <p className="text-xs font-medium text-[#b91c1c]">
+                                    {formErrors[`item-price-${idx}`]}
+                                  </p>
+                                ) : null}
+                              </div>
+                            ) : null}
                           </>
                         ) : (
                           <div className="space-y-1 sm:col-span-7">
@@ -1795,7 +1823,7 @@ function OrdersPageContent() {
                             <select
                               id={`order-menu-${row.rowKey}`}
                               value={row.menuId}
-                              disabled={isSubmittingForm || activeMenus.length === 0}
+                              disabled={isSubmittingForm || isRowReadOnly || activeMenus.length === 0}
                               onChange={(e) =>
                                 setFormData((prev) => ({
                                   ...prev,
@@ -1806,7 +1834,7 @@ function OrdersPageContent() {
                                   ),
                                 }))
                               }
-                              className="min-h-[44px] w-full rounded-lg border border-[#dad9d6] bg-white px-3 text-sm text-[#21201c] focus:border-[#fbcc04] focus:outline-none focus:ring-2 focus:ring-[#fbcc04]"
+                              className="min-h-[44px] w-full rounded-lg border border-[#dad9d6] bg-white px-3 text-sm text-[#21201c] focus:border-[#fbcc04] focus:outline-none focus:ring-2 focus:ring-[#fbcc04] disabled:cursor-not-allowed disabled:bg-[#f1f0ef] disabled:text-[#63635e]"
                             >
                               {activeMenus.length === 0 ? (
                                 <option value="">Memuat daftar menu...</option>
@@ -1846,7 +1874,8 @@ function OrdersPageContent() {
                             min={1}
                             step={1}
                             value={row.portionInput}
-                            disabled={isSubmittingForm}
+                            readOnly={isRowReadOnly}
+                            disabled={isSubmittingForm || isRowReadOnly}
                             onChange={(e) =>
                               setFormData((prev) => ({
                                 ...prev,
@@ -1857,7 +1886,7 @@ function OrdersPageContent() {
                                 ),
                               }))
                             }
-                            className="min-h-[44px] w-full rounded-lg border border-[#dad9d6] bg-white px-3 font-mono text-sm font-bold text-[#21201c] focus:border-[#fbcc04] focus:outline-none focus:ring-2 focus:ring-[#fbcc04]"
+                            className="min-h-[44px] w-full rounded-lg border border-[#dad9d6] bg-white px-3 font-mono text-sm font-bold text-[#21201c] focus:border-[#fbcc04] focus:outline-none focus:ring-2 focus:ring-[#fbcc04] disabled:cursor-not-allowed disabled:bg-[#f1f0ef] disabled:text-[#63635e]"
                           />
                           {formErrors[`item-portion-${idx}`] ? (
                             <p className="text-xs font-medium text-[#b91c1c]">
@@ -1866,7 +1895,7 @@ function OrdersPageContent() {
                           ) : null}
                         </div>
 
-                        {formData.items.length > 1 ? (
+                        {formData.items.length > 1 && !isRowReadOnly ? (
                           <div className="flex items-end justify-end sm:col-span-1">
                             <Button
                               type="button"
@@ -1896,7 +1925,7 @@ function OrdersPageContent() {
                           <button
                             key={preset}
                             type="button"
-                            disabled={isSubmittingForm}
+                            disabled={isSubmittingForm || isRowReadOnly}
                             onClick={() =>
                               setFormData((prev) => ({
                                 ...prev,
@@ -1908,7 +1937,7 @@ function OrdersPageContent() {
                               }))
                             }
                             className={cn(
-                              'min-h-[36px] rounded-md border px-2.5 text-xs font-bold transition',
+                              'min-h-[36px] rounded-md border px-2.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-60',
                               Number(row.portionInput) === preset
                                 ? 'border-[#fbcc04] bg-[#fbcc04] text-[#21201c]'
                                 : 'border-[#dad9d6] bg-white text-[#4b4943] hover:bg-[#f1f0ef]',
@@ -1930,7 +1959,8 @@ function OrdersPageContent() {
                           id={`order-item-notes-${row.rowKey}`}
                           type="text"
                           value={row.notes}
-                          disabled={isSubmittingForm}
+                          readOnly={isRowReadOnly}
+                          disabled={isSubmittingForm || isRowReadOnly}
                           onChange={(e) =>
                             setFormData((prev) => ({
                               ...prev,
@@ -1942,11 +1972,12 @@ function OrdersPageContent() {
                             }))
                           }
                           placeholder="Contoh: sambal dipisah, tanpa daun bawang"
-                          className="min-h-[44px] w-full rounded-lg border border-[#dad9d6] bg-white px-3 text-sm text-[#21201c] focus:border-[#fbcc04] focus:outline-none focus:ring-2 focus:ring-[#fbcc04]"
+                          className="min-h-[44px] w-full rounded-lg border border-[#dad9d6] bg-white px-3 text-sm text-[#21201c] focus:border-[#fbcc04] focus:outline-none focus:ring-2 focus:ring-[#fbcc04] disabled:cursor-not-allowed disabled:bg-[#f1f0ef] disabled:text-[#63635e]"
                         />
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
 

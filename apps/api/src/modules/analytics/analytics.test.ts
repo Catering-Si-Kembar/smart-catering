@@ -505,6 +505,52 @@ describe('analytics KPI formulas (data/dictionary/kpi_definitions.md)', () => {
     ]);
   });
 
+  it('filters and buckets early-morning WIB orders (06:00 WIB) on the WIB date and week', () => {
+    const [base] = makeOrders();
+    // 2026-12-13 06:00 WIB = 2026-12-12 23:00Z (Sunday WIB, Saturday UTC)
+    const dec13MorningWib: AnalyticsOrderRecord = {
+      ...base!,
+      id: 'o-wib-dec13',
+      eventDate: d('2026-12-13T06:00:00.000+07:00'),
+      totalAmount: 1_000_000,
+      items: [{ menuId: 'm-ayam', menuName: 'Nasi Box Ayam', portion: 40, subtotal: 1_000_000 }],
+      invoice: null,
+    };
+    // 2026-12-14 06:00 WIB = 2026-12-13 23:00Z (Monday WIB, Sunday UTC)
+    const dec14MorningWib: AnalyticsOrderRecord = {
+      ...base!,
+      id: 'o-wib-dec14',
+      eventDate: d('2026-12-14T06:00:00.000+07:00'),
+      totalAmount: 1_500_000,
+      items: [{ menuId: 'm-ayam', menuName: 'Nasi Box Ayam', portion: 60, subtotal: 1_500_000 }],
+      invoice: null,
+    };
+
+    const dec13Filter = toAnalyticsFilter({ dateFrom: '2026-12-13', dateTo: '2026-12-13' });
+    const inDec13 = [dec13MorningWib, dec14MorningWib].filter(
+      (o) =>
+        (!dec13Filter.dateFrom || o.eventDate >= dec13Filter.dateFrom) &&
+        (!dec13Filter.dateTo || o.eventDate <= dec13Filter.dateTo),
+    );
+    expect(inDec13.map((o) => o.id)).toEqual(['o-wib-dec13']);
+
+    const daily = computeOverview(inDec13, [], { ...dec13Filter, groupBy: 'day' });
+    expect(daily.filter.dateFrom).toBe('2026-12-13');
+    expect(daily.filter.dateTo).toBe('2026-12-13');
+    expect(daily.trend).toEqual([
+      { period: '2026-12-13', orders: 1, portions: 40, revenue: 1_000_000 },
+    ]);
+
+    const weekly = computeOverview([dec13MorningWib, dec14MorningWib], [], {
+      ...DEFAULT_FILTER,
+      groupBy: 'week',
+    });
+    expect(weekly.trend).toEqual([
+      { period: '2026-12-07', orders: 1, portions: 40, revenue: 1_000_000 },
+      { period: '2026-12-14', orders: 1, portions: 60, revenue: 1_500_000 },
+    ]);
+  });
+
   it('groups manual items without a menuId under a manual key in top menus', () => {
     const [base] = makeOrders();
     const manualOrder: AnalyticsOrderRecord = {
@@ -564,8 +610,8 @@ describe('analytics KPI formulas (data/dictionary/kpi_definitions.md)', () => {
   it('maps the overview to the AI-06 InsightMetricsInput contract', () => {
     const overview: AnalyticsOverviewDto = computeOverview(makeOrders(), [], {
       includeSynthetic: false,
-      dateFrom: d('2026-12-01T00:00:00.000Z'),
-      dateTo: d('2026-12-31T23:59:59.999Z'),
+      dateFrom: d('2026-12-01T00:00:00.000+07:00'),
+      dateTo: d('2026-12-31T23:59:59.999+07:00'),
     });
     expect(buildInsightRequest(overview)).toEqual({
       period: '2026-12-01 s.d. 2026-12-31',
@@ -590,7 +636,7 @@ describe('analytics KPI formulas (data/dictionary/kpi_definitions.md)', () => {
     );
     expect(toAnalyticsFilter({ includeSynthetic: 'true', dateTo: '2026-12-31' })).toMatchObject({
       includeSynthetic: true,
-      dateTo: d('2026-12-31T23:59:59.999Z'),
+      dateTo: d('2026-12-31T23:59:59.999+07:00'),
     });
   });
 });

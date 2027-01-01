@@ -54,26 +54,33 @@ function orderPortions(order: AnalyticsOrderRecord): number {
   return order.items.reduce((sum, item) => sum + item.portion, 0);
 }
 
-/** Same day boundary as the dateFrom/dateTo filter (UTC), so a period never disagrees with the filter. */
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+function toWibDate(date: Date): Date {
+  return new Date(date.getTime() + WIB_OFFSET_MS);
+}
+
+/** Same day boundary as the dateFrom/dateTo filter (WIB, UTC+7), so a period never disagrees with the filter. */
 function eventMonth(date: Date): string {
-  return date.toISOString().slice(0, 7);
+  return toWibDate(date).toISOString().slice(0, 7);
 }
 
 function eventDay(date: Date): string {
-  return date.toISOString().slice(0, 10);
+  return toWibDate(date).toISOString().slice(0, 10);
 }
 
-/** Monday (YYYY-MM-DD) of the UTC week containing date, matching the forecast week key. */
+/** Monday (YYYY-MM-DD) of the WIB week containing date, matching the forecast week key. */
 export function trendWeekKey(date: Date): string {
-  const day = date.getUTCDay();
+  const wib = toWibDate(date);
+  const day = wib.getUTCDay();
   const diffToMonday = day === 0 ? -6 : 1 - day;
   const monday = new Date(
-    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + diffToMonday),
+    Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth(), wib.getUTCDate() + diffToMonday),
   );
   return monday.toISOString().slice(0, 10);
 }
 
-/** Bucket key for a trend point; every granularity groups on the UTC event date. */
+/** Bucket key for a trend point; every granularity groups on the WIB event date. */
 export function trendBucketKey(date: Date, granularity: TrendGranularity): string {
   if (granularity === 'day') return eventDay(date);
   if (granularity === 'week') return trendWeekKey(date);
@@ -81,7 +88,7 @@ export function trendBucketKey(date: Date, granularity: TrendGranularity): strin
 }
 
 function formatDateOnly(date: Date | undefined): string | null {
-  return date ? date.toISOString().slice(0, 10) : null;
+  return date ? toWibDate(date).toISOString().slice(0, 10) : null;
 }
 
 /** §1: valid status, synthetic rule, and the optional status / payment-status narrowing. */

@@ -1744,6 +1744,76 @@ describe('orders DRAFT editing and state machine transitions', () => {
     expect(confirmedPatch.status).toBe(409);
   });
 
+  it('allows STAFF to update deliveryAddress on a DRAFT order containing manual items when items are omitted', async () => {
+    const { origin, adminToken, staffToken } = await startOrdersApi();
+
+    const createRes = await fetch(`${origin}/api/v1/orders`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${adminToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        customerName: 'Pak Budi',
+        eventDate: '2026-12-18T05:00:00.000Z',
+        deliveryAddress: 'Jl. Lama No. 10',
+        items: [
+          {
+            menuId: null,
+            menuName: 'Nasi Liwet Spesial',
+            unitPrice: 35_000,
+            portion: 40,
+            notes: 'Sambal dipisah',
+          },
+        ],
+      }),
+    });
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as ApiSuccess<OrderAdminDetailDto>;
+    const orderId = created.data.id;
+
+    // STAFF updates deliveryAddress without sending items -> 200 OK
+    const staffPatch = await fetch(`${origin}/api/v1/orders/${orderId}`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${staffToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        deliveryAddress: 'Jl. Alamat Baru No. 88, Bandung',
+      }),
+    });
+    expect(staffPatch.status).toBe(200);
+    const staffUpdated = (await staffPatch.json()) as ApiSuccess<OrderStaffDetailDto>;
+    expect(staffUpdated.data.deliveryAddress).toBe('Jl. Alamat Baru No. 88, Bandung');
+    expect(staffUpdated.data.items).toHaveLength(1);
+    expect(staffUpdated.data.items[0]?.menuId).toBeNull();
+    expect(staffUpdated.data.items[0]?.menuName).toBe('Nasi Liwet Spesial');
+    expect(staffUpdated.data.items[0]?.portion).toBe(40);
+    expect('unitPrice' in (staffUpdated.data.items[0] ?? {})).toBe(false);
+
+    // STAFF sending manual items in PATCH -> still 403
+    const staffManualItemsPatch = await fetch(`${origin}/api/v1/orders/${orderId}`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${staffToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        deliveryAddress: 'Jl. Alamat Baru No. 99',
+        items: [
+          {
+            menuId: null,
+            menuName: 'Nasi Liwet Spesial',
+            unitPrice: 35_000,
+            portion: 40,
+          },
+        ],
+      }),
+    });
+    expect(staffManualItemsPatch.status).toBe(403);
+  });
+
   it('enforces full state machine, DP confirmation requirement, ADMIN override policy, and STAFF 403 guards', async () => {
     // Part A: default config (allowAdminConfirmWithoutDp = false)
     const { origin, adminToken, staffToken, ordersRepo } = await startOrdersApi();

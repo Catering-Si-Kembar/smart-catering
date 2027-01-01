@@ -104,15 +104,15 @@ export const analyticsInsightBodySchema: Joi.Schema<AnalyticsInsightBodyInput> =
   }).strict();
 
 /**
- * Builds the service filter. dateFrom starts at 00:00:00.000Z and dateTo ends at
- * 23:59:59.999Z of the given day (inclusive), matching the orders/finance modules.
+ * Builds the service filter in Asia/Jakarta (WIB, UTC+7). dateFrom starts at
+ * 00:00:00.000+07:00 and dateTo ends at 23:59:59.999+07:00 of the given day (inclusive).
  * A reversed range is rejected with 422 on `dateTo`.
  */
 export function toAnalyticsFilter(
   input: AnalyticsQueryInput | AnalyticsInsightBodyInput,
 ): AnalyticsFilter {
-  const dateFrom = input.dateFrom ? new Date(`${input.dateFrom}T00:00:00.000Z`) : undefined;
-  const dateTo = input.dateTo ? new Date(`${input.dateTo}T23:59:59.999Z`) : undefined;
+  const dateFrom = input.dateFrom ? new Date(`${input.dateFrom}T00:00:00.000+07:00`) : undefined;
+  const dateTo = input.dateTo ? new Date(`${input.dateTo}T23:59:59.999+07:00`) : undefined;
   if (dateFrom && dateTo && dateFrom.getTime() > dateTo.getTime()) {
     throw createValidationError(
       [{ path: 'dateTo', code: 'invalid_value', message: 'Invalid value' }],
