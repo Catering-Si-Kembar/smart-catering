@@ -253,43 +253,13 @@ export class FinanceService {
     }
 
     const nextPaidAmount = invoice.paidAmount + input.amount;
-    let dpOverrideApplied = false;
-    let warning: string | undefined;
-
-    if (input.paymentType === 'DOWN_PAYMENT' && nextPaidAmount < invoice.minDpAmount) {
-      const trimmedReason = input.overrideReason?.trim() ?? '';
-      if (
-        this.config.allowAdminDpOverride &&
-        input.allowBelowMinDp === true &&
-        trimmedReason.length >= 3
-      ) {
-        dpOverrideApplied = true;
-        warning = `DP tercatat di bawah batas minimum (${Math.round(invoice.minDpPercentage * 100)}% / ${formatRupiah(invoice.minDpAmount)}) dengan override ADMIN.`;
-      } else {
-        throw createValidationError(
-          [{ path: 'amount', code: 'invalid_value', message: 'Invalid value' }],
-          `Down payment amount is below the minimum DP requirement of ${Math.round(invoice.minDpPercentage * 100)}% (${formatRupiah(invoice.minDpAmount)}).`,
-        );
-      }
-    }
-
     const nextPaymentStatus: PaymentStatus =
       nextPaidAmount >= invoice.totalAmount ? 'PAID' : 'PARTIALLY_PAID';
 
-    const shouldConfirmOrder =
-      invoice.order.status === 'DRAFT' &&
-      (nextPaidAmount >= invoice.minDpAmount ||
-        dpOverrideApplied ||
-        nextPaidAmount >= invoice.totalAmount);
+    const shouldConfirmOrder = invoice.order.status === 'DRAFT';
 
-    const baseNotes = input.notes !== undefined && input.notes !== null ? input.notes.trim() : '';
-    const finalNotes = dpOverrideApplied
-      ? [baseNotes, `[ADMIN OVERRIDE DP: ${input.overrideReason!.trim()}]`]
-          .filter((part) => part.length > 0)
-          .join(' ')
-      : baseNotes.length > 0
-        ? baseNotes
-        : null;
+    const trimmedNotes = input.notes?.trim() ?? '';
+    const finalNotes = trimmedNotes.length > 0 ? trimmedNotes : null;
 
     const paidAt = input.paidAt !== undefined ? new Date(input.paidAt) : this.now();
     const nextDpPaidAt = invoice.dpPaidAt ?? (input.paymentType === 'DOWN_PAYMENT' ? paidAt : null);
@@ -327,7 +297,6 @@ export class FinanceService {
       invoiceStatus: txResult.invoice.paymentStatus,
       dpPaidAt: txResult.invoice.dpPaidAt ? txResult.invoice.dpPaidAt.toISOString() : null,
       paidOffAt: txResult.invoice.paidOffAt ? txResult.invoice.paidOffAt.toISOString() : null,
-      ...(dpOverrideApplied ? { dpOverrideApplied: true, warning } : {}),
     });
   }
 

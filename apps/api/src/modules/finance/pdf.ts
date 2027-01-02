@@ -487,17 +487,15 @@ export function renderInvoicePdfBuffer(
     // ------------------------------------------------------------------
     // 5. RIGHT-ALIGNED SUMMARY BREAKDOWN (Matching Reference Style)
     // ------------------------------------------------------------------
-    cursorY = ensureSpace(108, cursorY + 8);
+    cursorY = ensureSpace(88, cursorY + 8);
     const summaryW = 242;
     const summaryX = rightX - summaryW;
     const summaryLabelW = 128;
     const summaryValX = summaryX + summaryLabelW;
     const summaryValW = summaryW - summaryLabelW - 10;
-    const dpPercentText = `${Math.round(invoice.minDpPercentage * 100)}%`;
 
     const summaryRows: readonly [string, string, boolean][] = [
       ['Total Tagihan', formatRupiah(invoice.totalAmount), true],
-      [`Minimum DP (${dpPercentText})`, formatRupiah(invoice.minDpAmount), false],
       ['Total Terbayar', formatRupiah(invoice.paidAmount), false],
     ];
 

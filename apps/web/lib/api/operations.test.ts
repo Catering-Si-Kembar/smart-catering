@@ -21,6 +21,7 @@ import {
   updateOrderStatus,
 } from './orders';
 import {
+  calculateDpPresetAmount,
   createInvoice,
   extractFilenameFromContentDisposition,
   fetchInvoicePdfBlob,
@@ -473,10 +474,8 @@ describe('operational API service modules', () => {
         amount: 1_500_000,
         method: 'TRANSFER_BCA',
         paidAt: '2026-12-08T10:00:00+07:00',
-        notes: 'DP 60%',
+        notes: 'DP sesuai kesepakatan',
         receiptUrl: null,
-        allowBelowMinDp: true,
-        overrideReason: 'Test override',
       });
       expect(dpResult.orderStatus).toBe('CONFIRMED');
       expect(dpResult.remainingBalance).toBe(1_000_000);
@@ -572,5 +571,13 @@ describe('operational API service modules', () => {
       });
       expect((await fetchInvoicePdfBlob('inv-min')).filename).toBe('invoice-inv-min.pdf');
     });
+  });
+});
+
+describe('calculateDpPresetAmount', () => {
+  it('returns whole-Rupiah amounts capped at the remaining balance', () => {
+    expect(calculateDpPresetAmount(2_500_000, 2_500_000, 30)).toBe(750_000);
+    expect(calculateDpPresetAmount(333_333, 333_333, 50)).toBe(166_667);
+    expect(calculateDpPresetAmount(2_500_000, 400_000, 60)).toBe(400_000);
   });
 });

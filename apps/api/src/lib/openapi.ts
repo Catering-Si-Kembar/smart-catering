@@ -43,7 +43,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
       {
         name: 'Finance',
         description:
-          'ADMIN-only financial management: digital invoices, 60% DP validation, final payments, transactional order confirmation, and server-side PDF invoice generation (FS-06).',
+          'ADMIN-only financial management: digital invoices, custom DP amounts, final payments, transactional order confirmation, and server-side PDF invoice generation (FS-06).',
       },
       {
         name: 'Analytics',
@@ -1336,7 +1336,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
           operationId: 'updateOrderStatus',
           summary: 'Transition order status along the operational state machine',
           description:
-            'Transitions an order through DRAFT -> CONFIRMED -> IN_PREPARATION -> READY -> DELIVERED, or to CANCELLED from any non-final state. Final states (DELIVERED, CANCELLED) are locked (409). DRAFT -> CONFIRMED requires minimum DP unless ADMIN overrides with ORDERS_ALLOW_ADMIN_CONFIRM_WITHOUT_DP=true, allowWithoutDp=true, and a reason. Cancelling an order with paidAmount > 0 is restricted to ADMIN (403 for STAFF).',
+            'Transitions an order through DRAFT -> CONFIRMED -> IN_PREPARATION -> READY -> DELIVERED, or to CANCELLED from any non-final state. Final states (DELIVERED, CANCELLED) are locked (409). DRAFT -> CONFIRMED requires a recorded payment of any amount unless ADMIN overrides with ORDERS_ALLOW_ADMIN_CONFIRM_WITHOUT_DP=true, allowWithoutDp=true, and a reason. Cancelling an order with paidAmount > 0 is restricted to ADMIN (403 for STAFF).',
           tags: ['Orders'],
           security: [{ BearerAuth: [] }],
           parameters: [
@@ -3255,7 +3255,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
           operationId: 'recordFinancePayment',
           summary: 'Record DP or final payment and synchronize Invoice & Order status (ADMIN only)',
           description:
-            'Records a manual DP (default min 60% configurable) or final payment, atomically updates Invoice (UNPAID -> PARTIALLY_PAID -> PAID), and confirms DRAFT orders when DP is satisfied.',
+            'Records a manual DP of any amount (> 0 and <= remaining balance) or final payment, atomically updates Invoice (UNPAID -> PARTIALLY_PAID -> PAID), and confirms DRAFT orders once a payment is recorded.',
           tags: ['Finance'],
           security: [{ BearerAuth: [] }],
           requestBody: {
@@ -4782,7 +4782,7 @@ export function generateOpenApiDocument(): OpenAPIObject {
             allowWithoutDp: {
               type: 'boolean',
               description:
-                'ADMIN-only override flag to confirm a DRAFT order without minimum DP when ORDERS_ALLOW_ADMIN_CONFIRM_WITHOUT_DP=true.',
+                'ADMIN-only override flag to confirm a DRAFT order without any recorded DP when ORDERS_ALLOW_ADMIN_CONFIRM_WITHOUT_DP=true.',
             },
             reason: {
               type: 'string',
@@ -5729,8 +5729,17 @@ export function generateOpenApiDocument(): OpenAPIObject {
             paidAt: { type: 'string', format: 'date-time' },
             notes: { type: ['string', 'null'], maxLength: 500 },
             receiptUrl: { type: ['string', 'null'], format: 'uri', maxLength: 500 },
-            allowBelowMinDp: { type: 'boolean' },
-            overrideReason: { type: 'string', minLength: 3, maxLength: 500 },
+            allowBelowMinDp: {
+              type: 'boolean',
+              deprecated: true,
+              description: 'Accepted for older clients and ignored.',
+            },
+            overrideReason: {
+              type: 'string',
+              maxLength: 500,
+              deprecated: true,
+              description: 'Accepted for older clients and ignored.',
+            },
           },
           required: ['invoiceId', 'paymentType', 'amount', 'method'],
           additionalProperties: false,
@@ -5749,7 +5758,6 @@ export function generateOpenApiDocument(): OpenAPIObject {
             invoiceStatus: { $ref: '#/components/schemas/PaymentStatus' },
             dpPaidAt: { type: ['string', 'null'], format: 'date-time' },
             paidOffAt: { type: ['string', 'null'], format: 'date-time' },
-            dpOverrideApplied: { type: 'boolean' },
             warning: { type: 'string' },
           },
           required: [

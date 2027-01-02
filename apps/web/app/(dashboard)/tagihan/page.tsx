@@ -5,7 +5,6 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
-  AlertTriangle,
   ArrowRight,
   CheckCircle2,
   ClipboardList,
@@ -19,7 +18,9 @@ import {
 } from 'lucide-react';
 import { formatProblemMessageId, normalizeApiError } from '@/lib/api/client';
 import {
+  calculateDpPresetAmount,
   createInvoice,
+  DP_PRESET_PERCENTAGES,
   fetchInvoicePdfBlob,
   getInvoiceById,
   listInvoices,
@@ -65,8 +66,6 @@ interface PaymentFormState {
   amountInput: string;
   method: string;
   notes: string;
-  allowBelowMinDp: boolean;
-  overrideReason: string;
 }
 
 function BillingPageContent() {
@@ -120,8 +119,6 @@ function BillingPageContent() {
     amountInput: '',
     method: 'TRANSFER_BCA',
     notes: '',
-    allowBelowMinDp: false,
-    overrideReason: '',
   });
   const [paymentError, setPaymentError] = React.useState<string | null>(null);
   const [isRecordingPayment, setIsRecordingPayment] = React.useState(false);
@@ -251,19 +248,12 @@ function BillingPageContent() {
   }
 
   const openPaymentModal = (invoice: InvoiceSummaryDto, defaultType: PaymentType) => {
-    const suggestedAmount =
-      defaultType === 'DOWN_PAYMENT'
-        ? Math.min(invoice.remainingBalance, Math.max(1, invoice.minDpAmount - invoice.paidAmount))
-        : invoice.remainingBalance;
-
     setPaymentTarget(invoice);
     setPaymentForm({
       paymentType: defaultType,
-      amountInput: String(Math.max(0, suggestedAmount)),
+      amountInput: defaultType === 'DOWN_PAYMENT' ? '' : String(invoice.remainingBalance),
       method: 'TRANSFER_BCA',
       notes: '',
-      allowBelowMinDp: false,
-      overrideReason: '',
     });
     setPaymentError(null);
   };
@@ -272,15 +262,15 @@ function BillingPageContent() {
     event.preventDefault();
     if (!paymentTarget) return;
 
-    const parsedAmount = Number.parseInt(paymentForm.amountInput, 10);
+    const parsedAmount = Number(paymentForm.amountInput);
     if (!Number.isInteger(parsedAmount) || parsedAmount <= 0) {
       setPaymentError('Nominal pembayaran harus berupa angka bulat lebih dari Rp 0.');
       return;
     }
 
-    if (paymentForm.allowBelowMinDp && paymentForm.overrideReason.trim().length < 3) {
+    if (parsedAmount > paymentTarget.remainingBalance) {
       setPaymentError(
-        'Alasan pengecualian DP di bawah batas minimal wajib diisi (min. 3 karakter).',
+        `Nominal pembayaran melebihi sisa tagihan (${formatRupiah(paymentTarget.remainingBalance)}).`,
       );
       return;
     }
@@ -295,17 +285,10 @@ function BillingPageContent() {
         amount: parsedAmount,
         method: paymentForm.method,
         notes: paymentForm.notes.trim() || null,
-        ...(paymentForm.allowBelowMinDp
-          ? {
-              allowBelowMinDp: true,
-              overrideReason: paymentForm.overrideReason.trim(),
-            }
-          : {}),
       });
 
       const statusLabel = PAYMENT_STATUS_META[result.invoiceStatus].label;
       const orderStatusLabel = ORDER_STATUS_META[result.orderStatus].label;
-      const warningSuffix = result.warning ? ` (${result.warning})` : '';
 
       const confirmedHint =
         result.orderStatus === 'CONFIRMED'
@@ -314,12 +297,12 @@ function BillingPageContent() {
 
       setPaymentTarget(null);
       setBanner({
-        tone: result.warning ? 'warning' : 'success',
+        tone: 'success',
         title:
           result.invoiceStatus === 'PAID'
             ? 'Pelunasan berhasil dicatat'
             : 'Pembayaran DP berhasil dicatat',
-        detail: `Diterima ${formatRupiah(result.amountPaid)}. Status tagihan: ${statusLabel}, sisa tagihan: ${formatRupiah(result.remainingBalance)}, status pesanan: ${orderStatusLabel}.${confirmedHint}${warningSuffix}`,
+        detail: `Diterima ${formatRupiah(result.amountPaid)}. Status tagihan: ${statusLabel}, sisa tagihan: ${formatRupiah(result.remainingBalance)}, status pesanan: ${orderStatusLabel}.${confirmedHint}`,
         orderId: result.orderId,
         orderNumber: paymentTarget.orderNumber,
       });
@@ -433,24 +416,17 @@ function BillingPageContent() {
       ? Math.max(0, paymentTarget.remainingBalance - parsedPaymentAmount)
       : (paymentTarget?.remainingBalance ?? 0);
 
-  const isBelowMinDp =
-    paymentTarget !== null &&
-    paymentForm.paymentType === 'DOWN_PAYMENT' &&
-    Number.isFinite(parsedPaymentAmount) &&
-    parsedPaymentAmount > 0 &&
-    paymentTarget.paidAmount + parsedPaymentAmount < paymentTarget.minDpAmount;
-
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-[#21201c] sm:text-2xl">
-            Tagihan, DP 60% & Invoice Digital
+            Tagihan, DP & Invoice Digital
           </h1>
           <p className="mt-0.5 text-xs text-[#63635e] sm:text-sm">
-            Khusus Pengelola (ADMIN). Catat uang muka minimal 60%, pelunasan, pantau sisa tagihan,
-            dan unduh PDF Invoice resmi.
+            Khusus Pengelola (ADMIN). Catat uang muka (DP), pelunasan, pantau sisa tagihan, dan
+            unduh PDF Invoice resmi.
           </p>
         </div>
 
@@ -657,7 +633,6 @@ function BillingPageContent() {
                 const orderStatusMeta = ORDER_STATUS_META[invoice.orderStatus];
                 const isSelected = selectedInvoiceId === invoice.id;
                 const isDownloadingPdf = pdfActionInvoiceId === invoice.id;
-                const minDpPercentLabel = Math.round(invoice.minDpPercentage * 100);
 
                 return (
                   <Card
@@ -714,14 +689,9 @@ function BillingPageContent() {
                           </p>
                         </div>
                         <div>
-                          <p className="text-xs font-semibold text-[#63635e]">
-                            DP Min. {minDpPercentLabel}% · Terbayar
-                          </p>
+                          <p className="text-xs font-semibold text-[#63635e]">Sudah Dibayar</p>
                           <p className="font-mono font-bold text-[#166534]">
                             {formatRupiah(invoice.paidAmount)}
-                          </p>
-                          <p className="font-mono text-[11px] text-[#63635e]">
-                            Min. {formatRupiah(invoice.minDpAmount)}
                           </p>
                         </div>
                         <div>
@@ -775,7 +745,7 @@ function BillingPageContent() {
                             onClick={() => openPaymentModal(invoice, 'DOWN_PAYMENT')}
                           >
                             <CreditCard className="h-4 w-4" aria-hidden="true" />
-                            <span>Catat DP {minDpPercentLabel}%</span>
+                            <span>Catat DP</span>
                           </Button>
                         ) : null}
 
@@ -959,14 +929,6 @@ function BillingPageContent() {
                       </strong>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-[#63635e]">
-                        DP Minimal ({Math.round(selectedDetail.minDpPercentage * 100)}%)
-                      </span>
-                      <strong className="font-mono text-[#21201c]">
-                        {formatRupiah(selectedDetail.minDpAmount)}
-                      </strong>
-                    </div>
-                    <div className="flex justify-between">
                       <span className="text-[#63635e]">Sudah Dibayar</span>
                       <strong className="font-mono text-[#166534]">
                         {formatRupiah(selectedDetail.paidAmount)}
@@ -1075,7 +1037,7 @@ function BillingPageContent() {
         </Card>
       </div>
 
-      {/* Modal: Record Payment (DP 60% / Pelunasan) */}
+      {/* Modal: Record Payment (DP / Pelunasan) */}
       {paymentTarget ? (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
@@ -1129,19 +1091,11 @@ function BillingPageContent() {
                       type="button"
                       disabled={isRecordingPayment}
                       onClick={() => {
-                        const suggested =
-                          type === 'DOWN_PAYMENT'
-                            ? Math.min(
-                                paymentTarget.remainingBalance,
-                                Math.max(1, paymentTarget.minDpAmount - paymentTarget.paidAmount),
-                              )
-                            : paymentTarget.remainingBalance;
                         setPaymentForm((prev) => ({
                           ...prev,
                           paymentType: type,
-                          amountInput: String(Math.max(0, suggested)),
-                          allowBelowMinDp: false,
-                          overrideReason: '',
+                          amountInput:
+                            type === 'DOWN_PAYMENT' ? '' : String(paymentTarget.remainingBalance),
                         }));
                       }}
                       className={cn(
@@ -1165,7 +1119,8 @@ function BillingPageContent() {
                   id="payment-amount"
                   type="number"
                   min={1}
-                  step={1000}
+                  step={1}
+                  placeholder="Contoh: 500000"
                   value={paymentForm.amountInput}
                   disabled={isRecordingPayment}
                   onChange={(e) =>
@@ -1174,34 +1129,32 @@ function BillingPageContent() {
                   className="min-h-[44px] w-full rounded-lg border border-[#dad9d6] px-3 font-mono text-base font-bold tabular-nums text-[#21201c] focus:border-[#fbcc04] focus:outline-none focus:ring-2 focus:ring-[#fbcc04]"
                 />
                 <div className="flex flex-wrap gap-2 pt-1">
-                  {paymentTarget.paidAmount < paymentTarget.minDpAmount ? (
-                    <button
-                      type="button"
-                      disabled={isRecordingPayment}
-                      onClick={() =>
-                        setPaymentForm((prev) => ({
-                          ...prev,
-                          paymentType: 'DOWN_PAYMENT',
-                          amountInput: String(
-                            Math.min(
-                              paymentTarget.remainingBalance,
-                              Math.max(1, paymentTarget.minDpAmount - paymentTarget.paidAmount),
-                            ),
-                          ),
-                        }))
-                      }
-                      className="min-h-[36px] rounded-md border border-[#dad9d6] bg-[#f9f9f8] px-2.5 text-xs font-bold text-[#21201c] hover:bg-[#f1f0ef]"
-                    >
-                      Isi DP Min. {Math.round(paymentTarget.minDpPercentage * 100)}% (
-                      {formatRupiah(
-                        Math.min(
+                  {paymentTarget.paidAmount === 0
+                    ? DP_PRESET_PERCENTAGES.map((percentage) => {
+                        const presetAmount = calculateDpPresetAmount(
+                          paymentTarget.totalAmount,
                           paymentTarget.remainingBalance,
-                          Math.max(1, paymentTarget.minDpAmount - paymentTarget.paidAmount),
-                        ),
-                      )}
-                      )
-                    </button>
-                  ) : null}
+                          percentage,
+                        );
+                        return (
+                          <button
+                            key={percentage}
+                            type="button"
+                            disabled={isRecordingPayment}
+                            onClick={() =>
+                              setPaymentForm((prev) => ({
+                                ...prev,
+                                paymentType: 'DOWN_PAYMENT',
+                                amountInput: String(presetAmount),
+                              }))
+                            }
+                            className="min-h-[36px] rounded-md border border-[#dad9d6] bg-[#f9f9f8] px-2.5 text-xs font-bold text-[#21201c] hover:bg-[#f1f0ef]"
+                          >
+                            {percentage}% ({formatRupiah(presetAmount)})
+                          </button>
+                        );
+                      })
+                    : null}
                   <button
                     type="button"
                     disabled={isRecordingPayment}
@@ -1214,67 +1167,10 @@ function BillingPageContent() {
                     }
                     className="min-h-[36px] rounded-md border border-[#dad9d6] bg-[#f9f9f8] px-2.5 text-xs font-bold text-[#21201c] hover:bg-[#f1f0ef]"
                   >
-                    Isi Lunas ({formatRupiah(paymentTarget.remainingBalance)})
+                    Lunas 100% ({formatRupiah(paymentTarget.remainingBalance)})
                   </button>
                 </div>
               </div>
-
-              {isBelowMinDp ? (
-                <div className="space-y-3 rounded-xl border border-[#f59e0b] bg-[#fffbeb] p-3.5 text-xs text-[#78350f]">
-                  <div className="flex items-start gap-2">
-                    <AlertTriangle
-                      className="mt-0.5 h-4 w-4 shrink-0 text-[#b45309]"
-                      aria-hidden="true"
-                    />
-                    <p>
-                      Nominal ini masih di bawah batas DP minimal{' '}
-                      <strong className="font-mono">
-                        {formatRupiah(paymentTarget.minDpAmount)}
-                      </strong>{' '}
-                      ({Math.round(paymentTarget.minDpPercentage * 100)}%). Centang izin khusus di
-                      bawah jika Pengelola menyetujui DP di bawah batas minimal.
-                    </p>
-                  </div>
-
-                  <label className="flex min-h-[44px] items-center gap-2 font-bold text-[#21201c]">
-                    <input
-                      type="checkbox"
-                      checked={paymentForm.allowBelowMinDp}
-                      disabled={isRecordingPayment}
-                      onChange={(e) =>
-                        setPaymentForm((prev) => ({
-                          ...prev,
-                          allowBelowMinDp: e.target.checked,
-                        }))
-                      }
-                      className="h-4 w-4 rounded border-[#dad9d6]"
-                    />
-                    <span>Catat DP di bawah batas minimal dengan izin Pengelola</span>
-                  </label>
-
-                  {paymentForm.allowBelowMinDp ? (
-                    <div className="space-y-1">
-                      <label
-                        htmlFor="payment-override-reason"
-                        className="block text-xs font-bold text-[#21201c]"
-                      >
-                        Alasan Pengecualian DP <span className="text-[#b91c1c]">*</span>
-                      </label>
-                      <input
-                        id="payment-override-reason"
-                        type="text"
-                        value={paymentForm.overrideReason}
-                        disabled={isRecordingPayment}
-                        onChange={(e) =>
-                          setPaymentForm((prev) => ({ ...prev, overrideReason: e.target.value }))
-                        }
-                        placeholder="Contoh: Disetujui pemilik untuk pelanggan tetap"
-                        className="min-h-[44px] w-full rounded-lg border border-[#dad9d6] bg-white px-3 text-sm text-[#21201c] focus:border-[#fbcc04] focus:outline-none focus:ring-2 focus:ring-[#fbcc04]"
-                      />
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
 
               <div className="space-y-1.5">
                 <label htmlFor="payment-method" className="block text-xs font-bold text-[#21201c]">

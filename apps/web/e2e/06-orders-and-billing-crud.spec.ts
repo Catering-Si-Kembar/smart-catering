@@ -7,7 +7,7 @@ import {
 } from './fixtures/helpers';
 
 test.describe('Pesanan & Tagihan End-to-End CRUD Lifecycle (/pesanan, /tagihan)', () => {
-  test('Order Create -> Search -> Edit -> Invoice DP <60% Rule -> Record DP 60% -> PDF -> Pelunasan -> Cancel Cleanup', async ({
+  test('Order Create -> Search -> Edit -> Record Custom DP -> PDF -> Pelunasan -> Cancel Cleanup', async ({
     page,
   }) => {
     test.setTimeout(120_000);
@@ -87,15 +87,15 @@ test.describe('Pesanan & Tagihan End-to-End CRUD Lifecycle (/pesanan, /tagihan)'
     await expect(invoiceDetail).toBeVisible({ timeout: 20_000 });
     await expect(invoiceDetail.getByText(customerName)).toBeVisible({ timeout: 20_000 });
 
-    // Locate the matching invoice card on the left list (holds Catat DP 60% / Catat Pelunasan)
+    // Locate the matching invoice card on the left list (holds Catat DP / Catat Pelunasan)
     const invoiceCard = page
       .locator('main [class*="rounded-"]')
       .filter({ has: page.getByRole('heading', { name: customerName }) })
       .first();
     await expect(invoiceCard).toBeVisible({ timeout: 20_000 });
 
-    // 5. Verify DP < 60% warning & record valid DP 60%
-    const dpBtn = invoiceCard.getByRole('button', { name: /Catat DP 60%/i }).first();
+    // 5. Record a custom DP below 60%
+    const dpBtn = invoiceCard.getByRole('button', { name: /Catat DP/i }).first();
     await expect(dpBtn).toBeVisible({ timeout: 15_000 });
     await dpBtn.click();
 
@@ -103,15 +103,10 @@ test.describe('Pesanan & Tagihan End-to-End CRUD Lifecycle (/pesanan, /tagihan)'
     await expect(payDialog).toBeVisible();
 
     const amountInput = payDialog.locator('input[type="number"]').first();
-    const defaultMinDp = await amountInput.inputValue();
-
-    // Enter amount clearly below 60% DP -> verify warning banner appears inside modal
+    await expect(amountInput).toHaveValue('');
     await amountInput.fill('10000');
-    await expect(payDialog.getByText(/di bawah batas DP minimal/i)).toBeVisible();
-
-    // Restore valid 60% DP amount and submit
-    await amountInput.fill(defaultMinDp);
-    await payDialog.locator('#payment-notes').fill(`DP 60% Playwright ${tag}`);
+    await expect(payDialog.getByText(/batas DP minimal/i)).toHaveCount(0);
+    await payDialog.locator('#payment-notes').fill(`DP custom Playwright ${tag}`);
     await payDialog.getByRole('button', { name: /Simpan Pembayaran/i }).click();
     await expect(payDialog).toBeHidden({ timeout: 20_000 });
 

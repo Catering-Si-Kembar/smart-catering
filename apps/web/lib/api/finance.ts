@@ -73,8 +73,6 @@ export interface CreatePaymentPayload {
   readonly paidAt?: string;
   readonly notes?: string | null;
   readonly receiptUrl?: string | null;
-  readonly allowBelowMinDp?: boolean;
-  readonly overrideReason?: string;
 }
 
 export interface RecordPaymentResultDto {
@@ -89,8 +87,17 @@ export interface RecordPaymentResultDto {
   readonly invoiceStatus: PaymentStatus;
   readonly dpPaidAt: string | null;
   readonly paidOffAt: string | null;
-  readonly dpOverrideApplied?: boolean;
-  readonly warning?: string;
+}
+
+export const DP_PRESET_PERCENTAGES = [30, 50, 60] as const;
+
+/** Whole-Rupiah DP suggestion for a percentage of the total, capped at the remaining balance. */
+export function calculateDpPresetAmount(
+  totalAmount: number,
+  remainingBalance: number,
+  percentage: number,
+): number {
+  return Math.min(remainingBalance, Math.ceil((totalAmount * percentage) / 100));
 }
 
 export interface ListInvoicesParams {
@@ -202,12 +209,6 @@ export async function recordPayment(
   }
   if (payload.receiptUrl !== undefined) {
     body.receiptUrl = payload.receiptUrl;
-  }
-  if (payload.allowBelowMinDp) {
-    body.allowBelowMinDp = true;
-    if (payload.overrideReason?.trim()) {
-      body.overrideReason = payload.overrideReason.trim();
-    }
   }
 
   const response = await apiClient.post<ApiSuccess<RecordPaymentResultDto>>(

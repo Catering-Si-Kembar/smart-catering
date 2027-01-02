@@ -93,9 +93,5 @@ export const createPaymentBodySchema: Joi.Schema<CreatePaymentInput> =
       .allow(null)
       .optional(),
     allowBelowMinDp: Joi.boolean().optional(),
-    overrideReason: Joi.when('allowBelowMinDp', {
-      is: true,
-      then: Joi.string().min(3).max(500).pattern(NON_BLANK_PATTERN).required(),
-      otherwise: Joi.string().max(500).optional(),
-    }),
+    overrideReason: Joi.string().max(500).allow('').optional(),
   }).strict();

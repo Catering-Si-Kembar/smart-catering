@@ -426,7 +426,7 @@ function SchedulePageContent() {
                 </div>
                 <p className="mt-1.5 text-xs text-[#63635e]">
                   {pendingDpCount > 0
-                    ? `${pendingDpCount} pesanan menunggu pembayaran DP minimal 60%`
+                    ? `${pendingDpCount} pesanan menunggu pembayaran DP`
                     : 'Semua pesanan pada rentang ini sudah dikonfirmasi'}
                 </p>
               </CardContent>
@@ -679,7 +679,7 @@ function SchedulePageContent() {
                                 <span>
                                   {order.status === 'DRAFT' &&
                                   order.invoice.paymentStatus === 'UNPAID'
-                                    ? 'Catat DP 60%'
+                                    ? 'Catat DP'
                                     : 'Tagihan'}
                                 </span>
                               </Link>

@@ -15,7 +15,7 @@ Panduan ini disusun untuk **calon pelanggan**, **staf dapur (`STAFF`)**, dan **P
 5. [Alur kerja satu pesanan](#5-alur-kerja-satu-pesanan)
 6. [Mencatat pesanan baru](#6-mencatat-pesanan-baru)
 7. [Menghitung bahan belanja](#7-menghitung-bahan-belanja)
-8. [Tagihan, DP 60%, pelunasan, dan PDF Invoice (khusus Pengelola)](#8-tagihan-dp-60-pelunasan-dan-pdf-invoice-khusus-pengelola)
+8. [Tagihan, DP, pelunasan, dan PDF Invoice (khusus Pengelola)](#8-tagihan-dp-pelunasan-dan-pdf-invoice-khusus-pengelola)
 9. [Mengubah status pesanan dan melihat jadwal produksi](#9-mengubah-status-pesanan-dan-melihat-jadwal-produksi)
 10. [Mengelola keluhan pelanggan (`/keluhan`)](#10-mengelola-keluhan-pelanggan-keluhan)
 11. [Pengingat otomatis (`/notifikasi`)](#11-pengingat-otomatis-notifikasi)
@@ -82,7 +82,7 @@ Untuk keluar dari aplikasi, tekan tombol keluar di bagian bawah sidebar (kompute
 | **Jadwal Hari Ini** | `/jadwal`     | Daftar pesanan yang harus dimasak hari ini, 7 hari ke depan, atau semua aktif                 |
 | **Pesanan**         | `/pesanan`    | Mencatat pesanan baru, melacak progres produksi, dan mengubah status                          |
 | **Menu & Bahan**    | `/menu`       | Katalog paket menu, resep per porsi, dan kalkulator bahan belanja                             |
-| **Tagihan**         | `/tagihan`    | Invoice, DP 60%, pelunasan, dan unduh PDF Invoice (khusus Pengelola)                          |
+| **Tagihan**         | `/tagihan`    | Invoice, DP, pelunasan, dan unduh PDF Invoice (khusus Pengelola)                              |
 | **Keluhan**         | `/keluhan`    | Pantau tiket keluhan pelanggan, prioritas sentimen AI, dan tindak lanjut                      |
 | **Asisten AI**      | `/chat`       | Bertanya soal SOP, jadwal, bahan baku, atau KPI (sesuai hak akses)                            |
 | **Analitik**        | `/analitik`   | KPI, grafik penjualan, unggah rekap, Forecast, AI Insight, dan Laporan PDF (khusus Pengelola) |
@@ -110,14 +110,14 @@ Menunggu DP  ->  Dikonfirmasi  ->  Sedang Masak  ->  Siap Antar  ->  Terkirim
      +-> (bisa Dibatalkan sebelum Terkirim sesuai hak akses)
 ```
 
-| Status           | Artinya                                     | Siapa yang mengubah                             |
-| ---------------- | ------------------------------------------- | ----------------------------------------------- |
-| **Menunggu DP**  | Pesanan dicatat, DP minimal 60% belum masuk | Otomatis saat pesanan dibuat                    |
-| **Dikonfirmasi** | DP minimal 60% sudah dicatat                | **Otomatis** saat Pengelola mencatat DP         |
-| **Sedang Masak** | Dapur mulai memasak                         | Staf atau Pengelola                             |
-| **Siap Antar**   | Masakan sudah dikemas dan siap dikirim      | Staf atau Pengelola                             |
-| **Terkirim**     | Pesanan sudah sampai ke pemesan             | Staf atau Pengelola                             |
-| **Dibatalkan**   | Pesanan dibatalkan                          | Staf (jika belum ada pembayaran) atau Pengelola |
+| Status           | Artinya                                | Siapa yang mengubah                             |
+| ---------------- | -------------------------------------- | ----------------------------------------------- |
+| **Menunggu DP**  | Pesanan dicatat, DP belum masuk        | Otomatis saat pesanan dibuat                    |
+| **Dikonfirmasi** | DP sudah dicatat                       | **Otomatis** saat Pengelola mencatat DP         |
+| **Sedang Masak** | Dapur mulai memasak                    | Staf atau Pengelola                             |
+| **Siap Antar**   | Masakan sudah dikemas dan siap dikirim | Staf atau Pengelola                             |
+| **Terkirim**     | Pesanan sudah sampai ke pemesan        | Staf atau Pengelola                             |
+| **Dibatalkan**   | Pesanan dibatalkan                     | Staf (jika belum ada pembayaran) atau Pengelola |
 
 ---
 
@@ -153,19 +153,19 @@ Aplikasi menghitung kebutuhan bahan baku otomatis dari resep standar per porsi t
 
 ---
 
-## 8. Tagihan, DP 60%, pelunasan, dan PDF Invoice (khusus Pengelola)
+## 8. Tagihan, DP, pelunasan, dan PDF Invoice (khusus Pengelola)
 
 ### Menerbitkan invoice & mengunduh PDF
 
 1. Buka **Tagihan** (`/tagihan`), lalu tekan **Terbitkan Invoice** dan pilih pesanan.
-2. Total tagihan dihitung otomatis (harga menu x porsi). Contoh: 100 box x Rp25.000 = **Rp2.500.000**, DP minimal 60% = **Rp1.500.000**.
+2. Total tagihan dihitung otomatis (harga menu x porsi). Contoh: 100 box x Rp25.000 = **Rp2.500.000**.
 3. Buka **Rincian**, lalu tekan **Unduh PDF Invoice** atau **Buka / Cetak PDF** untuk mendapatkan dokumen PDF invoice resmi beridentitas visual Catering Si Kembar.
 
-### Mencatat DP 60% & pelunasan
+### Mencatat DP & pelunasan
 
 1. Pada invoice terkait, tekan **Catat DP**, pilih metode bayar (Transfer BCA, Mandiri, BRI, QRIS, atau Tunai), isi nominal, lalu tekan **Simpan Pembayaran**.
-2. Jika DP memenuhi batas minimal 60%, status pesanan **otomatis** berubah menjadi **Dikonfirmasi** dan masuk jadwal produksi aktif.
-3. Untuk DP di bawah 60% atau konfirmasi tanpa DP atas izin pemilik, centang opsi persetujuan Pengelola dan tuliskan alasannya.
+2. Nominal DP bebas sesuai kesepakatan dengan pelanggan, selama lebih dari Rp0 dan tidak melebihi sisa tagihan. Tombol **30%**, **50%**, **60%**, dan **Lunas 100%** hanya membantu mengisi nominal.
+3. Setelah DP dicatat, status pesanan **otomatis** berubah menjadi **Dikonfirmasi** dan masuk jadwal produksi aktif.
 4. Saat sisa pembayaran masuk, tekan **Catat Pelunasan** hingga **Sisa Tagihan** menjadi `Rp0` (status `PAID`).
 
 ---

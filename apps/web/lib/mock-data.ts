@@ -74,7 +74,7 @@ export const PAYMENT_STATUS_META: Record<
   { readonly label: string; readonly tone: 'warning' | 'info' | 'success' | 'danger' }
 > = {
   UNPAID: { label: 'Belum Bayar DP', tone: 'danger' },
-  PARTIALLY_PAID: { label: 'Sudah Bayar DP 60%', tone: 'warning' },
+  PARTIALLY_PAID: { label: 'Sudah Bayar DP', tone: 'warning' },
   PAID: { label: 'Lunas 100%', tone: 'success' },
 };
 
@@ -215,7 +215,7 @@ export const MOCK_ORDERS: readonly [MockOrder, ...MockOrder[]] = [
     paymentStatus: 'UNPAID',
     paidAmount: 0,
     deliveryArea: 'Perumahan Melati Indah Blok B2 No. 8',
-    notes: 'Menunggu konfirmasi DP 60% sebelum belanja bahan dapur.',
+    notes: 'Menunggu konfirmasi DP sebelum belanja bahan dapur.',
     isSynthetic: true,
   },
 ];

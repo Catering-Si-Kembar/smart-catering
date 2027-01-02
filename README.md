@@ -39,14 +39,14 @@
 
 Sebelum pengembangan sistem, operasional Catering Si Kembar menghadapi empat kendala utama:
 
-1. **Pencatatan keuangan dan tagihan masih manual** di buku fisik, sehingga penyusunan invoice dan pelacakan status DP 60% maupun pelunasan memakan waktu lama serta rawan selisih.
+1. **Pencatatan keuangan dan tagihan masih manual** di buku fisik, sehingga penyusunan invoice dan pelacakan status DP maupun pelunasan memakan waktu lama serta rawan selisih.
 2. **Perhitungan kebutuhan bahan baku dilakukan manual** dari ingatan atau catatan resep terpisah, sehingga berisiko keliru saat pesanan dalam jumlah besar (misalnya 100 nasi box atau lebih).
 3. **Jadwal pesanan terpencar dan banyak karyawan berusia senior** yang kesulitan mencari informasi pesanan di spreadsheet terpisah, sehingga harus berulang kali bertanya kepada pengelola.
 4. **Volume pertanyaan pelanggan melalui WhatsApp cukup tinggi**, memicu respons lambat pada pertanyaan berulang (menu, harga, estimasi porsi, batas DP, dan keluhan pesanan).
 
 **Pengguna utama solusi:**
 
-- **Pengelola (`ADMIN`):** mengelola katalog menu dan resep standar, tagihan/invoice PDF, DP 60% dan pelunasan, dasbor analitik dan forecast permintaan, laporan PDF eksekutif, manajemen keluhan, akun staf, allowlist WhatsApp, serta asisten AI operasional.
+- **Pengelola (`ADMIN`):** mengelola katalog menu dan resep standar, tagihan/invoice PDF, DP dan pelunasan, dasbor analitik dan forecast permintaan, laporan PDF eksekutif, manajemen keluhan, akun staf, allowlist WhatsApp, serta asisten AI operasional.
 - **Staf Dapur & Operasional (`STAFF`):** memantau jadwal produksi harian, mencatat pesanan, menghitung kebutuhan bahan baku otomatis, memperbarui status masak/kirim, menerima pengingat H-1, dan memakai asisten AI operasional non-finansial.
 - **Calon Pelanggan & Pelanggan (`GUEST` / `CUSTOMER`):** melihat katalog paket publik, menyusun draf pemesanan ke WhatsApp resmi mitra, serta bertanya ke asisten CS AI publik di `/tanya` atau WhatsApp.
 
@@ -85,7 +85,7 @@ Sebelum pengembangan sistem, operasional Catering Si Kembar menghadapi empat ken
 | `/jadwal`                 | `STAFF`, `ADMIN`                         | Dasbor jadwal produksi dapur (Hari Ini, 7 Hari, Semua Aktif), filter status, dan cek kebutuhan bahan                                                                      |
 | `/pesanan`                | `STAFF`, `ADMIN`                         | Pencatatan pesanan baru, validasi input, pelacakan progres masak/kirim, dan transisi status                                                                               |
 | `/menu`                   | `STAFF` (baca + hitung), `ADMIN` (CRUD)  | Katalog menu, pengelolaan resep standar per porsi, verifikasi PIC, dan kalkulator bahan baku otomatis                                                                     |
-| `/tagihan`                | `ADMIN`                                  | Penerbitan invoice, pencatatan DP minimal 60% (otomatis mengonfirmasi pesanan), pelunasan, dan unduh PDF Invoice                                                          |
+| `/tagihan`                | `ADMIN`                                  | Penerbitan invoice, pencatatan DP nominal bebas (otomatis mengonfirmasi pesanan), pelunasan, dan unduh PDF Invoice                                                        |
 | `/chat`                   | `STAFF`, `ADMIN`                         | Asisten AI operasional internal multi-turn, folder/grup riwayat chat, sidebar dapat diciutkan, dan hapus riwayat dengan konfirmasi                                        |
 | `/keluhan`                | `ADMIN`                                  | Daftar tiket keluhan dari chatbot/pelanggan, prioritas berbasis sentimen AI, status penanganan, dan handoff WhatsApp admin                                                |
 | `/analitik`               | `ADMIN`                                  | Dasbor KPI, grafik penjualan, unggah rekap `.csv`/`.xlsx`, Forecast permintaan v2, ringkasan sentimen, AI Business Insight (Jetson SLM), dan ekspor Laporan PDF 6 halaman |
