@@ -366,21 +366,24 @@ export class PrismaRemindersRepository implements RemindersRepository {
         id: order.id,
         orderNumber: order.orderNumber,
         eventDate: order.eventDate,
-        items: order.items.map((item) =>
-          Object.freeze({
-            menuId: item.menuId,
-            menuName: item.menuName,
-            portion: item.portion,
-            menu: Object.freeze({
-              recipeItems: item.menu.recipeItems.map((recipeItem) =>
-                Object.freeze({
-                  quantityPerPortion: Number(recipeItem.quantityPerPortion),
-                  ingredient: Object.freeze({ ...recipeItem.ingredient }),
-                }),
-              ),
+        items: order.items.flatMap((item) => {
+          if (item.menuId === null || item.menu === null) return [];
+          return [
+            Object.freeze({
+              menuId: item.menuId,
+              menuName: item.menuName,
+              portion: item.portion,
+              menu: Object.freeze({
+                recipeItems: item.menu.recipeItems.map((recipeItem) =>
+                  Object.freeze({
+                    quantityPerPortion: Number(recipeItem.quantityPerPortion),
+                    ingredient: Object.freeze({ ...recipeItem.ingredient }),
+                  }),
+                ),
+              }),
             }),
-          }),
-        ),
+          ];
+        }),
       }),
     );
   }

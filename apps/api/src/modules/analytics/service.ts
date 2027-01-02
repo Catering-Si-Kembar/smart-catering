@@ -171,14 +171,15 @@ function buildForecastOrderHistory(
     historicalOrdersUsed += 1;
 
     for (const item of order.items) {
-      if (item.portion <= 0) continue;
-      menuNamesById.set(item.menuId, item.menuName);
-      const key = `${date}::${item.menuId}`;
+      if (item.portion <= 0 || item.menuId === null) continue;
+      const menuId = item.menuId;
+      menuNamesById.set(menuId, item.menuName);
+      const key = `${date}::${menuId}`;
       const existing = aggregated.get(key);
       if (existing) {
         existing.portions += item.portion;
       } else {
-        aggregated.set(key, { date, menuId: item.menuId, portions: item.portion });
+        aggregated.set(key, { date, menuId, portions: item.portion });
       }
     }
   }

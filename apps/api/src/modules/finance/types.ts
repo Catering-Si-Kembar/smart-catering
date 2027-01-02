@@ -18,7 +18,7 @@ export interface FinanceConfig {
 
 export interface InvoiceOrderItemRecord {
   readonly id: string;
-  readonly menuId: string;
+  readonly menuId: string | null;
   readonly menuName: string;
   readonly unitPrice: number;
   readonly portion: number;
@@ -87,7 +87,7 @@ export interface PaymentDto {
 
 export interface InvoiceOrderItemDto {
   readonly id: string;
-  readonly menuId: string;
+  readonly menuId: string | null;
   readonly menuName: string;
   readonly unitPrice: number;
   readonly portion: number;

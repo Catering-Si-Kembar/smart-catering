@@ -2,9 +2,11 @@ import Joi from 'joi';
 import { createValidationError } from '../../lib/errors.js';
 import {
   PAYMENT_STATUSES,
+  TREND_GRANULARITIES,
   VALID_ORDER_STATUSES,
   type AnalyticsFilter,
   type PaymentStatusValue,
+  type TrendGranularity,
   type ValidOrderStatus,
 } from './types.js';
 
@@ -29,6 +31,7 @@ export type AnalyticsQueryInput = Readonly<{
   includeSynthetic?: 'true' | 'false' | undefined;
   status?: ValidOrderStatus | undefined;
   paymentStatus?: PaymentStatusValue | undefined;
+  groupBy?: TrendGranularity | undefined;
 }>;
 
 export type AnalyticsReportQueryInput = AnalyticsQueryInput &
@@ -75,10 +78,15 @@ const filterFields = {
     .optional(),
 };
 
+const groupByField = Joi.string()
+  .valid(...TREND_GRANULARITIES)
+  .optional();
+
 export const analyticsQuerySchema: Joi.Schema<AnalyticsQueryInput> =
   Joi.object<AnalyticsQueryInput>({
     ...filterFields,
     includeSynthetic: Joi.string().valid('true', 'false').optional(),
+    groupBy: groupByField,
   }).strict();
 
 export const analyticsReportQuerySchema: Joi.Schema<AnalyticsReportQueryInput> =
@@ -86,6 +94,7 @@ export const analyticsReportQuerySchema: Joi.Schema<AnalyticsReportQueryInput> =
     ...filterFields,
     includeSynthetic: Joi.string().valid('true', 'false').optional(),
     includeInsight: Joi.string().valid('true', 'false').optional(),
+    groupBy: groupByField,
   }).strict();
 
 export const analyticsInsightBodySchema: Joi.Schema<AnalyticsInsightBodyInput> =
@@ -95,15 +104,15 @@ export const analyticsInsightBodySchema: Joi.Schema<AnalyticsInsightBodyInput> =
   }).strict();
 
 /**
- * Builds the service filter. dateFrom starts at 00:00:00.000Z and dateTo ends at
- * 23:59:59.999Z of the given day (inclusive), matching the orders/finance modules.
+ * Builds the service filter in Asia/Jakarta (WIB, UTC+7). dateFrom starts at
+ * 00:00:00.000+07:00 and dateTo ends at 23:59:59.999+07:00 of the given day (inclusive).
  * A reversed range is rejected with 422 on `dateTo`.
  */
 export function toAnalyticsFilter(
   input: AnalyticsQueryInput | AnalyticsInsightBodyInput,
 ): AnalyticsFilter {
-  const dateFrom = input.dateFrom ? new Date(`${input.dateFrom}T00:00:00.000Z`) : undefined;
-  const dateTo = input.dateTo ? new Date(`${input.dateTo}T23:59:59.999Z`) : undefined;
+  const dateFrom = input.dateFrom ? new Date(`${input.dateFrom}T00:00:00.000+07:00`) : undefined;
+  const dateTo = input.dateTo ? new Date(`${input.dateTo}T23:59:59.999+07:00`) : undefined;
   if (dateFrom && dateTo && dateFrom.getTime() > dateTo.getTime()) {
     throw createValidationError(
       [{ path: 'dateTo', code: 'invalid_value', message: 'Invalid value' }],
@@ -120,5 +129,6 @@ export function toAnalyticsFilter(
     includeSynthetic,
     status: input.status,
     paymentStatus: input.paymentStatus,
+    groupBy: 'groupBy' in input ? input.groupBy : undefined,
   };
 }

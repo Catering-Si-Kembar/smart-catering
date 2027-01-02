@@ -22,6 +22,7 @@ import {
   formatInsightLatency,
   generateAnalyticsInsight,
   parseInsightBullet,
+  resolveAnalyticsGroupBy,
   resolveAnalyticsPeriod,
   type AnalyticsForecastIngredientsDto,
   type AnalyticsInsightDto,
@@ -360,6 +361,12 @@ export default function AnalyticsPage() {
     };
   }, [appliedCustom, includeSynthetic, paymentStatus, preset, todayWib]);
 
+  const overviewQuery = React.useMemo<AnalyticsQuery>(() => {
+    if (preset === 'custom') return query;
+    const groupBy = resolveAnalyticsGroupBy(preset);
+    return groupBy ? { ...query, groupBy } : query;
+  }, [preset, query]);
+
   const periodLabel = React.useMemo(() => {
     if (query.dateFrom && query.dateTo) {
       return `${formatDateLabel(query.dateFrom)} – ${formatDateLabel(query.dateTo)}`;
@@ -380,7 +387,7 @@ export default function AnalyticsPage() {
       setForecastData(null);
       setForecastError(null);
       try {
-        const data = await fetchAnalyticsOverview(query);
+        const data = await fetchAnalyticsOverview(overviewQuery);
         if (cancelled) return;
 
         if (data.kpis.totalOrders === 0 && !paymentStatus) {
@@ -417,9 +424,12 @@ export default function AnalyticsPage() {
     return () => {
       cancelled = true;
     };
-  }, [includeSynthetic, paymentStatus, preset, query, reloadTick, role]);
+  }, [includeSynthetic, overviewQuery, paymentStatus, preset, reloadTick, role]);
 
   const kpis = overview?.kpis;
+  const trendGranularity = overview?.filter.groupBy ?? 'month';
+  const trendGranularityLabel =
+    trendGranularity === 'day' ? 'Harian' : trendGranularity === 'week' ? 'Mingguan' : 'Bulanan';
   const paymentPieSegments = React.useMemo(
     () => (kpis ? buildPaymentStatusSegments(kpis.payment) : []),
     [kpis],
@@ -746,16 +756,18 @@ export default function AnalyticsPage() {
             <Card className="xl:col-span-7">
               <CardHeader className="pb-3">
                 <CardTitle className="text-lg sm:text-xl">
-                  Tren Omzet &amp; Volume Bulanan
+                  Tren Omzet &amp; Volume {trendGranularityLabel}
                 </CardTitle>
                 <CardDescription>
-                  Perbandingan performa bulanan berdasarkan tanggal acara ({periodLabel}).
+                  Perbandingan performa {trendGranularityLabel.toLowerCase()} berdasarkan tanggal
+                  acara ({periodLabel}).
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 <MonthlyTrendChart
                   trend={overview?.trend ?? []}
                   periodLabel={periodLabel}
+                  granularity={trendGranularity}
                   {...(!includeSynthetic
                     ? {
                         onEnableSyntheticFallback: () => {

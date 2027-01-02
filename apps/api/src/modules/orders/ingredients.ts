@@ -7,8 +7,8 @@ import type {
 } from './types.js';
 
 export type OrderIngredientPortionItem = Readonly<{
-  menuId: string;
-  menuName?: string | undefined;
+  menuId: string | null;
+  menuName?: string | null | undefined;
   portion: number;
 }>;
 
@@ -33,9 +33,25 @@ export function calculateOrderIngredients(
   menuMap: ReadonlyMap<string, MenuWithRecipeRecord>,
 ): CalculatedOrderIngredients {
   const aggregatedMenus = new Map<string, AggregatedMenuPortion>();
+  const recipeWarnings: RecipeWarningDto[] = [];
+  const manualWarningNames = new Set<string>();
 
   for (const item of items) {
     if (!Number.isFinite(item.portion) || item.portion <= 0) {
+      continue;
+    }
+    if (item.menuId === null) {
+      const manualName = item.menuName?.trim() || 'Menu Manual';
+      if (!manualWarningNames.has(manualName)) {
+        manualWarningNames.add(manualName);
+        recipeWarnings.push(
+          Object.freeze({
+            menuId: null,
+            menuName: manualName,
+            message: `Menu manual "${manualName}" tidak memiliki resep bahan baku sehingga tidak dihitung dalam kebutuhan bahan.`,
+          }),
+        );
+      }
       continue;
     }
     const existing = aggregatedMenus.get(item.menuId);
@@ -44,13 +60,12 @@ export function calculateOrderIngredients(
     } else {
       aggregatedMenus.set(item.menuId, {
         menuId: item.menuId,
-        menuName: item.menuName,
+        menuName: item.menuName ?? undefined,
         totalPortion: item.portion,
       });
     }
   }
 
-  const recipeWarnings: RecipeWarningDto[] = [];
   const accumulatedIngredients = new Map<string, AccumulatedIngredient>();
 
   for (const aggregated of aggregatedMenus.values()) {
@@ -121,7 +136,7 @@ export function calculateOrderIngredients(
   recipeWarnings.sort(
     (a, b) =>
       a.menuName.localeCompare(b.menuName, 'id', { sensitivity: 'base' }) ||
-      a.menuId.localeCompare(b.menuId),
+      (a.menuId ?? '').localeCompare(b.menuId ?? ''),
   );
 
   return Object.freeze({

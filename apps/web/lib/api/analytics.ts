@@ -115,6 +115,7 @@ export function formatAnalyticsUploadError(problem: ProblemDetails): string {
 
 export type AnalyticsOrderStatusFilter = 'CONFIRMED' | 'IN_PREPARATION' | 'READY' | 'DELIVERED';
 export type AnalyticsPaymentStatusFilter = 'UNPAID' | 'PARTIALLY_PAID' | 'PAID';
+export type TrendGranularity = 'day' | 'week' | 'month';
 
 export interface AnalyticsQuery {
   readonly dateFrom?: string | undefined;
@@ -122,6 +123,7 @@ export interface AnalyticsQuery {
   readonly includeSynthetic?: boolean | undefined;
   readonly status?: AnalyticsOrderStatusFilter | undefined;
   readonly paymentStatus?: AnalyticsPaymentStatusFilter | undefined;
+  readonly groupBy?: TrendGranularity | undefined;
 }
 
 export interface AnalyticsReportQuery extends AnalyticsQuery {
@@ -138,6 +140,7 @@ export function buildAnalyticsQueryParams(
   if (query.includeSynthetic) params.includeSynthetic = 'true';
   if (query.status) params.status = query.status;
   if (query.paymentStatus) params.paymentStatus = query.paymentStatus;
+  if (query.groupBy) params.groupBy = query.groupBy;
   if (query.includeInsight === false) params.includeInsight = 'false';
   return params;
 }
@@ -202,6 +205,7 @@ export interface AnalyticsOverviewDto {
     readonly includeSynthetic: boolean;
     readonly status: AnalyticsOrderStatusFilter | null;
     readonly paymentStatus: AnalyticsPaymentStatusFilter | null;
+    readonly groupBy: TrendGranularity;
   };
   readonly dataNotice: {
     readonly includesSyntheticData: boolean;
@@ -349,17 +353,27 @@ export async function generateAnalyticsInsight(
   return response.data.data;
 }
 
-export type AnalyticsPeriodPreset = 'this-month' | 'last-month' | 'last-3-months' | 'all';
+export type AnalyticsPeriodPreset =
+  'today' | 'this-week' | 'this-month' | 'last-month' | 'last-3-months' | 'all';
 
 export const ANALYTICS_PERIOD_PRESETS: readonly {
   readonly key: AnalyticsPeriodPreset;
   readonly label: string;
 }[] = [
+  { key: 'today', label: 'Hari Ini' },
+  { key: 'this-week', label: 'Minggu Ini' },
   { key: 'this-month', label: 'Bulan Ini' },
   { key: 'last-month', label: 'Bulan Lalu' },
-  { key: 'last-3-months', label: '3 Bulan Terakhir' },
-  { key: 'all', label: 'Semua Periode' },
+  { key: 'last-3-months', label: '3 Bulan' },
+  { key: 'all', label: 'Semua' },
 ];
+
+/** Daily/weekly presets render day-level trend bars; longer ranges keep monthly buckets. */
+export function resolveAnalyticsGroupBy(
+  preset: AnalyticsPeriodPreset,
+): TrendGranularity | undefined {
+  return preset === 'today' || preset === 'this-week' ? 'day' : undefined;
+}
 
 function monthBounds(year: number, monthIndex: number): { from: string; to: string } {
   const first = new Date(Date.UTC(year, monthIndex, 1));
@@ -376,6 +390,23 @@ export function resolveAnalyticsPeriod(
   todayWib: string,
 ): { readonly dateFrom?: string; readonly dateTo?: string } {
   if (preset === 'all') return {};
+  if (preset === 'today') {
+    return { dateFrom: todayWib, dateTo: todayWib };
+  }
+  if (preset === 'this-week') {
+    const day = new Date(`${todayWib}T00:00:00.000Z`);
+    const diffToMonday = day.getUTCDay() === 0 ? -6 : 1 - day.getUTCDay();
+    const monday = new Date(
+      Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate() + diffToMonday),
+    );
+    const sunday = new Date(
+      Date.UTC(monday.getUTCFullYear(), monday.getUTCMonth(), monday.getUTCDate() + 6),
+    );
+    return {
+      dateFrom: monday.toISOString().slice(0, 10),
+      dateTo: sunday.toISOString().slice(0, 10),
+    };
+  }
   const year = Number(todayWib.slice(0, 4));
   const month = Number(todayWib.slice(5, 7)) - 1;
   if (preset === 'this-month') {

@@ -146,7 +146,7 @@ function SchedulePageContent() {
     const ids = new Set<string>();
     for (const order of orders) {
       for (const item of order.items) {
-        ids.add(item.menuId);
+        if (item.menuId !== null) ids.add(item.menuId);
       }
     }
     return ids.size;
@@ -460,6 +460,10 @@ function SchedulePageContent() {
                   ? PAYMENT_STATUS_META[order.invoice.paymentStatus]
                   : null;
                 const firstItem = order.items[0];
+                const calculatorItem = order.items.find(
+                  (item): item is (typeof order.items)[number] & { menuId: string } =>
+                    item.menuId !== null,
+                );
                 const topIngredients = order.ingredients.slice(0, 4);
 
                 return (
@@ -632,9 +636,9 @@ function SchedulePageContent() {
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-                            {firstItem ? (
+                            {calculatorItem ? (
                               <Link
-                                href={`/menu?menuId=${encodeURIComponent(firstItem.menuId)}&portions=${firstItem.portion}`}
+                                href={`/menu?menuId=${encodeURIComponent(calculatorItem.menuId)}&portions=${calculatorItem.portion}`}
                                 className={cn(
                                   buttonVariants({ variant: 'secondary', size: 'sm' }),
                                   'min-h-[44px] gap-1.5 border border-[#dad9d6] bg-white px-3 text-xs font-bold text-[#21201c] shadow-xs hover:bg-[#f9f9f8]',
