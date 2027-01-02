@@ -180,7 +180,7 @@ export function PublicShell({ children }: { readonly children: React.ReactNode }
                   role="menuitem"
                 >
                   <span>Semua Kategori Paket</span>
-                  <small>5 kategori</small>
+                  <small>{SERVICE_CATEGORIES.length} kategori</small>
                 </Link>
                 <div className="dropdown-divider" />
                 {SERVICE_CATEGORIES.map((s) => (
@@ -585,12 +585,16 @@ export function PublicShell({ children }: { readonly children: React.ReactNode }
           </div>
           <div className="cs-pop-body">
             <div className="cs-chip-list">
-              <Link className="cs-chip" href="/paket/nasi-snack" onClick={() => setCsOpen(false)}>
-                <span>Daftar harga Nasi Boks &amp; Snack</span>
+              <Link className="cs-chip" href="/paket/nasi-boks" onClick={() => setCsOpen(false)}>
+                <span>Daftar harga Nasi Boks</span>
                 <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
               </Link>
               <Link className="cs-chip" href="/paket/prasmanan" onClick={() => setCsOpen(false)}>
-                <span>Paket Prasmanan &amp; Wedding All-In</span>
+                <span>Paket Prasmanan &amp; Gubukan</span>
+                <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
+              </Link>
+              <Link className="cs-chip" href="/paket/pernikahan" onClick={() => setCsOpen(false)}>
+                <span>Paket Pernikahan All-In</span>
                 <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
               </Link>
               <Link className="cs-chip" href="/paket/aqiqah" onClick={() => setCsOpen(false)}>

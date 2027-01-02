@@ -41,11 +41,23 @@ export function buildWhatsAppUrl(message: string): string {
   return `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(message)}`;
 }
 
+export function formatEventTime(rawTime: string): string {
+  const trimmed = rawTime.trim();
+  if (!trimmed) return 'Belum ditentukan';
+  const match = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(trimmed);
+  if (!match) return trimmed;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) return trimmed;
+  return `${String(hours).padStart(2, '0')}:${match[2]} WIB`;
+}
+
 export interface OrderFormWhatsAppInput {
   readonly nama: string;
   readonly wa: string;
   readonly paket: string;
   readonly tanggal: string;
+  readonly jam: string;
   readonly porsi: string;
   readonly alamat: string;
   readonly catatan: string;
@@ -56,6 +68,7 @@ export function buildOrderFormWhatsAppMessage(input: OrderFormWhatsAppInput): st
   const wa = input.wa.trim() || '-';
   const paket = input.paket.trim() || '-';
   const tanggal = formatIndonesianDate(input.tanggal);
+  const jam = formatEventTime(input.jam);
   const rawPorsi = input.porsi.trim();
   const porsi = rawPorsi
     ? /^\d+$/.test(rawPorsi)
@@ -76,6 +89,7 @@ export function buildOrderFormWhatsAppMessage(input: OrderFormWhatsAppInput): st
     '*DETAIL PESANAN & ACARA*',
     `Jenis Paket: ${paket}`,
     `Tanggal Acara: ${tanggal}`,
+    `Jam Acara: ${jam}`,
     `Perkiraan Jumlah: ${porsi}`,
     `Lokasi / Kecamatan: ${alamat}`,
   ];
@@ -141,9 +155,27 @@ export function buildPackageInquiryWhatsAppMessage(
   ].join('\n');
 }
 
-export type ServiceSlug = 'prasmanan' | 'nasi-snack' | 'aqiqah' | 'tasyakuran' | 'ater-tumpeng';
+export type ServiceSlug =
+  | 'prasmanan'
+  | 'pernikahan'
+  | 'nasi-boks'
+  | 'snack-boks'
+  | 'aqiqah'
+  | 'tasyakuran'
+  | 'ater-ater'
+  | 'tumpeng';
 
-export type ServiceIconKey = 'wedding' | 'box' | 'aqiqah' | 'tasyakuran' | 'tumpeng';
+export type ServiceIconKey =
+  'prasmanan' | 'wedding' | 'box' | 'snack' | 'aqiqah' | 'tasyakuran' | 'ater' | 'tumpeng';
+
+/**
+ * Old combined category slugs that were shared before the categories were split.
+ * They are redirected permanently in next.config.ts so shared links keep working.
+ */
+export const LEGACY_SERVICE_SLUG_REDIRECTS = [
+  { from: 'nasi-snack', to: 'nasi-boks' },
+  { from: 'ater-tumpeng', to: 'ater-ater' },
+] as const satisfies readonly { readonly from: string; readonly to: ServiceSlug }[];
 
 export interface ServiceCategory {
   readonly slug: ServiceSlug;
@@ -168,6 +200,10 @@ export interface PackageItem {
   readonly name: string;
   readonly price: string;
   readonly menu: readonly string[];
+  /** Photo shown on top of the package card (local path or allowed remote URL). */
+  readonly image: string;
+  /** Optional descriptive alt text; the card falls back to the package name. */
+  readonly imageAlt?: string;
 }
 
 export interface PackageGroup {
@@ -213,55 +249,126 @@ export const HERO_SLIDES = [
   },
 ] as const;
 
-export const ORDER_SELECT_OPTIONS = [
-  'Nasi Boks (10rb-23rb)',
-  'Snack Boks (9rb-15rb)',
-  'Prasmanan / Pernikahan',
-  'Paket Aqiqah',
-  'Tasyakuran / Kenduri',
-  'Ater-Ater / Nasi Tumpeng',
-] as const;
+function unsplashPhoto(photoId: string, width = 900): string {
+  return `https://images.unsplash.com/${photoId}?auto=format&fit=crop&w=${width}&q=80`;
+}
+
+/**
+ * Temporary illustration photos (Unsplash License) used until the official Catering Si Kembar
+ * menu photos are collected. Replace a value with a local path such as
+ * `/images/menu/nasi-boks-paket-a.webp` once the real photo is available, then set
+ * MENU_PHOTOS_ARE_ILLUSTRATIONS to false when every photo is official.
+ */
+export const MENU_PHOTOS_ARE_ILLUSTRATIONS = true;
+
+export const MENU_PHOTO = {
+  ayamGoreng: unsplashPhoto('photo-1569058242253-92a9c755a0ec'),
+  ayamGorengSambal: unsplashPhoto('photo-1626645738196-c2a7c87a8f58'),
+  ayamFilletCrispy: unsplashPhoto('photo-1562967914-608f82629710'),
+  ayamBakar: unsplashPhoto('photo-1707896543059-ce6884f5c0d2'),
+  ayamKuah: unsplashPhoto('photo-1631515243349-e0cb75fb8d3a'),
+  nasiAyamTelur: unsplashPhoto('photo-1564671165093-20688ff1fffa'),
+  nasiTelurKerupuk: unsplashPhoto('photo-1647093953000-9065ed6f85ef'),
+  nasiRendang: unsplashPhoto('photo-1791012833696-f167d14d6cdf'),
+  nasiCampurDaun: unsplashPhoto('photo-1638569099509-2f46eb4bb94e'),
+  nasiKuning: unsplashPhoto('photo-1682142882858-0d46ae1234ad'),
+  mieGoreng: unsplashPhoto('photo-1585032226651-759b368d7246'),
+  nilaBakar: unsplashPhoto('photo-1556814901-18c866c057da'),
+  dagingIris: unsplashPhoto('photo-1558030006-450675393462'),
+  sateAyam: unsplashPhoto('photo-1599487488170-d11ec9c172f0'),
+  hidanganNusantara: unsplashPhoto('photo-1791559219438-e07803de6d1a'),
+  tampahHantaran: unsplashPhoto('photo-1768966741466-95aec5f70d0a'),
+  ketupat: unsplashPhoto('photo-1779810888620-522b14f38ff3'),
+  jajanPasar: unsplashPhoto('photo-1528034731963-671a69eb642f'),
+  kueTradisional: unsplashPhoto('photo-1754617438035-712ddf5500ef'),
+  puding: unsplashPhoto('photo-1488477181946-6428a0291777'),
+  kueLapis: unsplashPhoto('photo-1565958011703-44f9829ba187'),
+  kueKering: unsplashPhoto('photo-1558961363-fa8fdf82db35'),
+  prasmananBuffet: unsplashPhoto('photo-1555244162-803834f70033'),
+  mejaPrasmanan: unsplashPhoto('photo-1530062845289-9109b2c9c868'),
+  mejaResepsi: unsplashPhoto('photo-1511795409834-ef04bbd61622'),
+} as const;
 
 export const SERVICE_CATEGORIES: readonly ServiceCategory[] = [
   {
     slug: 'prasmanan',
     href: '/paket/prasmanan',
-    title: 'Pernikahan & Prasmanan',
-    shortTitle: 'Prasmanan & Wedding',
+    title: 'Prasmanan & Gubukan',
+    shortTitle: 'Prasmanan',
     heroKicker: 'Mulai Rp20.000 / porsi · Min. 100 Porsi',
-    heroTitle: 'Pernikahan, Prasmanan & Gubukan',
+    heroTitle: 'Prasmanan & Menu Gubukan',
     heroSubtitle:
-      'Pilihan prasmanan 100 dan 150+ porsi, aneka pondokan gubukan, minuman segar, serta layanan one-stop paket pernikahan all-in di Sleman dan Yogyakarta.',
+      'Pilihan prasmanan 100 dan 150+ porsi lengkap dengan alat makan, aneka pondokan gubukan, serta minuman segar untuk acara keluarga, kantor, maupun resepsi di Sleman dan Yogyakarta.',
     price: 'Mulai Rp20.000/porsi',
     compactPrice: 'Rp20.000/porsi',
-    selectValue: 'Prasmanan / Pernikahan',
-    desc: 'Prasmanan 100-150+ porsi, aneka gubukan, dan paket pernikahan all-in Yogyakarta.',
-    tags: ['Prasmanan 100 Porsi', 'Prasmanan 150 Porsi', 'Gubukan', 'Wedding All-In'],
-    icon: 'wedding',
-    img: 'https://images.unsplash.com/photo-1519225421980-715cb0215aed?auto=format&fit=crop&w=900&q=80',
-    seoTitle: 'Paket Pernikahan, Prasmanan & Gubukan',
+    selectValue: 'Prasmanan (min. 100 porsi)',
+    desc: 'Prasmanan 100-150+ porsi lengkap dengan aneka gubukan dan minuman segar.',
+    tags: ['Prasmanan 100 Porsi', 'Prasmanan 150 Porsi', 'Gubukan & Minuman'],
+    icon: 'prasmanan',
+    img: 'https://images.unsplash.com/photo-1555244162-803834f70033?auto=format&fit=crop&w=900&q=80',
+    seoTitle: 'Paket Prasmanan & Menu Gubukan',
     seoDescription:
-      'Daftar harga paket prasmanan mulai Rp20.000/porsi, menu gubukan mulai Rp8.000, dan paket pernikahan all-in Catering Si Kembar Jogja.',
+      'Daftar harga paket prasmanan Catering Si Kembar Jogja mulai Rp20.000/porsi untuk 100 dan 150+ porsi, serta menu gubukan dan minuman mulai Rp4.000.',
   },
   {
-    slug: 'nasi-snack',
-    href: '/paket/nasi-snack',
-    title: 'Nasi Boks & Snack',
-    shortTitle: 'Nasi & Snack Boks',
-    heroKicker: 'Nasi Boks mulai Rp10.000 · Snack Boks mulai Rp9.000',
-    heroTitle: 'Nasi Boks & Snack Boks',
+    slug: 'pernikahan',
+    href: '/paket/pernikahan',
+    title: 'Pernikahan / Wedding',
+    shortTitle: 'Pernikahan',
+    heroKicker: 'One-Stop Wedding Yogyakarta · Konsultasi Gratis',
+    heroTitle: 'Paket Pernikahan All-In',
     heroSubtitle:
-      'Pilihan praktis dan higienis untuk rapat instansi, pengajian, seminar kampus, hingga kegiatan komunitas di Sleman dan Yogyakarta. Bebas request kombinasi lauk.',
+      'Catering prasmanan, rias pengantin, dekorasi pelaminan, dokumentasi, hiburan, hingga sound system dan MC dalam satu paket untuk resepsi di rumah maupun gedung.',
+    price: 'Paket All-In · Konsultasi',
+    compactPrice: 'Konsultasi',
+    selectValue: 'Pernikahan / Wedding All-In',
+    desc: 'Satu paket resepsi: catering, rias, dekorasi, dokumentasi, hiburan, dan MC.',
+    tags: ['Wedding All-In', 'Rias & Dekorasi', 'Foto & Video'],
+    icon: 'wedding',
+    img: 'https://images.unsplash.com/photo-1519225421980-715cb0215aed?auto=format&fit=crop&w=900&q=80',
+    seoTitle: 'Paket Pernikahan All-In Yogyakarta',
+    seoDescription:
+      'Paket Pernikahan All-In Catering Si Kembar Jogja: catering prasmanan, rias pengantin, dekorasi pelaminan, foto & video, hiburan, sound system, dan MC.',
+  },
+  {
+    slug: 'nasi-boks',
+    href: '/paket/nasi-boks',
+    title: 'Nasi Boks',
+    shortTitle: 'Nasi Boks',
+    heroKicker: 'Mulai Rp10.000 / boks · Bebas Request Lauk',
+    heroTitle: 'Paket Nasi Boks',
+    heroSubtitle:
+      'Pilihan nasi boks Rp10.000 hingga Rp23.000 yang praktis dan higienis untuk rapat instansi, pengajian, seminar kampus, hingga kegiatan komunitas di Sleman dan Yogyakarta.',
+    price: 'Mulai Rp10.000/boks',
+    compactPrice: 'Rp10.000/boks',
+    selectValue: 'Nasi Boks (10rb-23rb)',
+    desc: 'Nasi boks praktis untuk rapat, pengajian, dan seminar dengan lauk fleksibel.',
+    tags: ['Rp10rb - Rp23rb', 'Nasi Uduk & Kuning', 'Bebas Request Lauk'],
+    icon: 'box',
+    img: 'https://images.unsplash.com/photo-1564671165093-20688ff1fffa?auto=format&fit=crop&w=900&q=80',
+    seoTitle: 'Paket Nasi Boks',
+    seoDescription:
+      'Daftar harga Nasi Boks Catering Si Kembar Jogja Rp10.000 hingga Rp23.000 untuk rapat, pengajian, seminar, dan acara keluarga.',
+  },
+  {
+    slug: 'snack-boks',
+    href: '/paket/snack-boks',
+    title: 'Snack Boks',
+    shortTitle: 'Snack Boks',
+    heroKicker: 'Mulai Rp9.000 / boks · Fresh Setiap Pagi',
+    heroTitle: 'Paket Snack Boks & Jajan Pasar',
+    heroSubtitle:
+      'Kombinasi kue tradisional dan modern Rp9.000 hingga Rp15.000 per boks, dibuat segar setiap pagi untuk rapat, seminar, arisan, hingga jamuan tamu kehormatan.',
     price: 'Mulai Rp9.000/boks',
     compactPrice: 'Rp9.000/boks',
-    selectValue: 'Nasi Boks (10rb-23rb)',
-    desc: 'Pilihan praktis rapat kantor, pengajian, dan seminar dengan menu fleksibel.',
-    tags: ['Nasi Boks 10rb-23rb', 'Snack Boks 9rb-15rb', 'Nasi Uduk & Kuning'],
-    icon: 'box',
-    img: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=900&q=80',
-    seoTitle: 'Paket Nasi Boks & Snack Boks',
+    selectValue: 'Snack Boks (9rb-15rb)',
+    desc: 'Kue tradisional dan modern fresh setiap pagi untuk rapat dan seminar.',
+    tags: ['Rp9rb - Rp15rb', 'Jajan Pasar', 'Kue Modern'],
+    icon: 'snack',
+    img: 'https://images.unsplash.com/photo-1528034731963-671a69eb642f?auto=format&fit=crop&w=900&q=80',
+    seoTitle: 'Paket Snack Boks & Jajan Pasar',
     seoDescription:
-      'Daftar harga Nasi Boks Rp10.000 hingga Rp23.000 dan Snack Boks Rp9.000 hingga Rp15.000 Catering Si Kembar Jogja untuk rapat, pengajian, dan seminar.',
+      'Daftar harga Snack Boks Catering Si Kembar Jogja Rp9.000 hingga Rp15.000 berisi kue tradisional dan modern untuk rapat, seminar, dan arisan.',
   },
   {
     slug: 'aqiqah',
@@ -304,26 +411,52 @@ export const SERVICE_CATEGORIES: readonly ServiceCategory[] = [
       'Daftar harga paket Tasyakuran, Kenduri Mitoni, dan Selametan/Tahlilan Catering Si Kembar Jogja mulai Rp18.000/boks gratis kartu ucapan.',
   },
   {
-    slug: 'ater-tumpeng',
-    href: '/paket/ater-tumpeng',
-    title: 'Ater-Ater & Tumpeng',
-    shortTitle: 'Ater-Ater & Tumpeng',
-    heroKicker: 'Ater-Ater mulai Rp52.000 · Tumpeng Hias Custom',
-    heroTitle: 'Ater-Ater Tradisi & Nasi Tumpeng',
+    slug: 'ater-ater',
+    href: '/paket/ater-ater',
+    title: 'Ater-Ater',
+    shortTitle: 'Ater-Ater',
+    heroKicker: 'Mulai Rp52.000 / paket · Hantaran Tradisi Jawa',
+    heroTitle: 'Paket Ater-Ater Tradisi Jawa',
     heroSubtitle:
-      'Hantaran ater-ater tradisi Jawa dengan pilihan ayam utuh, ayam separo, nila bakar, atau bandeng goreng, serta nasi tumpeng kuning dan putih hias sesuai porsi acara.',
+      'Hantaran ater-ater dengan pilihan ayam utuh, ayam separo, nila bakar, atau bandeng goreng, dikemas rapi untuk kerabat, sesepuh, maupun peresmian kantor.',
     price: 'Mulai Rp52.000/paket',
     compactPrice: 'Rp52.000/paket',
-    selectValue: 'Ater-Ater / Nasi Tumpeng',
-    desc: 'Hantaran tradisi ater-ater ayam utuh atau separo serta nasi tumpeng hias.',
-    tags: ['Ater-Ater 52rb-92rb', 'Ayam Utuh & Nila', 'Tumpeng Kuning/Putih'],
-    icon: 'tumpeng',
-    img: 'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=900&q=80',
-    seoTitle: 'Paket Ater-Ater & Nasi Tumpeng',
+    selectValue: 'Ater-Ater',
+    desc: 'Hantaran tradisi ayam utuh, ayam separo, nila bakar, atau bandeng goreng.',
+    tags: ['Rp52rb - Rp92rb', 'Ayam Utuh & Separo', 'Nila & Bandeng'],
+    icon: 'ater',
+    img: 'https://images.unsplash.com/photo-1768966741466-95aec5f70d0a?auto=format&fit=crop&w=900&q=80',
+    seoTitle: 'Paket Ater-Ater Tradisi Jawa',
     seoDescription:
-      'Daftar harga Paket Ater-Ater tradisi Jawa (Rp52.000-Rp92.000) dan Nasi Tumpeng Kuning/Putih hias Catering Si Kembar Jogja.',
+      'Daftar harga Paket Ater-Ater tradisi Jawa Catering Si Kembar Jogja Rp52.000 hingga Rp92.000 dengan pilihan ayam utuh, nila bakar, atau bandeng goreng.',
+  },
+  {
+    slug: 'tumpeng',
+    href: '/paket/tumpeng',
+    title: 'Nasi Tumpeng',
+    shortTitle: 'Nasi Tumpeng',
+    heroKicker: 'Tumpeng Hias Custom · Kuning atau Putih',
+    heroTitle: 'Nasi Tumpeng Hias',
+    heroSubtitle:
+      'Nasi tumpeng kuning atau putih hias dengan lauk Nusantara lengkap dan ukiran sayur. Ukuran menyesuaikan jumlah porsi syukuran, ulang tahun, hingga grand opening.',
+    price: 'Harga sesuai porsi',
+    compactPrice: 'Tanya Admin',
+    selectValue: 'Nasi Tumpeng',
+    desc: 'Tumpeng kuning atau putih hias dengan lauk Nusantara, ukuran sesuai porsi.',
+    tags: ['Tumpeng Kuning', 'Tumpeng Putih', 'Custom Porsi'],
+    icon: 'tumpeng',
+    img: 'https://images.unsplash.com/photo-1638569099509-2f46eb4bb94e?auto=format&fit=crop&w=900&q=80',
+    seoTitle: 'Paket Nasi Tumpeng Hias',
+    seoDescription:
+      'Pesan Nasi Tumpeng Kuning atau Putih hias Catering Si Kembar Jogja dengan lauk Nusantara lengkap, ukuran menyesuaikan jumlah porsi acara.',
   },
 ] as const;
+
+export const ORDER_SELECT_OPTIONS: readonly string[] = SERVICE_CATEGORIES.map(
+  (category) => category.selectValue,
+);
+
+export const DEFAULT_ORDER_PAKET = 'Nasi Boks (10rb-23rb)';
 
 export function getServiceBySlug(slug: string): ServiceCategory | undefined {
   return SERVICE_CATEGORIES.find((item) => item.slug === slug);
@@ -332,7 +465,7 @@ export function getServiceBySlug(slug: string): ServiceCategory | undefined {
 export const GALLERY_ITEMS: readonly GalleryItem[] = [
   {
     cat: 'nasiboks',
-    href: '/paket/nasi-snack',
+    href: '/paket/nasi-boks',
     label: 'Nasi Boks',
     title: 'Nasi Boks Rapi & Higienis',
     desc: 'Pilihan paket Rp10.000 hingga Rp23.000, bebas request menu sesuai acara.',
@@ -356,7 +489,7 @@ export const GALLERY_ITEMS: readonly GalleryItem[] = [
   },
   {
     cat: 'tumpeng',
-    href: '/paket/ater-tumpeng',
+    href: '/paket/tumpeng',
     label: 'Nasi Tumpeng',
     title: 'Nasi Tumpeng Kuning Hias',
     desc: 'Nasi tumpeng kuning dan putih hias dengan lauk Nusantara lengkap.',
@@ -364,7 +497,7 @@ export const GALLERY_ITEMS: readonly GalleryItem[] = [
   },
   {
     cat: 'nasiboks',
-    href: '/paket/nasi-snack',
+    href: '/paket/snack-boks',
     label: 'Snack Boks',
     title: 'Snack Boks & Jajan Pasar',
     desc: 'Pilihan jajanan tradisional dan kue modern mulai Rp9.000 hingga Rp15.000 per boks.',
@@ -372,7 +505,7 @@ export const GALLERY_ITEMS: readonly GalleryItem[] = [
   },
   {
     cat: 'prasmanan',
-    href: '/paket/prasmanan',
+    href: '/paket/pernikahan',
     label: 'Pernikahan',
     title: 'Banquet & Wedding All-In',
     desc: 'Layanan resepsi lengkap: prasmanan, rias pengantin, dekorasi, dokumentasi, dan MC.',
@@ -388,21 +521,25 @@ export const NASI_BOKS_GROUPS: readonly PackageGroup[] = [
       {
         name: 'Paket A (10rb)',
         price: 'Rp10.000',
+        image: MENU_PHOTO.ayamGoreng,
         menu: ['Nasi Putih', 'Ayam Crispy', 'Sambal', 'Lalapan', 'Kerupuk'],
       },
       {
         name: 'Paket B (10rb)',
         price: 'Rp10.000',
+        image: MENU_PHOTO.ayamKuah,
         menu: ['Nasi Putih', 'Ayam Tongseng', 'Acar', 'Kerupuk'],
       },
       {
         name: 'Paket C (10rb)',
         price: 'Rp10.000',
+        image: MENU_PHOTO.nasiRendang,
         menu: ['Nasi Putih', 'Ayam Rendang', 'Mie Bihun', 'Kerupuk'],
       },
       {
         name: 'Paket D (10rb)',
         price: 'Rp10.000',
+        image: MENU_PHOTO.mieGoreng,
         menu: ['Nasi Putih', 'Ayam Semur', 'Mie Goreng', 'Kerupuk'],
       },
     ],
@@ -414,16 +551,19 @@ export const NASI_BOKS_GROUPS: readonly PackageGroup[] = [
       {
         name: 'Paket A (13rb)',
         price: 'Rp13.000',
+        image: MENU_PHOTO.ayamGorengSambal,
         menu: ['Nasi Putih', 'Ayam Crispy', 'Oseng Tempe', 'Buah', 'Kerupuk'],
       },
       {
         name: 'Paket B (13rb)',
         price: 'Rp13.000',
+        image: MENU_PHOTO.nasiTelurKerupuk,
         menu: ['Nasi Putih', 'Telur Semur', 'Tempe Kering', 'Mie Goreng / Buah', 'Kerupuk'],
       },
       {
         name: 'Paket C (13rb)',
         price: 'Rp13.000',
+        image: MENU_PHOTO.nasiCampurDaun,
         menu: [
           'Nasi Putih',
           'Telur Balado',
@@ -435,6 +575,7 @@ export const NASI_BOKS_GROUPS: readonly PackageGroup[] = [
       {
         name: 'Paket D (13rb)',
         price: 'Rp13.000',
+        image: MENU_PHOTO.nasiRendang,
         menu: ['Nasi Putih', 'Ayam Tongseng / Rendang', 'Mie Goreng / Bihun', 'Buah', 'Kerupuk'],
       },
     ],
@@ -446,16 +587,19 @@ export const NASI_BOKS_GROUPS: readonly PackageGroup[] = [
       {
         name: 'Paket A (16rb)',
         price: 'Rp16.000',
+        image: MENU_PHOTO.ayamGoreng,
         menu: ['Nasi Putih', 'Ayam Crispy / Bacem', 'Sambal', 'Lalapan', 'Buah', 'Kerupuk'],
       },
       {
         name: 'Paket B (16rb)',
         price: 'Rp16.000',
+        image: MENU_PHOTO.nasiCampurDaun,
         menu: ['Nasi Uduk', 'Ayam Crispy', 'Tempe Kering', 'Sambal', 'Buah', 'Kerupuk'],
       },
       {
         name: 'Paket C (16rb)',
         price: 'Rp16.000',
+        image: MENU_PHOTO.nasiKuning,
         menu: [
           'Nasi Kuning',
           'Ayam Bacem / Crispy',
@@ -468,6 +612,7 @@ export const NASI_BOKS_GROUPS: readonly PackageGroup[] = [
       {
         name: 'Paket D (16rb)',
         price: 'Rp16.000',
+        image: MENU_PHOTO.mieGoreng,
         menu: [
           'Nasi Putih',
           'Ayam Crispy / Semur',
@@ -480,6 +625,7 @@ export const NASI_BOKS_GROUPS: readonly PackageGroup[] = [
       {
         name: 'Paket E (16rb)',
         price: 'Rp16.000',
+        image: MENU_PHOTO.nasiRendang,
         menu: [
           'Nasi Putih',
           'Ayam Rendang / Bacem',
@@ -492,6 +638,7 @@ export const NASI_BOKS_GROUPS: readonly PackageGroup[] = [
       {
         name: 'Paket F (16rb)',
         price: 'Rp16.000',
+        image: MENU_PHOTO.ayamKuah,
         menu: [
           'Nasi Putih',
           'Ayam Tongseng',
@@ -510,21 +657,25 @@ export const NASI_BOKS_GROUPS: readonly PackageGroup[] = [
       {
         name: 'Paket A (19rb)',
         price: 'Rp19.000',
+        image: MENU_PHOTO.ayamBakar,
         menu: ['Nasi Putih', 'Ayam Bakar', 'Capcay', 'Sambal', 'Lalapan', 'Kerupuk'],
       },
       {
         name: 'Paket B (19rb)',
         price: 'Rp19.000',
+        image: MENU_PHOTO.dagingIris,
         menu: ['Nasi Putih', 'Daging Bistik / Rendang', 'Sambel Goreng Kentang', 'Kerupuk'],
       },
       {
         name: 'Paket D (19rb)',
         price: 'Rp19.000',
+        image: MENU_PHOTO.nilaBakar,
         menu: ['Nasi Putih', 'Nila Bakar', 'Sambal', 'Lalapan'],
       },
       {
         name: 'Paket A (23rb)',
         price: 'Rp23.000',
+        image: MENU_PHOTO.hidanganNusantara,
         menu: [
           'Nasi Putih',
           'Ayam Bakar / Bacem',
@@ -537,11 +688,13 @@ export const NASI_BOKS_GROUPS: readonly PackageGroup[] = [
       {
         name: 'Paket C (23rb)',
         price: 'Rp23.000',
+        image: MENU_PHOTO.nilaBakar,
         menu: ['Nasi Putih', 'Nila Bakar', 'Gudangan', 'Sambal', 'Lalapan', 'Buah', 'Kerupuk'],
       },
       {
         name: 'Paket F (23rb)',
         price: 'Rp23.000',
+        image: MENU_PHOTO.ayamFilletCrispy,
         menu: [
           'Nasi Putih',
           'Ayam Crispy / Bacem',
@@ -565,21 +718,25 @@ export const SNACK_BOKS_GROUPS: readonly PackageGroup[] = [
       {
         name: 'Pilihan 1 (9rb)',
         price: 'Rp9.000',
+        image: MENU_PHOTO.jajanPasar,
         menu: ['Risol / Pastel', 'Kue Talam / Klepon', 'Cemilan'],
       },
       {
         name: 'Pilihan 2 (9rb)',
         price: 'Rp9.000',
+        image: MENU_PHOTO.kueTradisional,
         menu: ['Lemper / Arem-arem', 'Tahu Bakso / Pastel', 'Cemilan'],
       },
       {
         name: 'Pilihan 1 (10rb)',
         price: 'Rp10.000',
+        image: MENU_PHOTO.puding,
         menu: ['Risol / Martabak', 'Lemper / Arem-arem', 'Klepon / Puding / Kue Talam'],
       },
       {
         name: 'Pilihan 2 (10rb)',
         price: 'Rp10.000',
+        image: MENU_PHOTO.kueLapis,
         menu: ['Pastel / Tahu Bakso', 'Kue Iris / Lemper / Sus Fla', 'Cemilan / Air Mineral'],
       },
     ],
@@ -591,16 +748,19 @@ export const SNACK_BOKS_GROUPS: readonly PackageGroup[] = [
       {
         name: 'Pilihan 1 (13rb)',
         price: 'Rp13.000',
+        image: MENU_PHOTO.kueKering,
         menu: ['Lemper / Arem-arem', 'Pastel', 'Pie Buah', 'Kue Iris / Sus Fla'],
       },
       {
         name: 'Pilihan 2 (13rb)',
         price: 'Rp13.000',
+        image: MENU_PHOTO.jajanPasar,
         menu: ['Arem-arem', 'Risol', 'Klepon', 'Cemilan', 'Air Mineral'],
       },
       {
         name: 'Paket Komplit 5 Kategori (15rb)',
         price: 'Rp15.000',
+        image: MENU_PHOTO.kueTradisional,
         menu: [
           'Arem-arem / Lemper / Kue Iris',
           'Tahu Bakso / Pastel / Risol / Martabak',
@@ -617,6 +777,7 @@ export const PRASMANAN_100_ITEMS: readonly PackageItem[] = [
   {
     name: 'Prasmanan Paket A',
     price: 'Rp20.000',
+    image: MENU_PHOTO.prasmananBuffet,
     menu: [
       'Nasi Putih',
       'Sambel Goreng Krecek / Telur Puyuh',
@@ -628,6 +789,7 @@ export const PRASMANAN_100_ITEMS: readonly PackageItem[] = [
   {
     name: 'Prasmanan Paket B',
     price: 'Rp22.000',
+    image: MENU_PHOTO.mejaPrasmanan,
     menu: [
       'Nasi Putih',
       'Sambel Goreng Krecek Kreni',
@@ -640,6 +802,7 @@ export const PRASMANAN_100_ITEMS: readonly PackageItem[] = [
   {
     name: 'Prasmanan Paket C',
     price: 'Rp22.000',
+    image: MENU_PHOTO.hidanganNusantara,
     menu: [
       'Nasi Putih',
       'Sambel Goreng Krecek Kreni',
@@ -655,6 +818,7 @@ export const PRASMANAN_150_ITEMS: readonly PackageItem[] = [
   {
     name: 'Prasmanan 150 · Paket A',
     price: 'Rp25.000',
+    image: MENU_PHOTO.ayamFilletCrispy,
     menu: [
       'Nasi Putih & Soup',
       'Sambel Goreng Krecek Telur Puyuh',
@@ -666,6 +830,7 @@ export const PRASMANAN_150_ITEMS: readonly PackageItem[] = [
   {
     name: 'Prasmanan 150 · Paket B',
     price: 'Rp30.000',
+    image: MENU_PHOTO.sateAyam,
     menu: [
       'Nasi Putih & Soup',
       'Sambel Goreng Kreni / Krecek',
@@ -678,6 +843,7 @@ export const PRASMANAN_150_ITEMS: readonly PackageItem[] = [
   {
     name: 'Prasmanan 150 · Paket C',
     price: 'Rp35.000',
+    image: MENU_PHOTO.dagingIris,
     menu: [
       'Nasi Putih & Soup',
       'Sambel Goreng Krecek Kreni',
@@ -726,11 +892,13 @@ export const AQIQAH_BOKS_ITEMS: readonly PackageItem[] = [
   {
     name: 'Boks 16x16 / 18x15 cm',
     price: 'Rp9.000 - Rp10.000',
+    image: MENU_PHOTO.nasiTelurKerupuk,
     menu: ['Nasi Putih', 'Acar', 'Pisang', 'Kerupuk'],
   },
   {
     name: 'Boks 20x20 cm (Standar / +Mie)',
     price: 'Rp15.000 - Rp20.000',
+    image: MENU_PHOTO.nasiCampurDaun,
     menu: [
       'Nasi Putih',
       'Gudangan / Urap',
@@ -742,6 +910,7 @@ export const AQIQAH_BOKS_ITEMS: readonly PackageItem[] = [
   {
     name: 'Boks 20x20 (+Ayam) / 22x22 / 24x24',
     price: 'Rp25.000 - Rp42.000',
+    image: MENU_PHOTO.ayamGoreng,
     menu: [
       'Nasi Putih / Uduk Ayam Kampung',
       'Gudangan, Sambel Goreng Krecek',
@@ -755,11 +924,13 @@ export const TASYAKURAN_ITEMS: readonly PackageItem[] = [
   {
     name: 'Tasyakuran 18x18 cm',
     price: 'Rp18.000',
+    image: MENU_PHOTO.hidanganNusantara,
     menu: ['Nasi Putih', 'Gudangan / Urap', 'Telur', 'Mie Goreng', 'Pisang & Kerupuk'],
   },
   {
     name: 'Tasyakuran 20x20 - 22x22 cm',
     price: 'Rp25.000 - Rp35.000',
+    image: MENU_PHOTO.ayamGorengSambal,
     menu: [
       'Nasi Putih',
       'Gudangan / Urap & Sambel Goreng Krecek',
@@ -770,6 +941,7 @@ export const TASYAKURAN_ITEMS: readonly PackageItem[] = [
   {
     name: 'Tasyakuran 22x22 Komplit',
     price: 'Rp42.000',
+    image: MENU_PHOTO.nasiCampurDaun,
     menu: [
       'Nasi Putih & Nasi Uduk Ayam Kampung',
       'Gudangan, Sambel Goreng Krecek',
@@ -780,6 +952,7 @@ export const TASYAKURAN_ITEMS: readonly PackageItem[] = [
   {
     name: 'Kenduri Mitoni (Paket A / B)',
     price: 'Rp42.000 - Rp47.000',
+    image: MENU_PHOTO.ketupat,
     menu: [
       'Nasi Putih / Uduk Ayam Kampung',
       'Krecek, Mie, Ayam, Telur Rebus, Gudangan',
@@ -789,6 +962,7 @@ export const TASYAKURAN_ITEMS: readonly PackageItem[] = [
   {
     name: 'Selametan / Tahlilan (A / B)',
     price: 'Rp39.000 - Rp44.000',
+    image: MENU_PHOTO.tampahHantaran,
     menu: [
       'Nasi Putih / Uduk Ayam Kampung',
       'Krecek, Mie, Ayam Goreng, Telur',
@@ -797,10 +971,11 @@ export const TASYAKURAN_ITEMS: readonly PackageItem[] = [
   },
 ] as const;
 
-export const ATER_TUMPENG_ITEMS: readonly PackageItem[] = [
+export const ATER_ATER_ITEMS: readonly PackageItem[] = [
   {
     name: 'Ater-Ater 52rb & 62rb',
     price: 'Rp52.000 - Rp62.000',
+    image: MENU_PHOTO.ayamGoreng,
     menu: [
       'Nasi Putih',
       'Ayam Kremes / Bacem Separo',
@@ -811,6 +986,7 @@ export const ATER_TUMPENG_ITEMS: readonly PackageItem[] = [
   {
     name: 'Ater-Ater 67rb - 77rb',
     price: 'Rp67.000 - Rp77.000',
+    image: MENU_PHOTO.tampahHantaran,
     menu: [
       'Pilihan Ayam Kremes/Bacem Utuh atau Nila Bakar (4 ekor)',
       'Atau paket lengkap Krecek, Telur Asin/Mentah, Capjae, Mie',
@@ -820,18 +996,33 @@ export const ATER_TUMPENG_ITEMS: readonly PackageItem[] = [
   {
     name: 'Ater-Ater 82rb - 92rb',
     price: 'Rp82.000 - Rp92.000',
+    image: MENU_PHOTO.nilaBakar,
     menu: [
       'Pilihan Ayam Utuh, Bandeng Goreng, atau Nila Bakar (4-5 ekor)',
       'Krecek, Telur Asin, Mie Soun Pedas, Capjae',
       'Sambal, Lalapan & Kerupuk',
     ],
   },
+] as const;
+
+export const TUMPENG_ITEMS: readonly PackageItem[] = [
   {
-    name: 'Nasi Tumpeng Hias (Custom)',
+    name: 'Nasi Tumpeng Kuning Hias',
     price: 'Tanya Admin',
+    image: MENU_PHOTO.nasiKuning,
     menu: [
-      'Pilihan Nasi Tumpeng Kuning atau Nasi Tumpeng Putih',
-      'Lauk Nusantara lengkap & ukiran sayur',
+      'Nasi kuning bentuk kerucut dengan ukiran sayur',
+      'Lauk Nusantara lengkap',
+      'Ukuran menyesuaikan jumlah porsi acara',
+    ],
+  },
+  {
+    name: 'Nasi Tumpeng Putih Hias',
+    price: 'Tanya Admin',
+    image: MENU_PHOTO.nasiCampurDaun,
+    menu: [
+      'Nasi putih bentuk kerucut dengan ukiran sayur',
+      'Lauk Nusantara lengkap',
       'Ukuran menyesuaikan jumlah porsi acara',
     ],
   },

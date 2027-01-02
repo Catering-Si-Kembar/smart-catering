@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { LEGACY_SERVICE_SLUG_REDIRECTS } from './lib/catalog-data';
 
 const isDevelopment = process.env.NODE_ENV === 'development';
 
@@ -51,6 +52,13 @@ const nextConfig: NextConfig = {
         hostname: 'images.unsplash.com',
       },
     ],
+  },
+  async redirects() {
+    return LEGACY_SERVICE_SLUG_REDIRECTS.map(({ from, to }) => ({
+      source: `/paket/${from}`,
+      destination: `/paket/${to}`,
+      permanent: true,
+    }));
   },
   async headers() {
     return [

@@ -5,20 +5,24 @@ import { notFound } from 'next/navigation';
 import {
   AQIQAH_BOKS_ITEMS,
   AQIQAH_KAMBING_ROWS,
-  ATER_TUMPENG_ITEMS,
+  ATER_ATER_ITEMS,
   GUBUKAN_ROWS,
+  MENU_PHOTO,
+  NASI_BOKS_GROUPS,
   PRASMANAN_100_ITEMS,
   PRASMANAN_150_ITEMS,
   SERVICE_CATEGORIES,
+  SNACK_BOKS_GROUPS,
   TASYAKURAN_ITEMS,
+  TUMPENG_ITEMS,
   buildWhatsAppUrl,
   getServiceBySlug,
 } from '@/lib/catalog-data';
 import { OrderTriggerButton } from '@/components/landing/order-modal-context';
 import {
   CategoryNavBar,
-  NasiSnackCatalog,
   PackageCard,
+  PackageGroupList,
 } from '@/components/landing/package-components';
 import { ScrollReveal } from '@/components/landing/scroll-reveal';
 
@@ -41,6 +45,15 @@ export async function generateMetadata({ params }: CategoryPageProps): Promise<M
     description: category.seoDescription,
   };
 }
+
+const WEDDING_INCLUDES = [
+  'Catering Prasmanan',
+  'Rias Pengantin',
+  'Dekorasi Pelaminan',
+  'Foto & Video Cinematic',
+  'Orgen Tunggal / Qasidah',
+  'Sound System & MC',
+] as const;
 
 export default async function PackageCategoryPage({ params }: CategoryPageProps) {
   const { slug } = await params;
@@ -147,72 +160,94 @@ export default async function PackageCategoryPage({ params }: CategoryPageProps)
               <ScrollReveal>
                 <div>
                   <div className="catalog-group-head">
-                    <h2 className="catalog-group-title">
-                      Menu Gubuk, Minuman &amp; Wedding All-In
-                    </h2>
+                    <h2 className="catalog-group-title">Menu Gubuk &amp; Minuman</h2>
                     <span className="catalog-group-note">
                       Dapat dipadukan dengan paket prasmanan utama
                     </span>
                   </div>
-                  <div className="wedding-grid">
-                    <div className="tactile-table-wrap">
-                      <table className="tactile-table">
-                        <thead>
-                          <tr>
-                            <th>Menu Gubuk &amp; Minuman</th>
-                            <th>Harga / porsi</th>
+                  <div className="tactile-table-wrap">
+                    <table className="tactile-table">
+                      <thead>
+                        <tr>
+                          <th>Menu Gubuk &amp; Minuman</th>
+                          <th>Harga / porsi</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {GUBUKAN_ROWS.map((row) => (
+                          <tr key={row.item}>
+                            <td data-label="Menu Gubuk & Minuman">{row.item}</td>
+                            <td data-label="Harga / Porsi" className="tabular">
+                              <strong style={{ color: 'var(--brand-primary)' }}>{row.price}</strong>
+                            </td>
                           </tr>
-                        </thead>
-                        <tbody>
-                          {GUBUKAN_ROWS.map((row) => (
-                            <tr key={row.item}>
-                              <td data-label="Menu Gubuk & Minuman">{row.item}</td>
-                              <td data-label="Harga / Porsi" className="tabular">
-                                <strong style={{ color: 'var(--brand-primary)' }}>
-                                  {row.price}
-                                </strong>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </ScrollReveal>
+
+              <div className="note-box">
+                <div>
+                  <h2 className="note-box-title">
+                    Ingin menyesuaikan kombinasi lauk atau jadwal test food?
+                  </h2>
+                  <p className="note-box-desc">
+                    Hubungi Admin WhatsApp kami atau kirim rincian tanggal dan jumlah tamu. Untuk
+                    resepsi lengkap dengan rias, dekorasi, dan dokumentasi, lihat Paket Pernikahan
+                    All-In.
+                  </p>
+                </div>
+                <div className="note-box-actions">
+                  <Link href="/paket/pernikahan" className="btn btn-secondary">
+                    Paket Pernikahan
+                  </Link>
+                  <OrderTriggerButton
+                    className="btn btn-primary"
+                    defaultPaket={category.selectValue}
+                  >
+                    Isi Form Pemesanan
+                  </OrderTriggerButton>
+                </div>
+              </div>
+            </>
+          ) : null}
+
+          {category.slug === 'pernikahan' ? (
+            <>
+              <ScrollReveal>
+                <div>
+                  <div className="catalog-group-head">
+                    <h2 className="catalog-group-title">Paket Pernikahan All-In</h2>
+                    <span className="catalog-group-note">
+                      Resepsi di rumah maupun gedung tanpa repot mengatur vendor terpisah
+                    </span>
+                  </div>
+                  <div className="wedding-grid">
+                    <div className="wedding-media">
+                      <Image
+                        src={MENU_PHOTO.mejaResepsi}
+                        alt="Foto ilustrasi penataan meja resepsi pernikahan"
+                        fill
+                        sizes="(max-width: 860px) 100vw, 60vw"
+                        style={{ objectFit: 'cover' }}
+                      />
+                      <span className="pkg-media-badge">Foto ilustrasi</span>
                     </div>
 
                     <div className="wedding-card-dark">
                       <div>
-                        <p
-                          style={{
-                            margin: '0 0 6px',
-                            fontSize: '0.75rem',
-                            color: 'var(--gold-light)',
-                            fontWeight: 700,
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.08em',
-                          }}
-                        >
-                          One-Stop Wedding Yogyakarta
-                        </p>
-                        <h3 style={{ margin: '0 0 12px', fontSize: '1.25rem', fontWeight: 700 }}>
-                          Paket Pernikahan All-In
-                        </h3>
-                        <p
-                          style={{
-                            margin: '0 0 16px',
-                            fontSize: '0.85rem',
-                            color: 'rgb(255 247 240 / 0.8)',
-                            lineHeight: 1.55,
-                          }}
-                        >
-                          Solusi praktis untuk resepsi rumah maupun gedung tanpa repot mengatur
-                          vendor terpisah:
+                        <p className="wedding-kicker">One-Stop Wedding Yogyakarta</p>
+                        <h3 className="wedding-title">Satu Paket, Semua Kebutuhan Resepsi</h3>
+                        <p className="wedding-desc">
+                          Tim kami mengatur catering sekaligus vendor pendukung, sehingga keluarga
+                          cukup berkoordinasi dengan satu kontak:
                         </p>
                         <ul className="wedding-list">
-                          <li>• Catering Prasmanan</li>
-                          <li>• Rias Pengantin</li>
-                          <li>• Dekorasi Pelaminan</li>
-                          <li>• Foto &amp; Video Cinematic</li>
-                          <li>• Orgen Tunggal / Qasidah</li>
-                          <li>• Sound System &amp; MC</li>
+                          {WEDDING_INCLUDES.map((entry) => (
+                            <li key={entry}>• {entry}</li>
+                          ))}
                         </ul>
                       </div>
                       <a
@@ -232,41 +267,58 @@ export default async function PackageCategoryPage({ params }: CategoryPageProps)
 
               <div className="note-box">
                 <div>
-                  <h2 className="note-box-title">
-                    Ingin menyesuaikan kombinasi lauk atau jadwal test food?
-                  </h2>
+                  <h2 className="note-box-title">Pilih menu catering resepsi Anda</h2>
                   <p className="note-box-desc">
-                    Hubungi Admin WhatsApp kami atau kirim rincian tanggal dan jumlah tamu agar tim
-                    bisa menyiapkan penawaran menu yang pas.
+                    Menu catering pernikahan dapat dipilih dari paket Prasmanan 100 dan 150+ porsi,
+                    lengkap dengan aneka gubukan dan minuman segar.
                   </p>
                 </div>
-                <OrderTriggerButton
-                  className="btn btn-primary"
-                  defaultPaket="Prasmanan / Pernikahan"
-                >
-                  Isi Form Pemesanan
-                </OrderTriggerButton>
+                <div className="note-box-actions">
+                  <Link href="/paket/prasmanan" className="btn btn-secondary">
+                    Lihat Menu Prasmanan
+                  </Link>
+                  <OrderTriggerButton
+                    className="btn btn-primary"
+                    defaultPaket={category.selectValue}
+                  >
+                    Isi Form Pemesanan
+                  </OrderTriggerButton>
+                </div>
               </div>
             </>
           ) : null}
 
-          {category.slug === 'nasi-snack' ? (
+          {category.slug === 'nasi-boks' ? (
             <>
-              <NasiSnackCatalog />
+              <PackageGroupList groups={NASI_BOKS_GROUPS} categoryLabel="Nasi Boks" />
               <div className="note-box">
                 <div>
                   <h2 className="note-box-title">
                     Ingin tukar lauk atau tambah air mineral / buah?
                   </h2>
                   <p className="note-box-desc">
-                    Semua paket nasi boks dan snack boks dapat disesuaikan dengan anggaran maupun
-                    tema acara Anda.
+                    Semua paket nasi boks dapat disesuaikan dengan anggaran maupun tema acara Anda.
                   </p>
                 </div>
-                <OrderTriggerButton
-                  className="btn btn-primary"
-                  defaultPaket="Nasi Boks (10rb-23rb)"
-                >
+                <OrderTriggerButton className="btn btn-primary" defaultPaket={category.selectValue}>
+                  Request Menu Custom
+                </OrderTriggerButton>
+              </div>
+            </>
+          ) : null}
+
+          {category.slug === 'snack-boks' ? (
+            <>
+              <PackageGroupList groups={SNACK_BOKS_GROUPS} categoryLabel="Snack Boks" />
+              <div className="note-box">
+                <div>
+                  <h2 className="note-box-title">Ingin kombinasi kue atau tambah air mineral?</h2>
+                  <p className="note-box-desc">
+                    Isi snack boks dapat disesuaikan dengan selera tamu, anggaran, maupun tema acara
+                    Anda.
+                  </p>
+                </div>
+                <OrderTriggerButton className="btn btn-primary" defaultPaket={category.selectValue}>
                   Request Menu Custom
                 </OrderTriggerButton>
               </div>
@@ -356,7 +408,7 @@ export default async function PackageCategoryPage({ params }: CategoryPageProps)
                     dibagikan, termasuk pilihan cetak kartu nama buah hati.
                   </p>
                 </div>
-                <OrderTriggerButton className="btn btn-primary" defaultPaket="Paket Aqiqah">
+                <OrderTriggerButton className="btn btn-primary" defaultPaket={category.selectValue}>
                   Konsultasi Aqiqah via WA
                 </OrderTriggerButton>
               </div>
@@ -394,31 +446,65 @@ export default async function PackageCategoryPage({ params }: CategoryPageProps)
                     ucapan dicetak rapi di setiap boks.
                   </p>
                 </div>
-                <OrderTriggerButton className="btn btn-primary" defaultPaket="Tasyakuran / Kenduri">
+                <OrderTriggerButton className="btn btn-primary" defaultPaket={category.selectValue}>
                   Pesan via Form Cepat
                 </OrderTriggerButton>
               </div>
             </>
           ) : null}
 
-          {category.slug === 'ater-tumpeng' ? (
+          {category.slug === 'ater-ater' ? (
             <>
               <div>
                 <div className="catalog-group-head">
-                  <h2 className="catalog-group-title">
-                    Paket Ater-Ater Tradisi Jawa &amp; Nasi Tumpeng
-                  </h2>
+                  <h2 className="catalog-group-title">Paket Ater-Ater Tradisi Jawa</h2>
                   <span className="catalog-group-note">
                     Hantaran rapi untuk kerabat, sesepuh, maupun peresmian kantor
                   </span>
                 </div>
                 <div className="pkg-grid">
-                  {ATER_TUMPENG_ITEMS.map((item, idx) => (
+                  {ATER_ATER_ITEMS.map((item, idx) => (
                     <PackageCard
                       key={item.name}
                       item={item}
-                      categoryLabel="Ater-Ater & Tumpeng"
+                      categoryLabel="Ater-Ater"
                       delayMs={(idx % 3) * 60}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div className="note-box">
+                <div>
+                  <h2 className="note-box-title">Butuh hantaran dalam jumlah banyak?</h2>
+                  <p className="note-box-desc">
+                    Informasikan jumlah paket, pilihan lauk, dan alamat pengantaran agar tim kami
+                    menyiapkan jadwal masak dan kemasan yang sesuai.
+                  </p>
+                </div>
+                <OrderTriggerButton className="btn btn-primary" defaultPaket={category.selectValue}>
+                  Pesan Ater-Ater
+                </OrderTriggerButton>
+              </div>
+            </>
+          ) : null}
+
+          {category.slug === 'tumpeng' ? (
+            <>
+              <div>
+                <div className="catalog-group-head">
+                  <h2 className="catalog-group-title">Nasi Tumpeng Hias</h2>
+                  <span className="catalog-group-note">
+                    Pilihan tumpeng kuning atau putih · Ukuran menyesuaikan jumlah porsi
+                  </span>
+                </div>
+                <div className="pkg-grid">
+                  {TUMPENG_ITEMS.map((item, idx) => (
+                    <PackageCard
+                      key={item.name}
+                      item={item}
+                      categoryLabel="Nasi Tumpeng"
+                      delayMs={idx * 60}
                     />
                   ))}
                 </div>
@@ -434,10 +520,7 @@ export default async function PackageCategoryPage({ params }: CategoryPageProps)
                     opening) untuk rekomendasi ukuran dan hiasan tumpeng.
                   </p>
                 </div>
-                <OrderTriggerButton
-                  className="btn btn-primary"
-                  defaultPaket="Ater-Ater / Nasi Tumpeng"
-                >
+                <OrderTriggerButton className="btn btn-primary" defaultPaket={category.selectValue}>
                   Konsultasi Ukuran Tumpeng
                 </OrderTriggerButton>
               </div>

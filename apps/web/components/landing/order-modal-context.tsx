@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import {
+  DEFAULT_ORDER_PAKET,
   ORDER_SELECT_OPTIONS,
   buildOrderFormWhatsAppMessage,
   buildWhatsAppUrl,
@@ -60,7 +61,8 @@ export function OrderModalProvider({ children }: { readonly children: React.Reac
   const [nama, setNama] = React.useState('');
   const [wa, setWa] = React.useState('');
   const [tanggal, setTanggal] = React.useState('');
-  const [paket, setPaket] = React.useState<string>(ORDER_SELECT_OPTIONS[0]);
+  const [jam, setJam] = React.useState('');
+  const [paket, setPaket] = React.useState<string>(DEFAULT_ORDER_PAKET);
   const [porsi, setPorsi] = React.useState('');
   const [alamat, setAlamat] = React.useState('');
   const [catatan, setCatatan] = React.useState('');
@@ -72,7 +74,7 @@ export function OrderModalProvider({ children }: { readonly children: React.Reac
     if (document.activeElement instanceof HTMLElement) {
       lastTriggerRef.current = document.activeElement;
     }
-    if (defaultPaket) {
+    if (defaultPaket && ORDER_SELECT_OPTIONS.includes(defaultPaket)) {
       setPaket(defaultPaket);
     }
     setIsOpen(true);
@@ -114,6 +116,7 @@ export function OrderModalProvider({ children }: { readonly children: React.Reac
       wa,
       paket,
       tanggal,
+      jam,
       porsi,
       alamat,
       catatan,
@@ -168,23 +171,22 @@ export function OrderModalProvider({ children }: { readonly children: React.Reac
             style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
             onSubmit={handleSubmit}
           >
-            <div className="field-group">
-              <label htmlFor="f-nama" className="field-label">
-                Nama lengkap
-              </label>
-              <input
-                ref={namaInputRef}
-                id="f-nama"
-                type="text"
-                required
-                placeholder="Contoh: Ibu Ratna"
-                className="field-well"
-                value={nama}
-                onChange={(e) => setNama(e.target.value)}
-              />
-            </div>
-
             <div className="form-grid-2">
+              <div className="field-group">
+                <label htmlFor="f-nama" className="field-label">
+                  Nama lengkap
+                </label>
+                <input
+                  ref={namaInputRef}
+                  id="f-nama"
+                  type="text"
+                  required
+                  placeholder="Contoh: Ibu Ratna"
+                  className="field-well"
+                  value={nama}
+                  onChange={(e) => setNama(e.target.value)}
+                />
+              </div>
               <div className="field-group">
                 <label htmlFor="f-wa" className="field-label">
                   Nomor WhatsApp
@@ -199,6 +201,9 @@ export function OrderModalProvider({ children }: { readonly children: React.Reac
                   onChange={(e) => setWa(e.target.value)}
                 />
               </div>
+            </div>
+
+            <div className="form-grid-2 form-grid-2-keep">
               <div className="field-group">
                 <label htmlFor="f-tanggal" className="field-label">
                   Tanggal acara
@@ -210,6 +215,19 @@ export function OrderModalProvider({ children }: { readonly children: React.Reac
                   className="field-well"
                   value={tanggal}
                   onChange={(e) => setTanggal(e.target.value)}
+                />
+              </div>
+              <div className="field-group">
+                <label htmlFor="f-jam" className="field-label">
+                  Jam acara (WIB)
+                </label>
+                <input
+                  id="f-jam"
+                  type="time"
+                  required
+                  className="field-well tabular"
+                  value={jam}
+                  onChange={(e) => setJam(e.target.value)}
                 />
               </div>
             </div>
